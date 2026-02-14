@@ -146,9 +146,22 @@ const submitEdit = () => {
   .message-wrapper { width: 100%; display: flex; justify-content: center; padding: 24px 0; transition: background 0.2s; }
   .message-wrapper.user { background: rgba(255, 255, 255, 0.02); }
   .message-wrapper.error { background: rgba(255, 0, 0, 0.05); }
-  .message-content { width: 100%; max-width: 800px; display: flex; gap: 20px; padding: 0 20px; position: relative; }
+  .message-content {
+    width: 100%;
+    max-width: 800px;
+    display: flex;
+    gap: 20px;
+    padding: 0 20px;
+    position: relative; /* Оставляем для позиционирования кнопок */
+  }
   .avatar { width: 32px; height: 32px; border-radius: 6px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: #333; }
-  .text-block { flex: 1; min-width: 0; }
+  .text-block {
+    flex: 1;
+    min-width: 0;
+    /* Добавляем отступ справа, чтобы текст не заходил под кнопки */
+    padding-right: 40px;
+  }
+
   .header-row { margin-bottom: 8px; }
   .role-name { font-weight: bold; font-size: 0.85rem; color: #fff; }
   .text { line-height: 1.6; color: #ddd; white-space: pre-wrap; font-size: 1rem; }
@@ -167,8 +180,23 @@ const submitEdit = () => {
   .save-btn { background: #10a37f; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
   .cancel-btn { background: transparent; color: #aaa; border: 1px solid #444; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
 
-  .sticky-actions { position: sticky; top: 0; align-self: flex-start; display: flex; gap: 4px; opacity: 0; transition: opacity 0.2s; padding-left: 8px; }
-  .message-wrapper:hover .sticky-actions { opacity: 1; }
+  .sticky-actions {
+    position: absolute; /* Кнопки теперь не занимают место в потоке */
+    top: 0;
+    right: 20px; /* Выравниваем по правому краю контента */
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    transition: opacity 0.2s ease-in-out;
+    z-index: 10; /* Чтобы были поверх текста */
+    padding-left: 0;
+  }
+  .message-wrapper:hover .sticky-actions {
+    opacity: 1;
+  }
+  .message-wrapper.is-editing .sticky-actions {
+    display: none;
+  }
   .action-btn { background: #2a2a2a; border: 1px solid #444; color: #888; padding: 6px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; }
   .action-btn:hover { color: #fff; border-color: #666; background: #444; }
   .action-btn.delete-btn:hover { color: #ff6b6b; border-color: #ff6b6b; }
