@@ -5,8 +5,9 @@ import ChatMessage from './ChatMessage.vue';
 
 const props = defineProps<{ messages: Message[]; isLoading: boolean; }>();
 const emit = defineEmits<{
-  (e: 'edit', id: string, text: string): void;
   (e: 'retry', id: string): void;
+  (e: 'edit', id: string, text: string): void;
+  (e: 'delete', id: string): void; // Новое
 }>();
 
 const containerRef = ref<HTMLDivElement | null>(null);
@@ -25,8 +26,10 @@ watch(() => props.messages.length, async () => {
         v-for="msg in messages"
         :key="msg.id"
         :message="msg"
+        :disabled="isLoading"
+        @retry="emit('retry', $event)"
         @edit="(id, text) => emit('edit', id, text)"
-        @retry="(id) => emit('retry', id)"
+        @delete="emit('delete', $event)"
     />
 
     <div v-if="isLoading" class="loading-bar">
