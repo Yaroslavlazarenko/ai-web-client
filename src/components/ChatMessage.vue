@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, nextTick } from 'vue';
+import { ref, computed, nextTick, onMounted } from 'vue'; // Добавили onMounted
 import { Marked } from 'marked';
 import { markedHighlight } from "marked-highlight";
 import hljs from 'highlight.js';
@@ -20,6 +20,20 @@ const emit = defineEmits<{
 const isEditing = ref(false);
 const editedText = ref(props.message.text);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
+const messageRef = ref<HTMLElement | null>(null); // Реф для самого сообщения
+
+// Логика прокрутки к началу сообщения
+onMounted(() => {
+  if (props.message.role === 'model') {
+    // Используем nextTick, чтобы дождаться отрисовки markdown
+    nextTick(() => {
+      messageRef.value?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    });
+  }
+});
 
 const marked = new Marked(
     markedHighlight({
@@ -61,7 +75,12 @@ const submitEdit = () => {
 </script>
 
 <template>
-  <div class="message-wrapper" :class="[message.role, { 'is-editing': isEditing }]">
+  <!-- Добавили ref="messageRef" -->
+  <div
+      ref="messageRef"
+      class="message-wrapper"
+      :class="[message.role, { 'is-editing': isEditing }]"
+  >
     <div class="message-content">
       <div class="avatar">
         <span v-if="message.role === 'user'">👤</span>
@@ -76,7 +95,6 @@ const submitEdit = () => {
           </span>
         </div>
 
-        <!-- Контейнер для кнопок, который будет "липким" -->
         <div v-if="!isEditing" class="sticky-actions-wrapper">
           <div class="action-buttons">
             <button
@@ -140,6 +158,15 @@ const submitEdit = () => {
 </template>
 
 <style scoped>
+/* Стили остаются без изменений, они уже хорошо настроены под липкие кнопки */
+  .message-wrapper {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    padding: 24px 0;
+    transition: background 0.2s;
+    scroll-margin-top: 20px; /* Чтобы при скролле был небольшой отступ сверху */
+  }
   .message-wrapper {
     width: 100%;
     display: flex;

@@ -72,10 +72,16 @@ const updateMarkers = () => {
 // Scroll to bottom logic + update markers
 watch(() => props.messages.length, async () => {
   await nextTick();
-  if (containerRef.value) {
+  if (!containerRef.value) return;
+
+  const lastMessage = props.messages[props.messages.length - 1];
+
+  if (lastMessage && lastMessage.role === 'user') {
     containerRef.value.scrollTop = containerRef.value.scrollHeight;
-    updateMarkers(); // Обновляем маркеры при новых сообщениях
   }
+
+  // Маркеры обновляем в любом случае
+  updateMarkers();
 });
 
 // Наблюдатель за изменением размеров контейнера (например, если текст "печатается" или окно ресайзится)
