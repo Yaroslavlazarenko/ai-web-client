@@ -11,96 +11,89 @@ const emit = defineEmits<{
 }>();
 
 const containerRef = ref<HTMLDivElement | null>(null);
+const markers = ref<any[]>([]);
 
-// Состояние для маркеров
-interface Marker {
-  id: string;
-  top: string;
-  height: string;
-  role: 'user' | 'model' | 'error' | 'system';
-}
-const markers = ref<Marker[]>([]);
-
-// Функция расчета позиций маркеров
-const updateMarkers = () => {
-  if (!containerRef.value) return;
-
+/**
+ * Проверка: находится ли пользователь в "режиме чтения" (далеко от низа).
+ * Если до низа больше одного экрана — мы не имеем права трогать скролл.
+ */
+const isUserReadingHistory = () => {
+  if (!containerRef.value) return false;
   const container = containerRef.value;
-  const scrollHeight = container.scrollHeight;
-  const clientHeight = container.clientHeight;
-
-  // Если скролла нет, маркеры не нужны
-  if (scrollHeight <= clientHeight) {
-    markers.value = [];
-    return;
-  }
-
-  // Находим все элементы сообщений
-  // Важно: ChatMessage рендерит div с классом .message-wrapper
-  const messageElements = Array.from(container.children).filter(el =>
-      el.classList.contains('message-wrapper') ||
-      // На случай, если ChatMessage обернут во что-то (но в вашем коде он корневой)
-      el.querySelector('.message-wrapper')
-  ) as HTMLElement[];
-
-  const newMarkers: Marker[] = [];
-
-  messageElements.forEach((el, index) => {
-    // Сопоставляем DOM элемент с данными сообщения по индексу
-    const msg = props.messages[index];
-    if (!msg) return;
-
-    // Рассчитываем проценты
-    const topPercent = (el.offsetTop / scrollHeight) * 100;
-    const heightPercent = (el.offsetHeight / scrollHeight) * 100;
-
-    // Минимальная высота маркера, чтобы его было видно (например, 2px)
-    // Преобразуем 2px в проценты относительно высоты скролла, если нужно,
-    // но проще задать min-height в CSS.
-
-    newMarkers.push({
-      id: msg.id,
-      top: `${topPercent}%`,
-      height: `${heightPercent}%`,
-      role: msg.role
-    });
-  });
-
-  markers.value = newMarkers;
+  // Расстояние до дна чата
+  const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+  // Если пользователь поднялся выше чем на 80% высоты экрана, считаем это чтением
+  return distanceFromBottom > (container.clientHeight * 0.8);
 };
 
-// Scroll to bottom logic + update markers
+// Расчет миникарты
+const updateMarkers = () => {
+  if (!containerRef.value) return;
+  const container = containerRef.value;
+  const scrollHeight = container.scrollHeight;
+  if (scrollHeight <= container.clientHeight) { markers.value = []; return; }
+
+  const messageElements = Array.from(container.children).filter(el =>
+      el.classList.contains('message-wrapper')
+  ) as HTMLElement[];
+
+  markers.value = messageElements.map((el, index) => {
+    const msg = props.messages[index];
+    return {
+      id: msg?.id,
+      top: `${(el.offsetTop / scrollHeight) * 100}%`,
+      height: `${(el.offsetHeight / scrollHeight) * 100}%`,
+      role: msg?.role
+    };
+  });
+};
+
+// ГЛАВНАЯ ЛОГИКА СКРОЛЛА
 watch(() => props.messages.length, async () => {
+  // 1. ПРОВЕРЯЕМ: Читает ли пользователь чат в данный момент (ДО обновления высоты)
+  const userWasReadingAbove = isUserReadingHistory();
+  const lastMessage = props.messages[props.messages.length - 1];
+
   await nextTick();
   if (!containerRef.value) return;
 
-  const lastMessage = props.messages[props.messages.length - 1];
-
-  if (lastMessage && lastMessage.role === 'user') {
-    containerRef.value.scrollTop = containerRef.value.scrollHeight;
+  // 2. ЕСЛИ ПОЛЬЗОВАТЕЛЬ ЧИТАЕТ ВЫШЕ — ВООБЩЕ НИЧЕГО НЕ ДЕЛАЕМ
+  // Скролл останется ровно там, где его оставил пользователь,
+  // даже если он отправил сообщение или пришел ответ.
+  if (userWasReadingAbove) {
+    updateMarkers();
+    return;
   }
 
-  // Маркеры обновляем в любом случае
+  // 3. ЕСЛИ ПОЛЬЗОВАТЕЛЬ БЫЛ ВНИЗУ (В ПОТОКЕ ДИАЛОГА)
+  if (lastMessage?.role === 'user') {
+    // Резко перекидываем вниз к его новому короткому вопросу
+    containerRef.value.scrollTop = containerRef.value.scrollHeight;
+  }
+  else if (lastMessage?.role === 'model') {
+    // Плавно примагничиваем к НАЧАЛУ длинного ответа модели
+    const messageElements = containerRef.value.querySelectorAll('.message-wrapper');
+    const lastEl = messageElements[messageElements.length - 1];
+    if (lastEl) {
+      lastEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
   updateMarkers();
 });
 
-// Наблюдатель за изменением размеров контейнера (например, если текст "печатается" или окно ресайзится)
+// Слушатель для "печатающегося" текста (когда высота сообщения растет в реальном времени)
 let resizeObserver: ResizeObserver | null = null;
-
 onMounted(() => {
   if (containerRef.value) {
     resizeObserver = new ResizeObserver(() => {
+      // Если мы внизу и текст печатается — можно мягко удерживать низ,
+      // но если пользователь хоть чуть-чуть отскроллил вверх — перестаем.
       updateMarkers();
     });
-    // Наблюдаем за самим контейнером, так как изменение его scrollHeight нам важно
-    // Но ResizeObserver срабатывает на изменение размеров элемента, а не контента внутри.
-    // Поэтому лучше наблюдать за детьми или просто вызывать update почаще.
-    // Простой вариант: наблюдать за контейнером
     resizeObserver.observe(containerRef.value);
   }
-  // Дополнительно вешаем listener на окно
   window.addEventListener('resize', updateMarkers);
-  // Первичный расчет
   updateMarkers();
 });
 
@@ -108,11 +101,6 @@ onUnmounted(() => {
   if (resizeObserver) resizeObserver.disconnect();
   window.removeEventListener('resize', updateMarkers);
 });
-
-// Так как контент может меняться динамически (печатание ответа, редактирование),
-// можно добавить watch на содержимое сообщений, но это может быть ресурсоемко.
-// Простой хак: обновлять маркеры при любом скролле или через интервал во время загрузки,
-// но пока ограничимся длиной массива.
 </script>
 
 <template>
@@ -120,6 +108,7 @@ onUnmounted(() => {
     <div class="chat-window" ref="containerRef" @scroll="updateMarkers">
       <div v-if="messages.length === 0" class="empty">✨ Начните диалог</div>
 
+      <!-- Важно: ChatMessage не должен иметь своей логики скролла внутри -->
       <ChatMessage
           v-for="msg in messages"
           :key="msg.id"
@@ -135,7 +124,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- Колонка с маркерами (Миникарта) -->
+    <!-- Миникарта -->
     <div class="scrollbar-map" v-if="markers.length > 0">
       <div
           v-for="marker in markers"

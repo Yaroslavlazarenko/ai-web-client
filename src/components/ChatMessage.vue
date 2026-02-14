@@ -22,19 +22,6 @@ const editedText = ref(props.message.text);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const messageRef = ref<HTMLElement | null>(null); // Реф для самого сообщения
 
-// Логика прокрутки к началу сообщения
-onMounted(() => {
-  if (props.message.role === 'model') {
-    // Используем nextTick, чтобы дождаться отрисовки markdown
-    nextTick(() => {
-      messageRef.value?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start'
-      });
-    });
-  }
-});
-
 const marked = new Marked(
     markedHighlight({
       langPrefix: 'hljs language-',
