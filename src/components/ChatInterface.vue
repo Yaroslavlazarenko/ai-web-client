@@ -85,20 +85,7 @@ const handleDelete = (messageId: string) => {
   const index = messages.value.findIndex(m => m.id === messageId);
   if (index === -1) return;
 
-  const msgToDelete = messages.value[index];
-
-  // Если удаляем сообщение пользователя, и за ним следует ответ модели - удаляем оба
-  if (msgToDelete.role === 'user') {
-    const nextMsg = messages.value[index + 1];
-    if (nextMsg && (nextMsg.role === 'model' || nextMsg.role === 'error')) {
-      messages.value.splice(index, 2);
-    } else {
-      messages.value.splice(index, 1);
-    }
-  } else {
-    // Если удаляем ответ модели - удаляем только его
-    messages.value.splice(index, 1);
-  }
+  messages.value.splice(index, 1);
 };
 </script>
 
