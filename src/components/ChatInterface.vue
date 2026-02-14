@@ -75,7 +75,6 @@ const handleEdit = async (messageId: string, newText: string) => {
   if (index === -1) return;
   messages.value[index].text = newText;
   messages.value = messages.value.slice(0, index + 1);
-  await executeRequest();
 };
 
 // 1. Новая логика удаления
