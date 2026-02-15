@@ -213,23 +213,61 @@ const ui = useUIStore(); // <--- Инит
 .token-counter {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.75rem;
-  background: #2f2f2f;
   padding: 4px 10px;
-  border-radius: 12px;
-  border: 1px solid #444;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  font-size: 0.75rem;
+  color: #888;
+  transition: all 0.2s ease;
 }
-
 .token-label {
   color: #777;
   font-weight: 500;
 }
 
 .token-value {
-  color: #4facfe;
+  color: #4facfe; /* Голубой */
   font-weight: 700;
-  font-family: monospace;
+  margin-left: 4px;
+  font-family: 'Fira Code', 'Cascadia Code', monospace;
+}
+
+.token-plus {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 5px;
+  background: rgba(16, 185, 129, 0.1); /* Очень слабый зеленый фон */
+  color: #10b981; /* Мягкий изумрудный цвет */
+  border-radius: 4px;
+  font-weight: 600;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.7rem;
+
+  /* Анимация появления */
+  animation: tokenPop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.token-plus::before {
+  content: '';
+  /* Можно добавить микро-иконку или оставить только текст */
+}
+
+@keyframes tokenPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.8) translateX(-5px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateX(0);
+  }
+}
+
+.token-counter:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
 .token-separator {
