@@ -217,6 +217,7 @@ const handleDelete = () => {
 }
 .text-block {
   flex: 1;
+  /* ВАЖНО: позволяет флекс-элементу сжиматься меньше размера контента */
   min-width: 0;
   position: relative;
 }
@@ -234,7 +235,12 @@ const handleDelete = () => {
   color: #e0e0e0;
   white-space: pre-wrap;
   font-size: 1rem;
+
+  /* РЕШЕНИЕ ПРОБЛЕМЫ: */
+  word-break: break-word;      /* Для старых браузеров */
+  overflow-wrap: anywhere;   /* Самый современный способ: разрывает слово в любом месте */
 }
+
 .sticky-actions-container {
   position: absolute;
   top: 0;

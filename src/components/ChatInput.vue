@@ -12,7 +12,7 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const adjustHeight = () => {
   if (!textareaRef.value) return;
   textareaRef.value.style.height = 'auto';
-  // Ограничиваем максимальную высоту (например, 200px), чтобы поле не уходило за экран
+  // Ограничиваем максимальную высоту (200px)
   const newHeight = Math.min(textareaRef.value.scrollHeight, 200);
   textareaRef.value.style.height = newHeight + 'px';
 };
@@ -30,11 +30,8 @@ const handleSend = () => {
   if (!trimmedText || chat.isGenerating) return;
 
   chat.sendMessage(trimmedText);
-
-  // Очищаем поле
   text.value = '';
 
-  // Сбрасываем высоту к начальной (rows="1") после очистки
   nextTick(() => {
     if (textareaRef.value) {
       textareaRef.value.style.height = 'auto';
@@ -43,10 +40,12 @@ const handleSend = () => {
 };
 
 /**
- * Обработка клавиш: Enter отправляет, Shift+Enter создает новую строку
+ * Обработка клавиш:
+ * Enter -> Перенос строки
+ * Ctrl + Enter (или Cmd + Enter) -> Отправка
  */
 const onKeydown = (e: KeyboardEvent) => {
-  if (e.key === 'Enter' && !e.shiftKey) {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
     handleSend();
   }
@@ -55,6 +54,8 @@ const onKeydown = (e: KeyboardEvent) => {
 
 <template>
   <div class="input-container">
+
+    <!-- 1. Область ввода текста -->
     <div class="input-box" :class="{ 'is-focused': text.length > 0 }">
       <textarea
           ref="textareaRef"
@@ -64,6 +65,11 @@ const onKeydown = (e: KeyboardEvent) => {
           :disabled="chat.isGenerating"
           rows="1"
       ></textarea>
+    </div>
+
+    <!-- 2. Нижняя панель (Дисклеймер слева, Кнопка справа) -->
+    <div class="controls-row">
+      <p class="info-text">Gemini can make mistakes. Check important info.</p>
 
       <button
           @click="handleSend"
@@ -71,19 +77,24 @@ const onKeydown = (e: KeyboardEvent) => {
           class="send-btn"
           :class="{ 'generating': chat.isGenerating }"
       >
-        <!-- Иконка стрелки (когда готов к отправке) -->
-        <svg v-if="!chat.isGenerating" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="12" y1="19" x2="12" y2="5"></line>
-          <polyline points="5 12 12 5 19 12"></polyline>
-        </svg>
+        <!-- Лоадер -->
+        <div v-if="chat.isGenerating" class="loader-wrapper">
+          <svg class="spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"></path>
+          </svg>
+        </div>
 
-        <!-- Иконка лоадера (когда идет генерация) -->
-        <svg v-else class="spinner" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"></path>
-        </svg>
+        <!-- Текст кнопки -->
+        <div v-else class="btn-content">
+          <span class="run-text">Run</span>
+          <div class="shortcut-keys">
+            <span class="key">Ctrl</span>
+            <span class="key icon">↵</span>
+          </div>
+        </div>
       </button>
     </div>
-    <p class="info-text">Gemini can make mistakes. Check important info.</p>
+
   </div>
 </template>
 
@@ -94,35 +105,34 @@ const onKeydown = (e: KeyboardEvent) => {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
+/* Стили текстового блока */
 .input-box {
   display: flex;
-  align-items: flex-end;
-  gap: 12px;
   background: #2f2f2f;
   border: 1px solid #424242;
-  border-radius: 16px;
-  padding: 10px 12px;
+  border-radius: 12px;
+  padding: 12px;
   transition: all 0.2s ease;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
 .input-box:focus-within {
-  border-color: #666;
+  border-color: #555;
   background: #353535;
 }
 
 textarea {
-  flex: 1;
+  width: 100%;
   background: transparent;
   border: none;
   color: #ececec;
   font-family: inherit;
   font-size: 1rem;
   line-height: 1.5;
-  padding: 8px 4px;
+  padding: 0;
   resize: none;
   outline: none;
   max-height: 200px;
@@ -133,41 +143,89 @@ textarea::placeholder {
   color: #8e8e8e;
 }
 
-textarea:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
+/* Нижняя панель */
+.controls-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 4px;
 }
 
+/* Дисклеймер */
+.info-text {
+  font-size: 0.75rem;
+  color: #666;
+  margin: 0;
+}
+
+/* Кнопка отправки */
 .send-btn {
-  width: 36px;
-  height: 36px;
+  height: 32px; /* Уменьшенная высота */
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
-  background: #fff;
-  color: #000;
-  border: none;
+  border-radius: 6px;
+
+  /* Темный фон вместо белого */
+  background: #2a2a2a;
+  border: 1px solid #444;
+  color: #ccc;
+
   cursor: pointer;
   transition: all 0.2s ease;
-  flex-shrink: 0;
-  margin-bottom: 2px;
+  padding: 0 10px;
+  font-size: 0.8rem;
 }
 
 .send-btn:hover:not(:disabled) {
-  background: #e0e0e0;
-  transform: scale(1.05);
+  background: #333;
+  border-color: #666;
+  color: #fff;
+  transform: translateY(-1px);
 }
 
 .send-btn:disabled {
-  background: #494949;
-  color: #2a2a2a;
+  background: #222;
+  border-color: #333;
+  color: #555;
   cursor: not-allowed;
 }
 
+/* Контент внутри кнопки */
+.btn-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.run-text {
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+/* Горячие клавиши */
+.shortcut-keys {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  opacity: 0.5;
+}
+
+.key {
+  font-size: 0.7rem;
+  font-family: monospace;
+}
+
+.key.icon {
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+/* Лоадер */
 .send-btn.generating {
-  background: transparent;
+  min-width: 60px;
   color: #4facfe;
+  border-color: #4facfe;
 }
 
 .spinner {
@@ -178,14 +236,7 @@ textarea:disabled {
   100% { transform: rotate(360deg); }
 }
 
-.info-text {
-  font-size: 0.75rem;
-  color: #666;
-  text-align: center;
-  margin: 0;
-}
-
-/* Кастомизация скроллбара внутри textarea */
+/* Скроллбар внутри textarea */
 textarea::-webkit-scrollbar {
   width: 5px;
 }
