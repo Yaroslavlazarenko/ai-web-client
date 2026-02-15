@@ -13,6 +13,8 @@ const THRESHOLD = 1000;
 const attachments = ref<Attachment[]>([]);
 const forceTextMode = ref(false);
 
+const debounceTimer = ref<ReturnType<typeof setTimeout> | null>(null);
+
 // Состояние для редактирования конкретного черновика
 const editingAttachmentId = ref<string | null>(null);
 const currentEditingDraft = computed(() =>
@@ -129,6 +131,23 @@ watch(text, (newVal) => {
   nextTick(adjustHeight);
 });
 
+watch([text, attachments], () => {
+  // Автоматическое превращение в файл
+  if (text.value.length > THRESHOLD && !forceTextMode.value) {
+    convertToAttachment();
+  }
+  nextTick(adjustHeight);
+
+  // Логика подсчета токенов
+  if (debounceTimer.value) clearTimeout(debounceTimer.value);
+
+  debounceTimer.value = setTimeout(() => {
+    // Вызываем экшен из стора для подсчета
+    chat.updatePromptTokens(text.value, attachments.value);
+  }, 500); // Задержка в 500ms
+
+}, { deep: true });
+
 const handleSend = () => {
   const trimmedText = text.value.trim();
   if ((!trimmedText && attachments.value.length === 0) || chat.isGenerating) return;
@@ -140,6 +159,7 @@ const handleSend = () => {
   forceTextMode.value = false;
   nextTick(adjustHeight);
 };
+
 
 const onKeydown = (e: KeyboardEvent) => {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {

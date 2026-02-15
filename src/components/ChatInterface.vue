@@ -24,6 +24,18 @@ const config = useConfigStore();
             {{ config.selectedModelId.replace('models/', '') || 'Select a model' }}
           </span>
         </div>
+
+        <!-- НОВЫЙ БЛОК: СЧЕТЧИК ТОКЕНОВ -->
+        <div class="token-counter">
+          <span class="token-label">Total:</span>
+          <span class="token-value total">{{ chat.totalSessionTokens }}</span>
+          <span class="token-separator">/</span>
+          <span class="token-label">Prompt:</span>
+          <span class="token-value">{{ chat.totalSessionPromptTokens }}</span>
+          <span class="token-separator">/</span>
+          <span class="token-label">Completion:</span>
+          <span class="token-value">{{ chat.totalSessionCompletionTokens }}</span>
+        </div>
       </div>
 
       <div class="header-right">
@@ -82,6 +94,12 @@ const config = useConfigStore();
   backdrop-filter: blur(10px);
   border-bottom: 1px solid #333;
   z-index: 10;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 16px; /* Добавляем отступ между элементами */
 }
 
 .model-badge {
@@ -155,7 +173,35 @@ const config = useConfigStore();
   text-align: center;
   margin: 0;
 }
+.token-counter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  background: #2f2f2f;
+  padding: 4px 10px;
+  border-radius: 12px;
+  border: 1px solid #444;
+}
 
+.token-label {
+  color: #777;
+  font-weight: 500;
+}
+
+.token-value {
+  color: #4facfe;
+  font-weight: 700;
+  font-family: monospace;
+}
+
+.token-separator {
+  color: #444;
+}
+.token-value.total {
+  color: #81c784; /* Зеленый цвет для общего количества */
+  font-weight: 700;
+}
 /* Стили для мобильных устройств (если нужно) */
 @media (max-width: 768px) {
   .chat-header {
