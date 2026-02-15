@@ -4,6 +4,10 @@ import { useAuthStore } from '../stores/auth';
 
 const API_BASE = import.meta.env.VITE_PROXY_API_BASE_URL;
 
+if (!API_BASE) {
+  console.error("Критическая ошибка: VITE_PROXY_API_BASE_URL не определена!");
+}
+
 interface WorkerStats {
   success: number;
   error: number;
@@ -35,6 +39,11 @@ const getHeaders = () => ({
 });
 
 async function fetchCookies() {
+  if (!API_BASE || API_BASE.includes('undefined')) {
+    console.error("Критическая ошибка: API_BASE не настроен. Проверьте сборку Docker.");
+    errorMsg.value = "Ошибка конфигурации API (URL не задан).";
+    return;
+  }
   if (!auth.apiKey) return;
   isLoading.value = true;
   errorMsg.value = '';
