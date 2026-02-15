@@ -3,7 +3,7 @@ import { ref, computed, watch } from 'vue';
 import { useAuthStore } from './auth';
 import { useConfigStore } from './config';
 import { generateResponse } from '../api/gemini';
-import type { Message, ChatSession } from '../types/chat';
+import type {Message, ChatSession, Attachment} from '../types/chat';
 import { renderMarkdown } from "../utils/markdown";
 
 const LS_SESSIONS_KEY = 'gemini_chat_sessions';
@@ -103,37 +103,32 @@ export const useChatStore = defineStore('chat', () => {
     /**
      * Отправка сообщения пользователем
      */
-    async function sendMessage(text: string) {
-        // Блокируем отправку только если В ЭТОМ чате уже идет генерация
-        if (!text.trim() || isGenerating.value) return;
+    async function sendMessage(text: string, attachments?: Attachment[]) {
+        if (!text.trim() && (!attachments || attachments.length === 0)) return;
+        if (isGenerating.value) return;
 
-        // Если чата нет, создаем
-        if (!currentSessionId.value) {
-            createNewChat();
-        }
-
-        // Фиксируем ID сессии на момент отправки
+        if (!currentSessionId.value) createNewChat();
         const sessionId = currentSessionId.value!;
         const session = sessions.value.find(s => s.id === sessionId);
-
         if (!session) return;
 
-        // Если это первое сообщение, меняем заголовок чата
+        // Формируем заголовок чата, если он пустой
         if (session.messages.length === 0) {
-            session.title = text.length > 30 ? text.substring(0, 30) + '...' : text;
+            const titleText = text || (attachments ? attachments[0].name : 'New Chat');
+            session.title = titleText.length > 30 ? titleText.substring(0, 30) + '...' : titleText;
         }
 
         const userMsg: Message = {
             id: crypto.randomUUID(),
             role: 'user',
             text,
+            attachments,
             timestamp: Date.now()
         };
 
         session.messages.push(userMsg);
-        session.lastMessageAt = Date.now();
 
-        // Запускаем процесс генерации для КОНКРЕТНОГО ID
+        // Для API: если есть вложения, мы добавляем их содержимое в контекст запроса
         await _executeAI(sessionId);
     }
 
@@ -143,25 +138,32 @@ export const useChatStore = defineStore('chat', () => {
      * даже если пользователь сменил вкладку.
      */
     async function _executeAI(targetSessionId: string) {
-        // Проверяем существование сессии
         const session = sessions.value.find(s => s.id === targetSessionId);
         if (!session) return;
 
-        // Ставим флаг занятости для этой сессии
         generatingSessionId.value = targetSessionId;
 
         try {
+            // Подготовка истории для API с учетом вложений
+            const historyForApi = session.messages.map(m => {
+                let fullText = m.text;
+                if (m.attachments) {
+                    m.attachments.forEach(a => {
+                        fullText += `\n\n[Attached File: ${a.name}]\n${a.content}`;
+                    });
+                }
+                return { ...m, text: fullText };
+            });
+
             const responseText = await generateResponse(
                 auth.apiKey,
                 auth.baseUrl,
-                session.messages, // Передаем историю конкретной сессии
+                historyForApi,
                 config.selectedModelId,
                 config.systemPrompt
             );
 
-            // Снова ищем сессию (на случай реактивных изменений массива)
             const targetSession = sessions.value.find(s => s.id === targetSessionId);
-
             if (targetSession) {
                 targetSession.messages.push({
                     id: crypto.randomUUID(),
@@ -170,7 +172,6 @@ export const useChatStore = defineStore('chat', () => {
                     html: renderMarkdown(responseText),
                     timestamp: Date.now()
                 });
-                targetSession.lastMessageAt = Date.now();
             }
         } catch (error: any) {
             const targetSession = sessions.value.find(s => s.id === targetSessionId);
@@ -217,25 +218,57 @@ export const useChatStore = defineStore('chat', () => {
         }
     }
 
-    function editMessage(messageId: string, newText: string) {
+    /**
+     * Редактирование сообщения.
+     * @param messageId - ID сообщения
+     * @param newText - Новый текст
+     * @param clearAttachments - Если true, вложения будут удалены (используется для превращения файла в текст)
+     */
+    function editMessage(messageId: string, newText: string, clearAttachments: boolean = false) {
         if (!currentSession.value) return;
 
         const sessionId = currentSession.value.id;
         const index = currentSession.value.messages.findIndex(m => m.id === messageId);
 
         if (index !== -1) {
-            currentSession.value.messages[index].text = newText;
+            const message = currentSession.value.messages[index];
 
-            // Если правим ответ модели — обновляем HTML
-            if (currentSession.value.messages[index].role === 'model') {
-                currentSession.value.messages[index].html = renderMarkdown(newText);
+            // Обновляем текст
+            message.text = newText;
+
+            // Если передан флаг очистки — удаляем вложения
+            if (clearAttachments) {
+                message.attachments = [];
             }
 
-            // Если правим своё сообщение — обрезаем всё, что после, и генерируем заново
-            if (currentSession.value.messages[index].role === 'user') {
+            // Если правим ответ модели — просто перерендериваем Markdown
+            if (message.role === 'model') {
+                message.html = renderMarkdown(newText);
+            }
+
+            /**
+             * Если правим своё (user) сообщение:
+             * 1. Удаляем все последующие сообщения (так как контекст изменился)
+             * 2. Запускаем генерацию заново
+             */
+            if (message.role === 'user') {
                 currentSession.value.messages = currentSession.value.messages.slice(0, index + 1);
                 _executeAI(sessionId);
             }
+        }
+    }
+
+    function updateAttachment(messageId: string, attachmentId: string, newContent: string) {
+        const session = sessions.value.find(s => s.id === currentSessionId.value);
+        if (!session) return;
+
+        const message = session.messages.find(m => m.id === messageId);
+        if (!message || !message.attachments) return;
+
+        const attachment = message.attachments.find(a => a.id === attachmentId);
+        if (attachment) {
+            attachment.content = newContent;
+            // LocalStorage обновится автоматически благодаря watch(sessions)
         }
     }
 
@@ -267,6 +300,7 @@ export const useChatStore = defineStore('chat', () => {
         retry,
         editMessage,
         deleteMessage,
-        clearChat
+        clearChat,
+        updateAttachment
     };
 });

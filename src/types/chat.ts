@@ -1,12 +1,20 @@
 // src/types/chat.ts
 export type Role = 'user' | 'model' | 'error';
 
+export interface Attachment {
+    id: string;
+    name: string;
+    content: string;
+    type: 'text-file';
+}
+
 export interface Message {
     id: string;
     role: Role;
     text: string;
     html?: string;
     timestamp: number;
+    attachments?: Attachment[]; // Новое поле
 }
 
 export interface ChatSession {
