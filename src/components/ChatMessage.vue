@@ -7,7 +7,10 @@ import type {Attachment, Message} from '../types/chat';
 
 import FileEditorModal from './FileEditorModal.vue';
 
-const props = defineProps<{ message: Message }>();
+const props = defineProps<{
+  message: Message;
+  dataMessageId: string;
+}>();
 const chat = useChatStore();
 
 // --- Состояние для редактирования сообщения ---
@@ -126,7 +129,11 @@ const handleDelete = () => {
 </script>
 
 <template>
-  <div class="message-wrapper" :class="[message.role, { 'is-editing': isEditing }]">
+  <div
+      class="message-wrapper"
+      :class="[message.role, { 'is-editing': isEditing }]"
+      :data-message-id="dataMessageId"
+  >
     <div class="message-content" @click="handleContentClick">
 
       <div class="avatar-container">
