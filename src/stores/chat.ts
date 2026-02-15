@@ -229,7 +229,17 @@ export const useChatStore = defineStore('chat', () => {
         const index = currentSession.value.messages.findIndex(m => m.id === messageId);
         if (index === -1) return;
 
-        currentSession.value.messages.splice(index); // Удаляем все сообщения после выбранного
+        const message = currentSession.value.messages[index];
+
+        if (message.role === 'user') {
+            // Если ретрай на сообщении пользователя:
+            // Оставляем это сообщение, но удаляем всё, что было ПОСЛЕ него (старый ответ модели)
+            currentSession.value.messages.splice(index + 1);
+        } else {
+            // Если ретрай на ответе модели (или ошибке):
+            // Удаляем это сообщение и пробуем сгенерировать заново на основе предыдущего контекста
+            currentSession.value.messages.splice(index);
+        }
 
         updateSessionTokens().then(() => {
             _executeAI(sessionId);
@@ -238,22 +248,23 @@ export const useChatStore = defineStore('chat', () => {
 
     function editMessage(messageId: string, newText: string, clearAttachments: boolean = false) {
         if (!currentSession.value) return;
-        const sessionId = currentSession.value.id;
+
         const index = currentSession.value.messages.findIndex(m => m.id === messageId);
         if (index !== -1) {
             const message = currentSession.value.messages[index];
+
+            // 1. Обновляем текст
             message.text = newText;
+
+            // 2. Если нужно очистить вложения
             if (clearAttachments) message.attachments = [];
 
+            // 3. Если это сообщение модели, обновляем и HTML представление
             if (message.role === 'model') {
                 message.html = renderMarkdown(newText);
             }
-            // Удаляем все последующие сообщения и запускаем генерацию заново
-            currentSession.value.messages.splice(index + 1);
 
-            updateSessionTokens().then(() => {
-                _executeAI(sessionId);
-            });
+            updateSessionTokens();
         }
     }
 
