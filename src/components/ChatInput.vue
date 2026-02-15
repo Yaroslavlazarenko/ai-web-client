@@ -3,6 +3,7 @@ import { ref, watch, nextTick, computed } from 'vue';
 import { useChatStore } from '../stores/chat';
 import type { Attachment } from '../types/chat';
 import FileEditorModal from './FileEditorModal.vue';
+import FilePreview from './FilePreview.vue'; // <--- ИМПОРТ НОВОГО КОМПОНЕНТА
 
 const chat = useChatStore();
 const text = ref('');
@@ -51,19 +52,16 @@ const handlePaste = async (e: ClipboardEvent) => {
   if (!items) return;
 
   for (const item of Array.from(items)) {
-    // Проверяем, является ли вставленный объект изображением
     if (item.type.startsWith('image/')) {
       const file = item.getAsFile();
       if (file) {
-        e.preventDefault(); // Предотвращаем вставку текста, если это файл
+        e.preventDefault();
         processImageFile(file);
       }
     }
-    // Если это текст, браузер вставит его сам в textarea по умолчанию
   }
 };
 
-// Автоматическое превращение длинного текста в файл
 const convertToAttachment = () => {
   if (text.value.length <= THRESHOLD) return;
 
@@ -80,7 +78,6 @@ const convertToAttachment = () => {
   nextTick(adjustHeight);
 };
 
-// Загрузка файлов (картинки и текст)
 const handleFileUpload = async (e: Event) => {
   const files = (e.target as HTMLInputElement).files;
   if (!files) return;
@@ -101,7 +98,6 @@ const handleFileUpload = async (e: Event) => {
   if (fileInputRef.value) fileInputRef.value.value = '';
 };
 
-// Разворачивание файла обратно в текстовое поле
 const expandToText = async (id: string) => {
   const index = attachments.value.findIndex(a => a.id === id);
   if (index === -1) return;
@@ -132,19 +128,16 @@ watch(text, (newVal) => {
 });
 
 watch([text, attachments], () => {
-  // Автоматическое превращение в файл
   if (text.value.length > THRESHOLD && !forceTextMode.value) {
     convertToAttachment();
   }
   nextTick(adjustHeight);
 
-  // Логика подсчета токенов
   if (debounceTimer.value) clearTimeout(debounceTimer.value);
 
   debounceTimer.value = setTimeout(() => {
-    // Вызываем экшен из стора для подсчета
     chat.updatePromptTokens(text.value, attachments.value);
-  }, 500); // Задержка в 500ms
+  }, 500);
 
 }, { deep: true });
 
@@ -171,54 +164,18 @@ const onKeydown = (e: KeyboardEvent) => {
 
 <template>
   <div class="input-container">
-    <!-- Сетка вложений -->
+
+    <!-- Сетка вложений: ИСПОЛЬЗУЕМ НОВЫЙ КОМПОНЕНТ -->
     <div v-if="attachments.length > 0" class="attachments-preview-grid">
-      <div
+      <FilePreview
           v-for="file in attachments"
           :key="file.id"
-          class="file-chip"
-          :class="{ 'is-image': file.type === 'image' }"
-      >
-        <!-- Превью для изображений -->
-        <div v-if="file.type === 'image'" class="image-preview">
-          <img :src="file.url" alt="preview" />
-        </div>
-
-        <!-- Иконка для текстовых файлов -->
-        <div v-else class="file-icon-box">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
-          </svg>
-        </div>
-
-        <div class="file-info">
-          <span class="file-name">{{ file.name }}</span>
-          <span class="file-size">{{ (file.content.length / 1024).toFixed(1) }} KB</span>
-        </div>
-
-        <div class="file-actions">
-          <!-- Редактировать (только для текста) -->
-          <button v-if="file.type === 'text-file'" @click="editingAttachmentId = file.id" class="chip-btn" title="Edit content">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-            </svg>
-          </button>
-
-          <!-- Развернуть в текст (только для текста) -->
-          <button v-if="file.type === 'text-file'" @click="expandToText(file.id)" class="chip-btn" title="Expand to text">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
-            </svg>
-          </button>
-
-          <!-- Удалить (для всех) -->
-          <button @click="removeAttachment(file.id)" class="chip-btn delete" title="Remove">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          </button>
-        </div>
-      </div>
+          :file="file"
+          mode="draft"
+          @remove="removeAttachment"
+          @expand="expandToText"
+          @edit="(f) => editingAttachmentId = f.id"
+      />
     </div>
 
     <!-- Область ввода -->
@@ -250,7 +207,7 @@ const onKeydown = (e: KeyboardEvent) => {
     </div>
 
     <div class="controls-row">
-      <p class="info-text">{{ attachments.length }} files attached.</p>
+      <p class="info-text">{{ attachments.length > 0 ? `${attachments.length} files attached` : '' }}</p>
       <button
           @click="handleSend"
           :disabled="(!text.trim() && attachments.length === 0) || chat.isGenerating"
@@ -280,7 +237,8 @@ const onKeydown = (e: KeyboardEvent) => {
 </template>
 
 <style scoped>
-/* --- ГЛАВНЫЙ КОНТЕЙНЕР --- */
+/* УБРАНЫ СТИЛИ .file-chip и вложенные в него */
+
 .input-container {
   width: 100%;
   max-width: 800px;
@@ -291,125 +249,11 @@ const onKeydown = (e: KeyboardEvent) => {
   position: relative;
 }
 
-/* --- СЕТКА ВЛОЖЕНИЙ (ФАЙЛЫ И ФОТО) --- */
 .attachments-preview-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   padding: 4px 0;
-}
-
-.file-chip {
-  display: flex;
-  align-items: center;
-  background: #2a2a2a;
-  border: 1px solid #3d3d3d;
-  padding: 6px 10px;
-  border-radius: 10px;
-  gap: 10px;
-  height: 48px;
-  transition: all 0.2s ease;
-  animation: slideIn 0.2s ease-out;
-}
-
-.file-chip:hover {
-  border-color: #555;
-  background: #323232;
-}
-
-@keyframes slideIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-/* Специфичные стили для картинок */
-.file-chip.is-image {
-  padding: 4px 10px 4px 4px;
-}
-
-.image-preview {
-  width: 40px;
-  height: 40px;
-  border-radius: 6px;
-  overflow: hidden;
-  flex-shrink: 0;
-  border: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.image-preview img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-/* Иконка текстового файла */
-.file-icon-box {
-  background: #4facfe;
-  color: #fff;
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.file-info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 2px;
-}
-
-.file-name {
-  font-size: 0.8rem;
-  color: #efefef;
-  font-weight: 500;
-  max-width: 140px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.file-size {
-  font-size: 0.65rem;
-  color: #777;
-}
-
-/* Кнопки действий внутри чипа (появляются при наведении) */
-.file-actions {
-  display: flex;
-  gap: 4px;
-  border-left: 1px solid #444;
-  padding-left: 8px;
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
-.file-chip:hover .file-actions {
-  opacity: 1;
-}
-
-.chip-btn {
-  background: transparent;
-  border: none;
-  color: #888;
-  cursor: pointer;
-  padding: 5px;
-  border-radius: 6px;
-  display: flex;
-  transition: all 0.2s;
-}
-
-.chip-btn:hover {
-  background: #444;
-  color: #fff;
-}
-
-.chip-btn.delete:hover {
-  background: rgba(255, 107, 107, 0.15);
-  color: #ff6b6b;
 }
 
 /* --- ОБЛАСТЬ ВВОДА (TEXTAREA + PAPERCLIP) --- */
@@ -435,7 +279,7 @@ const onKeydown = (e: KeyboardEvent) => {
   border: none;
   color: #888;
   cursor: pointer;
-  padding: 0 12px 4px 0; /* Выравнивание по нижней линии текста */
+  padding: 0 12px 4px 0;
   display: flex;
   transition: color 0.2s;
 }
@@ -476,6 +320,7 @@ textarea::placeholder {
   font-size: 0.75rem;
   color: #555;
   font-weight: 500;
+  height: 1rem; /* Фикс скачков высоты */
 }
 
 /* --- КНОПКА ОТПРАВКИ (RUN) --- */
@@ -493,7 +338,6 @@ textarea::placeholder {
   color: #888;
 }
 
-/* Состояние: когда можно отправлять */
 .send-btn:not(:disabled) {
   background: #ececec;
   border-color: #fff;
@@ -510,7 +354,6 @@ textarea::placeholder {
   transform: translateY(0);
 }
 
-/* Состояние: идет генерация */
 .send-btn.generating {
   background: transparent !important;
   border-color: #4facfe !important;
@@ -537,7 +380,6 @@ textarea::placeholder {
   letter-spacing: 0.2px;
 }
 
-/* Хоткеи (Ctrl + Enter) */
 .shortcut-keys {
   display: flex;
   align-items: center;
@@ -564,7 +406,6 @@ textarea::placeholder {
   font-size: 0.85rem;
 }
 
-/* --- ЛОАДЕР --- */
 .spinner {
   animation: rotate 1.5s linear infinite;
 }
@@ -573,7 +414,6 @@ textarea::placeholder {
   100% { transform: rotate(360deg); }
 }
 
-/* Кастомизация скроллбара внутри textarea */
 textarea::-webkit-scrollbar {
   width: 5px;
 }

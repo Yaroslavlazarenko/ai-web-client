@@ -6,6 +6,7 @@ import { useChatStore } from '../stores/chat';
 import type { Attachment, Message } from '../types/chat';
 
 import FileEditorModal from './FileEditorModal.vue';
+import FilePreview from './FilePreview.vue'; // <--- ИМПОРТ НОВОГО КОМПОНЕНТА
 
 const props = defineProps<{
   message: Message;
@@ -22,7 +23,6 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const viewingFile = ref<Attachment | null>(null); // Для просмотра (read-only) текстовых файлов
 const fullScreenImage = ref<Attachment | null>(null); // Для полноэкранного просмотра изображений
 
-// Функция для закрытия лайтбокса с изображением
 const closeImage = () => {
   fullScreenImage.value = null;
 };
@@ -33,15 +33,15 @@ const currentEditingFile = computed(() =>
     props.message.attachments?.find(a => a.id === editingFileId.value)
 );
 
-// --- НОВОЕ СОСТОЯНИЕ ДЛЯ ПОДТВЕРЖДЕНИЯ УДАЛЕНИЯ ФАЙЛА (в виде всплывающей кнопки) ---
-const confirmingDeleteFileId = ref<string | null>(null);
-let fileDeleteTimeout: ReturnType<typeof setTimeout> | null = null;
-
 // --- Функции управления файлами ---
 
-const viewImage = (file: Attachment) => {
-  fullScreenImage.value = file;
-};
+const handleViewFile = (file: Attachment) => {
+  if (file.type === 'image') {
+    fullScreenImage.value = file;
+  } else {
+    viewingFile.value = file;
+  }
+}
 
 // Открыть редактор (для текстовых файлов)
 const openFileEditor = (file: Attachment) => {
@@ -60,21 +60,8 @@ const saveFileChanges = async () => {
   editingFileId.value = null;
 };
 
-// ИЗМЕНЕННАЯ ЛОГИКА: Показывает кнопку подтверждения или выполняет удаление
 const removeFile = async (fileId: string) => {
-  if (confirmingDeleteFileId.value === fileId) {
-    // Второй клик: подтверждение удаления
-    if (fileDeleteTimeout) clearTimeout(fileDeleteTimeout);
-    await chat.deleteAttachment(props.message.id, fileId);
-    confirmingDeleteFileId.value = null;
-  } else {
-    // Первый клик: показываем кнопку подтверждения
-    confirmingDeleteFileId.value = fileId;
-    if (fileDeleteTimeout) clearTimeout(fileDeleteTimeout);
-    fileDeleteTimeout = setTimeout(() => {
-      confirmingDeleteFileId.value = null; // Автоматически скрываем через 3 секунды
-    }, 3000);
-  }
+  await chat.deleteAttachment(props.message.id, fileId);
 };
 
 // --- Остальная логика сообщения ---
@@ -181,60 +168,17 @@ const handleDelete = () => {
           <div v-if="message.role === 'model'" class="markdown-body" v-html="message.html"></div>
           <div v-else class="user-text">{{ message.text }}</div>
 
-          <!-- СПИСОК ВЛОЖЕНИЙ -->
+          <!-- СПИСОК ВЛОЖЕНИЙ: ИСПОЛЬЗУЕМ НОВЫЙ КОМПОНЕНТ -->
           <div v-if="message.attachments && message.attachments.length > 0" class="attachments-list">
-            <div v-for="file in message.attachments" :key="file.id" class="message-file-card">
-              <div class="file-main">
-                <div class="f-icon-box" :class="{ 'is-image': file.type === 'image' }" @click="file.type === 'image' && viewImage(file)">
-                  <img v-if="file.type === 'image'" :src="`data:${file.mimeType};base64,${file.content}`" class="mini-preview"/>
-                  <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline>
-                  </svg>
-                </div>
-
-                <div class="f-details">
-                  <span class="f-name">{{ file.name }}</span>
-                  <span class="f-sub">{{ file.type === 'image' ? 'Image' : 'File' }} • {{ (file.content.length * 0.75 / 1024).toFixed(1) }} KB</span>
-                </div>
-              </div>
-
-              <!-- КНОПКИ УПРАВЛЕНИЯ ФАЙЛОМ -->
-              <div class="f-btns">
-                <!-- Просмотр -->
-                <button class="f-action-icon" @click="file.type === 'image' ? viewImage(file) : viewingFile = file" title="View">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
-                  </svg>
-                </button>
-
-                <!-- Редактировать (только текстовые файлы) -->
-                <button v-if="file.type !== 'image'" class="f-action-icon" @click="openFileEditor(file)" title="Edit content">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                  </svg>
-                </button>
-
-                <!-- Удалить файл -->
-                <div class="delete-action-group">
-                  <button class="f-action-icon delete" @click.stop="removeFile(file.id)" title="Remove file">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-                    </svg>
-                  </button>
-
-                  <!-- Кнопка подтверждения удаления (появляется при первом клике) -->
-                  <Transition name="fade-in-right">
-                    <button
-                        v-if="confirmingDeleteFileId === file.id"
-                        class="confirm-delete-popover-btn"
-                        @click.stop="removeFile(file.id)"
-                    >
-                      Confirm
-                    </button>
-                  </Transition>
-                </div>
-              </div>
-            </div>
+            <FilePreview
+                v-for="file in message.attachments"
+                :key="file.id"
+                :file="file"
+                mode="message"
+                @view="handleViewFile"
+                @edit="openFileEditor"
+                @remove="removeFile"
+            />
           </div>
         </div>
       </div>
@@ -287,122 +231,13 @@ const handleDelete = () => {
 
 
 <style scoped>
-.message-file-card {
+/* УБРАНЫ ДУБЛИРУЮЩИЕСЯ СТИЛИ ВЛОЖЕНИЙ (.message-file-card, .f-btns и т.д.) */
+
+.attachments-list {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: #252525;
-  border: 1px solid #333;
-  padding: 8px 12px; /* Чуть компактнее отступы */
-  border-radius: 10px;
-  max-width: 400px; /* Ограничиваем ширину карточки */
-  transition: all 0.2s ease;
-}
-
-.f-action-icon {
-  background: transparent;
-  border: 1px solid transparent;
-  color: #888;
-  cursor: pointer;
-  padding: 6px;
-  border-radius: 6px;
-  display: flex;
-  transition: all 0.2s;
-}
-
-.f-action-icon:hover {
-  background: #333;
-  color: #fff;
-  border-color: #444;
-}
-
-.f-action-icon.delete:hover {
-  background: rgba(255, 107, 107, 0.1);
-  color: #ff6b6b;
-  border-color: rgba(255, 107, 107, 0.3);
-}
-
-.f-icon-box {
-  width: 40px; /* Фиксированный размер квадрата */
-  height: 40px;
-  background: #333;
-  color: #4facfe;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  overflow: hidden; /* Чтобы картинка не вылезала */
-  border: 1px solid transparent;
-}
-
-.f-icon-box.is-image {
-  cursor: zoom-in;
-  border-color: #444;
-}
-
-.f-icon-box.is-image:hover {
-  border-color: #4facfe;
-}
-
-.mini-preview {
-  width: 100%;
-  height: 100%;
-  object-fit: cover; /* Заполняет квадрат без искажений */
-}
-
-.f-details {
-  display: flex;
-  flex-direction: column;
-  margin-left: 12px;
-  min-width: 0;
-}
-
-.f-name {
-  font-size: 0.85rem;
-  color: #eee;
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.f-sub {
-  font-size: 0.7rem;
-  color: #777;
-}
-
-/* Кнопки появляются плавно при наведении на карточку */
-.f-btns {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-
-.message-file-card:hover .f-btns {
-  opacity: 1;
-}
-
-.f-view-btn {
-  background: #333;
-  border: 1px solid #444;
-  color: #ddd;
-  padding: 4px 8px;
-  border-radius: 4px;
-  font-size: 0.7rem;
-  cursor: pointer;
-}
-
-.f-view-btn:hover {
-  background: #4facfe;
-  border-color: #4facfe;
-  color: white;
-}
-
-.image-attachment-item:hover .image-overlay {
-  opacity: 1;
+  flex-direction: column; /* В сообщениях файлы идут списком, в инпуте - сеткой (контролируется родителем) */
+  gap: 8px;
+  margin-top: 14px;
 }
 
 /* Лайтбокс (Full Screen) */
@@ -454,27 +289,7 @@ const handleDelete = () => {
 .fade-enter-from, .fade-leave-to {
   opacity: 0;
 }
-.message-image-container {
-  margin-top: 10px;
-  max-width: 100%;
-}
-.message-img {
-  max-width: 400px;
-  max-height: 300px;
-  border-radius: 12px;
-  border: 1px solid #333;
-  cursor: zoom-in;
-  transition: transform 0.2s;
-}
-.message-img:hover {
-  transform: scale(1.02);
-}
-.img-caption {
-  display: block;
-  font-size: 0.7rem;
-  color: #666;
-  margin-top: 4px;
-}
+
 /* --- ОБЩАЯ СТРУКТУРА СООБЩЕНИЯ --- */
 .message-wrapper {
   width: 100%;
@@ -486,7 +301,7 @@ const handleDelete = () => {
 }
 
 .message-wrapper.user {
-  background: rgba(255, 255, 255, 0.02); /* Легкий фон для сообщений пользователя */
+  background: rgba(255, 255, 255, 0.02);
 }
 
 .message-wrapper.error {
@@ -515,7 +330,7 @@ const handleDelete = () => {
   align-items: center;
   justify-content: center;
   position: sticky;
-  top: 10px; /* Аватар остается сверху при прокрутке длинного сообщения */
+  top: 10px;
   background: #333;
   color: #aaa;
 }
@@ -534,7 +349,7 @@ const handleDelete = () => {
 /* --- ТЕКСТОВЫЙ БЛОК --- */
 .text-block {
   flex: 1;
-  min-width: 0; /* Важно для корректного переноса длинных слов */
+  min-width: 0;
   position: relative;
 }
 
@@ -556,7 +371,7 @@ const handleDelete = () => {
   white-space: pre-wrap;
   font-size: 1rem;
   word-break: break-word;
-  overflow-wrap: anywhere; /* Разрывает аномально длинные строки/ссылки */
+  overflow-wrap: anywhere;
 }
 
 /* --- КНОПКИ ДЕЙСТВИЙ (ПРИ НАВЕДЕНИИ) --- */
@@ -565,7 +380,7 @@ const handleDelete = () => {
   top: 0;
   right: 0;
   height: 100%;
-  pointer-events: none; /* Чтобы контейнер не мешал выделять текст */
+  pointer-events: none;
   z-index: 5;
 }
 
@@ -577,7 +392,7 @@ const handleDelete = () => {
   padding: 0 0 8px 20px;
   opacity: 0;
   transition: opacity 0.2s ease;
-  pointer-events: auto; /* Возвращаем кликабельность кнопкам */
+  pointer-events: auto;
 }
 
 .message-wrapper:hover .action-buttons {
@@ -587,7 +402,7 @@ const handleDelete = () => {
 .action-btn {
   background: #2a2a2a;
   border: 1px solid #444;
-  color: #aaa; /* Светло-серый цвет для иконок по умолчанию */
+  color: #aaa;
   padding: 6px;
   border-radius: 6px;
   cursor: pointer;
@@ -597,183 +412,6 @@ const handleDelete = () => {
   transition: all 0.2s;
 }
 
-.f-action-icon {
-  background: transparent;
-  border: 1px solid transparent;
-  color: #888;
-  cursor: pointer;
-  padding: 6px;
-  border-radius: 6px;
-  display: flex;
-  transition: all 0.2s;
-}
-
-.f-action-icon:hover {
-  background: #333;
-  color: #fff;
-  border-color: #444;
-}
-
-.f-action-icon.delete:hover {
-  background: rgba(255, 107, 107, 0.1);
-  color: #ff6b6b;
-  border-color: rgba(255, 107, 107, 0.3);
-}
-
-.f-action-icon {
-  background: transparent;
-  border: 1px solid transparent;
-  color: #888;
-  cursor: pointer;
-  padding: 6px;
-  border-radius: 6px;
-  display: flex;
-  transition: all 0.2s;
-}
-
-.f-action-icon:hover {
-  background: #333;
-  color: #fff;
-  border-color: #444;
-}
-
-.f-action-icon.delete:hover {
-  background: rgba(255, 107, 107, 0.1);
-  color: #ff6b6b;
-  border-color: rgba(255, 107, 107, 0.3);
-}
-
-/* НОВЫЕ СТИЛИ ДЛЯ ВСПЛЫВАЮЩЕЙ КНОПКИ ПОДТВЕРЖДЕНИЯ УДАЛЕНИЯ */
-.delete-action-group {
-  position: relative; /* Для позиционирования confirm-кнопки */
-  display: flex; /* Чтобы кнопки были в ряд */
-  align-items: center;
-}
-
-.confirm-delete-popover-btn {
-  position: absolute;
-  right: calc(100% + 8px); /* Смещаем влево от кнопки удаления */
-  top: 50%;
-  transform: translateY(-50%);
-  background: #ff6b6b;
-  color: #fff;
-  border: none;
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap; /* Не переносить текст */
-  box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-  z-index: 1; /* Чтобы была над другими элементами */
-}
-
-.confirm-delete-popover-btn:hover {
-  background: #e05252;
-}
-
-/* Анимация появления для кнопки подтверждения */
-.fade-in-right-enter-active, .fade-in-right-leave-active {
-  transition: all 0.2s ease-out;
-}
-.fade-in-right-enter-from, .fade-in-right-leave-to {
-  opacity: 0;
-  transform: translateY(-50%) translateX(10px);
-}
-
-.confirm-modal-content {
-  background: #1e1e1e;
-  width: 100%;
-  max-width: 450px;
-  border-radius: 16px;
-  border: 1px solid #333;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.6);
-  animation: modalIn 0.3s ease-out;
-}
-
-@keyframes modalIn {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.confirm-modal-header {
-  padding: 16px 24px;
-  background: #252525;
-  border-bottom: 1px solid #333;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.confirm-modal-header h3 {
-  margin: 0;
-  font-size: 1rem;
-  color: #fff;
-  font-weight: 600;
-}
-
-.confirm-modal-body {
-  padding: 24px;
-  background: #171717;
-  color: #d1d1d1;
-  font-size: 0.95rem;
-  line-height: 1.6;
-}
-
-.confirm-modal-body p {
-  margin: 0 0 10px;
-}
-
-.confirm-modal-body .hint {
-  font-size: 0.8rem;
-  color: #666;
-}
-
-.confirm-modal-footer {
-  padding: 16px 24px;
-  background: #252525;
-  border-top: 1px solid #333;
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-}
-
-.confirm-cancel-btn {
-  background: transparent;
-  border: 1px solid #444;
-  color: #888;
-  padding: 8px 16px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-weight: 500;
-  transition: all 0.2s;
-}
-
-.confirm-cancel-btn:hover {
-  background: #333;
-  color: #fff;
-  border-color: #555;
-}
-
-.confirm-delete-btn {
-  background: #ff6b6b;
-  color: #fff;
-  border: none;
-  padding: 8px 16px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-weight: 600;
-  transition: all 0.2s;
-}
-
-.confirm-delete-btn:hover {
-  background: #e05252;
-  transform: translateY(-1px);
-}
-
 .action-btn svg {
   stroke: currentColor;
   fill: none;
@@ -781,14 +419,13 @@ const handleDelete = () => {
 }
 
 .action-btn:hover:not(:disabled) {
-  color: #fff; /* Белый при наведении */
+  color: #fff;
   border-color: #666;
   background: #333;
 }
 
-
 .action-btn.delete-btn:hover {
-  color: #ff6b6b; /* Красный для корзины */
+  color: #ff6b6b;
   border-color: #ff6b6b;
 }
 
@@ -845,7 +482,7 @@ const handleDelete = () => {
   cursor: pointer;
 }
 
-/* --- MARKDOWN И КНИГА СТИЛЕЙ ТЕКСТА --- */
+/* --- MARKDOWN --- */
 .markdown-body {
   font-size: 1rem;
   line-height: 1.7;
@@ -867,7 +504,7 @@ const handleDelete = () => {
   font-size: 0.9em;
 }
 
-/* Блоки кода (Fence) */
+/* Блоки кода */
 :deep(.code-wrapper) {
   position: relative;
   background: #0d1117;
@@ -907,114 +544,6 @@ const handleDelete = () => {
   color: #3fb950;
 }
 
-/* --- ВЛОЖЕНИЯ (КАРТОЧКИ ФАЙЛОВ) --- */
-.attachments-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.message-file-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: #252525;
-  border: 1px solid #333;
-  padding: 10px 14px;
-  border-radius: 12px;
-  max-width: 450px;
-  transition: all 0.2s ease;
-}
-
-.message-file-card:hover {
-  border-color: #444;
-  background: #2a2a2a;
-}
-
-.file-main {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.f-icon-box {
-  background: #333;
-  color: #4facfe;
-  padding: 8px;
-  border-radius: 8px;
-  display: flex;
-}
-
-.f-details {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.f-name {
-  font-size: 0.85rem;
-  color: #eee;
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.f-sub {
-  font-size: 0.7rem;
-  color: #666;
-}
-
-.f-btns {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  /* Скрываем кнопки управления в чате */
-  opacity: 0;
-  transform: translateX(10px);
-  transition: all 0.2s ease;
-  pointer-events: none;
-}
-
-.message-file-card:hover .f-btns {
-  opacity: 1;
-  transform: translateX(0);
-  pointer-events: auto;
-}
-
-.f-view-btn {
-  background: #333;
-  border: 1px solid #444;
-  color: #ddd;
-  padding: 5px 10px;
-  border-radius: 6px;
-  font-size: 0.75rem;
-  cursor: pointer;
-  font-weight: 500;
-  transition: all 0.2s;
-}
-
-.f-view-btn:hover {
-  background: #4facfe;
-  border-color: #4facfe;
-  color: #fff;
-}
-.f-action-icon {
-  background: transparent;
-  border: none;
-  color: #666;
-  cursor: pointer;
-  padding: 4px;
-  display: flex;
-  transition: color 0.2s;
-}
-
-.f-action-icon:hover {
-  color: #4facfe;
-}
 /* --- МОДАЛЬНОЕ ОКНО ПРОСМОТРА --- */
 .file-modal-overlay {
   position: fixed;
