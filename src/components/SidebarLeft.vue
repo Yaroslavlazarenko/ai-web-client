@@ -2,9 +2,11 @@
 import { useRouter, useRoute } from 'vue-router'; // 1. Импорт роутера
 import { useChatStore } from '../stores/chat';
 import { useAuthStore } from '../stores/auth';
+import { useUIStore } from '../stores/ui';
 
 const chat = useChatStore();
 const auth = useAuthStore();
+const ui = useUIStore();
 const router = useRouter(); // 2. Инициализация
 const route = useRoute();
 
@@ -13,11 +15,9 @@ const route = useRoute();
  */
 const handleNewChat = () => {
   chat.createNewChat();
-
-  // Если мы не на странице чата (например, в Cookies), переходим туда
-  if (route.name !== 'chat') {
-    router.push({ name: 'chat' });
-  }
+  if (route.name !== 'chat') router.push({ name: 'chat' });
+  // Опционально: закрывать меню после создания чата на мобильном
+  if (window.innerWidth < 768) ui.closeAll();
 };
 
 /**
@@ -25,11 +25,9 @@ const handleNewChat = () => {
  */
 const handleSessionClick = (sessionId: string) => {
   chat.switchSession(sessionId);
-
-  // Если мы сейчас в настройках/куки, возвращаемся в чат
-  if (route.name !== 'chat') {
-    router.push({ name: 'chat' });
-  }
+  if (route.name !== 'chat') router.push({ name: 'chat' });
+  // Опционально: закрывать меню при выборе чата на мобильном (удобно)
+  if (window.innerWidth < 768) ui.closeAll();
 };
 
 /**
@@ -67,6 +65,16 @@ const handleLogout = () => {
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <path d="M12 5v14M5 12h14"/>
+          </svg>
+        </button>
+
+        <button
+            class="mobile-close-btn"
+            @click="ui.toggleLeft"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
         </button>
       </div>
@@ -152,7 +160,8 @@ const handleLogout = () => {
 <style scoped>
 /* ОСНОВНОЙ КОНТЕЙНЕР */
 .sidebar-left {
-  width: 260px;
+  width: 100%; /* БЫЛО: 260px */
+  height: 100%;
   background-color: #171717;
   border-right: 1px solid #2a2a2a;
   display: flex;
@@ -174,12 +183,39 @@ const handleLogout = () => {
 
 /* ШАПКА */
 .header-actions {
-  flex-shrink: 0; /* Не сжимать шапку */
+  /* Убедитесь, что тут flex */
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 16px;
   margin-bottom: 4px;
+}
+
+/* Стили кнопки закрытия */
+.mobile-close-btn {
+  display: none; /* На ПК скрыта */
+  width: 34px;
+  height: 34px;
+  background: transparent;
+  border: 1px solid #333;
+  border-radius: 8px;
+  color: #888;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+}
+
+/* МЕДИА-ЗАПРОС ДЛЯ ТЕЛЕФОНОВ */
+@media (max-width: 768px) {
+  .mobile-close-btn {
+    display: flex; /* Показываем на мобильном */
+  }
+}
+
+.header-buttons-group {
+  display: flex;
+  align-items: center;
+  gap: 8px; /* Расстояние между плюсом и крестиком */
 }
 
 .logo-wrapper {

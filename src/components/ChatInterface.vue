@@ -1,23 +1,29 @@
 <script setup lang="ts">
 import { useChatStore } from '../stores/chat';
 import { useConfigStore } from '../stores/config';
+import { useUIStore } from '../stores/ui'; // <--- Импорт
 import ChatWindow from './ChatWindow.vue';
 import ChatInput from './ChatInput.vue';
 
-/**
- * Инициализируем сторы.
- * Теперь нам не нужно передавать данные через пропсы сверху вниз (Prop Drilling),
- * так как дочерние компоненты (ChatWindow) могут сами обращаться к ChatStore.
- */
 const chat = useChatStore();
 const config = useConfigStore();
+const ui = useUIStore(); // <--- Инит
 </script>
 
 <template>
   <section class="chat-interface">
-    <!-- Верхняя панель с информацией о текущей модели -->
     <header class="chat-header">
       <div class="header-left">
+
+        <!-- КНОПКА ЛЕВОГО САЙДБАРА -->
+        <button class="toggle-sidebar-btn" @click="ui.toggleLeft" title="Toggle Sidebar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <!-- Иконка меняется в зависимости от состояния -->
+            <path v-if="ui.isLeftSidebarOpen" d="M19 12H5M12 19l-7-7 7-7"/>
+            <path v-else d="M3 12h18M3 6h18M3 18h18"/>
+          </svg>
+        </button>
+
         <div class="model-badge" :title="config.selectedModelId">
           <span class="status-dot" :class="{ 'is-active': chat.isGenerating }"></span>
           <span class="model-name">
@@ -25,36 +31,35 @@ const config = useConfigStore();
           </span>
         </div>
 
-        <!-- НОВЫЙ БЛОК: СЧЕТЧИК ТОКЕНОВ -->
-        <div class="token-counter">
+        <!-- Токены (скрываем на совсем маленьких экранах, если мешает) -->
+        <div class="token-counter mobile-hide">
+          <!-- ... код счетчика токенов (без изменений) ... -->
           <span class="token-label">Total:</span>
           <span class="token-value total">{{ chat.totalSessionTokens }}</span>
-          <span class="token-separator">/</span>
-          <span class="token-label">Prompt:</span>
-          <span class="token-value">{{ chat.totalSessionPromptTokens }}</span>
-          <span class="token-separator">/</span>
-          <span class="token-label">Completion:</span>
-          <span class="token-value">{{ chat.totalSessionCompletionTokens }}</span>
+          <!-- ... -->
         </div>
       </div>
 
       <div class="header-right">
         <div v-if="chat.isGenerating" class="typing-indicator">
-          Gemini is thinking...
+          Thinking...
         </div>
+
+        <!-- КНОПКА ПРАВОГО САЙДБАРА -->
+        <button class="toggle-sidebar-btn" @click="ui.toggleRight" title="Toggle Settings">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path v-if="ui.isRightSidebarOpen" d="M5 12h14M12 5l7 7-7 7"/>
+            <path v-else d="M19 12H5M12 19l-7-7 7-7"/> <!-- Или иконка настроек -->
+          </svg>
+        </button>
       </div>
     </header>
 
-    <!--
-      Окно сообщений.
-      В текущей реализации ChatWindow сам может брать данные из стора,
-      но мы оставляем передачу пропсов, если ваш ChatWindow настроен как "презентационный".
-    -->
+    <!-- ... остальной код (ChatWindow, Footer) ... -->
     <div class="messages-viewport">
       <ChatWindow />
     </div>
 
-    <!-- Нижняя область ввода -->
     <footer class="input-area">
       <div class="input-wrapper">
         <ChatInput />
@@ -66,40 +71,65 @@ const config = useConfigStore();
   </section>
 </template>
 
+
 <style scoped>
 /**
  * ГЛАВНЫЙ КОНТЕЙНЕР
  * Занимает всю доступную область справа от сайдбара
  */
+
 .chat-interface {
   display: flex;
   flex-direction: column;
   height: 100%;
   width: 100%;
-  background-color: #212121; /* Основной темный фон чата */
+  background-color: #212121;
   overflow: hidden;
 }
 
-/**
- * ХЕДЕР ЧАТА
- */
 .chat-header {
   height: 60px;
   min-height: 60px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 24px;
+  padding: 0 16px; /* Чуть меньше паддинг, чтобы кнопки влезали */
   background-color: rgba(33, 33, 33, 0.8);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid #333;
   z-index: 10;
 }
 
-.header-left {
+.header-left, .header-right {
   display: flex;
   align-items: center;
-  gap: 16px; /* Добавляем отступ между элементами */
+  gap: 12px;
+}
+
+/* Стили для кнопок переключения */
+.toggle-sidebar-btn {
+  background: transparent;
+  border: none;
+  color: #888;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+
+.toggle-sidebar-btn:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+}
+
+/* Адаптив: скрываем счетчик токенов, если места мало */
+@media (max-width: 600px) {
+  .token-counter.mobile-hide {
+    display: none;
+  }
 }
 
 .model-badge {
@@ -209,6 +239,27 @@ const config = useConfigStore();
   }
   .input-area {
     padding: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .token-counter {
+    display: none; /* Скрываем токены, места мало */
+  }
+
+  .chat-header {
+    padding: 0 10px; /* Чуть компактнее отступы */
+  }
+
+  .model-name {
+    max-width: 120px; /* Обрезаем длинные названия моделей */
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .input-area {
+    padding: 0 10px 10px; /* Меньше отступов внизу */
   }
 }
 </style>

@@ -2,6 +2,7 @@
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useConfigStore } from '../stores/config';
+import { useUIStore } from '../stores/ui';
 import ModelSelector from './ModelSelector.vue';
 
 const router = useRouter();
@@ -9,6 +10,7 @@ const router = useRouter();
 // Подключаем сторы
 const auth = useAuthStore();
 const config = useConfigStore();
+const ui = useUIStore();
 
 function goToCookies() {
   router.push({ name: 'cookies' });
@@ -25,6 +27,17 @@ const handleRefreshModels = async () => {
 
 <template>
   <aside class="sidebar-right">
+    <div class="sidebar-header-row">
+      <div class="panel-header">Configuration</div>
+
+      <!-- 3. КНОПКА ЗАКРЫТИЯ -->
+      <button class="mobile-close-btn" @click="ui.toggleRight">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
     <div class="panel-header">Configuration</div>
 
     <!-- 1. Выбор модели и обновление -->
@@ -114,8 +127,16 @@ const handleRefreshModels = async () => {
 </template>
 
 <style scoped>
+.sidebar-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
 .sidebar-right {
-  width: 320px;
+  width: 100%; /* БЫЛО: 320px */
+  height: 100%;
   background: #171717;
   border-left: 1px solid #2a2a2a;
   padding: 24px 20px;
@@ -132,7 +153,21 @@ const handleRefreshModels = async () => {
   color: #444;
   text-transform: uppercase;
   letter-spacing: 2px;
-  margin-bottom: 4px;
+}
+
+.mobile-close-btn {
+  display: none; /* Скрыто на ПК */
+  background: transparent;
+  border: none;
+  color: #888;
+  cursor: pointer;
+  padding: 4px;
+}
+
+@media (max-width: 768px) {
+  .mobile-close-btn {
+    display: block; /* Показываем на мобильном */
+  }
 }
 
 .settings-group {

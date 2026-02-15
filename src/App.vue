@@ -2,88 +2,122 @@
 import { onMounted } from 'vue';
 import { useAuthStore } from './stores/auth';
 import { useConfigStore } from './stores/config';
+import { useUIStore } from './stores/ui';
 import SidebarLeft from './components/SidebarLeft.vue';
 import ApiKeyModal from './components/ApiKeyModal.vue';
 
-/**
- * Инициализация сторов
- */
 const auth = useAuthStore();
 const config = useConfigStore();
+const ui = useUIStore();
 
-/**
- * При загрузке: если ключ есть, обновляем список моделей.
- * Теперь используем обновленный метод refreshModels без аргументов (он сам проверит кэш).
- */
 onMounted(() => {
-  if (auth.apiKey) {
-    config.refreshModels();
-  }
+  if (auth.apiKey) config.refreshModels();
 });
 </script>
 
 <template>
   <div class="app-container">
-    <!--
-      Модалка теперь управляется только через auth.showAuthModal.
-      Она перекрывает экран, но не удаляет элементы из DOM.
-    -->
     <ApiKeyModal v-if="auth.showAuthModal" />
 
-    <!-- Левая панель (Всегда должна быть здесь) -->
-    <SidebarLeft />
+    <!--
+      BACKDROP для мобилок:
+      Появляется только если сайдбар открыт и экран маленький.
+      Клик по нему закрывает меню.
+    -->
+    <div
+        class="mobile-backdrop"
+        :class="{ 'is-visible': ui.isLeftSidebarOpen }"
+        @click="ui.closeAll"
+    ></div>
 
-    <!-- Основная область (Чат или Куки) -->
+    <!-- Обертка сайдбара -->
+    <div class="sidebar-left-wrapper" :class="{ 'collapsed': !ui.isLeftSidebarOpen }">
+      <SidebarLeft />
+    </div>
+
     <main class="main-content">
       <RouterView />
     </main>
   </div>
 </template>
 
-
 <style scoped>
-/**
- * СЕТКА ПРИЛОЖЕНИЯ
- */
 .app-container {
-  display: flex;         /* Сайдбар и контент в ряд */
+  display: flex;
   width: 100vw;
   height: 100vh;
   overflow: hidden;
+  background: #121212;
+  position: relative; /* Важно для позиционирования шторок */
+}
+
+/* --- САЙДБАР --- */
+.sidebar-left-wrapper {
+  width: 260px;
+  height: 100%;
+  flex-shrink: 0;
+  border-right: 1px solid #2a2a2a;
+  background: #171717;
+  transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), width 0.3s ease;
+  z-index: 50; /* Поверх контента на мобильном */
+}
+
+/* Состояние "Свернуто" */
+.sidebar-left-wrapper.collapsed {
+  width: 0;
+  border-right: none;
+  /* На десктопе скрываем через width, чтобы сдвигать контент */
 }
 
 .main-content {
-  flex: 1;               /* Занимать всё оставшееся место */
-  min-width: 0;          /* ВАЖНО: не дает контенту распирать флекс-контейнер */
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
+  position: relative;
+  z-index: 1;
 }
 
-/**
- * Лоадер на случай ожидания конфигурации (опционально)
- */
-.loading-screen {
+/* --- BACKDROP (Затемнение) --- */
+.mobile-backdrop {
+  display: none; /* На десктопе скрыт */
   position: fixed;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background: #171717;
-  z-index: 999;
-  gap: 20px;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(2px);
+  z-index: 40; /* Под сайдбаром, но над контентом */
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
 }
 
-.spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid #333;
-  border-top-color: #4facfe;
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
+/* --- МОБИЛЬНЫЕ СТИЛИ (< 768px) --- */
+@media (max-width: 768px) {
+  .mobile-backdrop {
+    display: block; /* Включаем блок */
+  }
 
-@keyframes spin {
-  to { transform: rotate(360deg); }
+  .mobile-backdrop.is-visible {
+    opacity: 1;
+    pointer-events: auto; /* Разрешаем клик */
+  }
+
+  .sidebar-left-wrapper {
+    position: absolute; /* Вырываем из потока */
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 280px; /* Фиксированная ширина шторки */
+
+    /* На мобильном скрываем не через width, а через transform (сдвиг влево) */
+    transform: translateX(0);
+    box-shadow: 5px 0 15px rgba(0,0,0,0.5);
+  }
+
+  .sidebar-left-wrapper.collapsed {
+    width: 280px; /* Ширина остается, чтобы контент внутри не ломался */
+    transform: translateX(-100%); /* Уезжает за левый край */
+    border-right: 1px solid #2a2a2a; /* Возвращаем бордер */
+  }
 }
 </style>
