@@ -220,7 +220,6 @@ const handleDelete = () => {
   display: flex;
   gap: 6px;
   padding: 0 0 8px 20px;
-  background: linear-gradient(to left, var(--bg-color, #212121) 60%, transparent);
   opacity: 0;
   transition: opacity 0.2s ease;
   pointer-events: auto;

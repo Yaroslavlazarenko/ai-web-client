@@ -6,20 +6,27 @@ const chat = useChatStore();
 const auth = useAuthStore();
 
 /**
- * Очистка текущего диалога.
- * Вызывает метод из chatStore, который обнуляет массив сообщений.
+ * Создание нового чата
  */
-const createNewChat = () => {
-  if (chat.messages.length === 0) return;
-
-  if (confirm('Are you sure you want to clear the current chat history?')) {
-    chat.clearChat();
-  }
+const handleNewChat = () => {
+  chat.createNewChat();
 };
 
 /**
- * Выход из аккаунта.
- * Метод logout в authStore очищает ключи и перезагружает состояние.
+ * Удаление конкретного чата
+ * @param e - событие для остановки всплытия (чтобы не переключиться на чат при клике на корзину)
+ * @param id - ID сессии
+ */
+const confirmDelete = (e: Event, id: string) => {
+  // Останавливаем всплытие, чтобы клик по корзине не открывал чат
+  e.stopPropagation();
+
+  // Удаляем сразу (так как системный confirm у вас блокируется)
+  chat.deleteSession(id);
+};
+
+/**
+ * Выход из системы
  */
 const handleLogout = () => {
   if (confirm('Sign out and reset all settings?')) {
@@ -30,61 +37,90 @@ const handleLogout = () => {
 
 <template>
   <aside class="sidebar-left">
+    <!-- ВЕРХНЯЯ ЧАСТЬ -->
     <div class="top-section">
-      <!-- Логотип и кнопка создания чата -->
-      <div class="logo-section">
+      <!-- Логотип и кнопка Плюс -->
+      <div class="header-actions">
         <div class="logo-wrapper">
           <div class="logo-icon">G</div>
           <span class="logo-text">Gemini AI</span>
         </div>
         <button
             class="new-chat-btn"
-            @click="createNewChat"
-            title="New Chat"
-            :disabled="chat.messages.length === 0"
+            @click="handleNewChat"
+            title="Create new chat"
         >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <path d="M12 5v14M5 12h14"/>
           </svg>
         </button>
       </div>
 
-      <!-- Список навигации (История сессии) -->
-      <nav class="nav-menu">
-        <div class="nav-label">Current Session</div>
-        <div
-            class="session-item"
-            :class="{ 'is-active': chat.messages.length > 0 }"
-        >
-          <div class="session-icon">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-            </svg>
+      <!-- СПИСОК ЧАТОВ -->
+      <nav class="sessions-nav">
+        <div class="nav-label">Recent Conversations</div>
+
+        <div class="sessions-scroll-area">
+          <!-- Если чатов еще нет -->
+          <div v-if="!chat.sessions || chat.sessions.length === 0" class="empty-nav">
+            No chats yet
           </div>
-          <div class="session-info">
-            <span class="session-name">Current Chat</span>
-            <span class="session-count" v-if="chat.messages.length > 0">
-              {{ chat.messages.length }} messages
-            </span>
-            <span class="session-count" v-else>Empty</span>
+
+          <!-- Рендер списка сессий -->
+          <div
+              v-for="session in chat.sessions"
+              :key="session.id"
+              class="session-item"
+              :class="{ 'is-active': chat.currentSessionId === session.id }"
+              @click="chat.switchSession(session.id)"
+          >
+            <div class="session-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              </svg>
+            </div>
+
+            <div class="session-info">
+              <span class="session-title">{{ session.title }}</span>
+              <span class="session-meta">{{ session.messages.length }} messages</span>
+            </div>
+
+            <!-- Кнопка удаления (появляется при наведении) -->
+            <button
+                class="delete-session-btn"
+                @click.stop="confirmDelete($event, session.id)"
+                title="Delete chat"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+            </button>
           </div>
         </div>
       </nav>
     </div>
 
-    <!-- Футер сайдбара с кнопкой выхода -->
+    <!-- НИЖНЯЯ ЧАСТЬ (ФУТЕР) -->
     <div class="sidebar-footer">
-      <div class="user-profile">
-        <div class="user-avatar">?</div>
-        <div class="user-details">
-          <span class="user-name">Guest User</span>
-          <span class="user-status">Authorized</span>
+      <div class="user-card">
+        <div class="user-avatar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+        </div>
+        <div class="user-meta">
+          <span class="username">Guest User</span>
+          <span class="status-online">Online</span>
         </div>
       </div>
 
-      <button @click="handleLogout" class="logout-link">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
+      <button class="logout-btn" @click="handleLogout">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+          <polyline points="16 17 21 12 16 7"></polyline>
+          <line x1="21" y1="12" x2="9" y2="12"></line>
         </svg>
         Sign Out / Reset
       </button>
@@ -95,29 +131,28 @@ const handleLogout = () => {
 <style scoped>
 .sidebar-left {
   width: 260px;
-  background: #171717; /* Чуть темнее основного фона */
+  background-color: #171717;
   border-right: 1px solid #2a2a2a;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  padding: 16px;
-  flex-shrink: 0;
   height: 100vh;
+  flex-shrink: 0;
+  color: #ececec;
 }
 
-/* Логотип */
-.logo-section {
+/* HEADER */
+.header-actions {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 32px;
-  padding: 4px;
+  padding: 16px;
+  margin-bottom: 10px;
 }
 
 .logo-wrapper {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .logo-icon {
@@ -128,25 +163,24 @@ const handleLogout = () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: white;
-  font-weight: 800;
-  font-size: 1.2rem;
+  color: #fff;
+  font-weight: 900;
+  font-size: 1.1rem;
 }
 
 .logo-text {
   font-weight: 700;
-  font-size: 1.1rem;
-  color: #fff;
-  letter-spacing: -0.5px;
+  font-size: 1rem;
+  letter-spacing: -0.2px;
 }
 
 .new-chat-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
   background: #252525;
   border: 1px solid #333;
   color: #fff;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -154,43 +188,126 @@ const handleLogout = () => {
   transition: all 0.2s;
 }
 
-.new-chat-btn:hover:not(:disabled) {
+.new-chat-btn:hover {
   background: #333;
   border-color: #4facfe;
   color: #4facfe;
 }
 
-.new-chat-btn:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
-}
-
-/* Меню */
-.nav-menu {
+/* NAV<style scoped>
+/* ОСНОВНОЙ КОНТЕЙНЕР САЙДБАРА */
+.sidebar-left {
+  width: 260px;
+  background-color: #171717;
+  border-right: 1px solid #2a2a2a;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  height: 100vh; /* Сайдбар строго на всю высоту экрана */
+  flex-shrink: 0;
+  color: #ececec;
+  overflow: hidden; /* Запрещаем общий скролл сайдбара */
+}
+
+/* ВЕРХНЯЯ ЧАСТЬ (Логотип и Список чатов) */
+.top-section {
+  flex: 1; /* Занимает всё доступное место, выталкивая футер вниз */
+  display: flex;
+  flex-direction: column;
+  min-height: 0; /* ВАЖНО: позволяет внутреннему списку сжиматься и скроллиться */
+}
+
+/* ШАПКА: Лого и кнопка "Плюс" */
+.header-actions {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px;
+  margin-bottom: 4px;
+}
+
+.logo-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.logo-icon {
+  width: 32px;
+  height: 32px;
+  background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 900;
+  font-size: 1.1rem;
+}
+
+.logo-text {
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: -0.2px;
+}
+
+.new-chat-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: #252525;
+  border: 1px solid #333;
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+
+.new-chat-btn:hover {
+  background: #333;
+  border-color: #4facfe;
+  color: #4facfe;
+}
+
+/* КОНТЕЙНЕР НАВИГАЦИИ ПО ЧАТАМ */
+.sessions-nav {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0; /* Обязательно для работы скролла */
 }
 
 .nav-label {
+  flex-shrink: 0;
   font-size: 0.7rem;
-  color: #555;
   text-transform: uppercase;
-  font-weight: 700;
-  letter-spacing: 1px;
-  margin-bottom: 8px;
-  padding-left: 8px;
+  color: #555;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  padding: 0 16px 10px;
 }
 
+/* ОБЛАСТЬ СКРОЛЛА СПИСКА ЧАТОВ */
+.sessions-scroll-area {
+  flex: 1;
+  overflow-y: auto; /* Включает прокрутку при избытке чатов */
+  padding: 0 10px;
+  scroll-behavior: smooth;
+}
+
+/* ЭЛЕМЕНТ СПИСКА (ЧАТ) */
 .session-item {
+  position: relative; /* Чтобы кнопка удаления позиционировалась внутри */
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px;
-  border-radius: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
   cursor: pointer;
+  margin-bottom: 2px;
   transition: background 0.2s;
-  border: 1px solid transparent;
 }
 
 .session-item:hover {
@@ -198,12 +315,13 @@ const handleLogout = () => {
 }
 
 .session-item.is-active {
-  background: #212121;
-  border-color: #2a2a2a;
+  background: #252525;
 }
 
 .session-icon {
   color: #555;
+  flex-shrink: 0;
+  display: flex;
 }
 
 .is-active .session-icon {
@@ -211,38 +329,77 @@ const handleLogout = () => {
 }
 
 .session-info {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  min-width: 0;
+  padding-right: 24px; /* Место, чтобы текст не залез под кнопку удаления */
 }
 
-.session-name {
-  font-size: 0.9rem;
-  color: #ccc;
+.session-title {
+  font-size: 0.85rem;
+  color: #ddd;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 500;
 }
 
-.session-count {
-  font-size: 0.75rem;
+.session-meta {
+  font-size: 0.7rem;
   color: #555;
 }
 
-/* Футер */
-.sidebar-footer {
-  padding-top: 20px;
-  border-top: 1px solid #2a2a2a;
+/* КНОПКА УДАЛЕНИЯ ЧАТА */
+.delete-session-btn {
+  /* Скрываем по умолчанию */
+  opacity: 0;
+  visibility: hidden;
+
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+
+  width: 28px;
+  height: 28px;
   display: flex;
-  flex-direction: column;
-  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: #212121; /* Фон в цвет ховера строки */
+  border: none;
+  color: #666;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  z-index: 10;
 }
 
-.user-profile {
+/* Показываем кнопку только при наведении на session-item */
+.session-item:hover .delete-session-btn {
+  opacity: 1;
+  visibility: visible;
+}
+
+.delete-session-btn:hover {
+  color: #ff6b6b;
+  background: #2a2a2a;
+}
+
+/* ФУТЕР (Нижняя панель) */
+.sidebar-footer {
+  flex-shrink: 0; /* Запрещаем футеру сжиматься */
+  padding: 16px;
+  border-top: 1px solid #2a2a2a;
+  background: #171717;
+}
+
+.user-card {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 8px;
+  margin-bottom: 16px;
+  padding: 4px;
 }
 
 .user-avatar {
@@ -253,50 +410,68 @@ const handleLogout = () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #666;
-  font-weight: bold;
+  color: #888;
 }
 
-.user-details {
+.user-meta {
   display: flex;
   flex-direction: column;
 }
 
-.user-name {
+.username {
   font-size: 0.85rem;
   font-weight: 600;
-  color: #ddd;
+  color: #fff;
 }
 
-.user-status {
+.status-online {
   font-size: 0.7rem;
   color: #4caf50;
 }
 
-.logout-link {
+.logout-btn {
+  width: 100%;
   background: transparent;
-  border: none;
-  color: #555;
+  border: 1px solid #333;
+  color: #666;
+  padding: 10px;
+  border-radius: 8px;
   font-size: 0.8rem;
   cursor: pointer;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
-  padding: 8px;
-  border-radius: 8px;
   transition: all 0.2s;
 }
 
-.logout-link:hover {
+.logout-btn:hover {
   background: rgba(255, 107, 107, 0.05);
   color: #ff6b6b;
+  border-color: rgba(255, 107, 107, 0.2);
 }
 
-.logout-link svg {
-  transition: transform 0.2s;
+/* КАСТОМИЗАЦИЯ СКРОЛЛБАРА СПИСКА */
+.sessions-scroll-area::-webkit-scrollbar {
+  width: 4px;
+}
+.sessions-scroll-area::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sessions-scroll-area::-webkit-scrollbar-thumb {
+  background: #2a2a2a;
+  border-radius: 10px;
+}
+.sessions-scroll-area:hover::-webkit-scrollbar-thumb {
+  background: #333;
 }
 
-.logout-link:hover svg {
-  transform: translateX(2px);
+/* СОСТОЯНИЕ "ПУСТО" */
+.empty-nav {
+  padding: 20px;
+  text-align: center;
+  color: #444;
+  font-size: 0.85rem;
+  font-style: italic;
 }
 </style>
