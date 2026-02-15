@@ -32,11 +32,18 @@ const ui = useUIStore(); // <--- Инит
         </div>
 
         <!-- Токены (скрываем на совсем маленьких экранах, если мешает) -->
-        <div class="token-counter mobile-hide">
-          <!-- ... код счетчика токенов (без изменений) ... -->
-          <span class="token-label">Total:</span>
-          <span class="token-value total">{{ chat.totalSessionTokens }}</span>
-          <!-- ... -->
+        <div class="token-counter" title="Total tokens in current conversation">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px; opacity: 0.6;">
+            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
+            <path d="M21 3v5h-5"/>
+          </svg>
+          <span class="token-label">Tokens:</span>
+          <span class="token-value">{{ chat.totalSessionTokens }}</span>
+
+          <!-- Если в инпуте что-то есть, можно показать "будущие" токены (+N) -->
+          <span v-if="chat.promptTokens > 0" class="token-plus">
+            +{{ chat.promptTokens }}
+          </span>
         </div>
       </div>
 

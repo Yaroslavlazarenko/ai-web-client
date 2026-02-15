@@ -20,10 +20,8 @@ export const useChatStore = defineStore('chat', () => {
     const generatingSessionId = ref<string | null>(null);
 
     // НОВОЕ СОСТОЯНИЕ: для хранения количества токенов
-    const totalSessionPromptTokens = ref(0);
-    const totalSessionCompletionTokens = ref(0);
-
-    // Временный счетчик для инпута (как и был)
+    const totalSessionTokens = ref(0);
+    // Временный счетчик для инпута (сколько токенов в текущем вводе)
     const promptTokens = ref(0);
 
     // --- ИНИЦИАЛИЗАЦИЯ (Загрузка из LocalStorage) ---
@@ -41,10 +39,6 @@ export const useChatStore = defineStore('chat', () => {
 
     const currentSession = computed(() =>
         sessions.value.find(s => s.id === currentSessionId.value) || null
-    );
-
-    const totalSessionTokens = computed(() =>
-        totalSessionPromptTokens.value + totalSessionCompletionTokens.value
     );
 
     const messages = computed(() => currentSession.value?.messages || []);
@@ -80,9 +74,7 @@ export const useChatStore = defineStore('chat', () => {
             updateSessionTokens();
         } else {
             localStorage.removeItem(LS_CURRENT_ID_KEY);
-            // Сбрасываем при отсутствии чата
-            totalSessionPromptTokens.value = 0;
-            totalSessionCompletionTokens.value = 0;
+            totalSessionTokens.value = 0;
         }
     }, { immediate: true });
 
@@ -109,31 +101,23 @@ export const useChatStore = defineStore('chat', () => {
      */
     async function updateSessionTokens() {
         if (!currentSession.value || !auth.apiKey || !config.selectedModelId) {
-            totalSessionPromptTokens.value = 0;
-            totalSessionCompletionTokens.value = 0;
+            totalSessionTokens.value = 0;
             return;
         }
 
-        let promptTotal = 0;
-        let completionTotal = 0;
-
-        // Создаем массив промисов для параллельного подсчета
-        const tokenPromises: Promise<number>[] = currentSession.value.messages.map(message =>
-            countTokens(auth.apiKey, auth.baseUrl, config.selectedModelId, [], message.text, message.attachments)
-        );
-
-        const results = await Promise.all(tokenPromises);
-
-        currentSession.value.messages.forEach((message, index) => {
-            if (message.role === 'user') {
-                promptTotal += results[index];
-            } else if (message.role === 'model') {
-                completionTotal += results[index];
-            }
-        });
-
-        totalSessionPromptTokens.value = promptTotal;
-        totalSessionCompletionTokens.value = completionTotal;
+        try {
+            // Отправляем всю историю сообщений в countTokens
+            const total = await countTokens(
+                auth.apiKey,
+                auth.baseUrl,
+                config.selectedModelId,
+                currentSession.value.messages
+            );
+            totalSessionTokens.value = total;
+        } catch (e) {
+            console.error("Token counting failed", e);
+            totalSessionTokens.value = 0;
+        }
     }
 
     // --- МЕТОДЫ (ACTIONS) ---
@@ -196,9 +180,10 @@ export const useChatStore = defineStore('chat', () => {
         });
 
         // Сразу после добавления сообщения пользователя, обновляем токен промпта
+        promptTokens.value = 0;
         await updateSessionTokens();
 
-        await _executeAI(sessionId);
+        await _executeAI(session.id);
     }
 
     async function updatePromptTokens(text: string, attachments: Attachment[]) {
@@ -353,8 +338,7 @@ export const useChatStore = defineStore('chat', () => {
 
     return {
         // State
-        sessions, currentSessionId, generatingSessionId,
-        totalSessionPromptTokens, totalSessionCompletionTokens, promptTokens,
+        sessions, currentSessionId, generatingSessionId, promptTokens,
         // Getters
         messages, currentSession, isGenerating, totalSessionTokens,
         // Actions
