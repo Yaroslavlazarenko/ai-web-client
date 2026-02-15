@@ -1,9 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, nextTick } from 'vue';
-import { Marked } from 'marked';
-import { markedHighlight } from "marked-highlight";
-import hljs from 'highlight.js';
-import 'highlight.js/styles/github-dark.css'; // Тема для кода
+import { ref, nextTick } from 'vue';
+import 'highlight.js/styles/github-dark.css'; // Убедитесь, что стили для подсветки кода импортированы
 
 import { useChatStore } from '../stores/chat';
 import type { Message } from '../types/chat';
@@ -11,45 +8,52 @@ import type { Message } from '../types/chat';
 const props = defineProps<{ message: Message }>();
 const chat = useChatStore();
 
-// Состояние редактирования
+// --- Состояние для редактирования сообщения ---
 const isEditing = ref(false);
 const editedText = ref(props.message.text);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
 /**
- * Настройка парсера Markdown
- * Интегрируем highlight.js для подсветки блоков кода
+ * Логика копирования кода.
+ * Используем делегирование событий на контейнере, так как кнопки
+ * созданы динамически через v-html.
  */
-const marked = new Marked(
-    markedHighlight({
-      langPrefix: 'hljs language-',
-      highlight(code, lang) {
-        const language = hljs.getLanguage(lang) ? lang : 'plaintext';
-        return hljs.highlight(code, { language }).value;
-      }
-    })
-);
-marked.setOptions({ gfm: true, breaks: true });
+const handleContentClick = (event: MouseEvent) => {
+  const target = event.target as HTMLElement;
 
-// Рендерим Markdown только для ответов модели, сообщения пользователя оставляем текстом
-const renderedText = computed(() => {
-  if (props.message.role === 'user') return props.message.text;
-  return marked.parse(props.message.text);
-});
+  // Проверяем, что клик был именно по кнопке копирования
+  if (target && target.classList.contains('copy-btn')) {
+    const codeToCopy = decodeURIComponent(target.getAttribute('data-clipboard-code') || '');
+
+    if (codeToCopy) {
+      navigator.clipboard.writeText(codeToCopy);
+
+      // Визуальный фидбек для пользователя
+      const originalText = target.innerText;
+      target.innerText = 'Copied!';
+      target.classList.add('copied');
+      setTimeout(() => {
+        target.innerText = originalText;
+        target.classList.remove('copied');
+      }, 2000);
+    }
+  }
+};
 
 /**
- * Переход в режим редактирования
+ * Вход в режим редактирования.
  */
 const startEditing = async () => {
   if (chat.isGenerating) return;
   isEditing.value = true;
   editedText.value = props.message.text;
+  // Ждем, пока Vue отрендерит textarea, и затем фокусируемся на ней
   await nextTick();
   textareaRef.value?.focus();
 };
 
 /**
- * Сохранение изменений
+ * Сохранение отредактированного сообщения.
  */
 const submitEdit = () => {
   const trimmed = editedText.value.trim();
@@ -60,10 +64,10 @@ const submitEdit = () => {
 };
 
 /**
- * Удаление сообщения
+ * Удаление сообщения.
  */
 const handleDelete = () => {
-  if (confirm('Delete this message?')) {
+  if (confirm('Are you sure you want to delete this message?')) {
     chat.deleteMessage(props.message.id);
   }
 };
@@ -71,14 +75,14 @@ const handleDelete = () => {
 
 <template>
   <div class="message-wrapper" :class="[message.role, { 'is-editing': isEditing }]">
-    <div class="message-content">
+    <!-- Вешаем обработчик клика на контейнер контента для делегирования -->
+    <div class="message-content" @click="handleContentClick">
 
       <!-- Аватар (Липкий) -->
       <div class="avatar-container">
         <div class="avatar" :class="message.role">
           <svg v-if="message.role === 'user'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-            <circle cx="12" cy="7" r="4"></circle>
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle>
           </svg>
           <svg v-else-if="message.role === 'model'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path>
@@ -98,18 +102,18 @@ const handleDelete = () => {
         <div v-if="!isEditing" class="sticky-actions-container">
           <div class="action-buttons">
             <button class="action-btn" @click="startEditing" :disabled="chat.isGenerating" title="Edit">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+              <svg width="14" height="14" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
             </button>
             <button class="action-btn" @click="chat.retry(message.id)" :disabled="chat.isGenerating" title="Regenerate/Retry">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"></path><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+              <svg width="14" height="14" viewBox="0 0 24 24"><path d="M23 4v6h-6"></path><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
             </button>
             <button class="action-btn delete-btn" @click="handleDelete" :disabled="chat.isGenerating" title="Delete">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+              <svg width="14" height="14" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
             </button>
           </div>
         </div>
 
-        <!-- Область контента -->
+        <!-- Область контента: редактирование или отображение -->
         <div v-if="isEditing" class="edit-container">
           <textarea
               v-model="editedText"
@@ -125,7 +129,9 @@ const handleDelete = () => {
         </div>
 
         <div v-else>
-          <div v-if="message.role === 'model'" class="markdown-body" v-html="renderedText"></div>
+          <!-- Для модели: вставляем готовый HTML из message.html -->
+          <div v-if="message.role === 'model'" class="markdown-body" v-html="message.html"></div>
+          <!-- Для пользователя: отображаем текст как есть -->
           <div v-else class="user-text">{{ message.text }}</div>
         </div>
       </div>
@@ -140,16 +146,14 @@ const handleDelete = () => {
   justify-content: center;
   padding: 24px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  transition: background-color 0.3s;
 }
-
 .message-wrapper.user {
   background: rgba(255, 255, 255, 0.02);
 }
-
 .message-wrapper.error {
   background: rgba(255, 82, 82, 0.05);
 }
-
 .message-content {
   width: 100%;
   max-width: 800px;
@@ -158,12 +162,9 @@ const handleDelete = () => {
   padding: 0 20px;
   position: relative;
 }
-
-/* Стили аватара */
 .avatar-container {
   flex-shrink: 0;
 }
-
 .avatar {
   width: 32px;
   height: 32px;
@@ -176,44 +177,35 @@ const handleDelete = () => {
   background: #333;
   color: #aaa;
 }
-
 .avatar.user {
   background: #4facfe;
   color: white;
 }
-
 .avatar.model {
   background: #2f2f2f;
   color: #4facfe;
   border: 1px solid #444;
 }
-
-/* Текстовый блок */
 .text-block {
   flex: 1;
   min-width: 0;
   position: relative;
 }
-
 .header-row {
   margin-bottom: 6px;
 }
-
 .role-name {
   font-weight: 700;
   font-size: 0.85rem;
   color: #fff;
   letter-spacing: 0.5px;
 }
-
 .user-text {
   line-height: 1.6;
   color: #e0e0e0;
   white-space: pre-wrap;
   font-size: 1rem;
 }
-
-/* Липкие кнопки действий */
 .sticky-actions-container {
   position: absolute;
   top: 0;
@@ -222,23 +214,20 @@ const handleDelete = () => {
   pointer-events: none;
   z-index: 5;
 }
-
 .action-buttons {
   position: sticky;
-  top: 0;
+  top: -1px;
   display: flex;
   gap: 6px;
-  padding-left: 20px;
-  background: linear-gradient(to left, #212121 60%, transparent);
+  padding: 0 0 8px 20px;
+  background: linear-gradient(to left, var(--bg-color, #212121) 60%, transparent);
   opacity: 0;
   transition: opacity 0.2s ease;
   pointer-events: auto;
 }
-
 .message-wrapper:hover .action-buttons {
   opacity: 1;
 }
-
 .action-btn {
   background: #2a2a2a;
   border: 1px solid #444;
@@ -249,26 +238,24 @@ const handleDelete = () => {
   display: flex;
   transition: all 0.2s;
 }
-
+.action-btn svg {
+  fill: none; stroke: currentColor; stroke-width: 2;
+}
 .action-btn:hover:not(:disabled) {
   color: #fff;
   border-color: #666;
   background: #333;
 }
-
 .action-btn.delete-btn:hover {
   color: #ff6b6b;
   border-color: #ff6b6b;
 }
-
-/* Редактирование */
 .edit-container {
   display: flex;
   flex-direction: column;
   gap: 10px;
   margin-top: 8px;
 }
-
 .edit-textarea {
   width: 100%;
   min-height: 120px;
@@ -283,76 +270,108 @@ const handleDelete = () => {
   resize: vertical;
   outline: none;
 }
-
 .edit-actions {
   display: flex;
   gap: 8px;
 }
-
 .save-btn {
-  background: #4facfe;
-  color: white;
-  border: none;
-  padding: 6px 16px;
-  border-radius: 6px;
-  font-weight: 600;
-  cursor: pointer;
+  background: #4facfe; color: white; border: none; padding: 6px 16px; border-radius: 6px; font-weight: 600; cursor: pointer;
 }
-
 .cancel-btn {
-  background: transparent;
-  color: #888;
-  border: 1px solid #444;
-  padding: 6px 16px;
-  border-radius: 6px;
-  cursor: pointer;
+  background: transparent; color: #888; border: 1px solid #444; padding: 6px 16px; border-radius: 6px; cursor: pointer;
 }
 
-/* Markdown стили */
+/* --- СТИЛИ ДЛЯ КОНТЕНТА, ВСТАВЛЕННОГО ЧЕРЕЗ v-html --- */
+/* :deep() позволяет стилизовать дочерние элементы, которые не являются частью scoped-стилей компонента */
+
 .markdown-body {
   font-size: 1rem;
   line-height: 1.7;
   color: #d1d1d1;
 }
-
-:deep(.markdown-body) h1, :deep(.markdown-body) h2 {
-  margin-top: 24px;
-  margin-bottom: 16px;
-  color: #fff;
+:deep(.markdown-body > *:first-child) {
+  margin-top: 0;
 }
-
-:deep(.markdown-body) code {
+:deep(.markdown-body h1), :deep(.markdown-body) h2, :deep(.markdown-body) h3 {
+  margin-top: 1.5em;
+  margin-bottom: 0.8em;
+  color: #fff;
+  line-height: 1.3;
+}
+:deep(.markdown-body p) {
+  margin-bottom: 1em;
+}
+:deep(.markdown-body code) {
   background: rgba(255, 255, 255, 0.1);
   padding: 2px 5px;
   border-radius: 4px;
   font-family: 'Fira Code', monospace;
   font-size: 0.9em;
 }
-
-:deep(.markdown-body) pre {
-  background: #0d1117;
-  padding: 16px;
-  border-radius: 12px;
-  overflow-x: auto;
-  margin: 16px 0;
-  border: 1px solid #30363d;
-}
-
-:deep(.markdown-body) pre code {
-  background: none;
-  padding: 0;
-  font-size: 0.85em;
-}
-
-:deep(.markdown-body) ul, :deep(.markdown-body) ol {
+:deep(.markdown-body ul), :deep(.markdown-body) ol {
   padding-left: 20px;
-  margin: 12px 0;
+  margin: 1em 0;
 }
-
-:deep(.markdown-body) blockquote {
+:deep(.markdown-body blockquote) {
   border-left: 4px solid #4facfe;
   padding-left: 16px;
   color: #888;
+  margin: 1.5em 0;
+}
+
+/* --- Стили для обертки кода и кнопки "Copy" --- */
+:deep(.code-wrapper) {
+  position: relative;
+  background: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 12px;
   margin: 16px 0;
+  overflow: hidden;
+}
+:deep(.code-header) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #161b22;
+  padding: 8px 16px;
+  border-bottom: 1px solid #30363d;
+}
+:deep(.code-lang) {
+  font-size: 0.75rem;
+  color: #8b949e;
+  font-family: 'Fira Code', monospace;
+  text-transform: lowercase;
+}
+:deep(.copy-btn) {
+  background: transparent;
+  border: 1px solid #30363d;
+  color: #c9d1d9;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+:deep(.copy-btn:hover) {
+  background-color: #30363d;
+  border-color: #8b949e;
+  color: #fff;
+}
+:deep(.copy-btn.copied) {
+  border-color: #3fb950;
+  color: #3fb950;
+  background-color: rgba(63, 185, 80, 0.1);
+}
+:deep(.code-wrapper pre) {
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+:deep(.code-wrapper pre code) {
+  display: block;
+  padding: 16px;
+  background: none !important;
+  font-size: 0.85em;
+  line-height: 1.6;
 }
 </style>

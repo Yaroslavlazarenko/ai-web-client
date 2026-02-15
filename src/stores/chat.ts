@@ -4,6 +4,7 @@ import { useAuthStore } from './auth';
 import { useConfigStore } from './config';
 import { generateResponse } from '../api/gemini';
 import type { Message } from '../types/chat';
+import {renderMarkdown} from "../utils/markdown";
 
 export const useChatStore = defineStore('chat', () => {
     const auth = useAuthStore();
@@ -43,6 +44,7 @@ export const useChatStore = defineStore('chat', () => {
                 id: crypto.randomUUID(),
                 role: 'model',
                 text: responseText,
+                html: renderMarkdown(responseText),
                 timestamp: Date.now()
             });
         } catch (error: any) {
@@ -111,8 +113,14 @@ export const useChatStore = defineStore('chat', () => {
         const index = messages.value.findIndex(m => m.id === messageId);
         if (index !== -1) {
             messages.value[index].text = newText;
+
+            // --- ДОБАВЛЯЕМ ОБНОВЛЕНИЕ HTML ПРИ РЕДАКТИРОВАНИИ ---
+            if (messages.value[index].role === 'model') {
+                messages.value[index].html = renderMarkdown(newText);
+            }
+            // ----------------------------------------------------
+
             messages.value = messages.value.slice(0, index + 1);
-            // Если отредактировали пользователя - перегенерируем ответ
             if (messages.value[index].role === 'user') _executeAI();
         }
     }
