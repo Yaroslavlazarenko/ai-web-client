@@ -4,6 +4,7 @@ export interface Message {
     id: string;
     role: Role;
     text: string;
+    html?: string; // <--- Кэш отрендеренного Markdown
     timestamp: number;
 }
 

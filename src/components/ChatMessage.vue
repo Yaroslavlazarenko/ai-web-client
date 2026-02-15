@@ -1,27 +1,25 @@
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted } from 'vue'; // Добавили onMounted
+import { ref, computed, nextTick } from 'vue';
 import { Marked } from 'marked';
 import { markedHighlight } from "marked-highlight";
 import hljs from 'highlight.js';
-import 'highlight.js/styles/github-dark.css';
+import 'highlight.js/styles/github-dark.css'; // Тема для кода
+
+import { useChatStore } from '../stores/chat';
 import type { Message } from '../types/chat';
 
-const props = defineProps<{
-  message: Message;
-  disabled?: boolean;
-}>();
+const props = defineProps<{ message: Message }>();
+const chat = useChatStore();
 
-const emit = defineEmits<{
-  (e: 'retry', id: string): void;
-  (e: 'edit', id: string, text: string): void;
-  (e: 'delete', id: string): void;
-}>();
-
+// Состояние редактирования
 const isEditing = ref(false);
 const editedText = ref(props.message.text);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
-const messageRef = ref<HTMLElement | null>(null); // Реф для самого сообщения
 
+/**
+ * Настройка парсера Markdown
+ * Интегрируем highlight.js для подсветки блоков кода
+ */
 const marked = new Marked(
     markedHighlight({
       langPrefix: 'hljs language-',
@@ -33,278 +31,328 @@ const marked = new Marked(
 );
 marked.setOptions({ gfm: true, breaks: true });
 
+// Рендерим Markdown только для ответов модели, сообщения пользователя оставляем текстом
 const renderedText = computed(() => {
   if (props.message.role === 'user') return props.message.text;
   return marked.parse(props.message.text);
 });
 
+/**
+ * Переход в режим редактирования
+ */
 const startEditing = async () => {
-  if (props.disabled) return;
+  if (chat.isGenerating) return;
   isEditing.value = true;
   editedText.value = props.message.text;
   await nextTick();
   textareaRef.value?.focus();
 };
 
-const cancelEdit = () => {
-  isEditing.value = false;
-};
-
+/**
+ * Сохранение изменений
+ */
 const submitEdit = () => {
   const trimmed = editedText.value.trim();
   if (trimmed && trimmed !== props.message.text) {
-    emit('edit', props.message.id, trimmed);
-    isEditing.value = false;
-  } else {
-    cancelEdit();
+    chat.editMessage(props.message.id, trimmed);
+  }
+  isEditing.value = false;
+};
+
+/**
+ * Удаление сообщения
+ */
+const handleDelete = () => {
+  if (confirm('Delete this message?')) {
+    chat.deleteMessage(props.message.id);
   }
 };
 </script>
 
 <template>
-  <!-- Добавили ref="messageRef" -->
-  <div
-      ref="messageRef"
-      class="message-wrapper"
-      :class="[message.role, { 'is-editing': isEditing }]"
-  >
+  <div class="message-wrapper" :class="[message.role, { 'is-editing': isEditing }]">
     <div class="message-content">
-      <div class="avatar">
-        <span v-if="message.role === 'user'">👤</span>
-        <span v-else-if="message.role === 'model'">✨</span>
-        <span v-else>⚠️</span>
+
+      <!-- Аватар (Липкий) -->
+      <div class="avatar-container">
+        <div class="avatar" :class="message.role">
+          <svg v-if="message.role === 'user'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <svg v-else-if="message.role === 'model'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path>
+          </svg>
+          <span v-else>⚠️</span>
+        </div>
       </div>
 
       <div class="text-block">
         <div class="header-row">
           <span class="role-name">
-            {{ message.role === 'user' ? 'You' : (message.role === 'model' ? 'Gemini' : 'System') }}
+            {{ message.role === 'user' ? 'You' : 'Gemini' }}
           </span>
         </div>
 
-        <div v-if="!isEditing" class="sticky-actions-wrapper">
+        <!-- Липкие кнопки действий (появляются при наведении) -->
+        <div v-if="!isEditing" class="sticky-actions-container">
           <div class="action-buttons">
-            <button
-                v-if="message.role === 'user' || message.role === 'model'"
-                class="action-btn"
-                @click="startEditing"
-                :disabled="disabled"
-                title="Редактировать"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+            <button class="action-btn" @click="startEditing" :disabled="chat.isGenerating" title="Edit">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
             </button>
-
-            <button
-                v-if="message.role !== 'error'"
-                class="action-btn"
-                @click="emit('retry', message.id)"
-                :disabled="disabled"
-                :title="message.role === 'user' ? 'Переотправить' : 'Перегенерировать'"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path></svg>
+            <button class="action-btn" @click="chat.retry(message.id)" :disabled="chat.isGenerating" title="Regenerate/Retry">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"></path><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
             </button>
-
-            <button
-                class="action-btn delete-btn"
-                @click="emit('delete', message.id)"
-                :disabled="disabled"
-                title="Удалить сообщение"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3 6h18"></path>
-                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
-                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
-              </svg>
+            <button class="action-btn delete-btn" @click="handleDelete" :disabled="chat.isGenerating" title="Delete">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
             </button>
           </div>
         </div>
 
+        <!-- Область контента -->
         <div v-if="isEditing" class="edit-container">
           <textarea
               v-model="editedText"
               ref="textareaRef"
               @keydown.ctrl.enter="submitEdit"
-              @keydown.esc="cancelEdit"
+              @keydown.esc="isEditing = false"
               class="edit-textarea"
           ></textarea>
           <div class="edit-actions">
-            <button class="save-btn" @click="submitEdit">Сохранить</button>
-            <button class="cancel-btn" @click="cancelEdit">Отмена</button>
+            <button class="save-btn" @click="submitEdit">Save</button>
+            <button class="cancel-btn" @click="isEditing = false">Cancel</button>
           </div>
         </div>
 
-        <template v-else>
+        <div v-else>
           <div v-if="message.role === 'model'" class="markdown-body" v-html="renderedText"></div>
-          <div v-else :class="['text', { 'error-text': message.role === 'error' }]">
-            {{ message.text }}
-          </div>
-        </template>
+          <div v-else class="user-text">{{ message.text }}</div>
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* Стили остаются без изменений, они уже хорошо настроены под липкие кнопки */
-  .message-wrapper {
-    width: 100%;
-    display: flex;
-    justify-content: center;
-    padding: 24px 0;
-    transition: background 0.2s;
-    scroll-margin-top: 20px; /* Чтобы при скролле был небольшой отступ сверху */
-  }
-  .message-wrapper {
-    width: 100%;
-    display: flex;
-    justify-content: center;
-    padding: 24px 0;
-    transition: background 0.2s;
-  }
-  .message-wrapper.user { background: rgba(255, 255, 255, 0.02); }
-  .message-wrapper.error { background: rgba(255, 0, 0, 0.05); }
+.message-wrapper {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 24px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+}
 
-  .message-content {
-    width: 100%;
-    max-width: 800px;
-    display: flex;
-    gap: 20px;
-    padding: 0 20px;
-    position: relative;
-  }
+.message-wrapper.user {
+  background: rgba(255, 255, 255, 0.02);
+}
 
-  .avatar {
-    width: 32px;
-    height: 32px;
-    border-radius: 6px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    background: #333;
-    /* Аватар тоже делаем прилипающим, чтобы он не уезжал при длинных ответах */
-    position: sticky;
-    top: 10px;
-    align-self: flex-start;
-  }
+.message-wrapper.error {
+  background: rgba(255, 82, 82, 0.05);
+}
 
-  .text-block {
-    flex: 1;
-    min-width: 0;
-    position: relative; /* Контекст для позиционирования кнопок */
-  }
+.message-content {
+  width: 100%;
+  max-width: 800px;
+  display: flex;
+  gap: 20px;
+  padding: 0 20px;
+  position: relative;
+}
 
-  /* Контейнер для кнопок:
-     1. position: absolute выводит его из потока (не сдвигает текст)
-     2. top/right 0 прижимает к углу
-     3. height: 100% позволяет sticky работать на всей высоте сообщения
-  */
-  .sticky-actions-wrapper {
-    position: absolute;
-    top: 0;
-    right: 0;
-    height: 100%;
-    z-index: 10;
-    pointer-events: none; /* Чтобы контейнер не мешал выделять текст под ним */
-  }
+/* Стили аватара */
+.avatar-container {
+  flex-shrink: 0;
+}
 
-  /* Сами кнопки:
-     1. position: sticky заставляет их "залипать" при прокрутке
-     2. pointer-events: auto возвращает кликабельность кнопкам
-  */
-  .action-buttons {
-    position: sticky;
-    top: 10px; /* Отступ от верхнего края экрана при прокрутке */
-    display: flex;
-    gap: 4px;
-    opacity: 0;
-    transition: opacity 0.2s ease-in-out;
-    pointer-events: auto;
-    background: linear-gradient(to left, #1a1a1a 70%, transparent); /* Небольшой фон для читаемости поверх кода */
-    padding-left: 20px;
-    border-radius: 6px;
-  }
+.avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: sticky;
+  top: 10px;
+  background: #333;
+  color: #aaa;
+}
 
-  .message-wrapper:hover .action-buttons {
-    opacity: 1;
-  }
+.avatar.user {
+  background: #4facfe;
+  color: white;
+}
 
-  .header-row { margin-bottom: 8px; }
-  .role-name { font-weight: bold; font-size: 0.85rem; color: #fff; }
-  .text { line-height: 1.6; color: #ddd; white-space: pre-wrap; font-size: 1rem; }
-  .error-text { color: #ff6b6b; }
-  .markdown-body { line-height: 1.6; color: #ddd; font-size: 1rem; }
+.avatar.model {
+  background: #2f2f2f;
+  color: #4facfe;
+  border: 1px solid #444;
+}
 
-  .action-btn {
-    background: #2a2a2a;
-    border: 1px solid #444;
-    color: #888;
-    padding: 6px;
-    border-radius: 6px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-  }
-  .message-wrapper { width: 100%; display: flex; justify-content: center; padding: 24px 0; transition: background 0.2s; }
-  .message-wrapper.user { background: rgba(255, 255, 255, 0.02); }
-  .message-wrapper.error { background: rgba(255, 0, 0, 0.05); }
-  .message-content {
-    width: 100%;
-    max-width: 800px;
-    display: flex;
-    gap: 20px;
-    padding: 0 20px;
-    position: relative; /* Оставляем для позиционирования кнопок */
-  }
-  .avatar { width: 32px; height: 32px; border-radius: 6px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: #333; }
-  .text-block {
-    flex: 1;
-    min-width: 0;
-    /* Добавляем отступ справа, чтобы текст не заходил под кнопки */
-    padding-right: 40px;
-  }
+/* Текстовый блок */
+.text-block {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
 
-  .header-row { margin-bottom: 8px; }
-  .role-name { font-weight: bold; font-size: 0.85rem; color: #fff; }
-  .text { line-height: 1.6; color: #ddd; white-space: pre-wrap; font-size: 1rem; }
-  .error-text { color: #ff6b6b; }
-  .markdown-body { line-height: 1.6; color: #ddd; font-size: 1rem; }
-  .delete-btn:hover {
-    color: #ff6b6b;
-    border-color: #ff6b6b;
-    background: rgba(255, 107, 107, 0.1);
-  }
-  .edit-textarea {
-    width: 100%; min-height: 100px; background: #2a2a2a; border: 1px solid #444;
-    color: #fff; padding: 12px; border-radius: 8px; font-family: inherit; resize: vertical; outline: none;
-  }
-  .edit-actions { display: flex; gap: 8px; margin-top: 8px; }
-  .save-btn { background: #10a37f; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
-  .cancel-btn { background: transparent; color: #aaa; border: 1px solid #444; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
+.header-row {
+  margin-bottom: 6px;
+}
 
-  .sticky-actions {
-    position: absolute; /* Кнопки теперь не занимают место в потоке */
-    top: 0;
-    right: 20px; /* Выравниваем по правому краю контента */
-    display: flex;
-    gap: 4px;
-    opacity: 0;
-    transition: opacity 0.2s ease-in-out;
-    z-index: 10; /* Чтобы были поверх текста */
-    padding-left: 0;
-  }
-  .message-wrapper:hover .sticky-actions {
-    opacity: 1;
-  }
-  .message-wrapper.is-editing .sticky-actions {
-    display: none;
-  }
-  .action-btn { background: #2a2a2a; border: 1px solid #444; color: #888; padding: 6px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; }
-  .action-btn:hover { color: #fff; border-color: #666; background: #444; }
-  .action-btn.delete-btn:hover { color: #ff6b6b; border-color: #ff6b6b; }
-  .action-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.role-name {
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: #fff;
+  letter-spacing: 0.5px;
+}
 
-  :deep(.markdown-body) pre { background: #1e1e1e; padding: 16px; border-radius: 8px; border: 1px solid #333; overflow-x: auto; }
-  :deep(.markdown-body) code { background: #333; padding: 2px 4px; border-radius: 4px; }
+.user-text {
+  line-height: 1.6;
+  color: #e0e0e0;
+  white-space: pre-wrap;
+  font-size: 1rem;
+}
+
+/* Липкие кнопки действий */
+.sticky-actions-container {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.action-buttons {
+  position: sticky;
+  top: 0;
+  display: flex;
+  gap: 6px;
+  padding-left: 20px;
+  background: linear-gradient(to left, #212121 60%, transparent);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: auto;
+}
+
+.message-wrapper:hover .action-buttons {
+  opacity: 1;
+}
+
+.action-btn {
+  background: #2a2a2a;
+  border: 1px solid #444;
+  color: #888;
+  padding: 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  transition: all 0.2s;
+}
+
+.action-btn:hover:not(:disabled) {
+  color: #fff;
+  border-color: #666;
+  background: #333;
+}
+
+.action-btn.delete-btn:hover {
+  color: #ff6b6b;
+  border-color: #ff6b6b;
+}
+
+/* Редактирование */
+.edit-container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.edit-textarea {
+  width: 100%;
+  min-height: 120px;
+  background: #1a1a1a;
+  border: 1px solid #444;
+  color: #fff;
+  padding: 12px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+}
+
+.edit-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.save-btn {
+  background: #4facfe;
+  color: white;
+  border: none;
+  padding: 6px 16px;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cancel-btn {
+  background: transparent;
+  color: #888;
+  border: 1px solid #444;
+  padding: 6px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+/* Markdown стили */
+.markdown-body {
+  font-size: 1rem;
+  line-height: 1.7;
+  color: #d1d1d1;
+}
+
+:deep(.markdown-body) h1, :deep(.markdown-body) h2 {
+  margin-top: 24px;
+  margin-bottom: 16px;
+  color: #fff;
+}
+
+:deep(.markdown-body) code {
+  background: rgba(255, 255, 255, 0.1);
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.9em;
+}
+
+:deep(.markdown-body) pre {
+  background: #0d1117;
+  padding: 16px;
+  border-radius: 12px;
+  overflow-x: auto;
+  margin: 16px 0;
+  border: 1px solid #30363d;
+}
+
+:deep(.markdown-body) pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.85em;
+}
+
+:deep(.markdown-body) ul, :deep(.markdown-body) ol {
+  padding-left: 20px;
+  margin: 12px 0;
+}
+
+:deep(.markdown-body) blockquote {
+  border-left: 4px solid #4facfe;
+  padding-left: 16px;
+  color: #888;
+  margin: 16px 0;
+}
 </style>

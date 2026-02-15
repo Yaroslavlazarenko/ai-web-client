@@ -3,7 +3,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import type { GeminiModel } from '../types/chat';
 
 const props = defineProps<{
-  modelValue: string;
+  modelValue: string; // Значение для v-model
   models: GeminiModel[];
   isLoading: boolean;
 }>();
@@ -12,86 +12,109 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
 }>();
 
-// Состояние: открыт ли список
+// Состояние открытого списка
 const isOpen = ref(false);
 const selectorRef = ref<HTMLElement | null>(null);
 
-// Находим данные текущей выбранной модели для отображения в "шапке"
+/**
+ * Получаем данные текущей выбранной модели для отображения в "шапке" селектора
+ */
 const selectedModelData = computed(() =>
     props.models.find(m => m.name === props.modelValue)
 );
 
+/**
+ * Переключение видимости списка
+ */
 const toggleDropdown = () => {
-  if (!props.isLoading) {
+  if (!props.isLoading && props.models.length > 0) {
     isOpen.value = !isOpen.value;
   }
 };
 
+/**
+ * Выбор модели
+ */
 const selectModel = (name: string) => {
   emit('update:modelValue', name);
-  isOpen.value = false; // Закрываем после выбора
+  isOpen.value = false;
 };
 
-// Закрытие при клике вне компонента
+/**
+ * Закрытие списка при клике в любое другое место экрана
+ */
 const handleClickOutside = (event: MouseEvent) => {
   if (selectorRef.value && !selectorRef.value.contains(event.target as Node)) {
     isOpen.value = false;
   }
 };
 
-onMounted(() => document.addEventListener('click', handleClickOutside));
-onUnmounted(() => document.removeEventListener('click', handleClickOutside));
+onMounted(() => {
+  document.addEventListener('click', handleClickOutside);
+});
+
+onUnmounted(() => {
+  document.removeEventListener('click', handleClickOutside);
+});
 </script>
 
 <template>
   <div class="model-selector" ref="selectorRef">
-    <!-- Кнопка-триггер (показывает текущую модель) -->
+    <!-- Кнопка-триггер -->
     <button
         class="selector-trigger"
-        :class="{ active: isOpen }"
+        :class="{ 'is-active': isOpen, 'is-loading': isLoading }"
         @click="toggleDropdown"
-        :disabled="isLoading"
+        type="button"
     >
-      <template v-if="isLoading">
-        <div class="spinner"></div>
-        <span>Loading models...</span>
-      </template>
+      <div class="current-info">
+        <template v-if="isLoading">
+          <div class="spinner-small"></div>
+          <span>Loading models...</span>
+        </template>
 
-      <template v-else-if="selectedModelData">
-        <div class="model-info">
-          <span class="model-icon">
-            <svg v-if="selectedModelData.name.includes('pro')" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-            <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+        <template v-else-if="selectedModelData">
+          <span class="model-type-icon">
+            <svg v-if="selectedModelData.name.includes('pro')" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+            </svg>
+            <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+            </svg>
           </span>
-          <div class="details">
-            <div class="name">{{ selectedModelData.displayName }}</div>
-          </div>
-        </div>
-        <span class="chevron" :class="{ rotated: isOpen }">▼</span>
-      </template>
+          <span class="model-label">{{ selectedModelData.displayName }}</span>
+        </template>
+
+        <template v-else>
+          <span>Select Model</span>
+        </template>
+      </div>
+
+      <span class="chevron" :class="{ 'is-rotated': isOpen }">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+          <path d="M6 9l6 6 6-6"/>
+        </svg>
+      </span>
     </button>
 
-    <!-- Выпадающий список -->
-    <Transition name="fade-slide">
+    <!-- Выпадающее меню -->
+    <Transition name="slide-fade">
       <div v-if="isOpen" class="dropdown-menu">
-        <div class="models-grid">
+        <div class="menu-scroll-area">
           <button
-              v-for="m in models"
-              :key="m.name"
-              :class="['model-card', { active: modelValue === m.name }]"
-              @click="selectModel(m.name)"
+              v-for="model in models"
+              :key="model.name"
+              class="model-option"
+              :class="{ 'is-selected': model.name === modelValue }"
+              @click="selectModel(model.name)"
           >
-            <div class="model-info">
-              <span class="model-icon">
-                <svg v-if="m.name.includes('pro')" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-                <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-              </span>
-              <div class="details">
-                <div class="name">{{ m.displayName }}</div>
-                <div class="id">{{ m.name.replace('models/', '') }}</div>
+            <div class="option-content">
+              <div class="option-main">
+                <span class="option-name">{{ model.displayName }}</span>
+                <span v-if="model.name === modelValue" class="check-icon">✓</span>
               </div>
+              <div class="option-id">{{ model.name.replace('models/', '') }}</div>
             </div>
-            <div class="active-dot" v-if="modelValue === m.name"></div>
           </button>
         </div>
       </div>
@@ -101,10 +124,11 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
 
 <style scoped>
 .model-selector {
-  position: relative; /* Для абсолютного позиционирования меню */
+  position: relative;
   width: 100%;
 }
 
+/* Стили кнопки-триггера */
 .selector-trigger {
   width: 100%;
   background: #252525;
@@ -115,30 +139,45 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   align-items: center;
   justify-content: space-between;
   cursor: pointer;
-  color: #ccc;
-  transition: all 0.2s;
+  transition: all 0.2s ease;
+  color: #ddd;
 }
 
-.selector-trigger:hover {
+.selector-trigger:hover:not(:disabled) {
+  border-color: #555;
   background: #2a2a2a;
-  border-color: #444;
 }
 
-.selector-trigger.active {
+.selector-trigger.is-active {
   border-color: #4facfe;
   background: #1a1a1a;
+  box-shadow: 0 0 0 3px rgba(79, 172, 254, 0.1);
+}
+
+.current-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.model-type-icon {
+  color: #4facfe;
+  display: flex;
 }
 
 .chevron {
-  font-size: 0.6rem;
   transition: transform 0.3s ease;
   color: #666;
+  display: flex;
 }
 
-.chevron.rotated {
+.chevron.is-rotated {
   transform: rotate(180deg);
 }
 
+/* Выпадающее меню */
 .dropdown-menu {
   position: absolute;
   top: calc(100% + 8px);
@@ -147,102 +186,93 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   background: #1e1e1e;
   border: 1px solid #333;
   border-radius: 12px;
-  box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
   z-index: 100;
-  max-height: 400px;
+  overflow: hidden;
+}
+
+.menu-scroll-area {
+  max-height: 280px;
   overflow-y: auto;
-  padding: 8px;
+  padding: 6px;
 }
 
-.models-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.model-card {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 10px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.model-option {
   width: 100%;
-  color: #aaa;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
   transition: all 0.2s;
+  margin-bottom: 2px;
 }
 
-.model-card:hover {
-  background: #252525;
-  color: #fff;
+.model-option:hover {
+  background: #2a2a2a;
 }
 
-.model-card.active {
+.model-option.is-selected {
   background: rgba(79, 172, 254, 0.1);
-  border-color: rgba(79, 172, 254, 0.3);
-  color: #4facfe;
 }
 
-.model-info {
+.option-main {
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 10px;
 }
 
-.model-icon {
-  width: 28px;
-  height: 28px;
-  background: #1a1a1a;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #4facfe;
-  flex-shrink: 0;
-}
-
-.details .name {
-  font-weight: 500;
+.option-name {
+  color: #fff;
   font-size: 0.85rem;
+  font-weight: 500;
 }
 
-.details .id {
+.option-id {
   font-size: 0.7rem;
-  color: #555;
+  color: #666;
+  margin-top: 2px;
 }
 
-/* Анимация появления */
-.fade-slide-enter-active,
-.fade-slide-leave-active {
-  transition: all 0.2s ease-out;
+.check-icon {
+  color: #4facfe;
+  font-weight: bold;
 }
 
-.fade-slide-enter-from,
-.fade-slide-leave-to {
-  opacity: 0;
-  transform: translateY(-10px);
-}
-
-.spinner {
+/* Спиннер загрузки */
+.spinner-small {
   width: 14px;
   height: 14px;
   border: 2px solid #333;
   border-top-color: #4facfe;
   border-radius: 50%;
-  animation: spin 1s linear infinite;
-  margin-right: 8px;
+  animation: spin 0.8s linear infinite;
 }
 
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
 
-.active-dot {
-  width: 6px;
-  height: 6px;
-  background: #4facfe;
-  border-radius: 50%;
+/* Анимация появления */
+.slide-fade-enter-active {
+  transition: all 0.2s ease-out;
+}
+.slide-fade-leave-active {
+  transition: all 0.2s cubic-bezier(1, 0.5, 0.8, 1);
+}
+.slide-fade-enter-from,
+.slide-fade-leave-to {
+  transform: translateY(-10px);
+  opacity: 0;
+}
+
+/* Кастомизация скроллбара меню */
+.menu-scroll-area::-webkit-scrollbar {
+  width: 4px;
+}
+.menu-scroll-area::-webkit-scrollbar-thumb {
+  background: #333;
+  border-radius: 4px;
 }
 </style>
