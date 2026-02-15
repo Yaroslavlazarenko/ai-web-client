@@ -7,11 +7,10 @@ import { useAuthStore } from '../stores/auth';
  */
 const API_BASE = import.meta.env.VITE_PROXY_API_BASE_URL;
 
+// ОБНОВЛЕНО: Интерфейс ответа GET (secrets больше не приходят)
 interface CookieItem {
   id: number;
   name: string;
-  google_papisid: string;
-  google_psid: string;
 }
 
 /**
@@ -47,10 +46,20 @@ async function fetchCookies() {
   errorMsg.value = '';
 
   try {
-    const res = await fetch(`${API_BASE}/cookies/`, {
+    // Убираем слеш в конце, если он есть в API_BASE, чтобы избежать двойных слешей,
+    // но по спецификации путь /cookies/
+    const url = `${API_BASE}/cookies/`;
+
+    const res = await fetch(url, {
       method: 'GET',
       headers: getHeaders()
     });
+
+    // ОБНОВЛЕНО: Проверка на HTML ответ (fix "Unexpected token <")
+    const contentType = res.headers.get("content-type");
+    if (contentType && contentType.indexOf("application/json") === -1) {
+      throw new Error("API returned HTML instead of JSON. Check VITE_PROXY_API_BASE_URL.");
+    }
 
     if (!res.ok) {
       if (res.status === 401) throw new Error('Invalid API Key (Unauthorized)');
@@ -76,6 +85,7 @@ async function addCookie() {
   errorMsg.value = '';
 
   try {
+    // По спецификации отправляем массив CookieCreate
     const payload = [{
       name: formName.value.trim(),
       google_papisid: formPapisid.value.trim(),
@@ -88,7 +98,16 @@ async function addCookie() {
       body: JSON.stringify(payload)
     });
 
-    if (!res.ok) throw new Error('Failed to add cookie account');
+    // Проверка на HTML ответ
+    const contentType = res.headers.get("content-type");
+    if (contentType && contentType.indexOf("application/json") === -1) {
+      throw new Error("API returned HTML. Check API URL.");
+    }
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail ? JSON.stringify(errData.detail) : 'Failed to add cookie account');
+    }
 
     // Сброс формы
     formName.value = '';
@@ -127,7 +146,6 @@ async function deleteCookie(id: number) {
 
 /**
  * Следим за изменением ключа в сторе.
- * Если ключ изменился (например, пользователь перелогинился), обновляем список.
  */
 watch(() => auth.apiKey, (newVal) => {
   if (newVal) fetchCookies();
@@ -215,7 +233,7 @@ onMounted(() => {
           <tr>
             <th width="60">ID</th>
             <th>Account Name</th>
-            <th>Cookie Status</th>
+            <!-- Убран столбец Cookie Status, так как данных больше нет -->
             <th width="100">Action</th>
           </tr>
           </thead>
@@ -223,12 +241,7 @@ onMounted(() => {
           <tr v-for="cookie in cookies" :key="cookie.id">
             <td class="id-col">#{{ cookie.id }}</td>
             <td class="name-col">{{ cookie.name }}</td>
-            <td class="val-col">
-              <div class="tags">
-                <span class="tag success">PAPISID Active</span>
-                <span class="tag success">PSID Active</span>
-              </div>
-            </td>
+            <!-- Убрана визуализация статусов PAPISID/PSID -->
             <td class="action-col">
               <button class="delete-btn" @click="deleteCookie(cookie.id)" title="Delete Account">
                 Delete
@@ -430,19 +443,6 @@ input:focus {
 
 .id-col { color: #555; font-family: monospace; font-size: 0.8rem; }
 .name-col { font-weight: 600; color: #fff; }
-
-.tags { display: flex; gap: 8px; }
-.tag {
-  background: rgba(255, 255, 255, 0.05);
-  padding: 4px 8px;
-  border-radius: 6px;
-  font-size: 0.7rem;
-  color: #777;
-}
-.tag.success {
-  background: rgba(76, 175, 80, 0.1);
-  color: #81c784;
-}
 
 .delete-btn {
   background: transparent;
