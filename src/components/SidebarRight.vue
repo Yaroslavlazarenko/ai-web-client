@@ -38,7 +38,6 @@ const handleRefreshModels = async () => {
         </svg>
       </button>
     </div>
-    <div class="panel-header">Configuration</div>
 
     <!-- 1. Выбор модели и обновление -->
     <div class="settings-group">

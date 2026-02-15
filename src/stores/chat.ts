@@ -61,15 +61,47 @@ export const useChatStore = defineStore('chat', () => {
     watch(currentSessionId, (newId) => {
         if (newId) {
             localStorage.setItem(LS_CURRENT_ID_KEY, newId);
-            // При смене сессии пересчитываем токены
+
+            const session = sessions.value.find(s => s.id === newId);
+            if (session) {
+                // А) Восстанавливаем МОДЕЛЬ
+                if (session.model) {
+                    config.selectedModelId = session.model;
+                } else if (config.selectedModelId) {
+                    session.model = config.selectedModelId;
+                }
+
+                // Б) Восстанавливаем СИСТЕМНУЮ ИНСТРУКЦИЮ
+                // Если в сессии есть инструкция, ставим её в конфиг.
+                // Если нет (undefined), ставим пустую строку.
+                config.systemPrompt = session.systemInstruction || '';
+            }
+
             updateSessionTokens();
         } else {
             localStorage.removeItem(LS_CURRENT_ID_KEY);
-            // Если сессия не выбрана, сбрасываем счетчики
+            // Сбрасываем при отсутствии чата
             totalSessionPromptTokens.value = 0;
             totalSessionCompletionTokens.value = 0;
         }
     }, { immediate: true });
+
+
+    watch(() => config.selectedModelId, (newModel) => {
+        if (currentSession.value && newModel && currentSession.value.model !== newModel) {
+            currentSession.value.model = newModel;
+            updateSessionTokens();
+        }
+    });
+
+    watch(() => config.systemPrompt, (newPrompt) => {
+        if (currentSession.value) {
+            // Если пользователь печатает в поле System Prompt, сохраняем это в текущую сессию
+            if (currentSession.value.systemInstruction !== newPrompt) {
+                currentSession.value.systemInstruction = newPrompt;
+            }
+        }
+    });
 
     /**
      * НОВАЯ ФУНКЦИЯ: Пересчитывает общее количество токенов для всей текущей сессии.
@@ -107,10 +139,19 @@ export const useChatStore = defineStore('chat', () => {
     // --- МЕТОДЫ (ACTIONS) ---
 
     function createNewChat() {
+        const initialModel = config.selectedModelId || 'models/gemini-1.5-flash';
+
+        // При создании нового чата мы БЕРЕМ текущее значение из поля ввода,
+        // чтобы пользователь мог настроить промпт ДО создания чата, и он применился.
+        // Либо, если вы хотите, чтобы каждый новый чат был чистым — ставьте ''
+        const initialSystemPrompt = config.systemPrompt || '';
+
         const newSession: ChatSession = {
             id: crypto.randomUUID(),
             title: 'New Chat',
             messages: [],
+            model: initialModel,
+            systemInstruction: initialSystemPrompt, // <--- Сохраняем
             createdAt: Date.now(),
             lastMessageAt: Date.now()
         };
@@ -180,14 +221,19 @@ export const useChatStore = defineStore('chat', () => {
         generatingSessionId.value = targetSessionId;
 
         try {
+            // Берем настройки ИЗ СЕССИИ (так надежнее при быстрых переключениях)
+            const modelToUse = session.model || config.selectedModelId;
+            const instructionToUse = session.systemInstruction || ''; // <--- Используем инструкцию чата
+
             const responseText = await generateResponse(
                 auth.apiKey,
                 auth.baseUrl,
-                session.messages, // Передаем всю историю
-                config.selectedModelId,
-                config.systemPrompt
+                session.messages,
+                modelToUse,
+                instructionToUse // <--- Передаем в API
             );
 
+            // Сохранение ответа (без изменений)
             const targetSession = sessions.value.find(s => s.id === targetSessionId);
             if (targetSession) {
                 targetSession.messages.push({
@@ -197,10 +243,10 @@ export const useChatStore = defineStore('chat', () => {
                     html: renderMarkdown(responseText),
                     timestamp: Date.now()
                 });
-                // После успешного ответа снова пересчитываем ВСЕ токены
                 await updateSessionTokens();
             }
         } catch (error: any) {
+            // Обработка ошибок (без изменений)
             const targetSession = sessions.value.find(s => s.id === targetSessionId);
             if (targetSession) {
                 targetSession.messages.push({

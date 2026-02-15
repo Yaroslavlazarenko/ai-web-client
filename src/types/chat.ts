@@ -24,6 +24,8 @@ export interface ChatSession {
     id: string;
     title: string;
     messages: Message[];
+    model: string;
+    systemInstruction?: string; // <--- НОВОЕ ПОЛЕ
     createdAt: number;
     lastMessageAt: number;
 }
