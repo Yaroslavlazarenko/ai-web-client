@@ -207,13 +207,22 @@ const onKeydown = (e: KeyboardEvent) => {
     </div>
 
     <div class="controls-row">
-      <p class="info-text">{{ attachments.length > 0 ? `${attachments.length} files attached` : '' }}</p>
+      <p class="info-text">
+        {{ attachments.length > 0 ? `${attachments.length} files attached` : '' }}
+      </p>
+
+      <!-- Добавляем этот блок -->
+      <p class="disclaimer-text">
+        Gemini provides information "as is". Critical data should be verified.
+      </p>
+
       <button
           @click="handleSend"
           :disabled="(!text.trim() && attachments.length === 0) || chat.isGenerating"
           class="send-btn"
           :class="{ 'generating': chat.isGenerating }"
       >
+        <!-- ... содержимое кнопки без изменений ... -->
         <div v-if="chat.isGenerating" class="loader-wrapper">
           <svg class="spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/></svg>
         </div>
@@ -308,21 +317,47 @@ textarea::placeholder {
   color: #777;
 }
 
-/* --- НИЖНЯЯ ПАНЕЛЬ УПРАВЛЕНИЯ --- */
 .controls-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 4px 2px;
+  position: relative; /* Важно для центрирования дисклеймера */
+  min-height: 40px;   /* Чтобы высота была стабильной */
 }
 
 .info-text {
   font-size: 0.75rem;
   color: #555;
   font-weight: 500;
-  height: 1rem; /* Фикс скачков высоты */
+  margin: 0;
+  flex: 1; /* Занимает доступное пространство слева */
 }
 
+/* Стили для нового текста */
+.disclaimer-text {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.75rem;
+  color: #666;
+  white-space: nowrap;
+  pointer-events: none; /* Чтобы текст не мешал кликам */
+  margin: 0;
+}
+
+.send-btn {
+  /* Оставляем без изменений, но убедимся, что она справа */
+  margin-left: auto;
+  z-index: 1; /* Чтобы кнопка была поверх, если экран станет слишком узким */
+}
+
+/* Медиа-запрос для мобильных устройств, чтобы текст не накладывался на кнопку */
+@media (max-width: 600px) {
+  .disclaimer-text {
+    display: none; /* Скрываем на очень узких экранах или меняем логику */
+  }
+}
 /* --- КНОПКА ОТПРАВКИ (RUN) --- */
 .send-btn {
   height: 38px;

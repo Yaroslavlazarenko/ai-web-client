@@ -70,9 +70,6 @@ const ui = useUIStore(); // <--- Инит
     <footer class="input-area">
       <div class="input-wrapper">
         <ChatInput />
-        <p class="disclaimer">
-          Gemini provides information "as is". Critical data should be verified.
-        </p>
       </div>
     </footer>
   </section>
