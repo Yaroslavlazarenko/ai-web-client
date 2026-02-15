@@ -257,14 +257,35 @@ export const useChatStore = defineStore('chat', () => {
         }
     }
 
-    function updateAttachment(messageId: string, attachmentId: string, newContent: string) {
-        const message = currentSession.value?.messages.find(m => m.id === messageId);
-        const attachment = message?.attachments?.find(a => a.id === attachmentId);
+    async function updateAttachment(messageId: string, attachmentId: string, newContent: string) {
+        const session = sessions.value.find(s => s.id === currentSessionId.value);
+        if (!session) return;
+
+        const message = session.messages.find(m => m.id === messageId);
+        if (!message || !message.attachments) return;
+
+        const attachment = message.attachments.find(a => a.id === attachmentId);
         if (attachment) {
             attachment.content = newContent;
-            updateSessionTokens(); // Пересчитываем
+            // Пересчитываем токены, но НЕ запускаем генерацию
+            await updateSessionTokens();
         }
     }
+
+    async function deleteAttachment(messageId: string, attachmentId: string) {
+        const session = sessions.value.find(s => s.id === currentSessionId.value);
+        if (!session) return;
+
+        const message = session.messages.find(m => m.id === messageId);
+        if (!message || !message.attachments) return;
+
+        // Удаляем файл из массива
+        message.attachments = message.attachments.filter(a => a.id !== attachmentId);
+
+        // Пересчитываем токены, но НЕ запускаем генерацию
+        await updateSessionTokens();
+    }
+
 
     function deleteMessage(messageId: string) {
         if (currentSession.value) {
@@ -282,6 +303,6 @@ export const useChatStore = defineStore('chat', () => {
         // Actions
         sendMessage, createNewChat, switchSession, deleteSession,
         retry, editMessage, deleteMessage, clearChat,
-        updateAttachment, updatePromptTokens,
+        updateAttachment, updatePromptTokens, deleteAttachment
     };
 });

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import {ref, nextTick, computed} from 'vue';
-import 'highlight.js/styles/github-dark.css'; // Убедитесь, что стили для подсветки кода импортированы
+import { ref, nextTick, computed } from 'vue';
+import 'highlight.js/styles/github-dark.css';
 
 import { useChatStore } from '../stores/chat';
-import type {Attachment, Message} from '../types/chat';
+import type { Attachment, Message } from '../types/chat';
 
 import FileEditorModal from './FileEditorModal.vue';
 
@@ -13,91 +13,96 @@ const props = defineProps<{
 }>();
 const chat = useChatStore();
 
-// --- Состояние для редактирования сообщения ---
+// --- Состояние сообщения ---
 const isEditing = ref(false);
 const editedText = ref(props.message.text);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
+// --- Состояние файлов ---
+const viewingFile = ref<Attachment | null>(null); // Для просмотра (read-only) текстовых файлов
+const fullScreenImage = ref<Attachment | null>(null); // Для полноэкранного просмотра изображений
 
-const showDeleteConfirm = ref(false);
-let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
-
-const viewingFile = ref<Attachment | null>(null);
-const viewFile = (file: Attachment) => {
-  viewingFile.value = file;
+// Функция для закрытия лайтбокса с изображением
+const closeImage = () => {
+  fullScreenImage.value = null;
 };
 
-const fullScreenImage = ref<Attachment | null>(null);
+// Состояние для редактирования конкретного файла
+const editingFileId = ref<string | null>(null);
+const currentEditingFile = computed(() =>
+    props.message.attachments?.find(a => a.id === editingFileId.value)
+);
+
+// --- НОВОЕ СОСТОЯНИЕ ДЛЯ ПОДТВЕРЖДЕНИЯ УДАЛЕНИЯ ФАЙЛА (в виде всплывающей кнопки) ---
+const confirmingDeleteFileId = ref<string | null>(null);
+let fileDeleteTimeout: ReturnType<typeof setTimeout> | null = null;
+
+// --- Функции управления файлами ---
 
 const viewImage = (file: Attachment) => {
   fullScreenImage.value = file;
 };
 
-const closeImage = () => {
-  fullScreenImage.value = null;
+// Открыть редактор (для текстовых файлов)
+const openFileEditor = (file: Attachment) => {
+  editingFileId.value = file.id;
 };
 
-const viewingFileId = ref<string | null>(null);
-const currentFile = computed(() =>
-    props.message.attachments?.find(a => a.id === viewingFileId.value)
-);
-
-const openEditor = (fileId: string) => {
-  viewingFileId.value = fileId;
+// Сохранить изменения файла
+const saveFileChanges = async () => {
+  if (currentEditingFile.value) {
+    await chat.updateAttachment(
+        props.message.id,
+        currentEditingFile.value.id,
+        currentEditingFile.value.content
+    );
+  }
+  editingFileId.value = null;
 };
 
-const saveFileChanges = () => {
-  if (!currentFile.value) return;
-
-  // Вызываем editMessage, но в данном случае мы просто обновляем контент внутри
-  // существующего сообщения. Для этого добавим микро-логику в стор или
-  // сделаем это прямо здесь через ссылку на объект (так как это Vue, это сработает)
-  // Но правильнее через экшен:
-  chat.updateAttachment(props.message.id, currentFile.value.id, currentFile.value.content);
+// ИЗМЕНЕННАЯ ЛОГИКА: Показывает кнопку подтверждения или выполняет удаление
+const removeFile = async (fileId: string) => {
+  if (confirmingDeleteFileId.value === fileId) {
+    // Второй клик: подтверждение удаления
+    if (fileDeleteTimeout) clearTimeout(fileDeleteTimeout);
+    await chat.deleteAttachment(props.message.id, fileId);
+    confirmingDeleteFileId.value = null;
+  } else {
+    // Первый клик: показываем кнопку подтверждения
+    confirmingDeleteFileId.value = fileId;
+    if (fileDeleteTimeout) clearTimeout(fileDeleteTimeout);
+    fileDeleteTimeout = setTimeout(() => {
+      confirmingDeleteFileId.value = null; // Автоматически скрываем через 3 секунды
+    }, 3000);
+  }
 };
 
-/**
- * Логика копирования кода.
- * Используем делегирование событий на контейнере, так как кнопки
- * созданы динамически через v-html.
- */
+// --- Остальная логика сообщения ---
+const showDeleteConfirm = ref(false);
+let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
+
 const handleContentClick = (event: MouseEvent) => {
   const target = event.target as HTMLElement;
-
-  // Проверяем, что клик был именно по кнопке копирования
   if (target && target.classList.contains('copy-btn')) {
     const codeToCopy = decodeURIComponent(target.getAttribute('data-clipboard-code') || '');
-
     if (codeToCopy) {
       navigator.clipboard.writeText(codeToCopy);
-
-      // Визуальный фидбек для пользователя
       const originalText = target.innerText;
       target.innerText = 'Copied!';
       target.classList.add('copied');
-      setTimeout(() => {
-        target.innerText = originalText;
-        target.classList.remove('copied');
-      }, 2000);
+      setTimeout(() => { target.innerText = originalText; target.classList.remove('copied'); }, 2000);
     }
   }
 };
 
-/**
- * Вход в режим редактирования.
- */
 const startEditing = async () => {
   if (chat.isGenerating) return;
   isEditing.value = true;
   editedText.value = props.message.text;
-  // Ждем, пока Vue отрендерит textarea, и затем фокусируемся на ней
   await nextTick();
   textareaRef.value?.focus();
 };
 
-/**
- * Сохранение отредактированного сообщения.
- */
 const submitEdit = () => {
   const trimmed = editedText.value.trim();
   if (trimmed && trimmed !== props.message.text) {
@@ -106,24 +111,15 @@ const submitEdit = () => {
   isEditing.value = false;
 };
 
-/**
- * Удаление сообщения.
- */
 const handleDelete = () => {
   if (!showDeleteConfirm.value) {
-    // Первый клик: активируем режим подтверждения
     showDeleteConfirm.value = true;
-
-    // Сбрасываем через 3 секунды, если не подтвердили
     if (deleteTimeout) clearTimeout(deleteTimeout);
-    deleteTimeout = setTimeout(() => {
-      showDeleteConfirm.value = false;
-    }, 3000);
+    deleteTimeout = setTimeout(() => { showDeleteConfirm.value = false; }, 3000);
   } else {
-    // Второй клик: удаляем
     if (deleteTimeout) clearTimeout(deleteTimeout);
     chat.deleteMessage(props.message.id);
-    showDeleteConfirm.value = false; // Сбрасываем (хотя компонент удалится)
+    showDeleteConfirm.value = false;
   }
 };
 </script>
@@ -136,6 +132,7 @@ const handleDelete = () => {
   >
     <div class="message-content" @click="handleContentClick">
 
+      <!-- Аватар -->
       <div class="avatar-container">
         <div class="avatar" :class="message.role">
           <svg v-if="message.role === 'user'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -155,10 +152,10 @@ const handleDelete = () => {
           </span>
         </div>
 
-        <!-- Кнопки действий -->
+        <!-- Кнопки действий сообщения -->
         <div v-if="!isEditing" class="sticky-actions-container">
           <div class="action-buttons">
-            <button class="action-btn" @click="startEditing" :disabled="chat.isGenerating" title="Edit">
+            <button class="action-btn" @click="startEditing" :disabled="chat.isGenerating" title="Edit Message Text">
               <svg width="14" height="14" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
             </button>
             <button class="action-btn" @click="chat.retry(message.id)" :disabled="chat.isGenerating" title="Regenerate">
@@ -171,7 +168,7 @@ const handleDelete = () => {
           </div>
         </div>
 
-        <!-- Контент сообщения -->
+        <!-- Контент сообщения (Текст) -->
         <div v-if="isEditing" class="edit-container">
           <textarea v-model="editedText" ref="textareaRef" @keydown.ctrl.enter="submitEdit" @keydown.esc="isEditing = false" class="edit-textarea"></textarea>
           <div class="edit-actions">
@@ -184,73 +181,77 @@ const handleDelete = () => {
           <div v-if="message.role === 'model'" class="markdown-body" v-html="message.html"></div>
           <div v-else class="user-text">{{ message.text }}</div>
 
-          <!-- ВЛОЖЕНИЯ (Теперь внутри текстового блока) -->
+          <!-- СПИСОК ВЛОЖЕНИЙ -->
           <div v-if="message.attachments && message.attachments.length > 0" class="attachments-list">
             <div v-for="file in message.attachments" :key="file.id" class="message-file-card">
               <div class="file-main">
-                <!-- Иконка или Миниатюра -->
                 <div class="f-icon-box" :class="{ 'is-image': file.type === 'image' }" @click="file.type === 'image' && viewImage(file)">
-                  <img
-                      v-if="file.type === 'image'"
-                      :src="`data:${file.mimeType};base64,${file.content}`"
-                      class="mini-preview"
-                  />
+                  <img v-if="file.type === 'image'" :src="`data:${file.mimeType};base64,${file.content}`" class="mini-preview"/>
                   <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline>
                   </svg>
                 </div>
 
-                <!-- Информация о файле -->
                 <div class="f-details">
                   <span class="f-name">{{ file.name }}</span>
-                  <span class="f-sub">
-          {{ file.type === 'image' ? 'Image' : 'File' }} • {{ (file.content.length * 0.75 / 1024).toFixed(1) }} KB
-        </span>
+                  <span class="f-sub">{{ file.type === 'image' ? 'Image' : 'File' }} • {{ (file.content.length * 0.75 / 1024).toFixed(1) }} KB</span>
                 </div>
               </div>
 
-              <!-- Кнопки управления -->
+              <!-- КНОПКИ УПРАВЛЕНИЯ ФАЙЛОМ -->
               <div class="f-btns">
-                <!-- Кнопка просмотра/редактирования: для картинок — Expand, для текста — View & Edit -->
-                <button
-                    class="f-view-btn"
-                    @click="file.type === 'image' ? viewImage(file) : openEditor(file.id)"
-                >
-                  {{ file.type === 'image' ? 'Expand' : 'View & Edit' }}
-                </button>
-
-                <!-- Кнопка развертывания в текст: показываем ТОЛЬКО если это НЕ изображение -->
-                <button
-                    v-if="message.role === 'user' && file.type !== 'image'"
-                    class="f-action-icon"
-                    title="Convert back to text"
-                    @click="chat.editMessage(message.id, file.content, true)"
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                    <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
+                <!-- Просмотр -->
+                <button class="f-action-icon" @click="file.type === 'image' ? viewImage(file) : viewingFile = file" title="View">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
                   </svg>
                 </button>
+
+                <!-- Редактировать (только текстовые файлы) -->
+                <button v-if="file.type !== 'image'" class="f-action-icon" @click="openFileEditor(file)" title="Edit content">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                  </svg>
+                </button>
+
+                <!-- Удалить файл -->
+                <div class="delete-action-group">
+                  <button class="f-action-icon delete" @click.stop="removeFile(file.id)" title="Remove file">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                    </svg>
+                  </button>
+
+                  <!-- Кнопка подтверждения удаления (появляется при первом клике) -->
+                  <Transition name="fade-in-right">
+                    <button
+                        v-if="confirmingDeleteFileId === file.id"
+                        class="confirm-delete-popover-btn"
+                        @click.stop="removeFile(file.id)"
+                    >
+                      Confirm
+                    </button>
+                  </Transition>
+                </div>
               </div>
             </div>
           </div>
-
-          <!-- Модалка для полноэкранного просмотра фото -->
-          <Teleport to="body">
-            <Transition name="fade">
-              <div v-if="fullScreenImage" class="image-lightbox" @click="closeImage">
-                <button class="lightbox-close" @click="closeImage">✕</button>
-                <img :src="`data:${fullScreenImage.mimeType};base64,${fullScreenImage.content}`" @click.stop />
-                <div class="lightbox-caption">{{ fullScreenImage.name }}</div>
-              </div>
-            </Transition>
-          </Teleport>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Модалка просмотра -->
+  <!-- МОДАЛКА РЕДАКТИРОВАНИЯ ФАЙЛА -->
+  <FileEditorModal
+      v-if="currentEditingFile"
+      v-model="currentEditingFile.content"
+      :title="currentEditingFile.name"
+      :is-open="!!editingFileId"
+      @close="editingFileId = null"
+      @save="saveFileChanges"
+  />
+
+  <!-- Модалка просмотра текстовых файлов (Read-only) -->
   <Teleport to="body">
     <Transition name="fade">
       <div v-if="viewingFile" class="file-modal-overlay" @click="viewingFile = null">
@@ -258,7 +259,7 @@ const handleDelete = () => {
           <header class="modal-header">
             <div class="modal-title-box">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-              <h3>{{ viewingFile.name }}</h3>
+              <h3>{{ viewingFile.name }} (Read-only)</h3>
             </div>
             <button class="close-modal-btn" @click="viewingFile = null">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -271,7 +272,19 @@ const handleDelete = () => {
       </div>
     </Transition>
   </Teleport>
+
+  <!-- Лайтбокс для картинок -->
+  <Teleport to="body">
+    <Transition name="fade">
+      <div v-if="fullScreenImage" class="image-lightbox" @click="closeImage">
+        <button class="lightbox-close" @click="closeImage">✕</button>
+        <img :src="`data:${fullScreenImage.mimeType};base64,${fullScreenImage.content}`" @click.stop />
+        <div class="lightbox-caption">{{ fullScreenImage.name }}</div>
+      </div>
+    </Transition>
+  </Teleport>
 </template>
+
 
 <style scoped>
 .message-file-card {
@@ -284,6 +297,29 @@ const handleDelete = () => {
   border-radius: 10px;
   max-width: 400px; /* Ограничиваем ширину карточки */
   transition: all 0.2s ease;
+}
+
+.f-action-icon {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #888;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 6px;
+  display: flex;
+  transition: all 0.2s;
+}
+
+.f-action-icon:hover {
+  background: #333;
+  color: #fff;
+  border-color: #444;
+}
+
+.f-action-icon.delete:hover {
+  background: rgba(255, 107, 107, 0.1);
+  color: #ff6b6b;
+  border-color: rgba(255, 107, 107, 0.3);
 }
 
 .f-icon-box {
@@ -559,6 +595,183 @@ const handleDelete = () => {
   align-items: center;
   justify-content: center;
   transition: all 0.2s;
+}
+
+.f-action-icon {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #888;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 6px;
+  display: flex;
+  transition: all 0.2s;
+}
+
+.f-action-icon:hover {
+  background: #333;
+  color: #fff;
+  border-color: #444;
+}
+
+.f-action-icon.delete:hover {
+  background: rgba(255, 107, 107, 0.1);
+  color: #ff6b6b;
+  border-color: rgba(255, 107, 107, 0.3);
+}
+
+.f-action-icon {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #888;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 6px;
+  display: flex;
+  transition: all 0.2s;
+}
+
+.f-action-icon:hover {
+  background: #333;
+  color: #fff;
+  border-color: #444;
+}
+
+.f-action-icon.delete:hover {
+  background: rgba(255, 107, 107, 0.1);
+  color: #ff6b6b;
+  border-color: rgba(255, 107, 107, 0.3);
+}
+
+/* НОВЫЕ СТИЛИ ДЛЯ ВСПЛЫВАЮЩЕЙ КНОПКИ ПОДТВЕРЖДЕНИЯ УДАЛЕНИЯ */
+.delete-action-group {
+  position: relative; /* Для позиционирования confirm-кнопки */
+  display: flex; /* Чтобы кнопки были в ряд */
+  align-items: center;
+}
+
+.confirm-delete-popover-btn {
+  position: absolute;
+  right: calc(100% + 8px); /* Смещаем влево от кнопки удаления */
+  top: 50%;
+  transform: translateY(-50%);
+  background: #ff6b6b;
+  color: #fff;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap; /* Не переносить текст */
+  box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  z-index: 1; /* Чтобы была над другими элементами */
+}
+
+.confirm-delete-popover-btn:hover {
+  background: #e05252;
+}
+
+/* Анимация появления для кнопки подтверждения */
+.fade-in-right-enter-active, .fade-in-right-leave-active {
+  transition: all 0.2s ease-out;
+}
+.fade-in-right-enter-from, .fade-in-right-leave-to {
+  opacity: 0;
+  transform: translateY(-50%) translateX(10px);
+}
+
+.confirm-modal-content {
+  background: #1e1e1e;
+  width: 100%;
+  max-width: 450px;
+  border-radius: 16px;
+  border: 1px solid #333;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.6);
+  animation: modalIn 0.3s ease-out;
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.confirm-modal-header {
+  padding: 16px 24px;
+  background: #252525;
+  border-bottom: 1px solid #333;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.confirm-modal-header h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: #fff;
+  font-weight: 600;
+}
+
+.confirm-modal-body {
+  padding: 24px;
+  background: #171717;
+  color: #d1d1d1;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.confirm-modal-body p {
+  margin: 0 0 10px;
+}
+
+.confirm-modal-body .hint {
+  font-size: 0.8rem;
+  color: #666;
+}
+
+.confirm-modal-footer {
+  padding: 16px 24px;
+  background: #252525;
+  border-top: 1px solid #333;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.confirm-cancel-btn {
+  background: transparent;
+  border: 1px solid #444;
+  color: #888;
+  padding: 8px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+
+.confirm-cancel-btn:hover {
+  background: #333;
+  color: #fff;
+  border-color: #555;
+}
+
+.confirm-delete-btn {
+  background: #ff6b6b;
+  color: #fff;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.2s;
+}
+
+.confirm-delete-btn:hover {
+  background: #e05252;
+  transform: translateY(-1px);
 }
 
 .action-btn svg {
