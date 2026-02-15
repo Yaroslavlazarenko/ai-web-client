@@ -11,11 +11,15 @@
   "dependencies": {
     "@google/genai": "^1.41.0",
     "highlight.js": "^11.11.1",
+    "markdown-it": "^14.1.1",
     "marked": "^17.0.2",
     "marked-highlight": "^2.2.3",
-    "vue": "^3.5.27"
+    "pinia": "^3.0.4",
+    "vue": "^3.5.27",
+    "vue-router": "^5.0.2"
   },
   "devDependencies": {
+    "@types/markdown-it": "^14.1.2",
     "@types/marked": "^5.0.2",
     "@vitejs/plugin-vue": "^6.0.3",
     "vite": "^7.3.1",

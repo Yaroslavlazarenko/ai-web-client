@@ -1,0 +1,319 @@
+import { defineStore } from 'pinia';
+import { ref, computed, watch } from 'vue';
+import { useAuthStore } from './auth';
+import { useConfigStore } from './config';
+import { generateResponse, countTokens } from '../api/gemini'; // <--- Импортируем countTokens
+import type { Message, ChatSession, Attachment } from '../types/chat';
+import { renderMarkdown } from "../utils/markdown";
+
+const LS_SESSIONS_KEY = 'gemini_chat_sessions';
+const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
+
+export const useChatStore = defineStore('chat', () => {
+    const auth = useAuthStore();
+    const config = useConfigStore();
+
+    // --- СОСТОЯНИЕ (STATE) ---
+
+    const sessions = ref<ChatSession[]>([]);
+    const currentSessionId = ref<string | null>(null);
+    const generatingSessionId = ref<string | null>(null);
+
+    // НОВОЕ СОСТОЯНИЕ: для хранения количества токенов
+    const totalSessionPromptTokens = ref(0);
+    const totalSessionCompletionTokens = ref(0);
+
+    // Временный счетчик для инпута (как и был)
+    const promptTokens = ref(0);
+
+    // --- ИНИЦИАЛИЗАЦИЯ (Загрузка из LocalStorage) ---
+    const savedSessions = localStorage.getItem(LS_SESSIONS_KEY);
+    if (savedSessions) {
+        try {
+            sessions.value = JSON.parse(savedSessions);
+        } catch {
+            sessions.value = [];
+        }
+    }
+    currentSessionId.value = localStorage.getItem(LS_CURRENT_ID_KEY);
+
+    // --- ГЕТТЕРЫ (COMPUTED) ---
+
+    const currentSession = computed(() =>
+        sessions.value.find(s => s.id === currentSessionId.value) || null
+    );
+
+    const totalSessionTokens = computed(() =>
+        totalSessionPromptTokens.value + totalSessionCompletionTokens.value
+    );
+
+    const messages = computed(() => currentSession.value?.messages || []);
+    const isGenerating = computed(() => {
+        return generatingSessionId.value !== null &&
+            generatingSessionId.value === currentSessionId.value;
+    });
+
+    // --- WATCHERS (Автосохранение и сброс) ---
+    watch(sessions, (newSessions) => {
+        localStorage.setItem(LS_SESSIONS_KEY, JSON.stringify(newSessions));
+    }, { deep: true });
+
+    watch(currentSessionId, (newId) => {
+        if (newId) {
+            localStorage.setItem(LS_CURRENT_ID_KEY, newId);
+            // При смене сессии пересчитываем токены
+            updateSessionTokens();
+        } else {
+            localStorage.removeItem(LS_CURRENT_ID_KEY);
+            // Если сессия не выбрана, сбрасываем счетчики
+            totalSessionPromptTokens.value = 0;
+            totalSessionCompletionTokens.value = 0;
+        }
+    }, { immediate: true });
+
+    /**
+     * НОВАЯ ФУНКЦИЯ: Пересчитывает общее количество токенов для всей текущей сессии.
+     * Проходит по всем сообщениям и суммирует их "вес".
+     */
+    async function updateSessionTokens() {
+        if (!currentSession.value || !auth.apiKey || !config.selectedModelId) {
+            totalSessionPromptTokens.value = 0;
+            totalSessionCompletionTokens.value = 0;
+            return;
+        }
+
+        let promptTotal = 0;
+        let completionTotal = 0;
+
+        // Создаем массив промисов для параллельного подсчета
+        const tokenPromises: Promise<number>[] = currentSession.value.messages.map(message =>
+            countTokens(auth.apiKey, auth.baseUrl, config.selectedModelId, [], message.text, message.attachments)
+        );
+
+        const results = await Promise.all(tokenPromises);
+
+        currentSession.value.messages.forEach((message, index) => {
+            if (message.role === 'user') {
+                promptTotal += results[index];
+            } else if (message.role === 'model') {
+                completionTotal += results[index];
+            }
+        });
+
+        totalSessionPromptTokens.value = promptTotal;
+        totalSessionCompletionTokens.value = completionTotal;
+    }
+
+    // --- МЕТОДЫ (ACTIONS) ---
+
+    function createNewChat() {
+        const newSession: ChatSession = {
+            id: crypto.randomUUID(),
+            title: 'New Chat',
+            messages: [],
+            createdAt: Date.now(),
+            lastMessageAt: Date.now()
+        };
+        sessions.value.unshift(newSession);
+        currentSessionId.value = newSession.id;
+        return newSession.id;
+    }
+
+    function switchSession(id: string) {
+        currentSessionId.value = id;
+    }
+
+    function deleteSession(id: string) {
+        const index = sessions.value.findIndex(s => String(s.id) === String(id));
+        if (index !== -1) {
+            sessions.value.splice(index, 1);
+            if (currentSessionId.value === id) {
+                currentSessionId.value = sessions.value[0]?.id || null;
+            }
+        }
+    }
+
+    async function sendMessage(text: string, attachments?: Attachment[]) {
+        if ((!text.trim() && (!attachments || attachments.length === 0)) || isGenerating.value) return;
+        if (!currentSessionId.value) createNewChat();
+
+        const sessionId = currentSessionId.value!;
+        const session = sessions.value.find(s => s.id === sessionId);
+        if (!session) return;
+
+        if (session.messages.length === 0) {
+            const titleText = text || (attachments ? attachments[0].name : 'New Chat');
+            session.title = titleText.length > 30 ? titleText.substring(0, 30) + '...' : titleText;
+        }
+
+        session.messages.push({
+            id: crypto.randomUUID(),
+            role: 'user',
+            text,
+            attachments,
+            timestamp: Date.now()
+        });
+
+        // Сразу после добавления сообщения пользователя, обновляем токен промпта
+        await updateSessionTokens();
+
+        await _executeAI(sessionId);
+    }
+
+    async function updatePromptTokens(text: string, attachments: Attachment[]) {
+        if (!auth.apiKey || !config.selectedModelId) return;
+
+        if (!text.trim() && attachments.length === 0) {
+            promptTokens.value = 0;
+            return;
+        }
+        // Этот счетчик теперь показывает только токены для *будущего* сообщения
+        promptTokens.value = await countTokens(
+            auth.apiKey, auth.baseUrl, config.selectedModelId, [], text, attachments
+        );
+    }
+
+    async function _executeAI(targetSessionId: string) {
+        const session = sessions.value.find(s => s.id === targetSessionId);
+        if (!session) return;
+
+        generatingSessionId.value = targetSessionId;
+
+        try {
+            const responseText = await generateResponse(
+                auth.apiKey,
+                auth.baseUrl,
+                session.messages, // Передаем всю историю
+                config.selectedModelId,
+                config.systemPrompt
+            );
+
+            const targetSession = sessions.value.find(s => s.id === targetSessionId);
+            if (targetSession) {
+                targetSession.messages.push({
+                    id: crypto.randomUUID(),
+                    role: 'model',
+                    text: responseText,
+                    html: renderMarkdown(responseText),
+                    timestamp: Date.now()
+                });
+                // После успешного ответа снова пересчитываем ВСЕ токены
+                await updateSessionTokens();
+            }
+        } catch (error: any) {
+            const targetSession = sessions.value.find(s => s.id === targetSessionId);
+            if (targetSession) {
+                targetSession.messages.push({
+                    id: crypto.randomUUID(),
+                    role: 'error',
+                    text: `⚠️ Error: ${error.message}`,
+                    timestamp: Date.now()
+                });
+            }
+        } finally {
+            generatingSessionId.value = null;
+        }
+    }
+
+    function clearChat() {
+        if (currentSession.value) {
+            currentSession.value.messages = [];
+            currentSession.value.title = 'New Chat';
+            updateSessionTokens(); // Обновляем
+        }
+    }
+
+    function retry(messageId: string) {
+        if (!currentSession.value) return;
+        const sessionId = currentSession.value.id;
+        const index = currentSession.value.messages.findIndex(m => m.id === messageId);
+        if (index === -1) return;
+
+        const message = currentSession.value.messages[index];
+
+        if (message.role === 'user') {
+            // Если ретрай на сообщении пользователя:
+            // Оставляем это сообщение, но удаляем всё, что было ПОСЛЕ него (старый ответ модели)
+            currentSession.value.messages.splice(index + 1);
+        } else {
+            // Если ретрай на ответе модели (или ошибке):
+            // Удаляем это сообщение и пробуем сгенерировать заново на основе предыдущего контекста
+            currentSession.value.messages.splice(index);
+        }
+
+        updateSessionTokens().then(() => {
+            _executeAI(sessionId);
+        });
+    }
+
+    function editMessage(messageId: string, newText: string, clearAttachments: boolean = false) {
+        if (!currentSession.value) return;
+
+        const index = currentSession.value.messages.findIndex(m => m.id === messageId);
+        if (index !== -1) {
+            const message = currentSession.value.messages[index];
+
+            // 1. Обновляем текст
+            message.text = newText;
+
+            // 2. Если нужно очистить вложения
+            if (clearAttachments) message.attachments = [];
+
+            // 3. Если это сообщение модели, обновляем и HTML представление
+            if (message.role === 'model') {
+                message.html = renderMarkdown(newText);
+            }
+
+            updateSessionTokens();
+        }
+    }
+
+    async function updateAttachment(messageId: string, attachmentId: string, newContent: string) {
+        const session = sessions.value.find(s => s.id === currentSessionId.value);
+        if (!session) return;
+
+        const message = session.messages.find(m => m.id === messageId);
+        if (!message || !message.attachments) return;
+
+        const attachment = message.attachments.find(a => a.id === attachmentId);
+        if (attachment) {
+            attachment.content = newContent;
+            // Пересчитываем токены, но НЕ запускаем генерацию
+            await updateSessionTokens();
+        }
+    }
+
+    async function deleteAttachment(messageId: string, attachmentId: string) {
+        const session = sessions.value.find(s => s.id === currentSessionId.value);
+        if (!session) return;
+
+        const message = session.messages.find(m => m.id === messageId);
+        if (!message || !message.attachments) return;
+
+        // Удаляем файл из массива
+        message.attachments = message.attachments.filter(a => a.id !== attachmentId);
+
+        // Пересчитываем токены, но НЕ запускаем генерацию
+        await updateSessionTokens();
+    }
+
+
+    function deleteMessage(messageId: string) {
+        if (currentSession.value) {
+            currentSession.value.messages = currentSession.value.messages.filter(m => m.id !== messageId);
+            updateSessionTokens(); // Пересчитываем
+        }
+    }
+
+    return {
+        // State
+        sessions, currentSessionId, generatingSessionId,
+        totalSessionPromptTokens, totalSessionCompletionTokens, promptTokens,
+        // Getters
+        messages, currentSession, isGenerating, totalSessionTokens,
+        // Actions
+        sendMessage, createNewChat, switchSession, deleteSession,
+        retry, editMessage, deleteMessage, clearChat,
+        updateAttachment, updatePromptTokens, deleteAttachment
+    };
+});

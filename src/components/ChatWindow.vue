@@ -1,150 +1,205 @@
 <script setup lang="ts">
 import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue';
-import type { Message } from '../types/chat';
+import { useChatStore } from '../stores/chat';
 import ChatMessage from './ChatMessage.vue';
 
-const props = defineProps<{ messages: Message[]; isLoading: boolean; }>();
-const emit = defineEmits<{
-  (e: 'retry', id: string): void;
-  (e: 'edit', id: string, text: string): void;
-  (e: 'delete', id: string): void;
-}>();
-
+const chat = useChatStore();
 const containerRef = ref<HTMLDivElement | null>(null);
 const markers = ref<any[]>([]);
 
+// Состояние для отображения кнопки скролла
+const showScrollDownBtn = ref(false);
+const hasNewMessagesWhileScrolled = ref(false);
+// ID первого нового сообщения, появившегося пока мы наверху. Ключевая переменная.
+const newUnreadMessageId = ref<string | null>(null);
+
 /**
- * Проверка: находится ли пользователь в "режиме чтения" (далеко от низа).
- * Если до низа больше одного экрана — мы не имеем права трогать скролл.
+ * Определяет, находится ли пользователь выше "зоны потока".
  */
 const isUserReadingHistory = () => {
   if (!containerRef.value) return false;
-  const container = containerRef.value;
-  // Расстояние до дна чата
-  const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
-  // Если пользователь поднялся выше чем на 80% высоты экрана, считаем это чтением
-  return distanceFromBottom > (container.clientHeight * 0.8);
+  const c = containerRef.value;
+  const distanceFromBottom = c.scrollHeight - c.scrollTop - c.clientHeight;
+  return distanceFromBottom > 200; // Порог появления кнопки
 };
 
-// Расчет миникарты
+/**
+ * УМНЫЙ СКРОЛЛ ВНИЗ
+ * Проверяет, есть ли конкретное сообщение, к которому надо перейти.
+ */
+const smartScrollDown = () => {
+  if (!containerRef.value) return;
+
+  // Если есть ID нового сообщения — скроллим к нему
+  if (hasNewMessagesWhileScrolled.value && newUnreadMessageId.value) {
+    const newMsgEl = containerRef.value.querySelector(`[data-message-id="${newUnreadMessageId.value}"]`);
+    if (newMsgEl) {
+      newMsgEl.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start' // <-- ВОТ КЛЮЧЕВОЙ МОМЕНТ: К НАЧАЛУ СООБЩЕНИЯ
+      });
+    } else {
+      // Fallback на случай, если элемент не найден (маловероятно)
+      containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
+    }
+  } else {
+    // Стандартное поведение: в самый низ
+    containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
+  }
+
+  // Сбрасываем состояния после клика
+  showScrollDownBtn.value = false;
+  hasNewMessagesWhileScrolled.value = false;
+  newUnreadMessageId.value = null;
+};
+
+/**
+ * Обработчик скролла для показа/скрытия кнопки
+ */
+const handleScroll = () => {
+  updateMarkers();
+  const isUp = isUserReadingHistory();
+  showScrollDownBtn.value = isUp;
+
+  // Если пользователь сам вернулся вниз, сбрасываем индикатор
+  if (!isUp) {
+    hasNewMessagesWhileScrolled.value = false;
+    newUnreadMessageId.value = null;
+  }
+};
+
+/**
+ * Обновление маркеров на миникарте
+ */
 const updateMarkers = () => {
   if (!containerRef.value) return;
   const container = containerRef.value;
   const scrollHeight = container.scrollHeight;
-  if (scrollHeight <= container.clientHeight) { markers.value = []; return; }
-
-  const messageElements = Array.from(container.children).filter(el =>
-      el.classList.contains('message-wrapper')
-  ) as HTMLElement[];
-
-  markers.value = messageElements.map((el, index) => {
-    const msg = props.messages[index];
-    return {
-      id: msg?.id,
-      top: `${(el.offsetTop / scrollHeight) * 100}%`,
-      height: `${(el.offsetHeight / scrollHeight) * 100}%`,
-      role: msg?.role
-    };
+  const nodes = container.querySelectorAll('.message-wrapper');
+  markers.value = Array.from(nodes).map((el: any, i) => {
+    const msg = chat.messages[i];
+    return { id: msg?.id || i, top: `${(el.offsetTop / scrollHeight) * 100}%`, height: `${(el.offsetHeight / scrollHeight) * 100}%`, role: msg?.role || 'user' };
   });
 };
 
-// ГЛАВНАЯ ЛОГИКА СКРОЛЛА
-watch(() => props.messages.length, async () => {
-  // 1. ПРОВЕРЯЕМ: Читает ли пользователь чат в данный момент (ДО обновления высоты)
-  const userWasReadingAbove = isUserReadingHistory();
-  const lastMessage = props.messages[props.messages.length - 1];
-
-  await nextTick();
-  if (!containerRef.value) return;
-
-  // 2. ЕСЛИ ПОЛЬЗОВАТЕЛЬ ЧИТАЕТ ВЫШЕ — ВООБЩЕ НИЧЕГО НЕ ДЕЛАЕМ
-  // Скролл останется ровно там, где его оставил пользователь,
-  // даже если он отправил сообщение или пришел ответ.
-  if (userWasReadingAbove) {
+/**
+ * Главный наблюдатель за сообщениями
+ */
+watch(() => chat.messages.length, async (newLen, oldLen) => {
+  if (newLen <= oldLen) {
     updateMarkers();
     return;
   }
 
-  // 3. ЕСЛИ ПОЛЬЗОВАТЕЛЬ БЫЛ ВНИЗУ (В ПОТОКЕ ДИАЛОГА)
-  if (lastMessage?.role === 'user') {
-    // Резко перекидываем вниз к его новому короткому вопросу
-    containerRef.value.scrollTop = containerRef.value.scrollHeight;
+  const isReading = isUserReadingHistory();
+  const lastMsgData = chat.messages[newLen - 1];
+
+  // Если мы наверху, просто показываем индикатор, но не скроллим
+  if (isReading) {
+    hasNewMessagesWhileScrolled.value = true;
+    // Запоминаем ID первого нового сообщения
+    if (!newUnreadMessageId.value) {
+      newUnreadMessageId.value = lastMsgData.id;
+    }
   }
-  else if (lastMessage?.role === 'model') {
-    // Плавно примагничиваем к НАЧАЛУ длинного ответа модели
-    const messageElements = containerRef.value.querySelectorAll('.message-wrapper');
-    const lastEl = messageElements[messageElements.length - 1];
+
+  await nextTick();
+
+  // Скроллим автоматически, только если пользователь находится внизу
+  if (containerRef.value && !isReading) {
+    const lastEl = containerRef.value.querySelector('.message-wrapper:last-child') as HTMLElement;
     if (lastEl) {
-      lastEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (lastMsgData.role === 'model') {
+        lastEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else { // Если сообщение от пользователя
+        smartScrollDown(); // просто скроллим вниз
+      }
     }
   }
 
   updateMarkers();
-});
+}, { deep: true });
 
-// Слушатель для "печатающегося" текста (когда высота сообщения растет в реальном времени)
-let resizeObserver: ResizeObserver | null = null;
+let observer: ResizeObserver;
+
 onMounted(() => {
-  if (containerRef.value) {
-    resizeObserver = new ResizeObserver(() => {
-      // Если мы внизу и текст печатается — можно мягко удерживать низ,
-      // но если пользователь хоть чуть-чуть отскроллил вверх — перестаем.
-      updateMarkers();
-    });
-    resizeObserver.observe(containerRef.value);
-  }
-  window.addEventListener('resize', updateMarkers);
   updateMarkers();
+  observer = new ResizeObserver(() => {
+    updateMarkers();
+    // Авто-скролл при изменении размера (например, загрузка картинок),
+    // но только если мы внизу и не идет генерация текста
+    if (!chat.isGenerating && !isUserReadingHistory() && containerRef.value) {
+      containerRef.value.scrollTop = containerRef.value.scrollHeight;
+    }
+  });
+
+  if (containerRef.value) observer.observe(containerRef.value);
+  window.addEventListener('resize', updateMarkers);
 });
 
 onUnmounted(() => {
-  if (resizeObserver) resizeObserver.disconnect();
+  observer?.disconnect();
   window.removeEventListener('resize', updateMarkers);
 });
 </script>
 
 <template>
   <div class="chat-container-wrapper">
-    <div class="chat-window" ref="containerRef" @scroll="updateMarkers">
-      <div v-if="messages.length === 0" class="empty">✨ Начните диалог</div>
+    <!-- Основное окно скролла -->
+    <div class="chat-window" ref="containerRef" @scroll="handleScroll">
 
-      <!-- Важно: ChatMessage не должен иметь своей логики скролла внутри -->
+      <div v-if="chat.messages.length === 0" class="empty-state">
+        <div class="empty-content">
+          <div class="ai-icon">✨</div>
+          <h3>How can I help you today?</h3>
+          <p>Select a model in settings and start typing below.</p>
+        </div>
+      </div>
+
+      <!-- Добавляем data-атрибут для легкого поиска элемента -->
       <ChatMessage
-          v-for="msg in messages"
+          v-for="msg in chat.messages"
           :key="msg.id"
           :message="msg"
-          :disabled="isLoading"
-          @retry="emit('retry', $event)"
-          @edit="(id, text) => emit('edit', id, text)"
-          @delete="emit('delete', $event)"
+          :data-message-id="msg.id"
       />
 
-      <div v-if="isLoading" class="loading-bar">
-        <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+      <div v-if="chat.isGenerating" class="loading-bar">
+        <div class="typing-dots"><span></span><span></span><span></span></div>
+        <span class="loading-text">Gemini is typing...</span>
       </div>
+
+      <div class="bottom-spacer"></div>
     </div>
 
+    <!-- КНОПКА СКРОЛЛА ВНИЗ -->
+    <Transition name="fade-up">
+      <button
+          v-if="showScrollDownBtn"
+          class="scroll-down-btn"
+          @click="smartScrollDown"
+          :class="{ 'has-new': hasNewMessagesWhileScrolled }"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M7 13l5 5 5-5M7 6l5 5 5-5"/></svg>
+        <span v-if="hasNewMessagesWhileScrolled" class="new-msg-dot"></span>
+      </button>
+    </Transition>
+
     <!-- Миникарта -->
-    <div class="scrollbar-map" v-if="markers.length > 0">
-      <div
-          v-for="marker in markers"
-          :key="marker.id"
-          class="marker"
-          :class="marker.role"
-          :style="{ top: marker.top, height: marker.height }"
-      ></div>
+    <div class="scrollbar-map" v-if="markers.length > 1">
+      <div v-for="m in markers" :key="m.id" class="marker" :class="m.role" :style="{ top: m.top, height: m.height }"></div>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* Обертка нужна для позиционирования карты скролла */
 .chat-container-wrapper {
   flex: 1;
   display: flex;
-  position: relative; /* Важно для absolute позиционирования карты */
+  position: relative;
   overflow: hidden;
   height: 100%;
+  background: #212121;
 }
 
 .chat-window {
@@ -153,65 +208,97 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   position: relative;
-  /* Делаем скроллбар тоньше, чтобы не перекрывал маркеры слишком сильно */
-  scrollbar-width: thin;
-  scrollbar-color: #444 #212121;
+  scroll-behavior: smooth;
+  padding-top: 20px;
 }
 
-/* Стилизация нативного скроллбара (Webkit) */
-.chat-window::-webkit-scrollbar {
-  width: 8px; /* Ширина чуть больше, чтобы вместить маркеры визуально */
-}
-.chat-window::-webkit-scrollbar-track {
-  background: #212121;
-}
-.chat-window::-webkit-scrollbar-thumb {
-  background-color: #444;
-  border-radius: 4px;
-  border: 2px solid #212121; /* Отступ чтобы маркеры было видно рядом */
+:deep(.message-wrapper) {
+  scroll-margin-top: 80px; /* Запас под шапку */
 }
 
-.empty { margin: auto; color: #444; font-size: 1.2rem; }
-.loading-bar { display: flex; gap: 4px; padding: 20px 20px 20px 72px; }
-.dot { width: 6px; height: 6px; background: #444; border-radius: 50%; animation: pulse 1.5s infinite; }
-@keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
-
-/* === Стили для карты маркеров === */
-.scrollbar-map {
+/* --- СТИЛИ КНОПКИ СКРОЛЛА --- */
+.scroll-down-btn {
   position: absolute;
-  top: 0;
-  right: 0;
-  width: 6px; /* Ширина полоски маркеров */
-  height: 100%;
-  pointer-events: none; /* Чтобы клики проходили сквозь маркеры к скроллбару */
-  z-index: 10;
-  background: rgba(0,0,0,0.1); /* Легкая подложка (опционально) */
+  bottom: 24px;
+  right: 24px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #2f2f2f;
+  border: 1px solid #444;
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.marker {
+.scroll-down-btn:hover {
+  background: #383838;
+  border-color: #555;
+  transform: translateY(-2px);
+}
+
+.scroll-down-btn:active {
+  transform: translateY(0);
+}
+
+/* Индикатор нового сообщения на кнопке */
+.new-msg-dot {
   position: absolute;
-  width: 100%;
-  right: 0;
-  min-height: 4px; /* Чтобы даже короткие сообщения было видно */
-  opacity: 0.6;
-  transition: opacity 0.2s;
+  top: -2px;
+  right: -2px;
+  width: 12px;
+  height: 12px;
+  background: #4facfe;
+  border: 2px solid #212121;
+  border-radius: 50%;
+  box-shadow: 0 0 10px rgba(79, 172, 254, 0.5);
 }
 
-/* Цвета для ролей */
-.marker.user {
-  background-color: #4caf50; /* Зеленый для пользователя */
+.scroll-down-btn.has-new {
+  border-color: #4facfe;
+  animation: pulse-border 2s infinite;
 }
 
-.marker.model {
-  background-color: #2196f3; /* Синий для модели */
+@keyframes pulse-border {
+  0% { box-shadow: 0 0 0 0 rgba(79, 172, 254, 0.4); }
+  70% { box-shadow: 0 0 0 10px rgba(79, 172, 254, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(79, 172, 254, 0); }
 }
 
-.marker.error {
-  background-color: #f44336; /* Красный для ошибок */
+/* Анимация появления кнопки */
+.fade-up-enter-active, .fade-up-leave-active {
+  transition: all 0.3s ease;
+}
+.fade-up-enter-from, .fade-up-leave-to {
+  opacity: 0;
+  transform: translateY(10px) scale(0.8);
 }
 
-/* При наведении делаем ярче */
-.chat-container-wrapper:hover .marker {
-  opacity: 0.9;
-}
+/* --- ОСТАЛЬНЫЕ СТИЛИ --- */
+.chat-window::-webkit-scrollbar { width: 6px; }
+.chat-window::-webkit-scrollbar-track { background: transparent; }
+.chat-window::-webkit-scrollbar-thumb { background-color: #333; border-radius: 10px; }
+.empty-state { margin: auto; text-align: center; padding: 40px; }
+.ai-icon { font-size: 3rem; margin-bottom: 16px; filter: drop-shadow(0 0 10px rgba(79, 172, 254, 0.3)); }
+.empty-state h3 { color: #fff; margin-bottom: 8px; font-weight: 500; }
+.empty-state p { color: #666; font-size: 0.9rem; }
+.loading-bar { display: flex; align-items: center; gap: 12px; padding: 24px 20px 24px 72px; }
+.typing-dots { display: flex; gap: 4px; }
+.typing-dots span { width: 6px; height: 6px; background: #4facfe; border-radius: 50%; animation: bounce 1.4s infinite ease-in-out both; }
+.typing-dots span:nth-child(1) { animation-delay: -0.32s; }
+.typing-dots span:nth-child(2) { animation-delay: -0.16s; }
+@keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+.loading-text { font-size: 0.8rem; color: #555; font-style: italic; }
+.bottom-spacer { height: 20px; min-height: 20px; }
+.scrollbar-map { position: absolute; top: 0; right: 0; width: 4px; height: 100%; pointer-events: none; z-index: 10; background: rgba(255, 255, 255, 0.02); }
+.marker { position: absolute; width: 100%; min-height: 2px; opacity: 0.5; transition: opacity 0.2s; }
+.marker.user { background: #4facfe; }
+.marker.model { background: #444; }
+.marker.error { background: #ff6b6b; }
+.chat-container-wrapper:hover .marker { opacity: 0.8; }
 </style>

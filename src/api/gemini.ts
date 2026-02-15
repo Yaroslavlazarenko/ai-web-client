@@ -1,74 +1,167 @@
 import { GoogleGenAI } from '@google/genai';
-import type { GeminiModel, Message } from '../types/chat';
+import type {Attachment, GeminiModel, Message} from '../types/chat';
 
-/**
- * Вспомогательная функция: преобразует историю сообщений из нашего формата
- * в формат "Content", который ожидает SDK (role: user/model + parts)
- */
-function mapMessagesToContent(messages: Message[]) {
-    return messages
-        .filter(m => m.role !== 'error') // Исключаем сообщения об ошибках из контекста
-        .map(m => ({
-            role: m.role === 'user' ? 'user' : 'model',
-            parts: [{ text: m.text }]
-        }));
-}
+// Кэш для инстанса
+let genAIInstance: GoogleGenAI | null = null;
+let currentApiKey: string = '';
+let currentBaseUrl: string = '';
 
-export async function fetchAvailableModels(apiKey: string, baseUrl: string): Promise<GeminiModel[]> {
-    if (!apiKey) return [];
-    const ai = new GoogleGenAI({
-        apiKey: apiKey,
-        httpOptions: { baseUrl: baseUrl }
-    } as any);
+
+export async function countTokens(
+    apiKey: string,
+    baseUrl: string,
+    modelName: string,
+    history: Message[], // Принимаем историю для подсчета всего контекста
+    currentUserText?: string, // Или только текущий текст пользователя
+    currentUserAttachments?: Attachment[]
+): Promise<number> {
+    if (!apiKey || !modelName) return 0;
+
+    const ai = getClient(apiKey, baseUrl);
+
+    // Собираем контент для подсчета. Логика идентична generateResponse
+    const contents = history
+        .filter(m => m.role !== 'error')
+        .map(m => {
+            const parts: any[] = [{ text: m.text }];
+            if (m.attachments) {
+                m.attachments.forEach(att => {
+                    if (att.type === 'image') {
+                        parts.push({ inlineData: { mimeType: att.mimeType, data: att.content } });
+                    } else {
+                        parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
+                    }
+                });
+            }
+            return { role: m.role === 'user' ? 'user' : 'model', parts };
+        });
+
+    // Добавляем текущий ввод пользователя, если он передан
+    if (currentUserText || currentUserAttachments?.length) {
+        const userParts: any[] = [{ text: currentUserText || '' }];
+        if (currentUserAttachments) {
+            currentUserAttachments.forEach(att => {
+                if (att.type === 'image') {
+                    userParts.push({ inlineData: { mimeType: att.mimeType, data: att.content } });
+                } else {
+                    userParts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
+                }
+            });
+        }
+        contents.push({ role: 'user', parts: userParts });
+    }
 
     try {
+        const response = await ai.models.countTokens({
+            model: modelName,
+            contents: contents,
+        });
+        return response.totalTokens || 0;
+    } catch (error) {
+        console.error("Gemini countTokens Error:", error);
+        return 0; // Возвращаем 0 в случае ошибки
+    }
+}
+
+/**
+ * Инициализация клиента согласно новым типам SDK
+ */
+function getClient(apiKey: string, baseUrl: string): GoogleGenAI {
+    if (!genAIInstance || currentApiKey !== apiKey || currentBaseUrl !== baseUrl) {
+        genAIInstance = new GoogleGenAI({
+            apiKey: apiKey,
+            // В новом SDK httpOptions принимает baseUrl напрямую
+            httpOptions: baseUrl ? { baseUrl } : undefined
+        });
+        currentApiKey = apiKey;
+        currentBaseUrl = baseUrl;
+    }
+    return genAIInstance;
+}
+
+/**
+ * Генерация ответа: в новом SDK вызывается ai.models.generateContent
+ */
+export async function generateResponse(
+    apiKey: string,
+    baseUrl: string,
+    history: Message[],
+    modelName: string,
+    systemInstruction?: string
+): Promise<string> {
+    const ai = getClient(apiKey, baseUrl);
+
+    // Преобразуем историю в формат SDK
+    const contents = history
+        .filter(m => m.role !== 'error')
+        .map(m => {
+            const parts: any[] = [{ text: m.text }];
+
+            // Если есть вложения, добавляем их в части сообщения
+            if (m.attachments) {
+                m.attachments.forEach(att => {
+                    if (att.type === 'image') {
+                        parts.push({
+                            inlineData: {
+                                mimeType: att.mimeType,
+                                data: att.content // Ожидается чистый base64
+                            }
+                        });
+                    } else {
+                        // Для текстовых файлов приклеиваем текст (как было раньше)
+                        parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
+                    }
+                });
+            }
+
+            return {
+                role: m.role === 'user' ? 'user' : 'model',
+                parts
+            };
+        });
+
+    try {
+        const response = await ai.models.generateContent({
+            model: modelName,
+            contents: contents,
+            config: {
+                systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
+            }
+        });
+        return response.text || '';
+    } catch (error) {
+        console.error("Gemini API Error:", error);
+        throw error;
+    }
+}
+
+/**
+ * Получение списка моделей: используется ai.models.list
+ */
+export async function fetchAvailableModels(apiKey: string, baseUrl: string): Promise<GeminiModel[]> {
+    if (!apiKey) return [];
+
+    const ai = getClient(apiKey, baseUrl);
+
+    try {
+        // Метод list возвращает Pager, по которому можно итерироваться
         const pager = await ai.models.list();
         const models: GeminiModel[] = [];
-        for await (const model of pager) {
-            const rawModel = model as any;
-            const actions = rawModel.supportedActions || rawModel.supportedGenerationMethods || [];
-            if (actions.includes('generateContent') && !rawModel.name.includes('embedding')) {
+
+        // pager.page содержит массив моделей текущей страницы
+        for (const model of pager.page) {
+            // Фильтруем модели, поддерживающие генерацию контента
+            if (model.supportedActions?.includes('generateContent') && !model.name?.includes('embedding')) {
                 models.push({
-                    name: rawModel.name,
-                    displayName: rawModel.displayName || rawModel.name,
-                    description: rawModel.description || ''
+                    name: model.name || '',
+                    displayName: model.displayName || model.name || 'Unknown Model',
+                    description: model.description || ''
                 });
             }
         }
         return models;
     } catch (error) {
         console.error('Failed to fetch models:', error);
-        throw error;
-    }
-}
-
-/**
- * Обновленная функция: принимает всю историю сообщений
- */
-export async function generateResponse(
-    apiKey: string,
-    baseUrl: string,
-    history: Message[], // Теперь принимаем весь массив
-    modelName: string
-): Promise<string> {
-
-    const ai = new GoogleGenAI({
-        apiKey: apiKey,
-        httpOptions: { baseUrl: baseUrl }
-    } as any);
-
-    try {
-        // Преобразуем историю в формат Google Content
-        const contents = mapMessagesToContent(history);
-
-        const response = await ai.models.generateContent({
-            model: modelName,
-            contents: contents, // Отправляем весь массив сообщений
-        });
-
-        return response.text;
-    } catch (error) {
-        console.error("Gemini API Error:", error);
         throw error;
     }
 }

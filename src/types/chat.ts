@@ -1,19 +1,36 @@
+// src/types/chat.ts
 export type Role = 'user' | 'model' | 'error';
+export type AttachmentType = 'text-file' | 'image';
+
+export interface Attachment {
+    id: string;
+    name: string;
+    content: string; // Текст для файлов или Base64 строка (без префикса data:image/...)
+    type: AttachmentType;
+    mimeType?: string; // Например, 'image/jpeg'
+    url?: string;      // Локальный URL для превью (blob)
+}
 
 export interface Message {
     id: string;
     role: Role;
     text: string;
+    html?: string;
     timestamp: number;
+    attachments?: Attachment[]; // Новое поле
 }
 
-// Интерфейс модели, приходящей от Google API
+export interface ChatSession {
+    id: string;
+    title: string;
+    messages: Message[];
+    createdAt: number;
+    lastMessageAt: number;
+}
+
 export interface GeminiModel {
     name: string;
     displayName: string;
     description: string;
-    // Делаем эти поля необязательными (добавляем ?),
-    // так как их имена могут меняться в разных версиях API
-    supportedGenerationMethods?: string[];
     supportedActions?: string[];
 }

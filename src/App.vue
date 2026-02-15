@@ -1,115 +1,86 @@
 <script setup lang="ts">
-/**
- * Главный компонент приложения
- * Использует useSettings для управления всей бизнес-логикой
- */
-import { useSettings } from './composables/useSettings';
+import { onMounted } from 'vue';
+import { useAuthStore } from './stores/auth';
+import { useConfigStore } from './stores/config';
 import SidebarLeft from './components/SidebarLeft.vue';
-import SidebarRight from './components/SidebarRight.vue';
 import ApiKeyModal from './components/ApiKeyModal.vue';
-import ChatInterface from './components/ChatInterface.vue';
 
-// Деструктурируем всё необходимое из нашей логики (composable)
-const {
-  apiKey,
-  baseUrl,
-  availableModels,
-  currentModel,
-  isModelsLoading,
-  showAuthModal,
-  saveSettings,
-  resetAll
-} = useSettings();
+/**
+ * Инициализация сторов
+ */
+const auth = useAuthStore();
+const config = useConfigStore();
+
+/**
+ * При загрузке: если ключ есть, обновляем список моделей.
+ * Теперь используем обновленный метод refreshModels без аргументов (он сам проверит кэш).
+ */
+onMounted(() => {
+  if (auth.apiKey) {
+    config.refreshModels();
+  }
+});
 </script>
 
 <template>
   <div class="app-container">
-    <!-- Модальное окно настроек (поверх всего) -->
-    <ApiKeyModal
-        v-if="showAuthModal"
-        @save="saveSettings"
-    />
+    <!--
+      Модалка теперь управляется только через auth.showAuthModal.
+      Она перекрывает экран, но не удаляет элементы из DOM.
+    -->
+    <ApiKeyModal v-if="auth.showAuthModal" />
 
-    <!-- Левая панель навигации -->
-    <SidebarLeft @reset="resetAll" />
+    <!-- Левая панель (Всегда должна быть здесь) -->
+    <SidebarLeft />
 
-    <!-- Основная рабочая область -->
+    <!-- Основная область (Чат или Куки) -->
     <main class="main-content">
-      <!-- Показываем интерфейс чата только если ключ введен -->
-      <ChatInterface
-          v-if="!showAuthModal"
-          :api-key="apiKey"
-          :base-url="baseUrl"
-          :model-name="currentModel"
-      />
-
-      <!-- Экран загрузки при инициализации -->
-      <div v-else class="loading-screen">
-        <div class="loader-content">
-          <div class="spinner"></div>
-          <p>Initializing Environment...</p>
-        </div>
-      </div>
+      <RouterView />
     </main>
-
-    <!-- Правая панель конфигурации -->
-    <SidebarRight
-        v-model:selectedModel="currentModel"
-        :models="availableModels"
-        :is-loading="isModelsLoading"
-        :base-url="baseUrl"
-        :api-key="apiKey"
-    />
   </div>
 </template>
 
-<style scoped>
-/* Главный контейнер на весь экран ПК */
-.app-container {
-  display: flex;
-  height: 100vh;
-  width: 100vw;
-  background: #171717;
-  overflow: hidden; /* Запрещаем общий скролл страницы */
-}
 
-/* Центральная часть с чатом */
-.main-content {
-  flex: 1;
-  background: #212121;
-  display: flex;
-  flex-direction: column;
-  position: relative;
+<style scoped>
+/**
+ * СЕТКА ПРИЛОЖЕНИЯ
+ */
+.app-container {
+  display: flex;         /* Сайдбар и контент в ряд */
+  width: 100vw;
+  height: 100vh;
   overflow: hidden;
 }
 
-.loading-screen {
-  flex: 1;
+.main-content {
+  flex: 1;               /* Занимать всё оставшееся место */
+  min-width: 0;          /* ВАЖНО: не дает контенту распирать флекс-контейнер */
   display: flex;
+  flex-direction: column;
+}
+
+/**
+ * Лоадер на случай ожидания конфигурации (опционально)
+ */
+.loading-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: #444;
+  background: #171717;
+  z-index: 999;
+  gap: 20px;
 }
 
-.loader-content {
-  text-align: center;
-}
-
-.loader-content p {
-  margin-top: 16px;
-  font-size: 0.9rem;
-  letter-spacing: 1px;
-}
-
-/* Анимация загрузки */
 .spinner {
   width: 40px;
   height: 40px;
-  border: 3px solid #2a2a2a;
+  border: 3px solid #333;
   border-top-color: #4facfe;
   border-radius: 50%;
   animation: spin 1s linear infinite;
-  margin: 0 auto;
 }
 
 @keyframes spin {
