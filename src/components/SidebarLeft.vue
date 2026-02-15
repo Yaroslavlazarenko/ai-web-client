@@ -129,31 +129,6 @@ const handleLogout = () => {
         </div>
       </nav>
     </div>
-
-    <!-- НИЖНЯЯ ЧАСТЬ (ФУТЕР) -->
-    <div class="sidebar-footer">
-      <div class="user-card">
-        <div class="user-avatar">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-            <circle cx="12" cy="7" r="4"></circle>
-          </svg>
-        </div>
-        <div class="user-meta">
-          <span class="username">Guest User</span>
-          <span class="status-online">Online</span>
-        </div>
-      </div>
-
-      <button class="logout-btn" @click="handleLogout">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-          <polyline points="16 17 21 12 16 7"></polyline>
-          <line x1="21" y1="12" x2="9" y2="12"></line>
-        </svg>
-        Sign Out / Reset
-      </button>
-    </div>
   </aside>
 </template>
 
@@ -388,72 +363,6 @@ const handleLogout = () => {
   color: #444;
   font-size: 0.85rem;
   font-style: italic;
-}
-
-/* ФУТЕР (ПРОФИЛЬ) */
-.sidebar-footer {
-  flex-shrink: 0; /* Не сжимать футер */
-  padding: 16px;
-  border-top: 1px solid #2a2a2a;
-  background: #171717;
-  /* Если список чатов слишком длинный, футер всё равно будет виден внизу */
-}
-
-.user-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-  padding: 4px;
-}
-
-.user-avatar {
-  width: 36px;
-  height: 36px;
-  background: #2a2a2a;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #888;
-}
-
-.user-meta {
-  display: flex;
-  flex-direction: column;
-}
-
-.username {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #fff;
-}
-
-.status-online {
-  font-size: 0.7rem;
-  color: #4caf50;
-}
-
-.logout-btn {
-  width: 100%;
-  background: transparent;
-  border: 1px solid #333;
-  color: #666;
-  padding: 10px;
-  border-radius: 8px;
-  font-size: 0.8rem;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  transition: all 0.2s;
-}
-
-.logout-btn:hover {
-  background: rgba(255, 107, 107, 0.05);
-  color: #ff6b6b;
-  border-color: rgba(255, 107, 107, 0.2);
 }
 
 /* КАСТОМНЫЙ СКРОЛЛБАР (Webkit) */
