@@ -13,7 +13,7 @@ FROM nginx:stable-alpine
 COPY --from=build-stage /app/dist /usr/share/nginx/html
 
 RUN echo 'server { \
-    listen 80; \
+    listen 9000; \
     location / { \
         root /usr/share/nginx/html; \
         index index.html; \
