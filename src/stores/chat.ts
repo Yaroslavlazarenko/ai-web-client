@@ -199,24 +199,31 @@ export const useChatStore = defineStore('chat', () => {
     function retry(messageId: string) {
         if (!currentSession.value) return;
 
-        // Фиксируем ID текущей сессии
         const sessionId = currentSession.value.id;
         const index = currentSession.value.messages.findIndex(m => m.id === messageId);
         if (index === -1) return;
 
         const msg = currentSession.value.messages[index];
 
-        // Обрезаем историю сообщений до выбранного
-        currentSession.value.messages = currentSession.value.messages.slice(0, index);
-
+        // Если мы переотправляем сообщение пользователя
         if (msg.role === 'user') {
-            // Если повторяем свое сообщение — просто отправляем его заново
-            sendMessage(msg.text);
+            // Запоминаем текст и ВЛОЖЕНИЯ
+            const oldText = msg.text;
+            const oldAttachments = msg.attachments ? [...msg.attachments] : [];
+
+            // Удаляем историю начиная с этого сообщения
+            currentSession.value.messages = currentSession.value.messages.slice(0, index);
+
+            // Отправляем заново, ПЕРЕДАВАЯ старые вложения
+            sendMessage(oldText, oldAttachments);
         } else {
-            // Если повторяем ответ модели — запускаем генерацию для этой сессии
+            // Если нажали retry на ответе модели — удаляем этот ответ и всё что после
+            currentSession.value.messages = currentSession.value.messages.slice(0, index);
+            // Запускаем генерацию заново для оставшегося контекста
             _executeAI(sessionId);
         }
     }
+
 
     /**
      * Редактирование сообщения.
@@ -236,23 +243,19 @@ export const useChatStore = defineStore('chat', () => {
             // Обновляем текст
             message.text = newText;
 
-            // Если передан флаг очистки — удаляем вложения
+            // Очищаем вложения только если передан специальный флаг (например, при "развертывании" файла в текст)
             if (clearAttachments) {
                 message.attachments = [];
             }
 
-            // Если правим ответ модели — просто перерендериваем Markdown
             if (message.role === 'model') {
                 message.html = renderMarkdown(newText);
             }
 
-            /**
-             * Если правим своё (user) сообщение:
-             * 1. Удаляем все последующие сообщения (так как контекст изменился)
-             * 2. Запускаем генерацию заново
-             */
             if (message.role === 'user') {
+                // Отрезаем историю после этого сообщения
                 currentSession.value.messages = currentSession.value.messages.slice(0, index + 1);
+                // Запускаем ИИ. Так как вложения остались в объекте message, _executeAI их увидит.
                 _executeAI(sessionId);
             }
         }

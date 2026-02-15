@@ -24,6 +24,16 @@ const viewFile = (file: Attachment) => {
   viewingFile.value = file;
 };
 
+const fullScreenImage = ref<Attachment | null>(null);
+
+const viewImage = (file: Attachment) => {
+  fullScreenImage.value = file;
+};
+
+const closeImage = () => {
+  fullScreenImage.value = null;
+};
+
 const viewingFileId = ref<string | null>(null);
 const currentFile = computed(() =>
     props.message.attachments?.find(a => a.id === viewingFileId.value)
@@ -171,38 +181,63 @@ const handleDelete = () => {
           <div v-if="message.attachments && message.attachments.length > 0" class="attachments-list">
             <div v-for="file in message.attachments" :key="file.id" class="message-file-card">
               <div class="file-main">
-                <div class="f-icon-box">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <!-- Иконка или Миниатюра -->
+                <div class="f-icon-box" :class="{ 'is-image': file.type === 'image' }" @click="file.type === 'image' && viewImage(file)">
+                  <img
+                      v-if="file.type === 'image'"
+                      :src="`data:${file.mimeType};base64,${file.content}`"
+                      class="mini-preview"
+                  />
+                  <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                     <polyline points="14 2 14 8 20 8"></polyline>
                   </svg>
                 </div>
+
+                <!-- Информация о файле -->
                 <div class="f-details">
                   <span class="f-name">{{ file.name }}</span>
-                  <!-- ВОЗВРАЩАЕМ РАЗМЕР В ЧАТЕ -->
-                  <span class="f-sub">Text File • {{ (file.content.length / 1024).toFixed(1) }} KB</span>
+                  <span class="f-sub">
+          {{ file.type === 'image' ? 'Image' : 'File' }} • {{ (file.content.length * 0.75 / 1024).toFixed(1) }} KB
+        </span>
                 </div>
               </div>
 
+              <!-- Кнопки управления -->
               <div class="f-btns">
-                <button class="f-view-btn" @click="openEditor(file.id)">View & Edit</button>
-                <button v-if="message.role === 'user'" class="f-action-icon" title="Convert back to text" @click="chat.editMessage(message.id, file.content, true)">
+                <!-- Кнопка просмотра/редактирования: для картинок — Expand, для текста — View & Edit -->
+                <button
+                    class="f-view-btn"
+                    @click="file.type === 'image' ? viewImage(file) : openEditor(file.id)"
+                >
+                  {{ file.type === 'image' ? 'Expand' : 'View & Edit' }}
+                </button>
+
+                <!-- Кнопка развертывания в текст: показываем ТОЛЬКО если это НЕ изображение -->
+                <button
+                    v-if="message.role === 'user' && file.type !== 'image'"
+                    class="f-action-icon"
+                    title="Convert back to text"
+                    @click="chat.editMessage(message.id, file.content, true)"
+                >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                     <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
                   </svg>
                 </button>
               </div>
             </div>
-
-            <FileEditorModal
-                v-if="currentFile"
-                v-model="currentFile.content"
-                :title="currentFile.name"
-                :is-open="!!viewingFileId"
-                @close="viewingFileId = null"
-                @save="saveFileChanges"
-            />
           </div>
+
+          <!-- Модалка для полноэкранного просмотра фото -->
+          <Teleport to="body">
+            <Transition name="fade">
+              <div v-if="fullScreenImage" class="image-lightbox" @click="closeImage">
+                <button class="lightbox-close" @click="closeImage">✕</button>
+                <img :src="`data:${fullScreenImage.mimeType};base64,${fullScreenImage.content}`" @click.stop />
+                <div class="lightbox-caption">{{ fullScreenImage.name }}</div>
+              </div>
+            </Transition>
+          </Teleport>
         </div>
       </div>
     </div>
@@ -232,6 +267,171 @@ const handleDelete = () => {
 </template>
 
 <style scoped>
+.message-file-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #252525;
+  border: 1px solid #333;
+  padding: 8px 12px; /* Чуть компактнее отступы */
+  border-radius: 10px;
+  max-width: 400px; /* Ограничиваем ширину карточки */
+  transition: all 0.2s ease;
+}
+
+.f-icon-box {
+  width: 40px; /* Фиксированный размер квадрата */
+  height: 40px;
+  background: #333;
+  color: #4facfe;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden; /* Чтобы картинка не вылезала */
+  border: 1px solid transparent;
+}
+
+.f-icon-box.is-image {
+  cursor: zoom-in;
+  border-color: #444;
+}
+
+.f-icon-box.is-image:hover {
+  border-color: #4facfe;
+}
+
+.mini-preview {
+  width: 100%;
+  height: 100%;
+  object-fit: cover; /* Заполняет квадрат без искажений */
+}
+
+.f-details {
+  display: flex;
+  flex-direction: column;
+  margin-left: 12px;
+  min-width: 0;
+}
+
+.f-name {
+  font-size: 0.85rem;
+  color: #eee;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.f-sub {
+  font-size: 0.7rem;
+  color: #777;
+}
+
+/* Кнопки появляются плавно при наведении на карточку */
+.f-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.message-file-card:hover .f-btns {
+  opacity: 1;
+}
+
+.f-view-btn {
+  background: #333;
+  border: 1px solid #444;
+  color: #ddd;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.f-view-btn:hover {
+  background: #4facfe;
+  border-color: #4facfe;
+  color: white;
+}
+
+.image-attachment-item:hover .image-overlay {
+  opacity: 1;
+}
+
+/* Лайтбокс (Full Screen) */
+.image-lightbox {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.95);
+  z-index: 100000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+}
+
+.image-lightbox img {
+  max-width: 95vw;
+  max-height: 85vh;
+  object-fit: contain;
+  border-radius: 4px;
+  box-shadow: 0 0 40px rgba(0,0,0,0.5);
+}
+
+.lightbox-close {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  background: none;
+  border: none;
+  color: white;
+  font-size: 30px;
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity 0.2s;
+}
+
+.lightbox-close:hover { opacity: 1; }
+
+.lightbox-caption {
+  margin-top: 20px;
+  color: #ccc;
+  font-size: 0.9rem;
+}
+
+/* Анимация */
+.fade-enter-active, .fade-leave-active {
+  transition: opacity 0.3s ease;
+}
+.fade-enter-from, .fade-leave-to {
+  opacity: 0;
+}
+.message-image-container {
+  margin-top: 10px;
+  max-width: 100%;
+}
+.message-img {
+  max-width: 400px;
+  max-height: 300px;
+  border-radius: 12px;
+  border: 1px solid #333;
+  cursor: zoom-in;
+  transition: transform 0.2s;
+}
+.message-img:hover {
+  transform: scale(1.02);
+}
+.img-caption {
+  display: block;
+  font-size: 0.7rem;
+  color: #666;
+  margin-top: 4px;
+}
 /* --- ОБЩАЯ СТРУКТУРА СООБЩЕНИЯ --- */
 .message-wrapper {
   width: 100%;

@@ -1,11 +1,14 @@
 // src/types/chat.ts
 export type Role = 'user' | 'model' | 'error';
+export type AttachmentType = 'text-file' | 'image';
 
 export interface Attachment {
     id: string;
     name: string;
-    content: string;
-    type: 'text-file';
+    content: string; // Текст для файлов или Base64 строка (без префикса data:image/...)
+    type: AttachmentType;
+    mimeType?: string; // Например, 'image/jpeg'
+    url?: string;      // Локальный URL для превью (blob)
 }
 
 export interface Message {

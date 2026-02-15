@@ -34,27 +34,43 @@ export async function generateResponse(
 ): Promise<string> {
     const ai = getClient(apiKey, baseUrl);
 
-    // Преобразуем историю сообщений в формат SDK
+    // Преобразуем историю в формат SDK
     const contents = history
         .filter(m => m.role !== 'error')
-        .map(m => ({
-            role: m.role === 'user' ? 'user' : 'model',
-            parts: [{ text: m.text }]
-        }));
+        .map(m => {
+            const parts: any[] = [{ text: m.text }];
+
+            // Если есть вложения, добавляем их в части сообщения
+            if (m.attachments) {
+                m.attachments.forEach(att => {
+                    if (att.type === 'image') {
+                        parts.push({
+                            inlineData: {
+                                mimeType: att.mimeType,
+                                data: att.content // Ожидается чистый base64
+                            }
+                        });
+                    } else {
+                        // Для текстовых файлов приклеиваем текст (как было раньше)
+                        parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
+                    }
+                });
+            }
+
+            return {
+                role: m.role === 'user' ? 'user' : 'model',
+                parts
+            };
+        });
 
     try {
-        // ВАЖНО: Больше не создаем константу model через getGenerativeModel!
-        // Вызываем метод генерации напрямую из ai.models
         const response = await ai.models.generateContent({
             model: modelName,
             contents: contents,
             config: {
-                // В новом SDK системная инструкция передается здесь или в параметре выше
                 systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
             }
         });
-
-        // Согласно вашим типам, результат (GenerateContentResponse) имеет геттер .text
         return response.text || '';
     } catch (error) {
         console.error("Gemini API Error:", error);
