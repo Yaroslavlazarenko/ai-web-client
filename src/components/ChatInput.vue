@@ -28,6 +28,39 @@ const adjustHeight = () => {
   textareaRef.value.style.height = newHeight + 'px';
 };
 
+const processImageFile = (file: File) => {
+  const reader = new FileReader();
+  reader.onload = (event) => {
+    const base64String = (event.target?.result as string).split(',')[1];
+    attachments.value.push({
+      id: crypto.randomUUID(),
+      name: file.name.includes('image') ? `pasted_img_${new Date().getTime()}.png` : file.name,
+      content: base64String,
+      type: 'image',
+      mimeType: file.type,
+      url: URL.createObjectURL(file) // Для превью
+    });
+  };
+  reader.readAsDataURL(file);
+};
+
+const handlePaste = async (e: ClipboardEvent) => {
+  const items = e.clipboardData?.items;
+  if (!items) return;
+
+  for (const item of Array.from(items)) {
+    // Проверяем, является ли вставленный объект изображением
+    if (item.type.startsWith('image/')) {
+      const file = item.getAsFile();
+      if (file) {
+        e.preventDefault(); // Предотвращаем вставку текста, если это файл
+        processImageFile(file);
+      }
+    }
+    // Если это текст, браузер вставит его сам в textarea по умолчанию
+  }
+};
+
 // Автоматическое превращение длинного текста в файл
 const convertToAttachment = () => {
   if (text.value.length <= THRESHOLD) return;
@@ -51,22 +84,8 @@ const handleFileUpload = async (e: Event) => {
   if (!files) return;
 
   for (const file of Array.from(files)) {
-    const isImage = file.type.startsWith('image/');
-
-    if (isImage) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const base64String = (event.target?.result as string).split(',')[1];
-        attachments.value.push({
-          id: crypto.randomUUID(),
-          name: file.name,
-          content: base64String,
-          type: 'image',
-          mimeType: file.type,
-          url: URL.createObjectURL(file)
-        });
-      };
-      reader.readAsDataURL(file);
+    if (file.type.startsWith('image/')) {
+      processImageFile(file);
     } else {
       const content = await file.text();
       attachments.value.push({
@@ -203,6 +222,7 @@ const onKeydown = (e: KeyboardEvent) => {
           ref="textareaRef"
           v-model="text"
           @keydown="onKeydown"
+          @paste="handlePaste"
           placeholder="Message Gemini..."
           :disabled="chat.isGenerating"
           rows="1"
