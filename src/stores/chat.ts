@@ -13,12 +13,19 @@ export const useChatStore = defineStore('chat', () => {
     const auth = useAuthStore();
     const config = useConfigStore();
 
-    // СОСТОЯНИЕ
-    const sessions = ref<ChatSession[]>([]);
-    const currentSessionId = ref<string | null>(null);
-    const isGenerating = ref(false);
+    // --- СОСТОЯНИЕ (STATE) ---
 
-    // ИНИЦИАЛИЗАЦИЯ (Загрузка из LocalStorage)
+    // Все чаты
+    const sessions = ref<ChatSession[]>([]);
+
+    // ID чата, который мы сейчас просматриваем
+    const currentSessionId = ref<string | null>(null);
+
+    // ID чата, в котором прямо сейчас идет генерация ответа
+    // (Может отличаться от currentSessionId, если пользователь переключил вкладку)
+    const generatingSessionId = ref<string | null>(null);
+
+    // --- ИНИЦИАЛИЗАЦИЯ (Загрузка из LocalStorage) ---
     const savedSessions = localStorage.getItem(LS_SESSIONS_KEY);
     if (savedSessions) {
         try {
@@ -30,14 +37,27 @@ export const useChatStore = defineStore('chat', () => {
 
     currentSessionId.value = localStorage.getItem(LS_CURRENT_ID_KEY);
 
-    // ГЕТТЕРЫ
+    // --- ГЕТТЕРЫ (COMPUTED) ---
+
+    // Объект текущей сессии
     const currentSession = computed(() =>
         sessions.value.find(s => s.id === currentSessionId.value) || null
     );
 
+    // Сообщения текущей сессии
     const messages = computed(() => currentSession.value?.messages || []);
 
-    // Сохранение в LS при любом изменении sessions
+    /**
+     * Флаг для UI: "Идет ли генерация в ТЕКУЩЕМ открытом чате?"
+     * Используется для блокировки input и показа спиннера внизу чата.
+     * Возвращает false, если генерация идет в другом чате (фоновая).
+     */
+    const isGenerating = computed(() => {
+        return generatingSessionId.value !== null &&
+            generatingSessionId.value === currentSessionId.value;
+    });
+
+    // --- WATCHERS (Автосохранение) ---
     watch(sessions, (newSessions) => {
         localStorage.setItem(LS_SESSIONS_KEY, JSON.stringify(newSessions));
     }, { deep: true });
@@ -47,7 +67,8 @@ export const useChatStore = defineStore('chat', () => {
         else localStorage.removeItem(LS_CURRENT_ID_KEY);
     });
 
-    // МЕТОДЫ
+    // --- МЕТОДЫ (ACTIONS) ---
+
     function createNewChat() {
         const newSession: ChatSession = {
             id: crypto.randomUUID(),
@@ -56,7 +77,7 @@ export const useChatStore = defineStore('chat', () => {
             createdAt: Date.now(),
             lastMessageAt: Date.now()
         };
-        sessions.value.unshift(newSession); // Новые сверху
+        sessions.value.unshift(newSession); // Добавляем в начало списка
         currentSessionId.value = newSession.id;
         return newSession.id;
     }
@@ -66,46 +87,38 @@ export const useChatStore = defineStore('chat', () => {
     }
 
     function deleteSession(id: string) {
-        console.log('--- Процесс удаления начат ---');
-        console.log('Ищем ID:', id);
-        console.log('Всего сессий до:', sessions.value.length);
-
-        // 1. Находим индекс элемента
         const index = sessions.value.findIndex(s => String(s.id) === String(id));
 
-        console.log('Найденный индекс:', index);
-
         if (index !== -1) {
-            // 2. Используем splice вместо filter для прямой мутации массива
-            // Это более надежный способ для Pinia при работе с массивами
             sessions.value.splice(index, 1);
 
-            console.log('Удаление выполнено успешно. Осталось:', sessions.value.length);
-
-            // 3. Логика переключения активного чата
+            // Если удалили тот чат, в котором находились — переключаемся
             if (currentSessionId.value === id) {
                 const nextSession = sessions.value[0]?.id || null;
                 currentSessionId.value = nextSession;
-                console.log('Текущий чат удален, переключаемся на:', nextSession);
             }
-        } else {
-            console.error('Ошибка: Сессия с таким ID не найдена в сторе!');
-            console.log('Доступные ID в сторе:', sessions.value.map(s => s.id));
         }
-        console.log('--- Процесс удаления завершен ---');
     }
 
+    /**
+     * Отправка сообщения пользователем
+     */
     async function sendMessage(text: string) {
+        // Блокируем отправку только если В ЭТОМ чате уже идет генерация
         if (!text.trim() || isGenerating.value) return;
 
-        // Если нет активного чата, создаем его
+        // Если чата нет, создаем
         if (!currentSessionId.value) {
             createNewChat();
         }
 
-        const session = currentSession.value!;
+        // Фиксируем ID сессии на момент отправки
+        const sessionId = currentSessionId.value!;
+        const session = sessions.value.find(s => s.id === sessionId);
 
-        // Обновляем заголовок, если это первое сообщение
+        if (!session) return;
+
+        // Если это первое сообщение, меняем заголовок чата
         if (session.messages.length === 0) {
             session.title = text.length > 30 ? text.substring(0, 30) + '...' : text;
         }
@@ -120,40 +133,58 @@ export const useChatStore = defineStore('chat', () => {
         session.messages.push(userMsg);
         session.lastMessageAt = Date.now();
 
-        await _executeAI();
+        // Запускаем процесс генерации для КОНКРЕТНОГО ID
+        await _executeAI(sessionId);
     }
 
-    async function _executeAI() {
-        if (!currentSession.value || isGenerating.value) return;
-        isGenerating.value = true;
+    /**
+     * Внутренняя логика запроса к API.
+     * Принимает targetSessionId, чтобы знать, куда писать ответ,
+     * даже если пользователь сменил вкладку.
+     */
+    async function _executeAI(targetSessionId: string) {
+        // Проверяем существование сессии
+        const session = sessions.value.find(s => s.id === targetSessionId);
+        if (!session) return;
+
+        // Ставим флаг занятости для этой сессии
+        generatingSessionId.value = targetSessionId;
 
         try {
             const responseText = await generateResponse(
                 auth.apiKey,
                 auth.baseUrl,
-                currentSession.value.messages,
+                session.messages, // Передаем историю конкретной сессии
                 config.selectedModelId,
                 config.systemPrompt
             );
 
-            currentSession.value.messages.push({
-                id: crypto.randomUUID(),
-                role: 'model',
-                text: responseText,
-                html: renderMarkdown(responseText),
-                timestamp: Date.now()
-            });
-            currentSession.value.lastMessageAt = Date.now();
+            // Снова ищем сессию (на случай реактивных изменений массива)
+            const targetSession = sessions.value.find(s => s.id === targetSessionId);
+
+            if (targetSession) {
+                targetSession.messages.push({
+                    id: crypto.randomUUID(),
+                    role: 'model',
+                    text: responseText,
+                    html: renderMarkdown(responseText),
+                    timestamp: Date.now()
+                });
+                targetSession.lastMessageAt = Date.now();
+            }
         } catch (error: any) {
-            // ... (логика обработки ошибок остается прежней)
-            currentSession.value.messages.push({
-                id: crypto.randomUUID(),
-                role: 'error',
-                text: `⚠️ Error: ${error.message}`,
-                timestamp: Date.now()
-            });
+            const targetSession = sessions.value.find(s => s.id === targetSessionId);
+            if (targetSession) {
+                targetSession.messages.push({
+                    id: crypto.randomUUID(),
+                    role: 'error',
+                    text: `⚠️ Error: ${error.message}`,
+                    timestamp: Date.now()
+                });
+            }
         } finally {
-            isGenerating.value = false;
+            // Снимаем флаг занятости
+            generatingSessionId.value = null;
         }
     }
 
@@ -164,45 +195,78 @@ export const useChatStore = defineStore('chat', () => {
         }
     }
 
-    // Для совместимости с ChatMessage.vue (retry/edit)
     function retry(messageId: string) {
         if (!currentSession.value) return;
+
+        // Фиксируем ID текущей сессии
+        const sessionId = currentSession.value.id;
         const index = currentSession.value.messages.findIndex(m => m.id === messageId);
         if (index === -1) return;
 
         const msg = currentSession.value.messages[index];
+
+        // Обрезаем историю сообщений до выбранного
+        currentSession.value.messages = currentSession.value.messages.slice(0, index);
+
         if (msg.role === 'user') {
-            const text = msg.text;
-            currentSession.value.messages = currentSession.value.messages.slice(0, index);
-            sendMessage(text);
+            // Если повторяем свое сообщение — просто отправляем его заново
+            sendMessage(msg.text);
         } else {
-            currentSession.value.messages = currentSession.value.messages.slice(0, index);
-            _executeAI();
+            // Если повторяем ответ модели — запускаем генерацию для этой сессии
+            _executeAI(sessionId);
         }
     }
 
     function editMessage(messageId: string, newText: string) {
         if (!currentSession.value) return;
+
+        const sessionId = currentSession.value.id;
         const index = currentSession.value.messages.findIndex(m => m.id === messageId);
+
         if (index !== -1) {
             currentSession.value.messages[index].text = newText;
+
+            // Если правим ответ модели — обновляем HTML
             if (currentSession.value.messages[index].role === 'model') {
                 currentSession.value.messages[index].html = renderMarkdown(newText);
             }
-            currentSession.value.messages = currentSession.value.messages.slice(0, index + 1);
-            if (currentSession.value.messages[index].role === 'user') _executeAI();
+
+            // Если правим своё сообщение — обрезаем всё, что после, и генерируем заново
+            if (currentSession.value.messages[index].role === 'user') {
+                currentSession.value.messages = currentSession.value.messages.slice(0, index + 1);
+                _executeAI(sessionId);
+            }
         }
     }
 
     function deleteMessage(messageId: string) {
-        if (currentSession.value) {
-            currentSession.value.messages = currentSession.value.messages.filter(m => m.id !== messageId);
+        // Ищем сессию напрямую в исходном массиве (источнике правды)
+        const session = sessions.value.find(s => s.id === currentSessionId.value);
+
+        if (session) {
+            session.messages = session.messages.filter(m => m.id !== messageId);
         }
     }
 
     return {
-        sessions, currentSessionId, messages, isGenerating, currentSession,
-        sendMessage, createNewChat, switchSession, deleteSession,
-        retry, editMessage, deleteMessage, clearChat
+        // State
+        sessions,
+        currentSessionId,
+        generatingSessionId, // Можно использовать для индикации в сайдбаре
+
+        // Getters
+        messages,
+        currentSession,
+        isGenerating,
+
+        // Actions
+        sendMessage,
+        createNewChat,
+        switchSession,
+        deleteSession,
+        retry,
+        editMessage,
+        deleteMessage,
+        clearChat
     };
 });
