@@ -24,11 +24,29 @@ export const useChatStore = defineStore('chat', () => {
     // Временный счетчик для инпута (сколько токенов в текущем вводе)
     const promptTokens = ref(0);
 
+
+    function nextSession() {
+        if (!currentSessionId.value || sessions.value.length <= 1) return;
+        const currentIndex = sessions.value.findIndex(s => s.id === currentSessionId.value);
+        if (currentIndex < sessions.value.length - 1) {
+            switchSession(sessions.value[currentIndex + 1].id);
+        }
+    }
+
+    function prevSession() {
+        if (!currentSessionId.value || sessions.value.length <= 1) return;
+        const currentIndex = sessions.value.findIndex(s => s.id === currentSessionId.value);
+        if (currentIndex > 0) {
+            switchSession(sessions.value[currentIndex - 1].id);
+        }
+    }
+
     // --- ИНИЦИАЛИЗАЦИЯ (Загрузка из LocalStorage) ---
     const savedSessions = localStorage.getItem(LS_SESSIONS_KEY);
     if (savedSessions) {
         try {
-            sessions.value = JSON.parse(savedSessions);
+            const parsed = JSON.parse(savedSessions);
+            sessions.value = Array.isArray(parsed) ? parsed : [];
         } catch {
             sessions.value = [];
         }
@@ -344,6 +362,6 @@ export const useChatStore = defineStore('chat', () => {
         // Actions
         sendMessage, createNewChat, switchSession, deleteSession,
         retry, editMessage, deleteMessage, clearChat,
-        updateAttachment, updatePromptTokens, deleteAttachment
+        updateAttachment, updatePromptTokens, deleteAttachment, prevSession, nextSession
     };
 });

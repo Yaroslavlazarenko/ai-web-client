@@ -48,16 +48,15 @@ const processImageFile = (file: File) => {
 };
 
 const handleGlobalKeyDown = (e: KeyboardEvent) => {
-  // Список тегов, при фокусе на которых НЕ нужно перехватывать ввод
   const ignoreTags = ['INPUT', 'TEXTAREA', 'SELECT'];
   if (ignoreTags.includes(document.activeElement?.tagName || '')) return;
 
-  // Игнорируем системные клавиши (Ctrl, Alt, Meta, F1-F12, Escape и т.д.)
+  // ИГНОРИРОВАТЬ, если зажат Alt, Ctrl или Cmd
+  // Это предотвратит попадание символов "q", "w", "s" в поле ввода при нажатии шорткатов
   if (e.ctrlKey || e.metaKey || e.altKey || e.key.length > 1) {
     return;
   }
 
-  // Если пользователь начал печатать — фокусируемся на поле ввода
   if (textareaRef.value) {
     textareaRef.value.focus();
   }

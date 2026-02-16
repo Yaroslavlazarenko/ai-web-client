@@ -61,7 +61,7 @@ const handleLogout = () => {
         <button
             class="new-chat-btn"
             @click="handleNewChat"
-            title="Create new chat"
+            title="New Chat (Alt + Q)"
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <path d="M12 5v14M5 12h14"/>
@@ -94,6 +94,7 @@ const handleLogout = () => {
               v-for="session in chat.sessions"
               :key="session.id"
               class="session-item"
+              title="Switch with Alt+W / Alt+S"
               :class="{ 'is-active': chat.currentSessionId === session.id }"
               @click="handleSessionClick(session.id)"
           >

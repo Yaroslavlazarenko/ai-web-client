@@ -1,18 +1,57 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { onMounted, onUnmounted } from 'vue';
 import { useAuthStore } from './stores/auth';
 import { useConfigStore } from './stores/config';
 import { useUIStore } from './stores/ui';
+import { useChatStore } from './stores/chat';
+import { useRouter } from 'vue-router';
+
 import SidebarLeft from './components/SidebarLeft.vue';
 import ApiKeyModal from './components/ApiKeyModal.vue';
 
 const auth = useAuthStore();
 const config = useConfigStore();
 const ui = useUIStore();
+const chat = useChatStore();
+const router = useRouter();
+
+const handleShortcuts = (e: KeyboardEvent) => {
+  // Нам нужен только Alt (без Ctrl или Shift)
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    const code = e.code;
+
+    // Alt + Q = Новый чат
+    if (code === 'KeyQ') {
+      e.preventDefault();
+      chat.createNewChat();
+      if (router.currentRoute.value.name !== 'chat') router.push('/');
+    }
+
+    // Alt + W = Предыдущий чат (вверх)
+    if (code === 'KeyW') {
+      e.preventDefault();
+      chat.prevSession();
+      if (router.currentRoute.value.name !== 'chat') router.push('/');
+    }
+
+    // Alt + S = Следующий чат (вниз)
+    if (code === 'KeyS') {
+      e.preventDefault();
+      chat.nextSession();
+      if (router.currentRoute.value.name !== 'chat') router.push('/');
+    }
+  }
+};
 
 onMounted(() => {
   if (auth.apiKey) config.refreshModels();
+  window.addEventListener('keydown', handleShortcuts);
 });
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleShortcuts);
+});
+
 </script>
 
 <template>
