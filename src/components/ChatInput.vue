@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, nextTick, computed } from 'vue';
+import {ref, watch, nextTick, computed, onMounted, onUnmounted} from 'vue';
 import { useChatStore } from '../stores/chat';
 import type { Attachment } from '../types/chat';
 import FileEditorModal from './FileEditorModal.vue';
@@ -46,6 +46,29 @@ const processImageFile = (file: File) => {
   };
   reader.readAsDataURL(file);
 };
+
+const handleGlobalKeyDown = (e: KeyboardEvent) => {
+  const ignoreTags = ['INPUT', 'TEXTAREA', 'SELECT'];
+  if (ignoreTags.includes(document.activeElement?.tagName || '')) return;
+
+  // ИГНОРИРОВАТЬ, если зажат Alt, Ctrl или Cmd
+  // Это предотвратит попадание символов "q", "w", "s" в поле ввода при нажатии шорткатов
+  if (e.ctrlKey || e.metaKey || e.altKey || e.key.length > 1) {
+    return;
+  }
+
+  if (textareaRef.value) {
+    textareaRef.value.focus();
+  }
+};
+
+onMounted(() => {
+  window.addEventListener('keydown', handleGlobalKeyDown);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleGlobalKeyDown);
+});
 
 const handlePaste = async (e: ClipboardEvent) => {
   const items = e.clipboardData?.items;
@@ -201,22 +224,34 @@ const onKeydown = (e: KeyboardEvent) => {
           @keydown="onKeydown"
           @paste="handlePaste"
           placeholder="Message Gemini..."
-          :disabled="chat.isGenerating"
           rows="1"
       ></textarea>
     </div>
 
     <div class="controls-row">
-      <p class="info-text">{{ attachments.length > 0 ? `${attachments.length} files attached` : '' }}</p>
+      <p class="info-text">
+        {{ attachments.length > 0 ? `${attachments.length} files attached` : '' }}
+      </p>
+
+      <!-- Добавляем этот блок -->
+      <p class="disclaimer-text">
+        Gemini provides information "as is". Critical data should be verified.
+      </p>
+
       <button
-          @click="handleSend"
-          :disabled="(!text.trim() && attachments.length === 0) || chat.isGenerating"
+          @click="chat.isGenerating ? chat.stopGeneration() : handleSend()"
+          :disabled="(!text.trim() && attachments.length === 0) && !chat.isGenerating"
           class="send-btn"
           :class="{ 'generating': chat.isGenerating }"
       >
-        <div v-if="chat.isGenerating" class="loader-wrapper">
-          <svg class="spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/></svg>
+        <div v-if="chat.isGenerating" class="btn-content">
+          <span class="run-text">Stop</span>
+          <div class="loader-wrapper" style="margin-left: 8px;">
+            <!-- Иконка квадрата для Stop -->
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+          </div>
         </div>
+
         <div v-else class="btn-content">
           <span class="run-text">Run</span>
           <div class="shortcut-keys"><span class="key">Ctrl</span><span class="key icon">↵</span></div>
@@ -247,6 +282,22 @@ const onKeydown = (e: KeyboardEvent) => {
   flex-direction: column;
   gap: 8px;
   position: relative;
+}
+
+.send-btn.generating {
+  background: rgba(255, 107, 107, 0.1) !important; /* Нежно-красный фон */
+  border-color: #ff6b6b !important;
+  color: #ff6b6b !important;
+  cursor: pointer !important; /* Важно, чтобы можно было кликнуть */
+}
+
+.send-btn.generating:hover {
+  background: rgba(255, 107, 107, 0.2) !important;
+}
+
+/* Убираем анимацию вращения для иконки Stop */
+.send-btn.generating .loader-wrapper svg {
+  animation: none;
 }
 
 .attachments-preview-grid {
@@ -308,21 +359,47 @@ textarea::placeholder {
   color: #777;
 }
 
-/* --- НИЖНЯЯ ПАНЕЛЬ УПРАВЛЕНИЯ --- */
 .controls-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 4px 2px;
+  position: relative; /* Важно для центрирования дисклеймера */
+  min-height: 40px;   /* Чтобы высота была стабильной */
 }
 
 .info-text {
   font-size: 0.75rem;
   color: #555;
   font-weight: 500;
-  height: 1rem; /* Фикс скачков высоты */
+  margin: 0;
+  flex: 1; /* Занимает доступное пространство слева */
 }
 
+/* Стили для нового текста */
+.disclaimer-text {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.75rem;
+  color: #666;
+  white-space: nowrap;
+  pointer-events: none; /* Чтобы текст не мешал кликам */
+  margin: 0;
+}
+
+.send-btn {
+  /* Оставляем без изменений, но убедимся, что она справа */
+  margin-left: auto;
+  z-index: 1; /* Чтобы кнопка была поверх, если экран станет слишком узким */
+}
+
+/* Медиа-запрос для мобильных устройств, чтобы текст не накладывался на кнопку */
+@media (max-width: 600px) {
+  .disclaimer-text {
+    display: none; /* Скрываем на очень узких экранах или меняем логику */
+  }
+}
 /* --- КНОПКА ОТПРАВКИ (RUN) --- */
 .send-btn {
   height: 38px;

@@ -187,27 +187,27 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
           <tbody>
           <tr v-for="cookie in cookies" :key="cookie.id">
             <!-- Индикатор подключения -->
-            <td class="status-col">
+            <td class="status-col" data-label="Status">
               <div class="status-indicator" :class="{ 'online': cookie.is_connected }" :title="cookie.is_connected ? 'Connected' : 'Offline'"></div>
             </td>
 
-            <td class="name-col">{{ cookie.name }}</td>
+            <td class="name-col" data-label="Name">{{ cookie.name }}</td>
 
             <!-- Переключатель Active -->
-            <td>
+            <td data-label="Active">
               <button @click="toggleActive(cookie)" class="toggle-btn" :class="{ 'active': cookie.is_active }">
                 {{ cookie.is_active ? 'Enabled' : 'Disabled' }}
               </button>
             </td>
 
             <!-- Статистика -->
-            <td class="stats-col">
+            <td class="stats-col" data-label="Requests">
               <span class="stat-success">{{ cookie.stats?.success || 0 }}</span>
               <span class="stat-divider">/</span>
               <span class="stat-error">{{ cookie.stats?.error || 0 }}</span>
             </td>
 
-            <td>
+            <td data-label="Actions">
               <button class="delete-btn" @click="deleteCookie(cookie.id)">Delete</button>
             </td>
           </tr>
@@ -219,42 +219,345 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
 </template>
 
 <style scoped>
-.manager-container { display: flex; flex-direction: column; gap: 20px; }
-.card { background: #1e1e1e; border: 1px solid #333; border-radius: 12px; padding: 20px; }
-.error-banner { background: rgba(255, 107, 107, 0.1); color: #ff6b6b; padding: 12px; border-radius: 8px; margin-bottom: 10px; border: 1px solid rgba(255, 107, 107, 0.2); }
-
-/* Форма */
-.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; align-items: flex-end; }
-.input-group label { display: block; font-size: 0.7rem; color: #666; margin-bottom: 5px; text-transform: uppercase; }
-.input-group input:not([type="checkbox"]) { width: 100%; background: #252525; border: 1px solid #333; color: #fff; padding: 10px; border-radius: 8px; outline: none; }
-
-.checkbox-group { padding-bottom: 10px; }
-.switch-label { display: flex; align-items: center; gap: 10px; color: #aaa; font-size: 0.85rem; cursor: pointer; }
-
-/* Таблица */
-.cookie-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-.cookie-table th { text-align: left; color: #444; font-size: 0.7rem; padding: 10px; border-bottom: 1px solid #333; }
-.cookie-table td { padding: 12px 10px; border-bottom: 1px solid #222; font-size: 0.9rem; }
-
-/* Статусы */
-.status-indicator { width: 10px; height: 10px; border-radius: 50%; background: #444; }
-.status-indicator.online { background: #4caf50; box-shadow: 0 0 8px #4caf50; }
-
-.toggle-btn {
-  background: #333; border: none; color: #777; padding: 4px 10px; border-radius: 6px;
-  cursor: pointer; font-size: 0.75rem; transition: all 0.2s;
+/* --- ОБЩИЙ КОНТЕЙНЕР --- */
+.manager-container {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 1200px;
+  margin: 0 auto;
+  width: 100%;
+  color: #ccc;
+  font-family: sans-serif;
 }
-.toggle-btn.active { background: rgba(79, 172, 254, 0.15); color: #4facfe; }
+
+/* --- КАРТОЧКИ (Стиль как env-card в сайдбаре) --- */
+.card {
+  background: #1e1e1e;
+  border: 1px solid #2a2a2a;
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+}
+
+.card-header, .list-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #2a2a2a;
+  padding-bottom: 15px;
+}
+
+.card-header h3, .list-header h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #fff;
+  letter-spacing: 0.5px;
+}
+
+.icon-plus {
+  color: #4caf50;
+  font-weight: bold;
+  font-size: 1.2rem;
+}
+
+/* --- СООБЩЕНИЯ ОБ ОШИБКАХ --- */
+.error-banner {
+  background: rgba(255, 107, 107, 0.1);
+  color: #ff6b6b;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 107, 107, 0.2);
+  font-size: 0.9rem;
+}
+
+/* --- ФОРМА (Сетка) --- */
+.form-grid {
+  display: grid;
+  /* Адаптивная сетка: минимум 200px, иначе растягивается */
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  align-items: end;
+}
+
+.input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.input-group label {
+  font-size: 0.75rem;
+  color: #888;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Стилизация инпутов как .system-input в сайдбаре */
+.input-group input:not([type="checkbox"]) {
+  background: #252525;
+  border: 1px solid #333;
+  color: #fff;
+  padding: 12px;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  width: 100%;
+  box-sizing: border-box; /* Важно для мобильных */
+}
+
+.input-group input:focus {
+  border-color: #4facfe;
+  box-shadow: 0 0 0 2px rgba(79, 172, 254, 0.1);
+}
+
+/* Чекбокс */
+.checkbox-group {
+  display: flex;
+  align-items: center;
+  height: 46px; /* Выравнивание с инпутами */
+}
+
+.switch-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #aaa;
+  font-size: 0.9rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.switch-label input {
+  accent-color: #4facfe;
+  width: 16px;
+  height: 16px;
+}
+
+/* --- КНОПКИ --- */
+.btn-group {
+  display: flex;
+}
+
+.save-btn {
+  width: 100%;
+  background: #4caf50; /* Green accent */
+  color: #fff;
+  border: none;
+  padding: 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+  transition: background 0.2s;
+  height: 42px; /* Фикс высоты */
+}
+
+.save-btn:hover:not(:disabled) {
+  background: #43a047;
+}
+
+.save-btn:disabled {
+  background: #333;
+  color: #666;
+  cursor: not-allowed;
+}
+
+.refresh-btn {
+  margin-left: auto;
+  background: transparent;
+  border: 1px solid #333;
+  color: #888;
+  padding: 6px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  transition: all 0.2s;
+}
+
+.refresh-btn:hover {
+  color: #fff;
+  border-color: #666;
+}
+
+/* --- ТАБЛИЦА --- */
+.table-container {
+  overflow-x: auto; /* Горизонтальный скролл если нужно */
+}
+
+.cookie-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.cookie-table th {
+  text-align: left;
+  color: #666;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  padding: 12px 16px;
+  border-bottom: 1px solid #333;
+  font-weight: 600;
+}
+
+.cookie-table td {
+  padding: 16px;
+  border-bottom: 1px solid #252525;
+  color: #ddd;
+  vertical-align: middle;
+}
+
+.cookie-table tr:last-child td {
+  border-bottom: none;
+}
+
+/* Статус (точка) */
+.status-col { width: 40px; text-align: center; }
+.status-indicator {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #333;
+  margin: 0 auto;
+  transition: all 0.3s;
+}
+.status-indicator.online {
+  background: #4caf50;
+  box-shadow: 0 0 8px rgba(76, 175, 80, 0.4);
+}
+
+/* Имя */
+.name-col { font-weight: 500; color: #fff; }
+
+/* Кнопка переключения статуса */
+.toggle-btn {
+  background: #252525;
+  border: 1px solid #333;
+  color: #777;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  transition: all 0.2s;
+  min-width: 80px;
+}
+
+.toggle-btn.active {
+  background: rgba(79, 172, 254, 0.1);
+  color: #4facfe;
+  border-color: rgba(79, 172, 254, 0.3);
+}
 
 /* Статистика */
-.stats-col { font-family: monospace; }
+.stats-col { font-family: 'SF Mono', 'Monaco', monospace; letter-spacing: -0.5px; }
 .stat-success { color: #81c784; }
 .stat-error { color: #ff8a80; }
 .stat-divider { color: #444; margin: 0 4px; }
 
-.save-btn { background: #4caf50; color: #fff; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: 600; }
-.delete-btn { background: transparent; border: 1px solid #442222; color: #ff6b6b; padding: 4px 10px; border-radius: 6px; cursor: pointer; }
-.delete-btn:hover { background: #442222; }
+/* Кнопка удаления */
+.delete-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #ff6b6b;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  transition: all 0.2s;
+}
 
-.refresh-btn { background: transparent; border: 1px solid #333; color: #888; padding: 4px 12px; border-radius: 6px; cursor: pointer; }
+.delete-btn:hover {
+  background: rgba(255, 107, 107, 0.1);
+  border-color: rgba(255, 107, 107, 0.2);
+}
+
+/* --- АДАПТИВНОСТЬ (MOBILE) --- */
+@media (max-width: 768px) {
+  .manager-container {
+    padding: 10px;
+    gap: 16px;
+  }
+
+  /* Форма в одну колонку на совсем узких экранах */
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .btn-group {
+    margin-top: 10px;
+  }
+
+  /* Превращение таблицы в карточки */
+  .cookie-table, .cookie-table tbody, .cookie-table tr, .cookie-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .cookie-table thead {
+    display: none; /* Скрываем заголовки таблицы */
+  }
+
+  .cookie-table tr {
+    background: #252525; /* Более темный фон для "строки" */
+    margin-bottom: 12px;
+    border-radius: 10px;
+    border: 1px solid #333;
+    padding: 12px;
+    position: relative;
+  }
+
+  .cookie-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid #333;
+    text-align: right;
+  }
+
+  .cookie-table td:last-child {
+    border-bottom: none;
+    padding-top: 12px;
+    justify-content: flex-end;
+  }
+
+  /* Добавляем лейблы через CSS для контекста на мобилках */
+  .cookie-table td::before {
+    content: attr(data-label);
+    color: #888;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    font-weight: 600;
+    text-align: left;
+  }
+
+  /* Специфические стили для мобильных ячеек */
+  .status-col {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    justify-content: flex-start;
+  }
+
+  .status-indicator {
+    margin: 0; /* Убираем центрирование */
+  }
+
+  .name-col {
+    font-size: 1.1rem;
+    color: #fff;
+    padding-bottom: 10px !important;
+  }
+
+  .delete-btn {
+    width: 100%;
+    text-align: center;
+    border-color: #333;
+  }
+}
 </style>

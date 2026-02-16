@@ -1,10 +1,43 @@
-<svg width="32" height="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<svg width="300" height="300" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
     <defs>
-        <linearGradient id="logo-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#4facfe" />
-            <stop offset="100%" stop-color="#00f2fe" />
-        </linearGradient>
+        <!-- 1. Фильтр размытия для смешивания цветов -->
+        <filter id="blurFilter" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="25" />
+        </filter>
+
+        <!-- 2. Форма звезды (четырехконечный ромб) для обрезки (маска) -->
+        <clipPath id="starClip">
+            <!-- M = старт, Q = кривая -->
+            <path d="M100 5
+               Q 135 65 195 100
+               Q 135 135 100 195
+               Q 65 135 5 100
+               Q 65 65 100 5 Z" />
+        </clipPath>
     </defs>
-    <path d="M12 3L14.5 9L21 11.5L14.5 14L12 21L9.5 14L3 11.5L9.5 9L12 3Z" fill="url(#logo-grad)" />
-    <path d="M18 3L19 5L21 6L19 7L18 9L17 7L15 6L17 5L18 3Z" fill="white" fill-opacity="0.8" />
+
+    <!-- 3. Группа с применением маски -->
+    <g clip-path="url(#starClip)">
+
+        <!-- Базовый темный фон (центр) -->
+        <rect width="200" height="200" fill="#3e2b2f" />
+
+        <!-- Цветовые пятна -->
+        <g filter="url(#blurFilter)">
+            <!-- Верх (Ярко-красный) -->
+            <circle cx="100" cy="0" r="90" fill="#ff3322" opacity="0.9" />
+
+            <!-- Лево (Темно-бордовый/фиолетовый) -->
+            <circle cx="0" cy="100" r="90" fill="#3a0b18" opacity="1" />
+
+            <!-- Право (Бежевый/Серый) -->
+            <circle cx="200" cy="100" r="90" fill="#cbb6a8" opacity="0.8" />
+
+            <!-- Низ (Розовый/Маджента) -->
+            <circle cx="100" cy="200" r="90" fill="#c44569" opacity="0.9" />
+        </g>
+
+        <!-- Опционально: легкий шум/текстура для реалистичности (можно убрать) -->
+        <rect width="200" height="200" fill="#ffffff" opacity="0.05" style="mix-blend-mode: overlay;" />
+    </g>
 </svg>

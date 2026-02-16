@@ -55,13 +55,13 @@ const handleLogout = () => {
       <!-- Логотип и кнопка Плюс -->
       <div class="header-actions">
         <div class="logo-wrapper">
-          <div class="logo-icon">G</div>
+          <img src="../assets/logo.svg" alt="Gemini AI logo">
           <span class="logo-text">Gemini AI</span>
         </div>
         <button
             class="new-chat-btn"
             @click="handleNewChat"
-            title="Create new chat"
+            title="New Chat (Alt + Q)"
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <path d="M12 5v14M5 12h14"/>
@@ -94,6 +94,7 @@ const handleLogout = () => {
               v-for="session in chat.sessions"
               :key="session.id"
               class="session-item"
+              title="Switch with Alt+W / Alt+S"
               :class="{ 'is-active': chat.currentSessionId === session.id }"
               @click="handleSessionClick(session.id)"
           >
@@ -199,17 +200,12 @@ const handleLogout = () => {
   gap: 10px;
 }
 
-.logo-icon {
-  width: 32px;
-  height: 32px;
-  background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  font-weight: 900;
-  font-size: 1.1rem;
+.logo-wrapper img {
+  width: 32px; /* Или 40px, 48px - выберите подходящий размер */
+  height: 32px; /* Важно: задаем высоту такой же, чтобы сохранить пропорции для квадратного значка */
+  /* Если изображение не квадратное, можно использовать height: auto; и задать только width */
+  margin-right: 8px; /* Отступ между изображением и текстом */
+  /* vertical-align: middle; /* Обычно не нужен при display: flex и align-items: center */
 }
 
 .logo-text {

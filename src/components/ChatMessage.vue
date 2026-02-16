@@ -64,6 +64,22 @@ const removeFile = async (fileId: string) => {
   await chat.deleteAttachment(props.message.id, fileId);
 };
 
+const isCopied = ref(false);
+
+const copyMessageText = async () => {
+  try {
+    await navigator.clipboard.writeText(props.message.text);
+    isCopied.value = true;
+
+    // Возвращаем иконку через 2 секунды
+    setTimeout(() => {
+      isCopied.value = false;
+    }, 2000);
+  } catch (err) {
+    console.error('Failed to copy text: ', err);
+  }
+};
+
 // --- Остальная логика сообщения ---
 const showDeleteConfirm = ref(false);
 let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -82,12 +98,47 @@ const handleContentClick = (event: MouseEvent) => {
   }
 };
 
+const adjustHeight = () => {
+  if (!textareaRef.value) return;
+
+  // Сбрасываем высоту, чтобы правильно вычислить scrollHeight
+  textareaRef.value.style.height = 'auto';
+
+  // Вычисляем нужную высоту
+  const scrollHeight = textareaRef.value.scrollHeight;
+  const maxHeight = window.innerHeight * 0.75; // 75% от высоты экрана
+
+  // Устанавливаем высоту: либо по контенту, либо по максимуму
+  textareaRef.value.style.height = Math.min(scrollHeight, maxHeight) + 'px';
+};
+
 const startEditing = async () => {
   if (chat.isGenerating) return;
   isEditing.value = true;
   editedText.value = props.message.text;
+
+  // 1. Ждем, пока Vue отобразит textarea
   await nextTick();
-  textareaRef.value?.focus();
+
+  if (textareaRef.value) {
+    // 2. Сначала подстраиваем высоту (textarea раздувается до нужного размера)
+    adjustHeight();
+    textareaRef.value.focus();
+
+    // 3. Ждем микро-паузу, чтобы браузер зафиксировал новую высоту элемента в лейауте
+    await nextTick();
+
+    // 4. Находим элемент сообщения
+    const messageEl = document.querySelector(`[data-message-id="${props.message.id}"]`) as HTMLElement;
+
+    if (messageEl) {
+      // Используем нативный метод с учетом того, что у нас есть scroll-margin-top в CSS
+      messageEl.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    }
+  }
 };
 
 const submitEdit = () => {
@@ -142,6 +193,20 @@ const handleDelete = () => {
         <!-- Кнопки действий сообщения -->
         <div v-if="!isEditing" class="sticky-actions-container">
           <div class="action-buttons">
+            <button
+                class="action-btn"
+                :class="{ 'copied-success': isCopied }"
+                @click="copyMessageText"
+                :title="isCopied ? 'Copied!' : 'Copy message'"
+            >
+              <svg v-if="!isCopied" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4caf50" stroke-width="3">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </button>
             <button class="action-btn" @click="startEditing" :disabled="chat.isGenerating" title="Edit Message Text">
               <svg width="14" height="14" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
             </button>
@@ -157,7 +222,14 @@ const handleDelete = () => {
 
         <!-- Контент сообщения (Текст) -->
         <div v-if="isEditing" class="edit-container">
-          <textarea v-model="editedText" ref="textareaRef" @keydown.ctrl.enter="submitEdit" @keydown.esc="isEditing = false" class="edit-textarea"></textarea>
+          <textarea
+              v-model="editedText"
+              ref="textareaRef"
+              class="edit-textarea"
+              @input="adjustHeight"
+              @keydown.ctrl.enter="submitEdit"
+              @keydown.esc="isEditing = false"
+          ></textarea>
           <div class="edit-actions">
             <button class="save-btn" @click="submitEdit">Save</button>
             <button class="cancel-btn" @click="isEditing = false">Cancel</button>
@@ -240,6 +312,20 @@ const handleDelete = () => {
   margin-top: 14px;
 }
 
+.action-btn.copied-success {
+  border-color: rgba(76, 175, 80, 0.4);
+  background: rgba(76, 175, 80, 0.1);
+}
+
+/* Анимация появления иконки галочки */
+.action-btn svg {
+  transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.action-btn:active svg {
+  transform: scale(0.8);
+}
+
 /* Лайтбокс (Full Screen) */
 .image-lightbox {
   position: fixed;
@@ -298,6 +384,7 @@ const handleDelete = () => {
   padding: 24px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.03);
   transition: background-color 0.3s;
+  scroll-margin-top: 60px;
 }
 
 .message-wrapper.user {
@@ -306,6 +393,11 @@ const handleDelete = () => {
 
 .message-wrapper.error {
   background: rgba(255, 82, 82, 0.05);
+}
+
+:deep(.message-wrapper) {
+  /* 60px (высота шапки) + 0-10px для небольшого эстетического зазора */
+  scroll-margin-top: 60px;
 }
 
 .message-content {
@@ -445,22 +537,35 @@ const handleDelete = () => {
 
 .edit-textarea {
   width: 100%;
-  min-height: 120px;
+  min-height: 80px;      /* Минимальная высота для коротких сообщений */
+  max-height: 50vh;      /* Ограничение в 75% высоты экрана */
+
   background: #1a1a1a;
   border: 1px solid #444;
   color: #fff;
-  padding: 12px;
-  border-radius: 10px;
-  font-family: inherit;
+  padding: 14px;
+  border-radius: 12px;
+  font-family: 'Fira Code', monospace;
   font-size: 1rem;
-  line-height: 1.5;
-  resize: vertical;
+  line-height: 1.6;
   outline: none;
+  resize: none;          /* Отключаем ручной ресайз, так как он теперь авто */
+  overflow-y: auto;      /* Появляется скролл, если текст > 75vh */
+  transition: border-color 0.2s;
+  display: block;
 }
 
+.edit-textarea:focus {
+  border-color: #4facfe;
+  box-shadow: 0 0 0 3px rgba(79, 172, 254, 0.1);
+}
+
+/* Улучшаем контейнер кнопок, чтобы они всегда были под рукой */
 .edit-actions {
   display: flex;
-  gap: 8px;
+  gap: 12px;
+  margin-top: 12px;
+  padding-bottom: 20px; /* Отступ снизу для удобства */
 }
 
 .save-btn {
@@ -511,7 +616,44 @@ const handleDelete = () => {
   border: 1px solid #30363d;
   border-radius: 12px;
   margin: 16px 0;
-  overflow: hidden;
+  overflow: hidden; /* Чтобы header не уезжал */
+  display: flex;
+  flex-direction: column;
+}
+
+:deep(.code-wrapper pre) {
+  margin: 0;
+  padding: 16px;
+  overflow-x: auto; /* ВКЛЮЧАЕТ ГОРИЗОНТАЛЬНЫЙ СКРОЛЛ */
+  white-space: pre; /* Запрещает перенос строк, заставляя их тянуться вправо */
+  word-wrap: normal;
+  font-family: 'Fira Code', 'Cascadia Code', monospace;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+:deep(.code-wrapper pre::-webkit-scrollbar) {
+  height: 8px; /* Высота горизонтального скролла */
+}
+
+:deep(.code-wrapper pre::-webkit-scrollbar-track) {
+  background: #0d1117;
+}
+
+:deep(.code-wrapper pre::-webkit-scrollbar-thumb) {
+  background: #30363d;
+  border-radius: 10px;
+  border: 2px solid #0d1117; /* Эффект отступа */
+}
+
+:deep(.code-wrapper pre::-webkit-scrollbar-thumb:hover) {
+  background: #444;
+}
+
+/* Фикс для Firefox */
+:deep(.code-wrapper pre) {
+  scrollbar-width: thin;
+  scrollbar-color: #30363d #0d1117;
 }
 
 :deep(.code-header) {

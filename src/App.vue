@@ -1,18 +1,66 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { onMounted, onUnmounted } from 'vue';
 import { useAuthStore } from './stores/auth';
 import { useConfigStore } from './stores/config';
 import { useUIStore } from './stores/ui';
+import { useChatStore } from './stores/chat';
+import { useRouter } from 'vue-router';
+
 import SidebarLeft from './components/SidebarLeft.vue';
 import ApiKeyModal from './components/ApiKeyModal.vue';
 
 const auth = useAuthStore();
 const config = useConfigStore();
 const ui = useUIStore();
+const chat = useChatStore();
+const router = useRouter();
+
+const handleShortcuts = (e: KeyboardEvent) => {
+  const code = e.code;
+
+  // 1. ОСТАНОВКА ГЕНЕРАЦИИ: Клавиша Escape
+  if (e.key === 'Escape') {
+    if (chat.isGenerating) {
+      chat.stopGeneration();
+      console.log('Generation stopped via Escape');
+    }
+  }
+
+  // 1. Создать чат: CTRL + ALT + N
+  if ((e.ctrlKey || e.metaKey) && e.altKey && code === 'KeyN') {
+    e.preventDefault();
+    chat.createNewChat();
+    if (router.currentRoute.value.name !== 'chat') router.push('/');
+    return; // Выходим, чтобы не сработали другие условия
+  }
+
+  // 2. Навигация: ТОЛЬКО ALT (без Ctrl)
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    // Вверх по списку: Alt + W
+    if (code === 'KeyW') {
+      e.preventDefault();
+      chat.prevSession();
+      if (router.currentRoute.value.name !== 'chat') router.push('/');
+    }
+
+    // Вниз по списку: Alt + S
+    if (code === 'KeyS') {
+      e.preventDefault();
+      chat.nextSession();
+      if (router.currentRoute.value.name !== 'chat') router.push('/');
+    }
+  }
+};
 
 onMounted(() => {
   if (auth.apiKey) config.refreshModels();
+  window.addEventListener('keydown', handleShortcuts);
 });
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleShortcuts);
+});
+
 </script>
 
 <template>
