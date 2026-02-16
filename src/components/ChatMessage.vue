@@ -237,6 +237,13 @@ const handleDelete = () => {
         </div>
 
         <div v-else>
+          <div v-if="message.thoughtHtml" class="thought-block">
+            <details>
+              <summary>Reasoning Process</summary>
+              <!-- Добавляем класс markdown-body и v-html -->
+              <div class="thought-content markdown-body" v-html="message.thoughtHtml"></div>
+            </details>
+          </div>
           <div v-if="message.role === 'model'" class="markdown-body" v-html="message.html"></div>
           <div v-else class="user-text">{{ message.text }}</div>
 
@@ -324,6 +331,44 @@ const handleDelete = () => {
 
 .action-btn:active svg {
   transform: scale(0.8);
+}
+
+.thought-block {
+  margin-bottom: 16px;
+  background: rgba(255, 255, 255, 0.02);
+  border-left: 3px solid #333;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.thought-block summary {
+  padding: 10px 16px;
+  color: #666;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  user-select: none;
+  transition: color 0.2s;
+}
+
+.thought-block summary:hover {
+  color: #888;
+}
+
+.thought-content {
+  padding: 4px 16px 16px;
+  /* Уменьшаем яркость Markdown внутри мыслей */
+  opacity: 0.8;
+}
+
+/* Уменьшаем шрифты в Markdown внутри мыслей, чтобы визуально отделить от ответа */
+:deep(.thought-content.markdown-body) {
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+:deep(.thought-content.markdown-body pre) {
+  background: #0a0a0a;
 }
 
 /* Лайтбокс (Full Screen) */

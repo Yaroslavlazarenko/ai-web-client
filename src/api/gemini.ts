@@ -88,14 +88,25 @@ export async function generateResponse(
     history: Message[],
     modelName: string,
     systemInstruction?: string
-    // signal убран отсюда, так как ai.models.generateContent его не принимает
-): Promise<string> {
+): Promise<{ text: string; thought?: string; thoughtSignature?: string }> {
     const ai = getClient(apiKey, baseUrl);
 
     const contents = history
         .filter(m => m.role !== 'error')
         .map(m => {
-            const parts: any[] = [{ text: m.text }];
+            const parts: any[] = [];
+
+            // Если была подпись, добавляем её в часть сообщения
+            if (m.role === 'model' && m.thoughtSignature) {
+                parts.push({
+                    text: m.text,
+                    thoughtSignature: m.thoughtSignature
+                });
+            } else {
+                parts.push({ text: m.text });
+            }
+
+            // Добавляем вложения
             if (m.attachments) {
                 m.attachments.forEach(att => {
                     if (att.type === 'image') {
@@ -105,20 +116,46 @@ export async function generateResponse(
                     }
                 });
             }
+
             return { role: m.role === 'user' ? 'user' : 'model', parts };
         });
 
     try {
-        // Исправлено: только 1 аргумент
+        // ИСПРАВЛЕНО: Один аргумент-объект для предотвращения TS2554
         const response = await ai.models.generateContent({
             model: modelName,
             contents: contents,
             config: {
                 systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
+                thinkingConfig: { includeThoughts: true }
             }
         });
 
-        return response.text || '';
+        const candidate = response.candidates?.[0];
+        let textOutput = '';
+        let thoughtOutput = '';
+        let signatureOutput = '';
+
+        candidate?.content?.parts?.forEach(part => {
+            // 1. Извлекаем текст размышлений
+            if ('thought' in part && part.thought) {
+                thoughtOutput += part.text;
+            }
+            // 2. Извлекаем основной текст
+            if ('text' in part && !part.thought) {
+                textOutput += part.text;
+            }
+            // 3. Извлекаем подпись (thoughtSignature)
+            if ('thoughtSignature' in part) {
+                signatureOutput = part.thoughtSignature as string;
+            }
+        });
+
+        return {
+            text: textOutput,
+            thought: thoughtOutput,
+            thoughtSignature: signatureOutput
+        };
     } catch (error: any) {
         console.error("Gemini API Error:", error);
         throw error;

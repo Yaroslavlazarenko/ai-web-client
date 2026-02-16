@@ -15,9 +15,12 @@ export interface Message {
     id: string;
     role: Role;
     text: string;
-    html?: string;
+    thought?: string;          // Сырой текст мыслей
+    thoughtHtml?: string;      // Отрендеренный Markdown мыслей
+    thoughtSignature?: string; // Техническая подпись
+    html?: string;             // Отрендеренный Markdown основного ответа
     timestamp: number;
-    attachments?: Attachment[]; // Новое поле
+    attachments?: Attachment[];
 }
 
 export interface ChatSession {

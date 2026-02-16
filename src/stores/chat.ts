@@ -227,10 +227,10 @@ export const useChatStore = defineStore('chat', () => {
         if (!session) return;
 
         generatingSessionId.value = targetSessionId;
-        isStopRequested.value = false; // Сброс флага перед началом
+        isStopRequested.value = false;
 
         try {
-            const responseText = await generateResponse(
+            const result = await generateResponse(
                 auth.apiKey,
                 auth.baseUrl,
                 session.messages,
@@ -238,33 +238,30 @@ export const useChatStore = defineStore('chat', () => {
                 session.systemInstruction || ''
             );
 
-            // ПРОВЕРКА: Если пользователь нажал STOP, пока мы ждали, просто игнорируем результат
-            if (isStopRequested.value) {
-                console.log("Generation finished but was discarded by user.");
-                return;
-            }
-
-            if (session) {
-                session.messages.push({
-                    id: crypto.randomUUID(), // Использование стандартного метода
-                    role: 'model',
-                    text: responseText,
-                    html: renderMarkdown(responseText),
-                    timestamp: Date.now()
-                });
-                // ... update tokens
-            }
-        } catch (error: any) {
+            // Если пользователь нажал Stop - игнорируем ответ
             if (isStopRequested.value) return;
 
             if (session) {
                 session.messages.push({
-                    id: crypto.randomUUID(),
-                    role: 'error',
-                    text: `⚠️ Error: ${error.message}`,
+                    id: crypto.randomUUID(), // Используем нативный UUID
+                    role: 'model',
+                    text: result.text,
+                    thought: result.thought,
+                    thoughtSignature: result.thoughtSignature,
+                    html: renderMarkdown(result.text),
+                    thoughtHtml: result.thought ? renderMarkdown(result.thought) : undefined,
                     timestamp: Date.now()
                 });
+                await updateSessionTokens();
             }
+        } catch (error: any) {
+            if (isStopRequested.value) return;
+            session?.messages.push({
+                id: crypto.randomUUID(), // ТРЕБОВАНИЕ: crypto.randomUUID
+                role: 'error',
+                text: `⚠️ Error: ${error.message}`,
+                timestamp: Date.now()
+            });
         } finally {
             generatingSessionId.value = null;
         }
