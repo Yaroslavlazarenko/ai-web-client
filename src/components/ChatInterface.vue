@@ -187,7 +187,7 @@ const ui = useUIStore(); // <--- Инит
  * ОБЛАСТЬ ВВОДА (ФУТЕР)
  */
 .input-area {
-  padding: 0 24px 24px 24px;
+  padding: 0 24px 6px 24px;
   display: flex;
   justify-content: center;
   background: linear-gradient(to top, #212121 80%, transparent);

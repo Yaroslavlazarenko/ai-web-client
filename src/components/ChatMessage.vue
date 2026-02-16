@@ -98,12 +98,47 @@ const handleContentClick = (event: MouseEvent) => {
   }
 };
 
+const adjustHeight = () => {
+  if (!textareaRef.value) return;
+
+  // Сбрасываем высоту, чтобы правильно вычислить scrollHeight
+  textareaRef.value.style.height = 'auto';
+
+  // Вычисляем нужную высоту
+  const scrollHeight = textareaRef.value.scrollHeight;
+  const maxHeight = window.innerHeight * 0.75; // 75% от высоты экрана
+
+  // Устанавливаем высоту: либо по контенту, либо по максимуму
+  textareaRef.value.style.height = Math.min(scrollHeight, maxHeight) + 'px';
+};
+
 const startEditing = async () => {
   if (chat.isGenerating) return;
   isEditing.value = true;
   editedText.value = props.message.text;
+
+  // 1. Ждем, пока Vue отобразит textarea
   await nextTick();
-  textareaRef.value?.focus();
+
+  if (textareaRef.value) {
+    // 2. Сначала подстраиваем высоту (textarea раздувается до нужного размера)
+    adjustHeight();
+    textareaRef.value.focus();
+
+    // 3. Ждем микро-паузу, чтобы браузер зафиксировал новую высоту элемента в лейауте
+    await nextTick();
+
+    // 4. Находим элемент сообщения
+    const messageEl = document.querySelector(`[data-message-id="${props.message.id}"]`) as HTMLElement;
+
+    if (messageEl) {
+      // Используем нативный метод с учетом того, что у нас есть scroll-margin-top в CSS
+      messageEl.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    }
+  }
 };
 
 const submitEdit = () => {
@@ -187,7 +222,14 @@ const handleDelete = () => {
 
         <!-- Контент сообщения (Текст) -->
         <div v-if="isEditing" class="edit-container">
-          <textarea v-model="editedText" ref="textareaRef" @keydown.ctrl.enter="submitEdit" @keydown.esc="isEditing = false" class="edit-textarea"></textarea>
+          <textarea
+              v-model="editedText"
+              ref="textareaRef"
+              class="edit-textarea"
+              @input="adjustHeight"
+              @keydown.ctrl.enter="submitEdit"
+              @keydown.esc="isEditing = false"
+          ></textarea>
           <div class="edit-actions">
             <button class="save-btn" @click="submitEdit">Save</button>
             <button class="cancel-btn" @click="isEditing = false">Cancel</button>
@@ -342,6 +384,7 @@ const handleDelete = () => {
   padding: 24px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.03);
   transition: background-color 0.3s;
+  scroll-margin-top: 60px;
 }
 
 .message-wrapper.user {
@@ -350,6 +393,11 @@ const handleDelete = () => {
 
 .message-wrapper.error {
   background: rgba(255, 82, 82, 0.05);
+}
+
+:deep(.message-wrapper) {
+  /* 60px (высота шапки) + 0-10px для небольшого эстетического зазора */
+  scroll-margin-top: 60px;
 }
 
 .message-content {
@@ -489,22 +537,35 @@ const handleDelete = () => {
 
 .edit-textarea {
   width: 100%;
-  min-height: 120px;
+  min-height: 80px;      /* Минимальная высота для коротких сообщений */
+  max-height: 50vh;      /* Ограничение в 75% высоты экрана */
+
   background: #1a1a1a;
   border: 1px solid #444;
   color: #fff;
-  padding: 12px;
-  border-radius: 10px;
-  font-family: inherit;
+  padding: 14px;
+  border-radius: 12px;
+  font-family: 'Fira Code', monospace;
   font-size: 1rem;
-  line-height: 1.5;
-  resize: vertical;
+  line-height: 1.6;
   outline: none;
+  resize: none;          /* Отключаем ручной ресайз, так как он теперь авто */
+  overflow-y: auto;      /* Появляется скролл, если текст > 75vh */
+  transition: border-color 0.2s;
+  display: block;
 }
 
+.edit-textarea:focus {
+  border-color: #4facfe;
+  box-shadow: 0 0 0 3px rgba(79, 172, 254, 0.1);
+}
+
+/* Улучшаем контейнер кнопок, чтобы они всегда были под рукой */
 .edit-actions {
   display: flex;
-  gap: 8px;
+  gap: 12px;
+  margin-top: 12px;
+  padding-bottom: 20px; /* Отступ снизу для удобства */
 }
 
 .save-btn {
