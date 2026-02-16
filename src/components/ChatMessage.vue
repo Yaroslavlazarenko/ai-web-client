@@ -64,6 +64,22 @@ const removeFile = async (fileId: string) => {
   await chat.deleteAttachment(props.message.id, fileId);
 };
 
+const isCopied = ref(false);
+
+const copyMessageText = async () => {
+  try {
+    await navigator.clipboard.writeText(props.message.text);
+    isCopied.value = true;
+
+    // Возвращаем иконку через 2 секунды
+    setTimeout(() => {
+      isCopied.value = false;
+    }, 2000);
+  } catch (err) {
+    console.error('Failed to copy text: ', err);
+  }
+};
+
 // --- Остальная логика сообщения ---
 const showDeleteConfirm = ref(false);
 let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -142,6 +158,20 @@ const handleDelete = () => {
         <!-- Кнопки действий сообщения -->
         <div v-if="!isEditing" class="sticky-actions-container">
           <div class="action-buttons">
+            <button
+                class="action-btn"
+                :class="{ 'copied-success': isCopied }"
+                @click="copyMessageText"
+                :title="isCopied ? 'Copied!' : 'Copy message'"
+            >
+              <svg v-if="!isCopied" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4caf50" stroke-width="3">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </button>
             <button class="action-btn" @click="startEditing" :disabled="chat.isGenerating" title="Edit Message Text">
               <svg width="14" height="14" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
             </button>
@@ -238,6 +268,20 @@ const handleDelete = () => {
   flex-direction: column; /* В сообщениях файлы идут списком, в инпуте - сеткой (контролируется родителем) */
   gap: 8px;
   margin-top: 14px;
+}
+
+.action-btn.copied-success {
+  border-color: rgba(76, 175, 80, 0.4);
+  background: rgba(76, 175, 80, 0.1);
+}
+
+/* Анимация появления иконки галочки */
+.action-btn svg {
+  transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.action-btn:active svg {
+  transform: scale(0.8);
 }
 
 /* Лайтбокс (Full Screen) */
@@ -511,7 +555,44 @@ const handleDelete = () => {
   border: 1px solid #30363d;
   border-radius: 12px;
   margin: 16px 0;
-  overflow: hidden;
+  overflow: hidden; /* Чтобы header не уезжал */
+  display: flex;
+  flex-direction: column;
+}
+
+:deep(.code-wrapper pre) {
+  margin: 0;
+  padding: 16px;
+  overflow-x: auto; /* ВКЛЮЧАЕТ ГОРИЗОНТАЛЬНЫЙ СКРОЛЛ */
+  white-space: pre; /* Запрещает перенос строк, заставляя их тянуться вправо */
+  word-wrap: normal;
+  font-family: 'Fira Code', 'Cascadia Code', monospace;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+:deep(.code-wrapper pre::-webkit-scrollbar) {
+  height: 8px; /* Высота горизонтального скролла */
+}
+
+:deep(.code-wrapper pre::-webkit-scrollbar-track) {
+  background: #0d1117;
+}
+
+:deep(.code-wrapper pre::-webkit-scrollbar-thumb) {
+  background: #30363d;
+  border-radius: 10px;
+  border: 2px solid #0d1117; /* Эффект отступа */
+}
+
+:deep(.code-wrapper pre::-webkit-scrollbar-thumb:hover) {
+  background: #444;
+}
+
+/* Фикс для Firefox */
+:deep(.code-wrapper pre) {
+  scrollbar-width: thin;
+  scrollbar-color: #30363d #0d1117;
 }
 
 :deep(.code-header) {
