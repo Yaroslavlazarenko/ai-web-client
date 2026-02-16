@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, nextTick, computed } from 'vue';
+import {ref, watch, nextTick, computed, onMounted, onUnmounted} from 'vue';
 import { useChatStore } from '../stores/chat';
 import type { Attachment } from '../types/chat';
 import FileEditorModal from './FileEditorModal.vue';
@@ -46,6 +46,30 @@ const processImageFile = (file: File) => {
   };
   reader.readAsDataURL(file);
 };
+
+const handleGlobalKeyDown = (e: KeyboardEvent) => {
+  // Список тегов, при фокусе на которых НЕ нужно перехватывать ввод
+  const ignoreTags = ['INPUT', 'TEXTAREA', 'SELECT'];
+  if (ignoreTags.includes(document.activeElement?.tagName || '')) return;
+
+  // Игнорируем системные клавиши (Ctrl, Alt, Meta, F1-F12, Escape и т.д.)
+  if (e.ctrlKey || e.metaKey || e.altKey || e.key.length > 1) {
+    return;
+  }
+
+  // Если пользователь начал печатать — фокусируемся на поле ввода
+  if (textareaRef.value) {
+    textareaRef.value.focus();
+  }
+};
+
+onMounted(() => {
+  window.addEventListener('keydown', handleGlobalKeyDown);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleGlobalKeyDown);
+});
 
 const handlePaste = async (e: ClipboardEvent) => {
   const items = e.clipboardData?.items;
@@ -201,7 +225,6 @@ const onKeydown = (e: KeyboardEvent) => {
           @keydown="onKeydown"
           @paste="handlePaste"
           placeholder="Message Gemini..."
-          :disabled="chat.isGenerating"
           rows="1"
       ></textarea>
     </div>
