@@ -150,7 +150,6 @@ onUnmounted(() => {
 
       <div v-if="chat.messages.length === 0" class="empty-state">
         <div class="empty-content">
-          <div class="ai-icon">✨</div>
           <h3>How can I help you today?</h3>
           <p>Select a model in settings and start typing below.</p>
         </div>
@@ -284,7 +283,6 @@ onUnmounted(() => {
 .chat-window::-webkit-scrollbar-track { background: transparent; }
 .chat-window::-webkit-scrollbar-thumb { background-color: #333; border-radius: 10px; }
 .empty-state { margin: auto; text-align: center; padding: 40px; }
-.ai-icon { font-size: 3rem; margin-bottom: 16px; filter: drop-shadow(0 0 10px rgba(79, 172, 254, 0.3)); }
 .empty-state h3 { color: #fff; margin-bottom: 8px; font-weight: 500; }
 .empty-state p { color: #666; font-size: 0.9rem; }
 .loading-bar { display: flex; align-items: center; gap: 12px; padding: 24px 20px 24px 72px; }
