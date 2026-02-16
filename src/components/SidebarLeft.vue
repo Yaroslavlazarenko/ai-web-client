@@ -55,7 +55,7 @@ const handleLogout = () => {
       <!-- Логотип и кнопка Плюс -->
       <div class="header-actions">
         <div class="logo-wrapper">
-          <img src="/logo.svg" alt="Gemini AI logo">
+          <img src="/favicon.svg" alt="Gemini AI logo">
           <span class="logo-text">Gemini AI</span>
         </div>
         <button
