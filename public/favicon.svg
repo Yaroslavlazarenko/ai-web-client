@@ -1,8 +1,8 @@
-<svg width="300" height="300" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" width="300" height="300"><svg xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" width="300" height="300"><svg width="300" height="300" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
     <defs>
         <!-- 1. Фильтр размытия для смешивания цветов -->
         <filter id="blurFilter" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="25" />
+            <feGaussianBlur in="SourceGraphic" stdDeviation="25"></feGaussianBlur>
         </filter>
 
         <!-- 2. Форма звезды (четырехконечный ромб) для обрезки (маска) -->
@@ -12,7 +12,7 @@
                Q 135 65 195 100
                Q 135 135 100 195
                Q 65 135 5 100
-               Q 65 65 100 5 Z" />
+               Q 65 65 100 5 Z"></path>
         </clipPath>
     </defs>
 
@@ -20,24 +20,26 @@
     <g clip-path="url(#starClip)">
 
         <!-- Базовый темный фон (центр) -->
-        <rect width="200" height="200" fill="#3e2b2f" />
+        <rect width="200" height="200" fill="#3e2b2f"></rect>
 
         <!-- Цветовые пятна -->
         <g filter="url(#blurFilter)">
             <!-- Верх (Ярко-красный) -->
-            <circle cx="100" cy="0" r="90" fill="#ff3322" opacity="0.9" />
+            <circle cx="100" cy="0" r="90" fill="#ff3322" opacity="0.9"></circle>
 
             <!-- Лево (Темно-бордовый/фиолетовый) -->
-            <circle cx="0" cy="100" r="90" fill="#3a0b18" opacity="1" />
+            <circle cx="0" cy="100" r="90" fill="#3a0b18" opacity="1"></circle>
 
             <!-- Право (Бежевый/Серый) -->
-            <circle cx="200" cy="100" r="90" fill="#cbb6a8" opacity="0.8" />
+            <circle cx="200" cy="100" r="90" fill="#cbb6a8" opacity="0.8"></circle>
 
             <!-- Низ (Розовый/Маджента) -->
-            <circle cx="100" cy="200" r="90" fill="#c44569" opacity="0.9" />
+            <circle cx="100" cy="200" r="90" fill="#c44569" opacity="0.9"></circle>
         </g>
 
         <!-- Опционально: легкий шум/текстура для реалистичности (можно убрать) -->
-        <rect width="200" height="200" fill="#ffffff" opacity="0.05" style="mix-blend-mode: overlay;" />
+        <rect width="200" height="200" fill="#ffffff" opacity="0.05" style="mix-blend-mode: overlay;"></rect>
     </g>
-</svg>
+</svg></svg><style>@media (prefers-color-scheme: light) { :root { filter: none; } }
+@media (prefers-color-scheme: dark) { :root { filter: none; } }
+</style></svg>
