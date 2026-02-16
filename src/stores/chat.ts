@@ -63,8 +63,12 @@ export const useChatStore = defineStore('chat', () => {
 
     const messages = computed(() => currentSession.value?.messages || []);
 
-    const isGenerating = computed(() => generatingSessionId.value === currentSessionId.value);
-
+    const isGenerating = computed(() => {
+        // Генерация идет только если ID сессии генерации НЕ null
+        // И совпадает с текущим ID чата
+        return generatingSessionId.value !== null &&
+            generatingSessionId.value === currentSessionId.value;
+    });
     // --- WATCHERS (Автосохранение и сброс) ---
     watch(sessions, (newSessions) => {
         localStorage.setItem(LS_SESSIONS_KEY, JSON.stringify(newSessions));
