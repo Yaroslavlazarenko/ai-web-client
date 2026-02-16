@@ -19,6 +19,8 @@ export const useChatStore = defineStore('chat', () => {
     const currentSessionId = ref<string | null>(null);
     const generatingSessionId = ref<string | null>(null);
 
+    const isStopRequested = ref(false);
+
     // НОВОЕ СОСТОЯНИЕ: для хранения количества токенов
     const totalSessionTokens = ref(0);
     // Временный счетчик для инпута (сколько токенов в текущем вводе)
@@ -60,10 +62,8 @@ export const useChatStore = defineStore('chat', () => {
     );
 
     const messages = computed(() => currentSession.value?.messages || []);
-    const isGenerating = computed(() => {
-        return generatingSessionId.value !== null &&
-            generatingSessionId.value === currentSessionId.value;
-    });
+
+    const isGenerating = computed(() => generatingSessionId.value === currentSessionId.value);
 
     // --- WATCHERS (Автосохранение и сброс) ---
     watch(sessions, (newSessions) => {
@@ -204,6 +204,11 @@ export const useChatStore = defineStore('chat', () => {
         await _executeAI(session.id);
     }
 
+    function stopGeneration() {
+        isStopRequested.value = true;
+        generatingSessionId.value = null; // Это переключит кнопку со Stop на Run
+    }
+
     async function updatePromptTokens(text: string, attachments: Attachment[]) {
         if (!auth.apiKey || !config.selectedModelId) return;
 
@@ -222,37 +227,38 @@ export const useChatStore = defineStore('chat', () => {
         if (!session) return;
 
         generatingSessionId.value = targetSessionId;
+        isStopRequested.value = false; // Сброс флага перед началом
 
         try {
-            // Берем настройки ИЗ СЕССИИ (так надежнее при быстрых переключениях)
-            const modelToUse = session.model || config.selectedModelId;
-            const instructionToUse = session.systemInstruction || ''; // <--- Используем инструкцию чата
-
             const responseText = await generateResponse(
                 auth.apiKey,
                 auth.baseUrl,
                 session.messages,
-                modelToUse,
-                instructionToUse // <--- Передаем в API
+                session.model || config.selectedModelId,
+                session.systemInstruction || ''
             );
 
-            // Сохранение ответа (без изменений)
-            const targetSession = sessions.value.find(s => s.id === targetSessionId);
-            if (targetSession) {
-                targetSession.messages.push({
-                    id: crypto.randomUUID(),
+            // ПРОВЕРКА: Если пользователь нажал STOP, пока мы ждали, просто игнорируем результат
+            if (isStopRequested.value) {
+                console.log("Generation finished but was discarded by user.");
+                return;
+            }
+
+            if (session) {
+                session.messages.push({
+                    id: crypto.randomUUID(), // Использование стандартного метода
                     role: 'model',
                     text: responseText,
                     html: renderMarkdown(responseText),
                     timestamp: Date.now()
                 });
-                await updateSessionTokens();
+                // ... update tokens
             }
         } catch (error: any) {
-            // Обработка ошибок (без изменений)
-            const targetSession = sessions.value.find(s => s.id === targetSessionId);
-            if (targetSession) {
-                targetSession.messages.push({
+            if (isStopRequested.value) return;
+
+            if (session) {
+                session.messages.push({
                     id: crypto.randomUUID(),
                     role: 'error',
                     text: `⚠️ Error: ${error.message}`,
@@ -362,6 +368,6 @@ export const useChatStore = defineStore('chat', () => {
         // Actions
         sendMessage, createNewChat, switchSession, deleteSession,
         retry, editMessage, deleteMessage, clearChat,
-        updateAttachment, updatePromptTokens, deleteAttachment, prevSession, nextSession
+        updateAttachment, updatePromptTokens, deleteAttachment, prevSession, nextSession, stopGeneration
     };
 });

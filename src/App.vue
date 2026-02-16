@@ -18,6 +18,14 @@ const router = useRouter();
 const handleShortcuts = (e: KeyboardEvent) => {
   const code = e.code;
 
+  // 1. ОСТАНОВКА ГЕНЕРАЦИИ: Клавиша Escape
+  if (e.key === 'Escape') {
+    if (chat.isGenerating) {
+      chat.stopGeneration();
+      console.log('Generation stopped via Escape');
+    }
+  }
+
   // 1. Создать чат: CTRL + ALT + N
   if ((e.ctrlKey || e.metaKey) && e.altKey && code === 'KeyN') {
     e.preventDefault();

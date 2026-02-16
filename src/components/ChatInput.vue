@@ -239,15 +239,19 @@ const onKeydown = (e: KeyboardEvent) => {
       </p>
 
       <button
-          @click="handleSend"
-          :disabled="(!text.trim() && attachments.length === 0) || chat.isGenerating"
+          @click="chat.isGenerating ? chat.stopGeneration() : handleSend()"
+          :disabled="(!text.trim() && attachments.length === 0) && !chat.isGenerating"
           class="send-btn"
           :class="{ 'generating': chat.isGenerating }"
       >
-        <!-- ... содержимое кнопки без изменений ... -->
-        <div v-if="chat.isGenerating" class="loader-wrapper">
-          <svg class="spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/></svg>
+        <div v-if="chat.isGenerating" class="btn-content">
+          <span class="run-text">Stop</span>
+          <div class="loader-wrapper" style="margin-left: 8px;">
+            <!-- Иконка квадрата для Stop -->
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+          </div>
         </div>
+
         <div v-else class="btn-content">
           <span class="run-text">Run</span>
           <div class="shortcut-keys"><span class="key">Ctrl</span><span class="key icon">↵</span></div>
@@ -278,6 +282,22 @@ const onKeydown = (e: KeyboardEvent) => {
   flex-direction: column;
   gap: 8px;
   position: relative;
+}
+
+.send-btn.generating {
+  background: rgba(255, 107, 107, 0.1) !important; /* Нежно-красный фон */
+  border-color: #ff6b6b !important;
+  color: #ff6b6b !important;
+  cursor: pointer !important; /* Важно, чтобы можно было кликнуть */
+}
+
+.send-btn.generating:hover {
+  background: rgba(255, 107, 107, 0.2) !important;
+}
+
+/* Убираем анимацию вращения для иконки Stop */
+.send-btn.generating .loader-wrapper svg {
+  animation: none;
 }
 
 .attachments-preview-grid {

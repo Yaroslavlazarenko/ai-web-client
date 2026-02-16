@@ -88,39 +88,28 @@ export async function generateResponse(
     history: Message[],
     modelName: string,
     systemInstruction?: string
+    // signal убран отсюда, так как ai.models.generateContent его не принимает
 ): Promise<string> {
     const ai = getClient(apiKey, baseUrl);
 
-    // Преобразуем историю в формат SDK
     const contents = history
         .filter(m => m.role !== 'error')
         .map(m => {
             const parts: any[] = [{ text: m.text }];
-
-            // Если есть вложения, добавляем их в части сообщения
             if (m.attachments) {
                 m.attachments.forEach(att => {
                     if (att.type === 'image') {
-                        parts.push({
-                            inlineData: {
-                                mimeType: att.mimeType,
-                                data: att.content // Ожидается чистый base64
-                            }
-                        });
+                        parts.push({ inlineData: { mimeType: att.mimeType, data: att.content } });
                     } else {
-                        // Для текстовых файлов приклеиваем текст (как было раньше)
                         parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                     }
                 });
             }
-
-            return {
-                role: m.role === 'user' ? 'user' : 'model',
-                parts
-            };
+            return { role: m.role === 'user' ? 'user' : 'model', parts };
         });
 
     try {
+        // Исправлено: только 1 аргумент
         const response = await ai.models.generateContent({
             model: modelName,
             contents: contents,
@@ -128,13 +117,13 @@ export async function generateResponse(
                 systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
             }
         });
+
         return response.text || '';
-    } catch (error) {
+    } catch (error: any) {
         console.error("Gemini API Error:", error);
         throw error;
     }
 }
-
 /**
  * Получение списка моделей: используется ai.models.list
  */
