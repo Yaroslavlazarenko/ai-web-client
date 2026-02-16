@@ -16,25 +16,26 @@ const chat = useChatStore();
 const router = useRouter();
 
 const handleShortcuts = (e: KeyboardEvent) => {
-  // Нам нужен только Alt (без Ctrl или Shift)
+  const code = e.code;
+
+  // 1. Создать чат: CTRL + ALT + N
+  if ((e.ctrlKey || e.metaKey) && e.altKey && code === 'KeyN') {
+    e.preventDefault();
+    chat.createNewChat();
+    if (router.currentRoute.value.name !== 'chat') router.push('/');
+    return; // Выходим, чтобы не сработали другие условия
+  }
+
+  // 2. Навигация: ТОЛЬКО ALT (без Ctrl)
   if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-    const code = e.code;
-
-    // Alt + Q = Новый чат
-    if (code === 'KeyQ') {
-      e.preventDefault();
-      chat.createNewChat();
-      if (router.currentRoute.value.name !== 'chat') router.push('/');
-    }
-
-    // Alt + W = Предыдущий чат (вверх)
+    // Вверх по списку: Alt + W
     if (code === 'KeyW') {
       e.preventDefault();
       chat.prevSession();
       if (router.currentRoute.value.name !== 'chat') router.push('/');
     }
 
-    // Alt + S = Следующий чат (вниз)
+    // Вниз по списку: Alt + S
     if (code === 'KeyS') {
       e.preventDefault();
       chat.nextSession();
