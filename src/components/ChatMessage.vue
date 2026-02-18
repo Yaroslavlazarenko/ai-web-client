@@ -6,7 +6,8 @@ import { useChatStore } from '../stores/chat';
 import type { Attachment, Message } from '../types/chat';
 
 import FileEditorModal from './FileEditorModal.vue';
-import FilePreview from './FilePreview.vue'; // <--- ИМПОРТ НОВОГО КОМПОНЕНТА
+import FilePreview from './FilePreview.vue';
+import {stripMarkdown} from "@/utils/textUtils"; // <--- ИМПОРТ НОВОГО КОМПОНЕНТА
 
 const props = defineProps<{
   message: Message;
@@ -27,6 +28,9 @@ const closeImage = () => {
   fullScreenImage.value = null;
 };
 
+const copyState = ref<0 | 1 | 2>(0);
+let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+
 // Состояние для редактирования конкретного файла
 const editingFileId = ref<string | null>(null);
 const currentEditingFile = computed(() =>
@@ -42,6 +46,36 @@ const handleViewFile = (file: Attachment) => {
     viewingFile.value = file;
   }
 }
+const handleSmartCopy = async () => {
+  // Сбрасываем таймер сброса, если кликнули быстро
+  if (copyResetTimer) clearTimeout(copyResetTimer);
+
+  try {
+    if (copyState.value === 0 || copyState.value === 2) {
+      // --- ПЕРВЫЙ КЛИК: КОПИРУЕМ ЧИСТЫЙ ТЕКСТ ---
+      const cleanText = stripMarkdown(props.message.text);
+      await navigator.clipboard.writeText(cleanText);
+
+      // Переходим в состояние 1
+      copyState.value = 1;
+    } else {
+      // --- ВТОРОЙ КЛИК: КОПИРУЕМ ОРИГИНАЛ (RAW) ---
+      await navigator.clipboard.writeText(props.message.text);
+
+      // Переходим в состояние 2
+      copyState.value = 2;
+    }
+
+    // Запускаем таймер возврата в исходное состояние (3 секунды)
+    copyResetTimer = setTimeout(() => {
+      copyState.value = 0;
+    }, 3000);
+
+  } catch (err) {
+    console.error('Copy failed:', err);
+    copyState.value = 0;
+  }
+};
 
 const handleSimpleSaveOnly = () => {
   const trimmed = editedText.value.trim();
@@ -301,18 +335,36 @@ const handleDelete = () => {
             </button>
             <template v-if="!isEditing">
               <button
-                  class="action-btn"
-                  :class="{ 'copied-success': isCopied }"
-                  @click="copyMessageText"
-                  :title="isCopied ? 'Copied!' : 'Copy message'"
+                  class="action-btn copy-smart-btn"
+                  :class="{
+      'copied-clean': copyState === 1,
+      'copied-raw': copyState === 2
+    }"
+                  @click="handleSmartCopy"
+                  :title="copyState === 1 ? 'Text copied! Click again for Markdown' : (copyState === 2 ? 'Markdown copied!' : 'Copy text')"
               >
-                <svg v-if="!isCopied" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <!-- Иконка 0: Обычная (Копировать) -->
+                <svg v-if="copyState === 0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                   <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                 </svg>
-                <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4caf50" stroke-width="3">
-                  <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
+
+                <!-- Иконка 1: Текст (Буква T или галочка) -->
+                <div v-else-if="copyState === 1" class="state-icon">
+                  <span class="txt-label">TXT</span>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                </div>
+
+                <!-- Иконка 2: Markdown (Код или двойная галочка) -->
+                <div v-else class="state-icon">
+                  <span class="txt-label">MD</span>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                    <path d="M18 6L7 17l-5-5"></path>
+                    <path d="M22 10l-7.5 7.5L13 16"></path> <!-- Двойная галочка -->
+                  </svg>
+                </div>
               </button>
               <button class="action-btn" @click="startEditing" :disabled="chat.isGenerating" title="Edit Message Text">
                 <svg width="14" height="14" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
@@ -456,6 +508,49 @@ const handleDelete = () => {
 .action-btn.copied-success {
   border-color: rgba(76, 175, 80, 0.4);
   background: rgba(76, 175, 80, 0.1);
+}
+
+.copy-smart-btn {
+  min-width: 32px; /* Фиксируем ширину, чтобы не прыгало при смене иконки */
+}
+
+/* Состояние 1: Скопирован ТЕКСТ (Зеленоватый) */
+.copy-smart-btn.copied-clean {
+  background: rgba(76, 175, 80, 0.15);
+  border-color: rgba(76, 175, 80, 0.5);
+  color: #81c784; /* Светло-зеленый */
+}
+
+/* Состояние 2: Скопирован MARKDOWN (Синеватый или Фиолетовый) */
+.copy-smart-btn.copied-raw {
+  background: rgba(123, 31, 162, 0.15);
+  border-color: rgba(123, 31, 162, 0.5);
+  color: #ce93d8; /* Светло-фиолетовый */
+}
+
+/* Контейнер для иконки с текстом (TXT / MD) */
+.state-icon {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.txt-label {
+  font-family: monospace;
+  font-size: 0.65rem;
+  opacity: 0.8;
+}
+
+/* Анимация появления иконок */
+.copy-smart-btn svg, .state-icon {
+  animation: popIn 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+@keyframes popIn {
+  from { transform: scale(0.5); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
 }
 
 /* Анимация появления иконки галочки */
