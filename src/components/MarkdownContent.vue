@@ -1,0 +1,236 @@
+<script setup lang="ts">
+import ThoughtBlock from './ThoughtBlock.vue';
+
+const props = defineProps<{
+  role: string;
+  text: string;
+  html?: string;
+  thoughtHtml?: string;
+}>();
+
+/**
+ * Обработка кликов внутри отрендеренного HTML.
+ * Позволяет копировать блоки кода и LaTeX формулы.
+ */
+const handleContentClick = (event: MouseEvent) => {
+  const target = event.target as HTMLElement;
+
+  // 1. Проверка клика по кнопке "Copy" в блоке кода
+  const btn = target.closest('.copy-btn') as HTMLElement;
+  if (btn) {
+    const code = btn.getAttribute('data-clipboard-code');
+    if (code) copyToClipboard(decodeURIComponent(code), btn);
+    return;
+  }
+
+  // 2. Проверка клика по интерактивной LaTeX формуле
+  const math = target.closest('.copyable-math') as HTMLElement;
+  if (math) {
+    const code = math.getAttribute('data-clipboard-code');
+    if (code) copyToClipboard(decodeURIComponent(code), math, true);
+  }
+};
+
+/**
+ * Функция копирования с визуальной обратной связью
+ */
+const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) => {
+  try {
+    await navigator.clipboard.writeText(text);
+
+    if (isInline) {
+      // Анимация для строчной формулы (подсветка фоном)
+      el.classList.add('math-copied-success');
+      setTimeout(() => el.classList.remove('math-copied-success'), 1000);
+    } else {
+      // Анимация для кнопки (замена текста)
+      const originalText = el.innerText;
+      el.innerText = 'Copied!';
+      el.classList.add('copied');
+      setTimeout(() => {
+        el.innerText = originalText;
+        el.classList.remove('copied');
+      }, 2000);
+    }
+  } catch (err) {
+    console.error('Failed to copy content:', err);
+  }
+};
+</script>
+
+<template>
+  <div class="content-body" @click="handleContentClick">
+    <!-- Блок размышлений модели -->
+    <ThoughtBlock v-if="thoughtHtml" :thought-html="thoughtHtml" />
+
+    <!-- Основной ответ (Markdown) или текст пользователя -->
+    <div v-if="role === 'model'" class="markdown-body" v-html="html"></div>
+    <div v-else class="user-text">{{ text }}</div>
+  </div>
+</template>
+
+<style scoped>
+/* --- ТЕКСТ ПОЛЬЗОВАТЕЛЯ --- */
+.user-text {
+  line-height: 1.6;
+  color: #e0e0e0;
+  white-space: pre-wrap;
+  font-size: 1rem;
+  word-break: break-word;
+}
+
+/* --- ОБЩИЕ СТИЛИ MARKDOWN --- */
+.markdown-body {
+  font-size: 1rem;
+  line-height: 1.7;
+  color: #d1d1d1;
+}
+
+:deep(.markdown-body > *:first-child) { margin-top: 0; }
+:deep(.markdown-body p) { margin-bottom: 1.2em; }
+
+:deep(.markdown-body h1),
+:deep(.markdown-body h2),
+:deep(.markdown-body h3) {
+  color: #fff;
+  margin: 1.5em 0 0.8em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+:deep(.markdown-body ul),
+:deep(.markdown-body ol) {
+  margin-bottom: 1em;
+  padding-left: 1.5em;
+}
+
+:deep(.markdown-body li) {
+  margin-bottom: 0.5em;
+}
+
+/* Строчный код внутри текста */
+:deep(.markdown-body code:not(pre code)) {
+  background: rgba(255, 255, 255, 0.1);
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-family: 'Fira Code', 'Cascadia Code', monospace;
+  font-size: 0.9em;
+}
+
+/* --- БЛОКИ КОДА (СИНТАКСИС) --- */
+:deep(.code-wrapper) {
+  position: relative;
+  background: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 12px;
+  margin: 18px 0;
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+}
+
+:deep(.code-header) {
+  display: flex;
+  align-items: center;
+  /* Убираем лишнее центрирование, элементы идут по порядку */
+  justify-content: flex-start;
+  gap: 12px; /* Расстояние между названием языка и кнопкой */
+  background: #161b22;
+  padding: 8px 16px;
+  border-bottom: 1px solid #30363d;
+  position: sticky;
+  top: -20px;
+  z-index: 4;
+}
+
+:deep(.code-lang) {
+  font-size: 0.75rem;
+  color: #8b949e;
+  font-family: monospace;
+  font-weight: 600;
+  text-transform: uppercase;
+  /* Гарантируем, что текст не переносится */
+  white-space: nowrap;
+}
+
+:deep(.copy-btn) {
+  background: transparent;
+  border: 1px solid #30363d;
+  color: #c9d1d9;
+  padding: 2px 10px;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+:deep(.copy-btn:hover) {
+  background: #21262d;
+  border-color: #8b949e;
+  color: #fff;
+}
+
+:deep(.copy-btn.copied) {
+  border-color: #3fb950;
+  color: #3fb950;
+}
+
+:deep(.code-wrapper pre) {
+  margin: 0;
+  padding: 16px;
+  overflow-x: auto;
+  font-family: 'Fira Code', 'Cascadia Code', monospace;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+/* --- LATEX (МАТЕМАТИКА) --- */
+/* Блочные формулы ($$ ... $$) */
+:deep(.math-content) {
+  padding: 24px;
+  background: #1a1a1a;
+  text-align: center;
+  overflow-x: auto;
+  color: #eee;
+}
+
+/* Инлайновые формулы ($ ... $) */
+:deep(.copyable-math) {
+  cursor: pointer;
+  display: inline-block;
+  padding: 0 4px;
+  margin: 0 2px;
+  border-radius: 4px;
+  transition: all 0.2s ease;
+  border: 1px solid transparent;
+}
+
+:deep(.copyable-math:hover) {
+  background: rgba(79, 172, 254, 0.1);
+  border-color: rgba(79, 172, 254, 0.3);
+}
+
+/* Успешное копирование формулы */
+:deep(.math-copied-success) {
+  background: rgba(76, 175, 80, 0.2) !important;
+  border-color: rgba(76, 175, 80, 0.5) !important;
+}
+
+/* Отключаем события внутри KaTeX, чтобы клик ловил только родитель .copyable-math */
+:deep(.copyable-math *) {
+  pointer-events: none;
+}
+
+/* Скроллбары для горизонтального контента */
+:deep(.code-wrapper pre::-webkit-scrollbar),
+:deep(.math-content::-webkit-scrollbar) {
+  height: 6px;
+}
+
+:deep(.code-wrapper pre::-webkit-scrollbar-thumb),
+:deep(.math-content::-webkit-scrollbar-thumb) {
+  background: #333;
+  border-radius: 10px;
+}
+</style>
