@@ -146,6 +146,20 @@ const handleContentClick = (event: MouseEvent) => {
   }
 };
 
+const fileCopied = ref(false);
+
+const copyFileContent = async () => {
+  if (!viewingFile.value) return;
+
+  try {
+    await navigator.clipboard.writeText(viewingFile.value.content);
+    fileCopied.value = true;
+    setTimeout(() => { fileCopied.value = false; }, 2000);
+  } catch (err) {
+    console.error('Failed to copy file content:', err);
+  }
+};
+
 const adjustHeight = () => {
   if (!textareaRef.value) return;
 
@@ -341,18 +355,42 @@ const handleDelete = () => {
     <Transition name="fade">
       <div v-if="viewingFile" class="file-modal-overlay" @click="viewingFile = null">
         <div class="file-modal-content" @click.stop>
+
           <header class="modal-header">
             <div class="modal-title-box">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+              </svg>
               <h3>{{ viewingFile.name }} (Read-only)</h3>
             </div>
-            <button class="close-modal-btn" @click="viewingFile = null">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
+
+            <div class="modal-actions">
+              <!-- НОВАЯ КНОПКА КОПИРОВАНИЯ -->
+              <button
+                  class="copy-file-btn"
+                  :class="{ 'copied': fileCopied }"
+                  @click="copyFileContent"
+              >
+                <svg v-if="!fileCopied" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                <span v-else>Copied!</span>
+              </button>
+
+              <!-- Кнопка закрытия -->
+              <button class="close-modal-btn" @click="viewingFile = null">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+              </button>
+            </div>
           </header>
+
           <div class="modal-body">
             <pre><code>{{ viewingFile.content }}</code></pre>
           </div>
+
         </div>
       </div>
     </Transition>
@@ -397,6 +435,39 @@ const handleDelete = () => {
 
 .message-wrapper.is-editing .action-buttons {
   opacity: 1;
+}
+
+.modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Кнопка копирования */
+.copy-file-btn {
+  background: transparent;
+  border: 1px solid #444;
+  color: #ccc;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s;
+}
+
+.copy-file-btn:hover {
+  background: #2a2a2a;
+  border-color: #666;
+  color: #fff;
+}
+
+.copy-file-btn.copied {
+  border-color: #4caf50;
+  color: #4caf50;
+  background: rgba(76, 175, 80, 0.1);
 }
 
 /* Стиль кнопки-галочки */
@@ -896,6 +967,7 @@ const handleDelete = () => {
   padding: 8px;
   border-radius: 50%;
   display: flex;
+  margin-left: 0;
 }
 
 .close-modal-btn:hover {

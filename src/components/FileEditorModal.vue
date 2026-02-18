@@ -55,6 +55,22 @@ const onGlobalKeydown = (e: KeyboardEvent) => {
   }
 };
 
+const isCopied = ref(false); // Состояние для визуального подтверждения
+
+const handleCopy = async () => {
+  try {
+    await navigator.clipboard.writeText(localContent.value);
+    isCopied.value = true;
+
+    // Возвращаем иконку через 2 секунды
+    setTimeout(() => {
+      isCopied.value = false;
+    }, 2000);
+  } catch (err) {
+    console.error('Failed to copy: ', err);
+  }
+};
+
 /**
  * Управление слушателем событий
  */
@@ -94,10 +110,31 @@ onUnmounted(() => {
             </div>
 
             <div class="header-actions">
+
+              <!-- КНОПКА КОПИРОВАНИЯ -->
+              <button
+                  class="copy-btn-modal"
+                  :class="{ 'copied': isCopied }"
+                  @click="handleCopy"
+                  :title="isCopied ? 'Copied!' : 'Copy content'"
+              >
+                <svg v-if="!isCopied" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+                <span class="btn-text">{{ isCopied ? 'Copied' : 'Copy' }}</span>
+              </button>
+
+              <div class="separator"></div> <!-- Разделитель для красоты -->
+
               <button class="save-btn" @click="handleSave" title="Alt + Enter">
                 Save
               </button>
-              <button class="close-btn" @click="$emit('close')">
+
+              <button class="close-btn" @click="$emit('close')" title="Esc">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
                 </svg>
@@ -144,6 +181,54 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   padding: 20px;
+}
+
+.separator {
+  width: 1px;
+  height: 24px;
+  background: #333;
+  margin: 0 4px;
+}
+
+/* Кнопка копирования */
+.copy-btn-modal {
+  background: transparent;
+  border: 1px solid #333;
+  color: #888;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  transition: all 0.2s;
+}
+
+.copy-btn-modal:hover {
+  background: #2a2a2a;
+  color: #fff;
+  border-color: #555;
+}
+
+.copy-btn-modal.copied {
+  border-color: #4caf50;
+  color: #4caf50;
+  background: rgba(76, 175, 80, 0.1);
+}
+
+.btn-text {
+  font-weight: 500;
+}
+
+/* Адаптив: на мобильных скрываем текст "Copy", оставляем только иконку */
+@media (max-width: 600px) {
+  .btn-text {
+    display: none;
+  }
+  .copy-btn-modal {
+    padding: 8px;
+  }
 }
 
 .modal-content {
