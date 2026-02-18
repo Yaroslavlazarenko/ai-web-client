@@ -7,7 +7,7 @@ import type { Attachment, Message } from '../types/chat';
 
 import FileEditorModal from './FileEditorModal.vue';
 import FilePreview from './FilePreview.vue';
-import {stripMarkdown} from "@/utils/textUtils"; // <--- ИМПОРТ НОВОГО КОМПОНЕНТА
+import { stripMarkdown } from '../utils/textUtils';
 
 const props = defineProps<{
   message: Message;
