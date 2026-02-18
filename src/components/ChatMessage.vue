@@ -747,16 +747,18 @@ const handleDelete = () => {
   border: 1px solid #30363d;
   border-radius: 12px;
   margin: 16px 0;
-  overflow: hidden; /* Чтобы header не уезжал */
   display: flex;
   flex-direction: column;
+  /* Важно: overflow: hidden может ломать sticky в некоторых ситуациях,
+     но здесь это нужно для скругления углов. Sticky будет работать внутри ChatWindow. */
+  overflow: clip;
 }
 
 :deep(.code-wrapper pre) {
   margin: 0;
   padding: 16px;
-  overflow-x: auto; /* ВКЛЮЧАЕТ ГОРИЗОНТАЛЬНЫЙ СКРОЛЛ */
-  white-space: pre; /* Запрещает перенос строк, заставляя их тянуться вправо */
+  overflow-x: auto;
+  white-space: pre;
   word-wrap: normal;
   font-family: 'Fira Code', 'Cascadia Code', monospace;
   font-size: 0.9rem;
@@ -789,27 +791,48 @@ const handleDelete = () => {
 
 :deep(.code-header) {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+
   background: #161b22;
   padding: 8px 16px;
   border-bottom: 1px solid #30363d;
+
+  /* --- STICKY MAGIC --- */
+  position: sticky;
+
+  top: -20px;
+
+  z-index: 4;
 }
 
 :deep(.code-lang) {
   font-size: 0.75rem;
   color: #8b949e;
   font-family: monospace;
+  font-weight: 600;
+  text-transform: uppercase;
 }
 
 :deep(.copy-btn) {
   background: transparent;
   border: 1px solid #30363d;
   color: #c9d1d9;
-  padding: 4px 10px;
+  padding: 2px 8px; /* Чуть компактнее */
   border-radius: 6px;
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   cursor: pointer;
+  transition: all 0.2s;
+
+  /* Гарантируем, что кнопка не сплющится */
+  flex-shrink: 0;
+}
+
+:deep(.copy-btn:hover) {
+  background: #21262d;
+  border-color: #8b949e;
+  color: #fff;
 }
 
 :deep(.copy-btn.copied) {
