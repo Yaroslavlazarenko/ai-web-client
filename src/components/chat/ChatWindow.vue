@@ -193,8 +193,10 @@ onUnmounted(() => {
       />
 
       <div v-if="chat.isGenerating" class="loading-bar">
-        <div class="typing-dots"><span></span><span></span><span></span></div>
-        <span class="loading-text">Gemini is typing...</span>
+        <div class="loading-content">
+          <div class="typing-dots"><span></span><span></span><span></span></div>
+          <span class="loading-text">Gemini is typing...</span>
+        </div>
       </div>
 
       <div class="bottom-spacer"></div>
@@ -314,7 +316,20 @@ onUnmounted(() => {
 .empty-state { margin: auto; text-align: center; padding: 40px; }
 .empty-state h3 { color: #fff; margin-bottom: 8px; font-weight: 500; }
 .empty-state p { color: #666; font-size: 0.9rem; }
-.loading-bar { display: flex; align-items: center; gap: 12px; padding: 24px 20px 24px 72px; }
+.loading-bar {
+  width: 100%;
+  display: flex;
+  justify-content: center; /* Центрируем внутренний контент */
+}
+.loading-content {
+  width: 100%;
+  max-width: 800px; /* Установите ту же ширину, что в ChatMessage (обычно 700-900px) */
+  padding: 12px 24px; /* Горизонтальные отступы как у сообщений */
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-left: 72px;
+}
 .typing-dots { display: flex; gap: 4px; }
 .typing-dots span { width: 6px; height: 6px; background: #4facfe; border-radius: 50%; animation: bounce 1.4s infinite ease-in-out both; }
 .typing-dots span:nth-child(1) { animation-delay: -0.32s; }
