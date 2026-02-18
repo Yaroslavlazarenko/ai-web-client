@@ -93,6 +93,21 @@ const saveFileChanges = async () => {
   editingFileId.value = null;
 };
 
+const saveFileAndRegenerate = async () => {
+  // 1. Сначала сохраняем изменения в сторе
+  if (currentEditingFile.value) {
+    await chat.updateAttachment(
+        props.message.id,
+        currentEditingFile.value.id,
+        currentEditingFile.value.content
+    );
+
+    // 2. Сразу запускаем перегенерацию для этого сообщения
+    chat.retry(props.message.id);
+  }
+  editingFileId.value = null;
+};
+
 const removeFile = async (fileId: string) => {
   await chat.deleteAttachment(props.message.id, fileId);
 };
@@ -318,6 +333,7 @@ const handleDelete = () => {
       :is-open="!!editingFileId"
       @close="editingFileId = null"
       @save="saveFileChanges"
+      @save-regenerate="saveFileAndRegenerate"
   />
 
   <!-- Модалка просмотра текстовых файлов (Read-only) -->

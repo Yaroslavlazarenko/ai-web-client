@@ -267,6 +267,7 @@ const onKeydown = (e: KeyboardEvent) => {
         :is-open="!!editingAttachmentId"
         @close="editingAttachmentId = null"
         @save="() => {}"
+        @save-regenerate="() => {}"
     />
   </div>
 </template>

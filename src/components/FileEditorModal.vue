@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { ref, watch, onUnmounted, nextTick } from 'vue';
 
 const props = defineProps<{
   modelValue: string;
@@ -11,20 +11,72 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void;
   (e: 'close'): void;
   (e: 'save'): void;
+  (e: 'save-regenerate'): void;
 }>();
 
 const localContent = ref(props.modelValue);
+const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
-// Синхронизируем локальный текст при открытии
-watch(() => props.isOpen, (open) => {
-  if (open) localContent.value = props.modelValue;
-});
-
+/**
+ * Логика сохранения
+ */
 const handleSave = () => {
   emit('update:modelValue', localContent.value);
   emit('save');
   emit('close');
 };
+
+const handleSaveRegenerate = () => {
+  emit('update:modelValue', localContent.value);
+  emit('save-regenerate');
+  emit('close');
+};
+
+/**
+ * ГЛОБАЛЬНЫЙ обработчик клавиш
+ */
+const onGlobalKeydown = (e: KeyboardEvent) => {
+  if (!props.isOpen) return;
+
+  if (e.key === 'Enter') {
+    if (e.altKey) {
+      // Alt + Enter -> Сохранить
+      e.preventDefault();
+      handleSave();
+    } else if (e.ctrlKey || e.metaKey) {
+      // Ctrl + Enter -> Сохранить и запустить
+      e.preventDefault();
+      handleSaveRegenerate();
+    }
+  } else if (e.key === 'Escape') {
+    // Esc -> Закрыть
+    e.preventDefault();
+    emit('close');
+  }
+};
+
+/**
+ * Управление слушателем событий
+ */
+watch(() => props.isOpen, async (open) => {
+  if (open) {
+    localContent.value = props.modelValue;
+    // Добавляем слушатель на всё окно
+    window.addEventListener('keydown', onGlobalKeydown);
+
+    // Автофокус для удобства ввода
+    await nextTick();
+    textareaRef.value?.focus();
+  } else {
+    // Удаляем слушатель, когда модалка закрыта
+    window.removeEventListener('keydown', onGlobalKeydown);
+  }
+}, { immediate: true });
+
+// Чистим память при уничтожении компонента
+onUnmounted(() => {
+  window.removeEventListener('keydown', onGlobalKeydown);
+});
 </script>
 
 <template>
@@ -32,6 +84,7 @@ const handleSave = () => {
     <Transition name="fade">
       <div v-if="isOpen" class="modal-overlay" @click="$emit('close')">
         <div class="modal-content" @click.stop>
+
           <header class="modal-header">
             <div class="title-group">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="icon-blue">
@@ -39,16 +92,22 @@ const handleSave = () => {
               </svg>
               <h3>Editing: {{ title }}</h3>
             </div>
+
             <div class="header-actions">
-              <button class="save-btn" @click="handleSave">Save Changes</button>
+              <button class="save-btn" @click="handleSave" title="Alt + Enter">
+                Save
+              </button>
               <button class="close-btn" @click="$emit('close')">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
               </button>
             </div>
           </header>
 
           <div class="modal-body">
             <textarea
+                ref="textareaRef"
                 v-model="localContent"
                 class="file-textarea"
                 placeholder="File content..."
@@ -57,9 +116,17 @@ const handleSave = () => {
           </div>
 
           <footer class="modal-footer">
-            <span class="char-count">{{ localContent.length }} characters</span>
-            <p class="hint">Changes will be applied to the attachment in this message.</p>
+            <div class="footer-left">
+              <span class="char-count">{{ localContent.length }} characters</span>
+            </div>
+            <div class="footer-right">
+              <p class="hint">
+                <span class="key">Alt</span>+<span class="key">Enter</span> save |
+                <span class="key">Ctrl</span>+<span class="key">Enter</span> save & run
+              </p>
+            </div>
           </footer>
+
         </div>
       </div>
     </Transition>
@@ -89,6 +156,7 @@ const handleSave = () => {
   display: flex;
   flex-direction: column;
   box-shadow: 0 30px 60px rgba(0,0,0,0.5);
+  overflow: hidden;
 }
 
 .modal-header {
@@ -166,7 +234,7 @@ const handleSave = () => {
 }
 
 .modal-footer {
-  padding: 12px 20px;
+  padding: 10px 20px;
   background: #252525;
   border-top: 1px solid #333;
   display: flex;
@@ -174,8 +242,22 @@ const handleSave = () => {
   align-items: center;
 }
 
-.char-count { color: #555; font-size: 0.8rem; }
-.hint { color: #444; font-size: 0.75rem; margin: 0; }
+.char-count { color: #555; font-size: 0.75rem; }
+
+.hint {
+  color: #666;
+  font-size: 0.75rem;
+  margin: 0;
+}
+
+.key {
+  color: #888;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-weight: 600;
+}
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
