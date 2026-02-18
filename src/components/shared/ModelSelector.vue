@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue';
-import type { GeminiModel } from '../types/chat';
+import type { GeminiModel } from '../../types/chat';
 
 const props = defineProps<{
   modelValue: string; // Значение для v-model

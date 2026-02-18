@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from 'vue';
-import { useAuthStore } from '../stores/auth';
+import { ref, watch } from 'vue';
+import { useAuthStore } from '../../stores/auth';
 
 const API_BASE = import.meta.env.VITE_PROXY_API_BASE_URL;
 

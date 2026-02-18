@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import type { Attachment } from '../types/chat';
+import type { Attachment } from '../../types/chat';
 
 const props = withDefaults(defineProps<{
   file: Attachment;

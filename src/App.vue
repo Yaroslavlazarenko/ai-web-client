@@ -6,8 +6,8 @@ import { useUIStore } from './stores/ui';
 import { useChatStore } from './stores/chat';
 import { useRouter } from 'vue-router';
 
-import SidebarLeft from './components/SidebarLeft.vue';
-import ApiKeyModal from './components/ApiKeyModal.vue';
+import SidebarLeft from './components/layout/SidebarLeft.vue';
+import ApiKeyModal from './components/modals/ApiKeyModal.vue';
 
 const auth = useAuthStore();
 const config = useConfigStore();

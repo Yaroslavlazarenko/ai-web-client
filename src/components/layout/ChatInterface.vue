@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { useChatStore } from '../stores/chat';
-import { useConfigStore } from '../stores/config';
-import { useUIStore } from '../stores/ui'; // <--- Импорт
-import ChatWindow from './ChatWindow.vue';
-import ChatInput from './ChatInput.vue';
+import { useChatStore } from '../../stores/chat';
+import { useConfigStore } from '../../stores/config';
+import { useUIStore } from '../../stores/ui'; // <--- Импорт
+import ChatWindow from '../chat/ChatWindow.vue';
+import ChatInput from '../chat/input/ChatInput.vue';
 
 const chat = useChatStore();
 const config = useConfigStore();

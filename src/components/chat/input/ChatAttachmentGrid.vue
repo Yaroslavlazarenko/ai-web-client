@@ -3,8 +3,8 @@
  * Компонент для отображения сетки вложений (черновиков) в поле ввода.
  * Использует FilePreview в режиме 'draft'.
  */
-import type { Attachment } from '../types/chat';
-import FilePreview from './FilePreview.vue';
+import type { Attachment } from '../../../types/chat';
+import FilePreview from '../../shared/FilePreview.vue';
 
 defineProps<{
   attachments: Attachment[];

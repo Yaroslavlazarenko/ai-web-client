@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router';
-import { useAuthStore } from '../stores/auth';
-import { useConfigStore } from '../stores/config';
-import { useUIStore } from '../stores/ui';
-import ModelSelector from './ModelSelector.vue';
+import { useAuthStore } from '../../stores/auth';
+import { useConfigStore } from '../../stores/config';
+import { useUIStore } from '../../stores/ui';
+import ModelSelector from '../shared/ModelSelector.vue';
 
 const router = useRouter();
 

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useRouter, useRoute } from 'vue-router'; // 1. Импорт роутера
-import { useChatStore } from '../stores/chat';
-import { useAuthStore } from '../stores/auth';
-import { useUIStore } from '../stores/ui';
+import { useChatStore } from '../../stores/chat';
+import { useAuthStore } from '../../stores/auth';
+import { useUIStore } from '../../stores/ui';
 
 const chat = useChatStore();
 const auth = useAuthStore();

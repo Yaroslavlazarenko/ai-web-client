@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useAuthStore } from '../stores/auth';
-import CookieManager from '../components/CookieManager.vue';
+import CookieManager from '../components/shared/CookieManager.vue';
 
 /**
  * Используем глобальный стор авторизации.

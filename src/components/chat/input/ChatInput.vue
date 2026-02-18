@@ -4,11 +4,11 @@
  * Управляет состоянием текста, вложениями, высотой поля и интеграцией со стором.
  */
 import { ref, watch, nextTick, computed, onMounted, onUnmounted } from 'vue';
-import { useChatStore } from '../stores/chat';
-import type { Attachment } from '../types/chat';
+import { useChatStore } from '../../../stores/chat';
+import type { Attachment } from '../../../types/chat';
 
 // Дочерние компоненты
-import FileEditorModal from './FileEditorModal.vue';
+import FileEditorModal from '../../modals/FileEditorModal.vue';
 import ChatAttachmentGrid from './ChatAttachmentGrid.vue';
 import ChatInputActions from './ChatInputActions.vue';
 

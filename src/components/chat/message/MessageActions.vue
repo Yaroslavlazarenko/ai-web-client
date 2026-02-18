@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { useChatStore } from '../stores/chat';
-import { stripMarkdown } from '../utils/textUtils';
+import { useChatStore } from '../../../stores/chat';
+import { stripMarkdown } from '../../../utils/textUtils';
 
 const props = defineProps<{
   messageId: string;

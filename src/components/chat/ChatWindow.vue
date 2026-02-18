@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue';
-import { useChatStore } from '../stores/chat';
-import ChatMessage from './ChatMessage.vue';
+import { useChatStore } from '../../stores/chat';
+import ChatMessage from './message/ChatMessage.vue';
 
 const chat = useChatStore();
 const containerRef = ref<HTMLDivElement | null>(null);

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { useAuthStore } from '../stores/auth';
-import { useConfigStore } from '../stores/config';
+import { useAuthStore } from '../../stores/auth';
+import { useConfigStore } from '../../stores/config';
 
 const auth = useAuthStore();
 const config = useConfigStore();

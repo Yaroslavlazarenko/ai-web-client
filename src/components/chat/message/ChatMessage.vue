@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, nextTick } from 'vue';
-import { useChatStore } from '../stores/chat';
-import type { Attachment, Message } from '../types/chat';
+import { useChatStore } from '../../../stores/chat';
+import type { Attachment, Message } from '../../../types/chat';
 
-import FileEditorModal from './FileEditorModal.vue';
-import FilePreview from './FilePreview.vue';
+import FileEditorModal from '../../modals/FileEditorModal.vue';
+import FilePreview from '../../shared/FilePreview.vue';
 import MessageActions from './MessageActions.vue';
 import MarkdownContent from './MarkdownContent.vue';
-import MessageMediaViewer from './MessageMediaViewer.vue';
+import MessageMediaViewer from '../../modals/MessageMediaViewer.vue';
 import MessageAvatar from './MessageAvatar.vue';
 import MessageEditForm from './MessageEditForm.vue';
 

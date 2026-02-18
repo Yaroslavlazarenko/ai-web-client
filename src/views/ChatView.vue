@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useChatStore } from '../stores/chat';
 import { useUIStore } from '../stores/ui';
-import ChatInterface from '../components/ChatInterface.vue';
-import SidebarRight from '../components/SidebarRight.vue';
+import ChatInterface from '../components/layout/ChatInterface.vue';
+import SidebarRight from '../components/layout/SidebarRight.vue';
 
 const chat = useChatStore();
 const ui = useUIStore();
