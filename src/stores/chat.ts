@@ -181,7 +181,9 @@ export const useChatStore = defineStore('chat', () => {
     }
 
     async function sendMessage(text: string, attachments?: Attachment[]) {
+        // 1. Дополнительная проверка, чтобы не отправить дважды
         if ((!text.trim() && (!attachments || attachments.length === 0)) || isGenerating.value) return;
+
         if (!currentSessionId.value) createNewChat();
 
         const sessionId = currentSessionId.value!;
@@ -201,11 +203,22 @@ export const useChatStore = defineStore('chat', () => {
             timestamp: Date.now()
         });
 
-        // Сразу после добавления сообщения пользователя, обновляем токен промпта
         promptTokens.value = 0;
-        await updateSessionTokens();
 
-        await _executeAI(session.id);
+        // --- ИСПРАВЛЕНИЕ НАЧАЛО ---
+        // 2. Блокируем состояние СРАЗУ, до любых асинхронных операций (подсчета токенов)
+        generatingSessionId.value = session.id;
+
+        try {
+            await updateSessionTokens();
+            // _executeAI внутри себя сама обработает ошибки генерации и снимет флаг в finally
+            await _executeAI(session.id);
+        } catch (e) {
+            // Если ошибка произошла ДО входа в _executeAI (например, в updateSessionTokens), снимаем флаг вручную
+            console.error("Error before generation started:", e);
+            generatingSessionId.value = null;
+        }
+        // --- ИСПРАВЛЕНИЕ КОНЕЦ ---
     }
 
     function stopGeneration() {
@@ -242,31 +255,37 @@ export const useChatStore = defineStore('chat', () => {
                 session.systemInstruction || ''
             );
 
-            // Если пользователь нажал Stop - игнорируем ответ
             if (isStopRequested.value) return;
 
-            if (session) {
-                session.messages.push({
-                    id: crypto.randomUUID(), // Используем нативный UUID
-                    role: 'model',
-                    text: result.text,
-                    thought: result.thought,
-                    thoughtSignature: result.thoughtSignature,
-                    html: renderMarkdown(result.text),
-                    thoughtHtml: result.thought ? renderMarkdown(result.thought) : undefined,
-                    timestamp: Date.now()
-                });
-                await updateSessionTokens();
-            }
+            session.messages.push({
+                id: crypto.randomUUID(),
+                role: 'model',
+                text: result.text,
+                thought: result.thought,
+                thoughtSignature: result.thoughtSignature,
+                html: renderMarkdown(result.text),
+                thoughtHtml: result.thought ? renderMarkdown(result.thought) : undefined,
+                timestamp: Date.now()
+            });
+
+            // --- ИСПРАВЛЕНИЕ ---
+            // Сначала выключаем индикатор загрузки
+            generatingSessionId.value = null;
+
+            // Затем обновляем токены в фоне (без await),
+            // чтобы не заставлять пользователя ждать исчезновения индикатора
+            updateSessionTokens();
+
         } catch (error: any) {
             if (isStopRequested.value) return;
             session?.messages.push({
-                id: crypto.randomUUID(), // ТРЕБОВАНИЕ: crypto.randomUUID
+                id: crypto.randomUUID(),
                 role: 'error',
                 text: `⚠️ Error: ${error.message}`,
                 timestamp: Date.now()
             });
         } finally {
+            // На случай ошибки или отмены всё равно сбрасываем флаг
             generatingSessionId.value = null;
         }
     }
@@ -279,27 +298,34 @@ export const useChatStore = defineStore('chat', () => {
         }
     }
 
-    function retry(messageId: string) {
-        if (!currentSession.value) return;
-        const sessionId = currentSession.value.id;
-        const index = currentSession.value.messages.findIndex(m => m.id === messageId);
+    async function retry(messageId: string) {
+        // 1. Моментальная проверка и блокировка
+        if (!currentSession.value || generatingSessionId.value) return;
+
+        const session = currentSession.value;
+        const index = session.messages.findIndex(m => m.id === messageId);
         if (index === -1) return;
 
-        const message = currentSession.value.messages[index];
+        // 2. Устанавливаем замок
+        generatingSessionId.value = session.id;
 
+        const message = session.messages[index];
+
+        // 3. Очищаем историю ПОСЛЕ или ВКЛЮЧАЯ выбранное сообщение
         if (message.role === 'user') {
-            // Если ретрай на сообщении пользователя:
-            // Оставляем это сообщение, но удаляем всё, что было ПОСЛЕ него (старый ответ модели)
-            currentSession.value.messages.splice(index + 1);
+            session.messages.splice(index + 1);
         } else {
-            // Если ретрай на ответе модели (или ошибке):
-            // Удаляем это сообщение и пробуем сгенерировать заново на основе предыдущего контекста
-            currentSession.value.messages.splice(index);
+            session.messages.splice(index);
         }
 
-        updateSessionTokens().then(() => {
-            _executeAI(sessionId);
-        });
+        try {
+            // Пересчитываем токены перед запросом (так как история изменилась)
+            await updateSessionTokens();
+            // Запускаем генерацию
+            await _executeAI(session.id);
+        } catch (e) {
+            generatingSessionId.value = null;
+        }
     }
 
     function editMessage(messageId: string, newText: string, clearAttachments: boolean = false) {
@@ -355,12 +381,23 @@ export const useChatStore = defineStore('chat', () => {
 
 
     function deleteMessage(messageId: string) {
-        if (currentSession.value) {
-            currentSession.value.messages = currentSession.value.messages.filter(m => m.id !== messageId);
-            updateSessionTokens(); // Пересчитываем
+        // 1. Находим сессию напрямую в исходном массиве, а не через computed currentSession
+        const session = sessions.value.find(s => s.id === currentSessionId.value);
+
+        if (session) {
+            // 2. Находим индекс сообщения
+            const index = session.messages.findIndex(m => m.id === messageId);
+
+            if (index !== -1) {
+                // 3. Используем splice для мутации существующего массива
+                // Это гарантирует, что все ссылки на session.messages останутся актуальными
+                session.messages.splice(index, 1);
+
+                // 4. Пересчитываем токены
+                updateSessionTokens();
+            }
         }
     }
-
     return {
         // State
         sessions, currentSessionId, generatingSessionId, promptTokens,
