@@ -48,11 +48,15 @@ export const useChatStore = defineStore('chat', () => {
     if (savedSessions) {
         try {
             const parsed = JSON.parse(savedSessions);
-            sessions.value = Array.isArray(parsed) ? parsed : [];
+            if (Array.isArray(parsed)) {
+                // Сортируем при загрузке, чтобы верхний был самым свежим
+                sessions.value = parsed.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+            }
         } catch {
             sessions.value = [];
         }
     }
+
     currentSessionId.value = localStorage.getItem(LS_CURRENT_ID_KEY);
 
     // --- ГЕТТЕРЫ (COMPUTED) ---
@@ -203,6 +207,8 @@ export const useChatStore = defineStore('chat', () => {
             timestamp: Date.now()
         });
 
+        touchSession(sessionId);
+
         promptTokens.value = 0;
 
         // --- ИСПРАВЛЕНИЕ НАЧАЛО ---
@@ -268,6 +274,8 @@ export const useChatStore = defineStore('chat', () => {
                 timestamp: Date.now()
             });
 
+            touchSession(targetSessionId);
+
             // --- ИСПРАВЛЕНИЕ ---
             // Сначала выключаем индикатор загрузки
             generatingSessionId.value = null;
@@ -298,32 +306,49 @@ export const useChatStore = defineStore('chat', () => {
         }
     }
 
+    function touchSession(sessionId: string) {
+        const index = sessions.value.findIndex(s => s.id === sessionId);
+        if (index !== -1) {
+            // Вырезаем сессию из текущего места
+            const [session] = sessions.value.splice(index, 1);
+            // Обновляем время последней активности
+            session.lastMessageAt = Date.now();
+            // Вставляем в начало массива
+            sessions.value.unshift(session);
+        }
+    }
+
     async function retry(messageId: string) {
-        // 1. Моментальная проверка и блокировка
+        // 1. Проверка на занятость и наличие сессии
         if (!currentSession.value || generatingSessionId.value) return;
 
-        const session = currentSession.value;
-        const index = session.messages.findIndex(m => m.id === messageId);
+        const sessionId = currentSession.value.id;
+        const index = currentSession.value.messages.findIndex(m => m.id === messageId);
         if (index === -1) return;
 
-        // 2. Устанавливаем замок
-        generatingSessionId.value = session.id;
+        // 2. Ставим "замок" немедленно
+        generatingSessionId.value = sessionId;
 
-        const message = session.messages[index];
+        const message = currentSession.value.messages[index];
 
-        // 3. Очищаем историю ПОСЛЕ или ВКЛЮЧАЯ выбранное сообщение
+        // 3. Очищаем историю ПОСЛЕ сообщения пользователя или ВКЛЮЧАЯ ответ модели
         if (message.role === 'user') {
-            session.messages.splice(index + 1);
+            currentSession.value.messages.splice(index + 1);
         } else {
-            session.messages.splice(index);
+            currentSession.value.messages.splice(index);
         }
 
+        // 4. Поднимаем этот чат в самый верх списка
+        touchSession(sessionId);
+
         try {
-            // Пересчитываем токены перед запросом (так как история изменилась)
+            // 5. Пересчитываем токены (так как история уменьшилась)
             await updateSessionTokens();
-            // Запускаем генерацию
-            await _executeAI(session.id);
+            // 6. Запускаем генерацию
+            await _executeAI(sessionId);
         } catch (e) {
+            console.error("Retry failed:", e);
+            // В случае критической ошибки снимаем замок
             generatingSessionId.value = null;
         }
     }
