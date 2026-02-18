@@ -72,8 +72,28 @@ onUnmounted(() => {
 
 const handlePaste = async (e: ClipboardEvent) => {
   const items = e.clipboardData?.items;
+  const pastedText = e.clipboardData?.getData('text'); // Получаем текст из буфера
+
   if (!items) return;
 
+  // 1. Обработка больших текстов (> THRESHOLD)
+  if (pastedText && pastedText.length > THRESHOLD) {
+    // Если вставляемый текст большой, отменяем стандартную вставку в поле
+    e.preventDefault();
+
+    // Создаем файл только из вставленного куска
+    attachments.value.push({
+      id: crypto.randomUUID(),
+      name: `pasted_note_${new Date().getMilliseconds()}.txt`,
+      content: pastedText,
+      type: 'text-file'
+    });
+
+    // Поле ввода (text.value) остается нетронутым, там сохраняется то, что юзер уже написал
+    return;
+  }
+
+  // 2. Обработка изображений (ваш существующий код)
   for (const item of Array.from(items)) {
     if (item.type.startsWith('image/')) {
       const file = item.getAsFile();
@@ -142,26 +162,13 @@ const removeAttachment = (id: string) => {
   }
 };
 
-watch(text, (newVal) => {
-  if (newVal.length === 0) forceTextMode.value = false;
-  if (newVal.length > THRESHOLD && !forceTextMode.value) {
-    convertToAttachment();
-  }
-  nextTick(adjustHeight);
-});
-
 watch([text, attachments], () => {
-  if (text.value.length > THRESHOLD && !forceTextMode.value) {
-    convertToAttachment();
-  }
   nextTick(adjustHeight);
 
   if (debounceTimer.value) clearTimeout(debounceTimer.value);
-
   debounceTimer.value = setTimeout(() => {
     chat.updatePromptTokens(text.value, attachments.value);
   }, 500);
-
 }, { deep: true });
 
 const handleSend = () => {
