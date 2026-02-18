@@ -5,6 +5,7 @@ import router from './router'
 
 // ПОДКЛЮЧАЕМ ВАШ CSS ТУТ:
 import './assets/main.css'
+import 'katex/dist/katex.min.css';
 
 const app = createApp(App)
 const pinia = createPinia()

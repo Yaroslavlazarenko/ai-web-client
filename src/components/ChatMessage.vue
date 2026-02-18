@@ -134,15 +134,49 @@ let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
 
 const handleContentClick = (event: MouseEvent) => {
   const target = event.target as HTMLElement;
-  if (target && target.classList.contains('copy-btn')) {
-    const codeToCopy = decodeURIComponent(target.getAttribute('data-clipboard-code') || '');
-    if (codeToCopy) {
-      navigator.clipboard.writeText(codeToCopy);
-      const originalText = target.innerText;
-      target.innerText = 'Copied!';
-      target.classList.add('copied');
-      setTimeout(() => { target.innerText = originalText; target.classList.remove('copied'); }, 2000);
+
+  // 1. Поиск кнопки копирования (для блоков кода и блоков LaTeX)
+  const btn = target.closest('.copy-btn') as HTMLElement;
+  if (btn) {
+    const code = btn.getAttribute('data-clipboard-code');
+    if (code) copyToClipboard(decodeURIComponent(code), btn);
+    return;
+  }
+
+  // 2. Поиск строчной формулы
+  const math = target.closest('.copyable-math') as HTMLElement;
+  if (math) {
+    const code = math.getAttribute('data-clipboard-code');
+    if (code) copyToClipboard(decodeURIComponent(code), math, true);
+  }
+};
+
+/**
+ * Универсальная функция копирования
+ * @param text - что копируем
+ * @param el - элемент, на который нажали (для анимации)
+ * @param isInline - флаг для выбора типа анимации
+ */
+const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) => {
+  try {
+    await navigator.clipboard.writeText(text);
+
+    if (isInline) {
+      // Анимация для строчной формулы (подсветка зеленым)
+      el.classList.add('math-copied-success');
+      setTimeout(() => el.classList.remove('math-copied-success'), 1000);
+    } else {
+      // Логика для кнопки (как была)
+      const originalText = el.innerText;
+      el.innerText = 'Copied!';
+      el.classList.add('copied');
+      setTimeout(() => {
+        el.innerText = originalText;
+        el.classList.remove('copied');
+      }, 2000);
     }
+  } catch (err) {
+    console.error('Failed to copy:', err);
   }
 };
 
@@ -427,6 +461,32 @@ const handleDelete = () => {
 /* Анимация появления иконки галочки */
 .action-btn svg {
   transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+:deep(.copyable-math) {
+  cursor: pointer;
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 4px;
+  transition: all 0.2s ease;
+  border: 1px solid transparent;
+}
+
+/* Эффект при наведении */
+:deep(.copyable-math:hover) {
+  background: rgba(79, 172, 254, 0.1);
+  border-color: rgba(79, 172, 254, 0.3);
+}
+
+/* Эффект при успешном копировании */
+:deep(.math-copied-success) {
+  background: rgba(76, 175, 80, 0.2) !important;
+  border-color: rgba(76, 175, 80, 0.5) !important;
+}
+
+/* Чтобы KaTeX внутри не перехватывал события мыши слишком агрессивно */
+:deep(.copyable-math *) {
+  pointer-events: none;
 }
 
 .action-btn:active svg {
@@ -988,6 +1048,33 @@ const handleDelete = () => {
   font-size: 0.95rem;
   line-height: 1.7;
   white-space: pre-wrap;
+}
+
+:deep(.math-content) {
+  padding: 20px;
+  background: #1e1e1e; /* Чуть светлее, чем фон code-block, или такой же */
+  overflow-x: auto;
+  text-align: center; /* Центрируем формулу */
+  color: #eee;
+}
+
+/* Настройки скролла для длинных формул */
+:deep(.math-content::-webkit-scrollbar) {
+  height: 6px;
+}
+:deep(.math-content::-webkit-scrollbar-thumb) {
+  background: #444;
+  border-radius: 4px;
+}
+
+/* Строчные формулы (внутри текста) */
+:deep(.katex) {
+  font-size: 1.1em; /* Чуть крупнее для читаемости */
+}
+
+/* Блочные формулы, сгенерированные katex, убираем лишние отступы, так как у нас есть паддинг обертки */
+:deep(.katex-display) {
+  margin: 0;
 }
 
 /* Анимации появления модалки */

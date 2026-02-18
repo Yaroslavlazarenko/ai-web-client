@@ -1,20 +1,18 @@
 import MarkdownIt, { type Options } from 'markdown-it';
 import hljs from 'highlight.js';
+import tm from 'markdown-it-texmath';
+import katex from 'katex';
 
-// 1. Создаем "чистый" экземпляр для вывода типов
+/**
+ * Типизация для MarkdownIt рендереров
+ */
 const mdForTyping = new MarkdownIt();
-
-// 2. Выводим тип Token из того, что возвращает метод .parse()
-//    - ReturnType<typeof mdForTyping.parse> -> получает тип возвращаемого значения (Token[])
-//    - [number] -> извлекает тип одного элемента из массива
 type Token = ReturnType<typeof mdForTyping.parse>[number];
-
-// 3. Выводим тип Renderer из свойства .renderer
 type Renderer = typeof mdForTyping.renderer;
 
-// --- Теперь у нас есть 100% корректные типы Token и Renderer ---
-
-// 4. Создаем и настраиваем наш основной, рабочий экземпляр
+/**
+ * Инициализация MarkdownIt
+ */
 const md = new MarkdownIt({
     html: true,
     linkify: true,
@@ -25,16 +23,32 @@ const md = new MarkdownIt({
                 return `<pre class="hljs"><code>${
                     hljs.highlight(str, { language: lang, ignoreIllegals: true }).value
                 }</code></pre>`;
-            } catch (__) { /* Игнорируем ошибки */ }
+            } catch (__) { /* Игнорируем ошибки подсветки */ }
         }
         return `<pre class="hljs"><code>${md.utils.escapeHtml(str)}</code></pre>`;
     }
 });
 
-// Сохраняем оригинальный рендерер для блоков кода (fence)
-const defaultRender = md.renderer.rules.fence;
+/**
+ * Подключение плагина LaTeX (texmath)
+ * Используем режим 'dollars' ($...$ и $$...$$)
+ */
+md.use(tm, {
+    engine: katex,
+    delimiters: 'dollars',
+    katexOptions: {
+        macros: { "\\RR": "\\mathbb{R}" },
+        throwOnError: false
+    }
+});
 
-// Переопределяем правило, используя наши выведенные типы
+// --- КАСТОМНЫЕ РЕНДЕРЕРЫ ---
+
+/**
+ * 1. Рендерер для блоков кода (fence)
+ * Добавляет обертку с кнопкой копирования
+ */
+const defaultFenceRender = md.renderer.rules.fence;
 md.renderer.rules.fence = (
     tokens: Token[],
     idx: number,
@@ -47,9 +61,8 @@ md.renderer.rules.fence = (
     const info = token.info ? token.info.trim() : '';
     const langName = info.split(/\s+/g)[0] || 'text';
 
-    // Вызываем оригинальный рендерер, если он есть, иначе - безопасный фолбэк
-    const rendered = defaultRender
-        ? defaultRender(tokens, idx, options, env, self)
+    const rendered = defaultFenceRender
+        ? defaultFenceRender(tokens, idx, options, env, self)
         : md.utils.escapeHtml(code);
 
     return `
@@ -65,7 +78,64 @@ md.renderer.rules.fence = (
     `;
 };
 
+/**
+ * 2. Рендерер для блочных формул LaTeX (math_block)
+ * Добавляет обертку, аналогичную блокам кода, для возможности копирования формулы
+ */
+md.renderer.rules.math_block = (tokens: Token[], idx: number): string => {
+    const token = tokens[idx];
+    const content = token.content.trim();
 
+    let renderedMath = '';
+    try {
+        // Рендерим LaTeX в HTML строку
+        renderedMath = katex.renderToString(content, {
+            displayMode: true,
+            throwOnError: false
+        });
+    } catch (e) {
+        // Если ошибка — просто выводим экранированный текст
+        renderedMath = md.utils.escapeHtml(content);
+    }
+
+    return `
+        <div class="code-wrapper math-block-wrapper">
+            <div class="code-header">
+                <span class="code-lang">LaTeX</span>
+                <button class="copy-btn" data-clipboard-code="${encodeURIComponent(content)}">
+                    Copy Formula
+                </button>
+            </div>
+            <div class="math-content">
+                ${renderedMath}
+            </div>
+        </div>
+    `;
+};
+
+/**
+ * 3. Рендерер для СТРОЧНЫХ формул LaTeX (math_inline)
+ * Добавляем обертку с классом copyable-math
+ */
+md.renderer.rules.math_inline = (tokens: Token[], idx: number): string => {
+    const token = tokens[idx];
+    const content = token.content.trim();
+    let renderedMath = '';
+    try {
+        renderedMath = katex.renderToString(content, { displayMode: false, throwOnError: false });
+    } catch (e) {
+        renderedMath = md.utils.escapeHtml(content);
+    }
+
+    return `<span class="copyable-math" 
+                  data-clipboard-code="${encodeURIComponent(content)}" 
+                  title="Click to copy formula">${renderedMath}</span>`;
+};
+
+
+/**
+ * Основная функция рендеринга
+ */
 export function renderMarkdown(text: string): string {
     return md.render(text);
 }
