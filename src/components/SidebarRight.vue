@@ -60,7 +60,7 @@ const handleRefreshModels = async () => {
 
       <ModelSelector
           v-model="config.selectedModelId"
-          :models="config.models"
+          :models="config.sortedModels"
           :is-loading="config.isLoading"
       />
     </div>

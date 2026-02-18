@@ -1,32 +1,77 @@
 import { defineStore } from 'pinia';
-import { ref, watch } from 'vue';
+import { ref, watch, computed } from 'vue';
 import { useAuthStore } from './auth';
 import { fetchAvailableModels } from '../api/gemini';
 import type { GeminiModel } from '../types/chat';
 
+// Ключи для localStorage
 const LS_MODELS = 'gemini_cached_models';
 const LS_SELECTED_MODEL = 'gemini_selected_model';
 const LS_LAST_FETCH = 'gemini_models_last_fetch';
 const LS_SYSTEM_PROMPT = 'gemini_system_prompt';
+const LS_MODEL_USAGE = 'gemini_model_usage_stats';
 
 export const useConfigStore = defineStore('config', () => {
     const auth = useAuthStore();
 
-    // Состояние
+    // --- СОСТОЯНИЕ (STATE) ---
+
     const models = ref<GeminiModel[]>([]);
-    const selectedModelId = ref(localStorage.getItem(LS_SELECTED_MODEL) || '');
-    const systemPrompt = ref(localStorage.getItem(LS_SYSTEM_PROMPT) || '');
     const isLoading = ref(false);
 
-    // Инициализация из кэша
-    const cached = localStorage.getItem(LS_MODELS);
-    if (cached) {
-        try { models.value = JSON.parse(cached); } catch { models.value = []; }
+    // Загрузка базовых настроек из LS
+    const selectedModelId = ref(localStorage.getItem(LS_SELECTED_MODEL) || '');
+    const systemPrompt = ref(localStorage.getItem(LS_SYSTEM_PROMPT) || '');
+
+    // Статистика использования моделей: { 'models/gemini-1.5-flash': 12, ... }
+    const modelUsageStats = ref<Record<string, number>>(
+        JSON.parse(localStorage.getItem(LS_MODEL_USAGE) || '{}')
+    );
+
+    // Инициализация списка моделей из кэша
+    const cachedModels = localStorage.getItem(LS_MODELS);
+    if (cachedModels) {
+        try {
+            models.value = JSON.parse(cachedModels);
+        } catch {
+            models.value = [];
+        }
+    }
+
+    // --- ГЕТТЕРЫ (COMPUTED) ---
+
+    /**
+     * Возвращает список моделей, отсортированный по частоте использования.
+     * Модели, которые использовались чаще, будут вверху списка.
+     */
+    const sortedModels = computed(() => {
+        if (models.value.length === 0) return [];
+
+        return [...models.value].sort((a, b) => {
+            const usageA = modelUsageStats.value[a.name] || 0;
+            const usageB = modelUsageStats.value[b.name] || 0;
+
+            if (usageB !== usageA) {
+                return usageB - usageA; // Сначала те, что чаще используются
+            }
+            // Если частота равна, сортируем по отображаемому имени (алфавит)
+            return a.displayName.localeCompare(b.displayName);
+        });
+    });
+
+    // --- МЕТОДЫ (ACTIONS) ---
+
+    /**
+     * Засчитывает использование модели (вызывается при отправке сообщений)
+     */
+    function recordModelUsage(modelId: string) {
+        if (!modelId) return;
+        modelUsageStats.value[modelId] = (modelUsageStats.value[modelId] || 0) + 1;
     }
 
     /**
-     * Загрузка моделей с проверкой времени последнего обновления
-     * @param force если true, игнорирует кэш и делает запрос
+     * Загрузка списка доступных моделей с сервера
+     * @param force если true, игнорирует суточный кэш и делает запрос
      */
     async function refreshModels(force = false) {
         if (!auth.apiKey) return;
@@ -35,7 +80,7 @@ export const useConfigStore = defineStore('config', () => {
         const lastFetch = Number(localStorage.getItem(LS_LAST_FETCH)) || 0;
         const oneDay = 24 * 60 * 60 * 1000;
 
-        // Если не форсировано и прошло меньше суток - не делаем запрос
+        // Если не форсировано и прошло меньше суток - используем кэш
         if (!force && models.value.length > 0 && (now - lastFetch < oneDay)) {
             return;
         }
@@ -48,28 +93,46 @@ export const useConfigStore = defineStore('config', () => {
             localStorage.setItem(LS_MODELS, JSON.stringify(fetchedModels));
             localStorage.setItem(LS_LAST_FETCH, now.toString());
 
-            // Выбор модели по умолчанию (предпочитаем flash)
+            // Выбор модели по умолчанию, если ничего не выбрано (предпочитаем flash)
             if (!selectedModelId.value && fetchedModels.length > 0) {
-                const defaultModel = fetchedModels.find(m => m.name.includes('flash'))?.name || fetchedModels[0].name;
-                selectedModelId.value = defaultModel;
+                const flashModel = fetchedModels.find(m => m.name.includes('flash'))?.name;
+                selectedModelId.value = flashModel || fetchedModels[0].name;
             }
         } catch (e) {
             console.error('ConfigStore: Failed to load models', e);
-            throw e; // Пробрасываем для обработки в UI (например, в модалке)
+            throw e;
         } finally {
             isLoading.value = false;
         }
     }
 
-    // Авто-сохранение настроек
-    watch(selectedModelId, (val) => localStorage.setItem(LS_SELECTED_MODEL, val));
-    watch(systemPrompt, (val) => localStorage.setItem(LS_SYSTEM_PROMPT, val));
+    // --- WATCHERS (Автосохранение) ---
+
+    watch(selectedModelId, (val) => {
+        localStorage.setItem(LS_SELECTED_MODEL, val);
+    });
+
+    watch(systemPrompt, (val) => {
+        localStorage.setItem(LS_SYSTEM_PROMPT, val);
+    });
+
+    watch(modelUsageStats, (val) => {
+        localStorage.setItem(LS_MODEL_USAGE, JSON.stringify(val));
+    }, { deep: true });
 
     return {
+        // State
         models,
         selectedModelId,
         systemPrompt,
         isLoading,
-        refreshModels
+        modelUsageStats,
+
+        // Getters
+        sortedModels,
+
+        // Actions
+        refreshModels,
+        recordModelUsage
     };
 });

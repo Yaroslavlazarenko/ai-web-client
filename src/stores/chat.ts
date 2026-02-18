@@ -214,6 +214,7 @@ export const useChatStore = defineStore('chat', () => {
             timestamp: Date.now()
         });
 
+        config.recordModelUsage(session.model || config.selectedModelId);
         touchSession(sessionId);
 
         promptTokens.value = 0;
@@ -345,6 +346,9 @@ export const useChatStore = defineStore('chat', () => {
             currentSession.value.messages.splice(index);
         }
 
+        if (currentSession.value) {
+            config.recordModelUsage(currentSession.value.model || config.selectedModelId);
+        }
         // 4. Поднимаем этот чат в самый верх списка
         touchSession(sessionId);
 
