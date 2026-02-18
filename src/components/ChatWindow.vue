@@ -61,10 +61,14 @@ const handleScroll = () => {
   const isUp = isUserReadingHistory();
   showScrollDownBtn.value = isUp;
 
-  // Если пользователь сам вернулся вниз, сбрасываем индикатор
   if (!isUp) {
     hasNewMessagesWhileScrolled.value = false;
     newUnreadMessageId.value = null;
+  }
+
+  // Сохраняем позицию в стор (чтобы зафиксировать в localStorage через watch)
+  if (chat.currentSessionId && containerRef.value) {
+    chat.saveSessionScroll(chat.currentSessionId, containerRef.value.scrollTop);
   }
 };
 
@@ -119,6 +123,31 @@ watch(() => chat.messages.length, async (newLen, oldLen) => {
 
   updateMarkers();
 }, { deep: true });
+
+watch(() => chat.currentSessionId, async (newId, oldId) => {
+  // 1. Перед уходом из старого чата — сохраняем его позицию
+  if (oldId && containerRef.value) {
+    chat.saveSessionScroll(oldId, containerRef.value.scrollTop);
+  }
+
+  // Ждем, пока Vue отрисует сообщения нового чата
+  await nextTick();
+
+  // 2. При входе в новый чат — восстанавливаем позицию
+  if (newId && containerRef.value) {
+    const session = chat.sessions.find(s => s.id === newId);
+    if (session && typeof session.lastScrollTop === 'number') {
+      containerRef.value.scrollTop = session.lastScrollTop;
+    } else {
+      // Если позиции нет (новый чат) — скроллим в самый низ
+      containerRef.value.scrollTop = containerRef.value.scrollHeight;
+    }
+  }
+
+  // Обновляем маркеры на миникарте для нового контекста
+  updateMarkers();
+}, { immediate: true });
+
 
 let observer: ResizeObserver;
 

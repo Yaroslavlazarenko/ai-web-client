@@ -73,6 +73,13 @@ export const useChatStore = defineStore('chat', () => {
         return generatingSessionId.value !== null &&
             generatingSessionId.value === currentSessionId.value;
     });
+
+    function saveSessionScroll(sessionId: string, scrollTop: number) {
+        const session = sessions.value.find(s => s.id === sessionId);
+        if (session) {
+            session.lastScrollTop = scrollTop;
+        }
+    }
     // --- WATCHERS (Автосохранение и сброс) ---
     watch(sessions, (newSessions) => {
         localStorage.setItem(LS_SESSIONS_KEY, JSON.stringify(newSessions));
@@ -431,6 +438,6 @@ export const useChatStore = defineStore('chat', () => {
         // Actions
         sendMessage, createNewChat, switchSession, deleteSession,
         retry, editMessage, deleteMessage, clearChat,
-        updateAttachment, updatePromptTokens, deleteAttachment, prevSession, nextSession, stopGeneration
+        updateAttachment, updatePromptTokens, deleteAttachment, prevSession, nextSession, stopGeneration, saveSessionScroll
     };
 });

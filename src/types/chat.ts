@@ -28,9 +28,10 @@ export interface ChatSession {
     title: string;
     messages: Message[];
     model: string;
-    systemInstruction?: string; // <--- НОВОЕ ПОЛЕ
+    systemInstruction?: string;
     createdAt: number;
     lastMessageAt: number;
+    lastScrollTop?: number; // <--- Новое поле
 }
 
 export interface GeminiModel {
