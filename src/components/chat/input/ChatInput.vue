@@ -12,6 +12,7 @@ import type { Attachment } from '../../../types/chat';
 import FileEditorModal from '../../modals/FileEditorModal.vue';
 import ChatAttachmentGrid from './ChatAttachmentGrid.vue';
 import ChatInputActions from './ChatInputActions.vue';
+import MessageMediaViewer from '../../modals/MessageMediaViewer.vue';
 
 const chat = useChatStore();
 
@@ -19,6 +20,7 @@ const chat = useChatStore();
 const text = ref('');
 const attachments = ref<Attachment[]>([]);
 const editingAttachmentId = ref<string | null>(null);
+const fullScreenImage = ref<Attachment | null>(null);
 
 // Drag & Drop состояние
 const isDragging = ref(false);
@@ -246,6 +248,7 @@ onUnmounted(() => {
         :attachments="attachments"
         @remove="id => attachments = attachments.filter(a => a.id !== id)"
         @edit="f => editingAttachmentId = f.id"
+        @view="f => fullScreenImage = f"
         @expand="id => {
         const idx = attachments.findIndex(a => a.id === id);
         text = attachments[idx].content;
@@ -297,6 +300,13 @@ onUnmounted(() => {
         :title="currentEditingDraft.name"
         :is-open="!!editingAttachmentId"
         @close="editingAttachmentId = null"
+    />
+
+    <MessageMediaViewer
+        :viewing-file="null"
+        :full-screen-image="fullScreenImage"
+        @close-file="() => {}"
+        @close-image="fullScreenImage = null"
     />
   </div>
 </template>

@@ -21,13 +21,11 @@ const showConfirm = ref(false);
 let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
 
 const handleDeleteClick = () => {
-  // Если это черновик - удаляем сразу
   if (props.mode === 'draft') {
     emit('remove', props.file.id);
     return;
   }
 
-  // Если это сообщение - требуем подтверждения
   if (showConfirm.value) {
     if (deleteTimeout) clearTimeout(deleteTimeout);
     emit('remove', props.file.id);
@@ -41,18 +39,21 @@ const handleDeleteClick = () => {
   }
 };
 
-// --- Форматирование размера ---
 const formattedSize = computed(() => {
   const len = props.file.content.length;
-  // Для base64 примерный размер (x0.75), для текста точный
   const size = props.file.type === 'image' ? len * 0.75 : len;
   return (size / 1024).toFixed(1) + ' KB';
 });
 
-// --- Источник изображения ---
+// --- ИСПРАВЛЕНИЕ: Источник изображения ---
 const imageSrc = computed(() => {
-  if (props.file.url) return props.file.url; // Локальный blob (для превью при вводе)
-  return `data:${props.file.mimeType};base64,${props.file.content}`;
+  // Временный blob url (file.url) умирает после перезагрузки страницы.
+  // Поэтому для картинок мы ВСЕГДА собираем url из надежного base64 кода (file.content),
+  // который восстанавливается из базы данных.
+  if (props.file.type === 'image' && props.file.content && props.file.mimeType) {
+    return `data:${props.file.mimeType};base64,${props.file.content}`;
+  }
+  return props.file.url || '';
 });
 </script>
 
@@ -62,8 +63,8 @@ const imageSrc = computed(() => {
     <!-- Иконка / Превью -->
     <div
         class="icon-box"
-        :class="{ 'clickable': mode === 'message' && file.type === 'image' }"
-        @click="mode === 'message' && file.type === 'image' && emit('view', file)"
+        :class="{ 'clickable': file.type === 'image' }"
+        @click="file.type === 'image' && emit('view', file)"
     >
       <img v-if="file.type === 'image'" :src="imageSrc" class="preview-img" alt="preview" />
       <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
