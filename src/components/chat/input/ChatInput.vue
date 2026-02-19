@@ -12,6 +12,7 @@ import type { Attachment } from '../../../types/chat';
 import FileEditorModal from '../../modals/FileEditorModal.vue';
 import ChatAttachmentGrid from './ChatAttachmentGrid.vue';
 import ChatInputActions from './ChatInputActions.vue';
+import ImageEditorModal from '../../modals/ImageEditorModal.vue';
 import MessageMediaViewer from '../../modals/MessageMediaViewer.vue';
 
 const chat = useChatStore();
@@ -21,6 +22,7 @@ const text = ref('');
 const attachments = ref<Attachment[]>([]);
 const editingAttachmentId = ref<string | null>(null);
 const fullScreenImage = ref<Attachment | null>(null);
+const editingImageFile = ref<Attachment | null>(null);
 
 // Drag & Drop состояние
 const isDragging = ref(false);
@@ -247,14 +249,20 @@ onUnmounted(() => {
     <ChatAttachmentGrid
         :attachments="attachments"
         @remove="id => attachments = attachments.filter(a => a.id !== id)"
-        @edit="f => editingAttachmentId = f.id"
+        @edit="f => {
+          if (f.type === 'image') {
+            editingImageFile = f; // Открываем редактор картинок
+          } else {
+            editingAttachmentId = f.id; // Открываем текстовый редактор
+          }
+        }"
         @view="f => fullScreenImage = f"
         @expand="id => {
-        const idx = attachments.findIndex(a => a.id === id);
-        text = attachments[idx].content;
-        attachments.splice(idx, 1);
-        textareaRef?.focus();
-      }"
+          const idx = attachments.findIndex(a => a.id === id);
+          text = attachments[idx].content;
+          attachments.splice(idx, 1);
+          textareaRef?.focus();
+        }"
     />
 
     <!-- 2. Основная область ввода -->
@@ -307,6 +315,21 @@ onUnmounted(() => {
         :full-screen-image="fullScreenImage"
         @close-file="() => {}"
         @close-image="fullScreenImage = null"
+    />
+
+    <!-- 5. Модальное окно редактирования ИЗОБРАЖЕНИЙ -->
+    <ImageEditorModal
+        :is-open="!!editingImageFile"
+        :file="editingImageFile"
+        @close="editingImageFile = null"
+        @save="(updatedFile) => {
+          // Ищем картинку в черновиках и заменяем content на новый base64
+          const idx = attachments.findIndex(a => a.id === updatedFile.id);
+          if (idx !== -1) {
+            attachments[idx].content = updatedFile.content;
+          }
+          editingImageFile = null;
+        }"
     />
   </div>
 </template>

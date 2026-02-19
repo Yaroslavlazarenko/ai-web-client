@@ -10,6 +10,7 @@ import MarkdownContent from './MarkdownContent.vue';
 import MessageMediaViewer from '../../modals/MessageMediaViewer.vue';
 import MessageAvatar from './MessageAvatar.vue';
 import MessageEditForm from './MessageEditForm.vue';
+import ImageEditorModal from '../../modals/ImageEditorModal.vue';
 
 const props = defineProps<{ message: Message; dataMessageId: string }>();
 const chat = useChatStore();
@@ -19,6 +20,7 @@ const viewingFile = ref<Attachment | null>(null);
 const fullScreenImage = ref<Attachment | null>(null);
 const editingFileId = ref<string | null>(null);
 const currentEditText = ref('');
+const editingImageFile = ref<Attachment | null>(null);
 
 const currentEditingFile = computed(() => props.message.attachments?.find(a => a.id === editingFileId.value));
 
@@ -104,7 +106,13 @@ const goToSession = (sessionId: string) => {
             <FilePreview
                 v-for="file in message.attachments" :key="file.id" :file="file" mode="message"
                 @view="f => f.type === 'image' ? fullScreenImage = f : viewingFile = f"
-                @edit="f => editingFileId = f.id"
+                @edit="f => {
+                    if (f.type === 'image') {
+                      editingImageFile = f;
+                    } else {
+                      editingFileId = f.id;
+                    }
+                  }"
                 @remove="id => chat.deleteAttachment(message.id, id)"
             />
           </div>
@@ -154,6 +162,16 @@ const goToSession = (sessionId: string) => {
       :is-open="!!editingFileId"
       @close="editingFileId = null"
       @save="chat.updateAttachment(message.id, currentEditingFile.id, currentEditingFile.content)"
+  />
+
+  <ImageEditorModal
+      :is-open="!!editingImageFile"
+      :file="editingImageFile"
+      @close="editingImageFile = null"
+      @save="(updatedFile) => {
+        chat.updateAttachment(message.id, updatedFile.id, updatedFile.content);
+        editingImageFile = null;
+      }"
   />
 </template>
 
