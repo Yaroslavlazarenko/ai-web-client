@@ -33,9 +33,6 @@ const formPapisid = ref('');
 const formPsid = ref('');
 const formIsActive = ref(true);
 
-const confirmingCookieId = ref<number | null>(null);
-let cookieDeleteTimeout: ReturnType<typeof setTimeout> | null = null;
-
 const getHeaders = () => ({
   'Authorization': `Bearer ${auth.apiKey}`,
   'Content-Type': 'application/json'
@@ -99,10 +96,9 @@ async function addCookie() {
   }
 }
 
-// Новый метод: Переключение статуса Active/Inactive
 async function toggleActive(cookie: CookieItem) {
   const originalState = cookie.is_active;
-  cookie.is_active = !originalState; // Оптимистичное обновление
+  cookie.is_active = !originalState;
 
   try {
     const res = await fetch(`${API_BASE}/cookies/${cookie.id}`, {
@@ -113,14 +109,17 @@ async function toggleActive(cookie: CookieItem) {
 
     if (!res.ok) throw new Error();
   } catch (e) {
-    cookie.is_active = originalState; // Откат при ошибке
+    cookie.is_active = originalState;
     errorMsg.value = 'Failed to update status';
   }
 }
 
+// Состояние для подтверждения удаления
+const confirmingCookieId = ref<number | null>(null);
+let cookieDeleteTimeout: ReturnType<typeof setTimeout> | null = null;
+
 async function deleteCookie(id: number) {
   if (confirmingCookieId.value === id) {
-    // ВТОРОЙ КЛИК: Удаляем
     try {
       await fetch(`${API_BASE}/cookies/${id}`, { method: 'DELETE', headers: getHeaders() });
       cookies.value = cookies.value.filter(c => c.id !== id);
@@ -130,7 +129,6 @@ async function deleteCookie(id: number) {
     confirmingCookieId.value = null;
     if (cookieDeleteTimeout) clearTimeout(cookieDeleteTimeout);
   } else {
-    // ПЕРВЫЙ КЛИК: Включаем ожидание
     confirmingCookieId.value = id;
     if (cookieDeleteTimeout) clearTimeout(cookieDeleteTimeout);
     cookieDeleteTimeout = setTimeout(() => {
@@ -146,16 +144,22 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   <div class="manager-container">
     <div v-if="errorMsg" class="error-banner">{{ errorMsg }}</div>
 
-    <!-- Форма добавления -->
+    <!-- ФОРМА ДОБАВЛЕНИЯ -->
     <div class="card form-card">
       <div class="card-header">
-        <div class="icon-plus">＋</div>
+        <div class="icon-plus">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+        </div>
         <h3>Add Proxy Account</h3>
       </div>
+
       <div class="form-grid">
         <div class="input-group">
-          <label>Name</label>
-          <input v-model="formName" placeholder="Account label" />
+          <label>Account Name</label>
+          <input v-model="formName" placeholder="e.g. main-proxy-1" />
         </div>
         <div class="input-group">
           <label>PAPISID</label>
@@ -165,154 +169,181 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
           <label>PSID</label>
           <input v-model="formPsid" type="password" placeholder="Secure-1PSID" />
         </div>
-        <div class="input-group checkbox-group">
-          <label class="switch-label">
+
+        <div class="input-group align-bottom">
+          <label class="checkbox-label">
             <input type="checkbox" v-model="formIsActive">
             <span class="custom-checkbox"></span>
             Enabled by default
           </label>
         </div>
-        <div class="btn-group">
+
+        <div class="input-group align-bottom">
           <button class="save-btn" @click="addCookie" :disabled="isSubmitting || !formName">
-            {{ isSubmitting ? '...' : 'Add Account' }}
+            {{ isSubmitting ? 'Adding...' : 'Add Account' }}
           </button>
         </div>
       </div>
     </div>
 
-    <!-- Список -->
+    <!-- СПИСОК АККАУНТОВ -->
     <div class="card list-card">
-      <div class="list-header">
+      <div class="card-header list-header">
         <h3>Managed Accounts ({{ cookies.length }})</h3>
-        <button class="refresh-btn" @click="fetchCookies" :disabled="isLoading">Refresh</button>
+        <button class="refresh-btn" @click="fetchCookies" :disabled="isLoading">
+          <svg :class="{'spinning': isLoading}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+          Refresh
+        </button>
       </div>
 
       <div class="table-container">
-        <table class="cookie-table">
+        <table class="data-table">
           <thead>
           <tr>
-            <th>Status</th>
-            <th>Name</th>
-            <th>Activity</th>
-            <th>Requests (S/E)</th>
-            <th>Action</th>
+            <th class="col-name">Account Details</th>
+            <th class="col-activity">Activity</th>
+            <th class="col-stats">Requests (S/E)</th>
+            <th class="col-actions">Actions</th>
           </tr>
           </thead>
           <tbody>
           <tr v-for="cookie in cookies" :key="cookie.id">
-            <!-- Индикатор подключения -->
-            <td class="status-col" data-label="Status">
-              <div class="status-indicator" :class="{ 'online': cookie.is_connected }" :title="cookie.is_connected ? 'Connected' : 'Offline'"></div>
+
+            <!-- Имя и Статус (Сгруппированы) -->
+            <td class="col-name" data-label="Account Details">
+              <div class="name-wrapper">
+                <div class="status-dot" :class="{ 'online': cookie.is_connected }" :title="cookie.is_connected ? 'Connected' : 'Offline'"></div>
+                <span class="account-name">{{ cookie.name }}</span>
+              </div>
             </td>
 
-            <td class="name-col" data-label="Name">{{ cookie.name }}</td>
-
-            <!-- Переключатель Active -->
-            <td data-label="Active">
-              <button @click="toggleActive(cookie)" class="toggle-btn" :class="{ 'active': cookie.is_active }">
+            <!-- Переключатель активности -->
+            <td class="col-activity" data-label="Activity">
+              <button
+                  class="toggle-btn"
+                  :class="{ 'is-active': cookie.is_active }"
+                  @click="toggleActive(cookie)"
+              >
                 {{ cookie.is_active ? 'Enabled' : 'Disabled' }}
               </button>
             </td>
 
-            <!-- Статистика -->
-            <td class="stats-col" data-label="Requests">
-              <span class="stat-success">{{ cookie.stats?.success || 0 }}</span>
-              <span class="stat-divider">/</span>
-              <span class="stat-error">{{ cookie.stats?.error || 0 }}</span>
+            <!-- Статистика (В один ряд) -->
+            <td class="col-stats" data-label="Requests (S/E)">
+              <div class="stats-row">
+                <span class="stat-success">{{ cookie.stats?.success || 0 }}</span>
+                <span class="stat-divider">/</span>
+                <span class="stat-error">{{ cookie.stats?.error || 0 }}</span>
+              </div>
             </td>
 
-            <td data-label="Actions">
+            <!-- Действия -->
+            <td class="col-actions" data-label="">
               <button
                   class="delete-btn"
                   :class="{ 'confirm-state': confirmingCookieId === cookie.id }"
-                  @click="deleteCookie(cookie.id)"
+                  @click.prevent
+                  @dblclick="deleteCookie(cookie.id)"
+                  :title="confirmingCookieId === cookie.id ? 'Double-click to confirm' : 'Delete'"
               >
-                {{ confirmingCookieId === cookie.id ? 'Sure?' : 'Delete' }}
+                <svg v-if="confirmingCookieId !== cookie.id" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                </svg>
+                <span>{{ confirmingCookieId === cookie.id ? 'Sure?' : 'Delete' }}</span>
               </button>
             </td>
 
           </tr>
           </tbody>
         </table>
+
+        <!-- Пустое состояние -->
+        <div v-if="cookies.length === 0 && !isLoading" class="empty-list">
+          No proxy accounts added yet.
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* --- ОБЩИЙ КОНТЕЙНЕР --- */
+/* =========================================
+   ОБЩАЯ СТРУКТУРА И КАРТОЧКИ
+========================================= */
 .manager-container {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  max-width: 1200px;
-  margin: 0 auto;
   width: 100%;
   color: #ccc;
-  font-family: sans-serif;
+  font-family: system-ui, -apple-system, sans-serif;
 }
 
-.delete-btn.confirm-state {
-  background: rgba(255, 107, 107, 0.2);
-  border-color: #ff6b6b;
-  color: #ff6b6b;
-  font-weight: bold;
-}
-/* --- КАРТОЧКИ (Стиль как env-card в сайдбаре) --- */
 .card {
   background: #1e1e1e;
   border: 1px solid #2a2a2a;
-  border-radius: 14px;
-  padding: 20px;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
 }
 
-.card-header, .list-header {
+.card-header {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 20px;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
   border-bottom: 1px solid #2a2a2a;
-  padding-bottom: 15px;
 }
 
-.card-header h3, .list-header h3 {
+.card-header h3 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 1.1rem;
   font-weight: 600;
   color: #fff;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.3px;
 }
 
 .icon-plus {
-  color: #4caf50;
-  font-weight: bold;
-  font-size: 1.2rem;
+  color: var(--accent-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(var(--accent-rgb), 0.1);
+  padding: 6px;
+  border-radius: 8px;
 }
 
-/* --- СООБЩЕНИЯ ОБ ОШИБКАХ --- */
 .error-banner {
   background: rgba(255, 107, 107, 0.1);
   color: #ff6b6b;
-  padding: 12px 16px;
-  border-radius: 10px;
+  padding: 14px 20px;
+  border-radius: 12px;
   border: 1px solid rgba(255, 107, 107, 0.2);
   font-size: 0.9rem;
+  font-weight: 500;
 }
 
-/* --- ФОРМА (Сетка) --- */
+/* =========================================
+   ФОРМА (GRID)
+========================================= */
 .form-grid {
   display: grid;
-  /* Адаптивная сетка: минимум 200px, иначе растягивается */
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 16px;
-  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 20px;
 }
 
 .input-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+}
+
+.input-group.align-bottom {
+  justify-content: flex-end;
 }
 
 .input-group label {
@@ -323,69 +354,63 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   letter-spacing: 0.5px;
 }
 
-/* Стилизация инпутов как .system-input в сайдбаре */
 .input-group input:not([type="checkbox"]) {
+  width: 100%;
   background: #252525;
   border: 1px solid #333;
   color: #fff;
-  padding: 12px;
+  padding: 12px 14px;
   border-radius: 10px;
   font-size: 0.9rem;
   outline: none;
-  transition: border-color 0.2s, box-shadow 0.2s;
-  width: 100%;
-  box-sizing: border-box; /* Важно для мобильных */
+  transition: all 0.2s;
+  box-sizing: border-box;
 }
 
 .input-group input:focus {
   border-color: var(--accent-color);
-  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.1);
+  background: #1a1a1a;
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
 }
 
-/* Чекбокс */
-.checkbox-group {
-  display: flex;
-  align-items: center;
-  height: 46px; /* Выравнивание с инпутами */
-}
-
-.switch-label {
+.checkbox-label {
   display: flex;
   align-items: center;
   gap: 10px;
+  height: 44px; /* Align with inputs */
   color: #aaa;
   font-size: 0.9rem;
   cursor: pointer;
   user-select: none;
+  margin: 0;
+  text-transform: none !important;
+  letter-spacing: normal !important;
 }
 
-.switch-label input {
+.checkbox-label input[type="checkbox"] {
   accent-color: var(--accent-color);
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
 }
 
-/* --- КНОПКИ --- */
-.btn-group {
-  display: flex;
-}
-
+/* Кнопка сохранения */
 .save-btn {
   width: 100%;
-  background: #4caf50; /* Green accent */
+  height: 44px;
+  background: var(--accent-color);
   color: #fff;
   border: none;
-  padding: 12px;
   border-radius: 10px;
-  cursor: pointer;
   font-weight: 600;
   font-size: 0.9rem;
-  transition: background 0.2s;
-  height: 42px; /* Фикс высоты */
+  cursor: pointer;
+  transition: all 0.2s;
 }
 
 .save-btn:hover:not(:disabled) {
-  background: #43a047;
+  filter: brightness(1.1);
+  transform: translateY(-1px);
 }
 
 .save-btn:disabled {
@@ -394,107 +419,167 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   cursor: not-allowed;
 }
 
+/* =========================================
+   ТАБЛИЦА (DESKTOP)
+========================================= */
+.list-header {
+  justify-content: space-between;
+}
+
 .refresh-btn {
-  margin-left: auto;
-  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #252525;
   border: 1px solid #333;
-  color: #888;
-  padding: 6px 14px;
+  color: #ccc;
+  padding: 8px 14px;
   border-radius: 8px;
   cursor: pointer;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
+  font-weight: 500;
   transition: all 0.2s;
 }
 
-.refresh-btn:hover {
+.refresh-btn:hover:not(:disabled) {
+  background: #2a2a2a;
+  border-color: #555;
   color: #fff;
-  border-color: #666;
 }
 
-/* --- ТАБЛИЦА --- */
+.spinning {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
 .table-container {
-  overflow-x: auto; /* Горизонтальный скролл если нужно */
+  width: 100%;
+  overflow-x: auto;
 }
 
-.cookie-table {
+.data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9rem;
 }
 
-.cookie-table th {
+.data-table th {
   text-align: left;
-  color: #666;
+  color: #777;
   font-size: 0.75rem;
   text-transform: uppercase;
-  padding: 12px 16px;
+  letter-spacing: 0.5px;
+  padding: 0 16px 16px 16px;
   border-bottom: 1px solid #333;
   font-weight: 600;
 }
 
-.cookie-table td {
+.data-table td {
   padding: 16px;
   border-bottom: 1px solid #252525;
-  color: #ddd;
   vertical-align: middle;
 }
 
-.cookie-table tr:last-child td {
+.data-table tr:last-child td {
   border-bottom: none;
 }
 
-/* Статус (точка) */
-.status-col { width: 40px; text-align: center; }
-.status-indicator {
+.empty-list {
+  text-align: center;
+  padding: 40px;
+  color: #666;
+  font-style: italic;
+  font-size: 0.9rem;
+}
+
+/* Ячейка: Имя и Статус */
+.col-name { width: 45%; }
+
+.status-dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #333;
-  margin: 0 auto;
+  background: #444;
+  flex-shrink: 0;
+  margin-top: 5px; /* Идеальное центрирование относительно первой строки текста */
   transition: all 0.3s;
 }
-.status-indicator.online {
+
+.status-dot.online {
   background: #4caf50;
   box-shadow: 0 0 8px rgba(76, 175, 80, 0.4);
 }
 
-/* Имя */
-.name-col { font-weight: 500; color: #fff; }
+.name-wrapper {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%; /* Заставляем обертку занять всю ширину ячейки */
+}
 
-/* Кнопка переключения статуса */
+.account-name {
+  flex: 1; /* Заставляет текст занять всё место справа от зеленой точки */
+  min-width: 0; /* Обязательный хак CSS, чтобы длинный текст не распирал флекс-контейнер */
+  color: #fff;
+  font-weight: 500;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  word-break: break-all; /* Разрешаем рубить длинный email по буквам */
+}
+
+/* Ячейка: Переключатель активности */
+.col-activity { width: 20%; }
+
 .toggle-btn {
   background: #252525;
   border: 1px solid #333;
-  color: #777;
-  padding: 6px 12px;
-  border-radius: 6px;
+  color: #888;
+  padding: 6px 16px;
+  border-radius: 8px;
   cursor: pointer;
   font-size: 0.8rem;
+  font-weight: 600;
   transition: all 0.2s;
-  min-width: 80px;
 }
 
-.toggle-btn.active {
+.toggle-btn.is-active {
   background: rgba(var(--accent-rgb), 0.1);
   color: var(--accent-color);
   border-color: rgba(var(--accent-rgb), 0.3);
 }
 
-/* Статистика */
-.stats-col { font-family: 'SF Mono', 'Monaco', monospace; letter-spacing: -0.5px; }
+/* Ячейка: Статистика */
+.col-stats { width: 20%; }
+
+.stats-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'Fira Code', 'Consolas', monospace;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
 .stat-success { color: #81c784; }
 .stat-error { color: #ff8a80; }
-.stat-divider { color: #444; margin: 0 4px; }
+.stat-divider { color: #555; font-weight: normal; }
 
-/* Кнопка удаления */
+/* Ячейка: Действия (Кнопка удаления) */
+.col-actions { width: 15%; text-align: right; }
+
 .delete-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   background: transparent;
   border: 1px solid transparent;
   color: #ff6b6b;
-  padding: 6px 12px;
-  border-radius: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
   cursor: pointer;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
+  font-weight: 500;
   transition: all 0.2s;
 }
 
@@ -503,88 +588,123 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   border-color: rgba(255, 107, 107, 0.2);
 }
 
-/* --- АДАПТИВНОСТЬ (MOBILE) --- */
+.delete-btn.confirm-state {
+  background: rgba(255, 107, 107, 0.2);
+  border-color: #ff6b6b;
+  color: #ff6b6b;
+  font-weight: 700;
+}
+
+/* =========================================
+   АДАПТИВНОСТЬ (MOBILE GRID LAYOUT)
+========================================= */
 @media (max-width: 768px) {
   .manager-container {
-    padding: 10px;
     gap: 16px;
   }
 
-  /* Форма в одну колонку на совсем узких экранах */
+  .card {
+    padding: 16px;
+  }
+
   .form-grid {
     grid-template-columns: 1fr;
+    gap: 16px;
   }
 
-  .btn-group {
-    margin-top: 10px;
+  .input-group.align-bottom {
+    margin-top: 8px;
   }
 
-  /* Превращение таблицы в карточки */
-  .cookie-table, .cookie-table tbody, .cookie-table tr, .cookie-table td {
+  /* Превращаем таблицу в карточки с помощью Grid Areas */
+  .data-table, .data-table tbody {
     display: block;
     width: 100%;
   }
 
-  .cookie-table thead {
-    display: none; /* Скрываем заголовки таблицы */
+  .data-table thead {
+    display: none; /* Прячем десктопную шапку */
   }
 
-  .cookie-table tr {
-    background: #252525; /* Более темный фон для "строки" */
-    margin-bottom: 12px;
-    border-radius: 10px;
+  .data-table tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "name name"
+      "activity stats"
+      "actions actions";
+    background: #252525;
     border: 1px solid #333;
-    padding: 12px;
-    position: relative;
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+    gap: 16px;
   }
 
-  .cookie-table td {
+  .data-table td {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 8px 0;
-    border-bottom: 1px solid #333;
-    text-align: right;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0;
+    border: none;
+    text-align: left;
+    width: 100% !important; /* ВАЖНО: убиваем 45% из ПК версии */
   }
 
-  .cookie-table td:last-child {
-    border-bottom: none;
-    padding-top: 12px;
-    justify-content: flex-end;
-  }
-
-  /* Добавляем лейблы через CSS для контекста на мобилках */
-  .cookie-table td::before {
+  /* Добавляем мобильные лейблы перед значениями */
+  .data-table td[data-label]::before {
     content: attr(data-label);
+    font-size: 0.65rem;
     color: #888;
-    font-size: 0.75rem;
     text-transform: uppercase;
     font-weight: 600;
-    text-align: left;
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
   }
 
-  /* Специфические стили для мобильных ячеек */
-  .status-col {
-    width: 100%;
-    text-align: left;
-    display: flex;
-    justify-content: flex-start;
+  /* Распределение по областям Grid */
+  .col-name {
+    grid-area: name;
+    border-bottom: 1px solid #333;
+    padding-bottom: 16px !important;
   }
 
-  .status-indicator {
-    margin: 0; /* Убираем центрирование */
+  .col-name::before {
+    display: none; /* Лейбл для имени не нужен */
   }
 
-  .name-col {
-    font-size: 1.1rem;
+  .account-name {
     color: #fff;
-    padding-bottom: 10px !important;
+    font-weight: 500;
+    font-size: 0.95rem;
+    line-height: 1.4;
+    word-break: break-all; /* Жесткий перенос символов для длинных email */
+  }
+
+  .col-activity {
+    grid-area: activity;
+  }
+
+  .col-stats {
+    grid-area: stats;
+  }
+
+  .col-actions {
+    grid-area: actions;
+    margin-top: 8px;
+    align-items: stretch !important; /* ВАЖНО: растягивает кнопку на все 100% ширины */
+  }
+
+  .col-actions::before {
+    display: none;
   }
 
   .delete-btn {
     width: 100%;
-    text-align: center;
-    border-color: #333;
+    padding: 12px;
+    border: 1px solid #333;
+    background: #1e1e1e;
+    box-sizing: border-box; /* Чтобы паддинги не ломали ширину */
   }
 }
 </style>
