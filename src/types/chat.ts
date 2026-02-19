@@ -21,7 +21,8 @@ export interface Message {
     html?: string;
     timestamp: number;
     attachments?: Attachment[];
-    branchedTo?: string[];     // <--- ДОБАВЛЕНО: массив ID сессий, созданных из этого сообщения
+    branchedTo?: string[];
+    generationTime?: number;   // <--- ДОБАВЛЕНО: время генерации в миллисекундах
 }
 
 export interface ChatSession {

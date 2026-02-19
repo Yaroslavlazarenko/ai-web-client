@@ -18,6 +18,9 @@ export const useChatStore = defineStore('chat', () => {
     const totalSessionTokens = ref(0);
     const promptTokens = ref(0);
 
+    const generationElapsedTime = ref(0);
+    let generationTimer: ReturnType<typeof setInterval> | null = null;
+
     // --- Геттеры ---
     const currentSession = computed(() => sessionStore.currentSession);
     const messages = computed(() => currentSession.value?.messages || []);
@@ -162,6 +165,14 @@ export const useChatStore = defineStore('chat', () => {
         generatingSessionId.value = targetSessionId;
         activeGenerationId.value = currentRunId;
 
+        // 1. Засекаем время и запускаем живой таймер
+        const startTime = Date.now();
+        generationElapsedTime.value = 0;
+        if (generationTimer) clearInterval(generationTimer);
+        generationTimer = setInterval(() => {
+            generationElapsedTime.value = Date.now() - startTime;
+        }, 100);
+
         try {
             const result = await generateResponse(
                 auth.apiKey, auth.baseUrl, session.messages,
@@ -170,20 +181,22 @@ export const useChatStore = defineStore('chat', () => {
 
             if (activeGenerationId.value !== currentRunId) return;
 
+            const endTime = Date.now();
+            const generationDuration = endTime - startTime;
+
             session.messages.push({
                 id: crypto.randomUUID(), role: 'model',
                 text: result.text, thought: result.thought, thoughtSignature: result.thoughtSignature,
                 html: renderMarkdown(result.text),
                 thoughtHtml: result.thought ? renderMarkdown(result.thought) : undefined,
-                timestamp: Date.now()
+                timestamp: Date.now(),
+                generationTime: generationDuration
             });
 
             sessionStore.touchSession(targetSessionId);
 
-            // --- СОХРАНЕНИЕ ТОКЕНОВ ИЗ ОТВЕТА ---
             if (result.usage) {
                 totalSessionTokens.value = result.usage.totalTokens;
-                // Сохраняем в Persistent Store
                 sessionStore.updateSessionTokenCount(targetSessionId, result.usage.totalTokens);
             } else {
                 updateSessionTokens();
@@ -199,6 +212,11 @@ export const useChatStore = defineStore('chat', () => {
             if (activeGenerationId.value === currentRunId) {
                 generatingSessionId.value = null;
                 activeGenerationId.value = null;
+                // Очищаем таймер при завершении
+                if (generationTimer) {
+                    clearInterval(generationTimer);
+                    generationTimer = null;
+                }
             }
         }
     }
@@ -206,7 +224,12 @@ export const useChatStore = defineStore('chat', () => {
     function stopGeneration() {
         activeGenerationId.value = null;
         generatingSessionId.value = null;
+        if (generationTimer) {
+            clearInterval(generationTimer);
+            generationTimer = null;
+        }
     }
+
 
     async function retry(messageId: string) {
         if (!currentSession.value || isGenerating.value) return;
@@ -309,7 +332,7 @@ export const useChatStore = defineStore('chat', () => {
         retryLastMessage,
         updatePromptTokens,  updateSessionTokens,
         editMessage, deleteMessage, clearChat, updateAttachment, deleteAttachment,
-        branchChat,
+        branchChat, generationElapsedTime,
         createNewChat: () => sessionStore.createSession(config.selectedModelId, config.systemPrompt),
         saveDraft: sessionStore.saveDraft,
         switchSession: sessionStore.switchSession,

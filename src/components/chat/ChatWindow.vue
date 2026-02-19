@@ -196,6 +196,9 @@ onUnmounted(() => {
         <div class="loading-content">
           <div class="typing-dots"><span></span><span></span><span></span></div>
           <span class="loading-text">Gemini is typing...</span>
+
+          <!-- ДОБАВЛЕНО: Живой таймер -->
+          <span class="live-timer">{{ (chat.generationElapsedTime / 1000).toFixed(1) }}s</span>
         </div>
       </div>
 
@@ -244,6 +247,15 @@ onUnmounted(() => {
 
 :deep(.message-wrapper) {
   scroll-margin-top: 80px; /* Запас под шапку */
+}
+
+.live-timer {
+  font-size: 0.8rem;
+  color: var(--accent-color); /* Используем наш бардовый цвет */
+  font-family: 'Fira Code', 'Cascadia Code', monospace;
+  font-weight: 600;
+  margin-left: 8px;
+  font-variant-numeric: tabular-nums; /* Чтобы цифры не прыгали по ширине */
 }
 
 /* --- СТИЛИ КНОПКИ СКРОЛЛА --- */

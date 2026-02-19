@@ -64,8 +64,13 @@ const goToSession = (sessionId: string) => {
       <MessageAvatar :role="message.role" />
 
       <div class="text-block">
-        <div class="header-row"><span class="role-name">{{ message.role === 'user' ? 'You' : 'Gemini' }}</span></div>
-
+        <div class="header-row">
+          <span class="role-name">{{ message.role === 'user' ? 'You' : 'Gemini' }}</span>
+          <!-- Бекап времени генерации (только для модели) -->
+          <span v-if="message.role === 'model' && message.generationTime" class="generation-time">
+              {{ (message.generationTime / 1000).toFixed(1) }}s
+            </span>
+        </div>
         <div class="sticky-actions-container">
           <MessageActions
               :message-id="message.id" :text="message.text"
@@ -178,6 +183,21 @@ const goToSession = (sessionId: string) => {
 
 .branch-link svg {
   opacity: 0.7;
+}
+
+.generation-time {
+  font-size: 0.7rem;
+  color: #666;
+  margin-left: 8px;
+  font-weight: 500;
+  font-family: 'Fira Code', monospace; /* Моноширинный шрифт для красивых цифр */
+}
+
+/* Декоративная точка перед временем */
+.generation-time::before {
+  content: '·';
+  margin-right: 8px;
+  color: #555;
 }
 
 .branch-link:hover {
