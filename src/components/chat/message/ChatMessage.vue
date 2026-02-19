@@ -18,26 +18,29 @@ const isEditing = ref(false);
 const viewingFile = ref<Attachment | null>(null);
 const fullScreenImage = ref<Attachment | null>(null);
 const editingFileId = ref<string | null>(null);
+const currentEditText = ref('');
 
 const currentEditingFile = computed(() => props.message.attachments?.find(a => a.id === editingFileId.value));
 
 // Логика начала редактирования со скроллом
 const handleStartEdit = async () => {
   if (chat.isGenerating) return;
+
+  currentEditText.value = props.message.text; // Копируем текущий текст в форму
   isEditing.value = true;
+
   await nextTick();
-  // Находим элемент сообщения и плавно скроллим к нему
   const el = document.querySelector(`[data-message-id="${props.message.id}"]`);
   el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
 
-const handleSaveMessage = (newText: string) => {
-  chat.editMessage(props.message.id, newText);
+const handleSaveMessage = () => {
+  chat.editMessage(props.message.id, currentEditText.value);
   isEditing.value = false;
 };
 
-const handleSaveAndRegenerate = (newText: string) => {
-  chat.editMessage(props.message.id, newText);
+const handleSaveAndRegenerate = () => {
+  chat.editMessage(props.message.id, currentEditText.value);
   chat.retry(props.message.id);
   isEditing.value = false;
 };
@@ -76,14 +79,14 @@ const goToSession = (sessionId: string) => {
               :message-id="message.id" :text="message.text"
               :is-editing="isEditing" :is-generating="chat.isGenerating"
               @edit="handleStartEdit"
-              @simple-save="isEditing = false"
+              @simple-save="handleSaveMessage"
               @branch="chat.branchChat(message.id)"
-          /><!-- ^^^ ДОБАВЛЕНО @branch -->
+          />
         </div>
 
         <MessageEditForm
             v-if="isEditing"
-            :initial-text="message.text"
+            v-model="currentEditText"
             @save="handleSaveMessage"
             @save-regenerate="handleSaveAndRegenerate"
             @cancel="isEditing = false"

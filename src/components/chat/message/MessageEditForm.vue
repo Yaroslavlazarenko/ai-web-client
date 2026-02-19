@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { ref, onMounted, nextTick } from 'vue';
+import { ref, onMounted, nextTick, watch } from 'vue';
 
-const props = defineProps<{ initialText: string }>();
-const emit = defineEmits(['save', 'saveRegenerate', 'cancel']);
+// Заменяем initialText на стандартный modelValue
+const props = defineProps<{ modelValue: string }>();
+const emit = defineEmits(['update:modelValue', 'save', 'saveRegenerate', 'cancel']);
 
-const text = ref(props.initialText);
+const text = ref(props.modelValue);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
+
+// Синхронизируем текст с родителем при каждом нажатии клавиши
+watch(text, (val) => {
+  emit('update:modelValue', val);
+});
 
 const adjustHeight = () => {
   if (!textareaRef.value) return;
@@ -25,10 +31,10 @@ const onKeydown = (e: KeyboardEvent) => {
   if (e.key === 'Enter') {
     if (e.altKey) {
       e.preventDefault();
-      emit('save', text.value);
+      emit('save'); // Теперь текст передавать не нужно, он уже в родителе
     } else if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
-      emit('saveRegenerate', text.value);
+      emit('saveRegenerate');
     }
   }
 };
@@ -51,6 +57,7 @@ const onKeydown = (e: KeyboardEvent) => {
 </template>
 
 <style scoped>
+/* Стили остаются без изменений */
 .edit-container { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .edit-textarea {
   width: 100%;

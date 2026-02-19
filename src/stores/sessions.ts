@@ -33,7 +33,10 @@ export const useSessionStore = defineStore('sessions', () => {
         // 3. Загружаем данные из быстрой и безлимитной IndexedDB
         const savedSessions = await db.get<ChatSession[]>(DB_SESSIONS_KEY);
         if (savedSessions && Array.isArray(savedSessions)) {
-            sessions.value = savedSessions.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+            sessions.value = savedSessions.map(session => ({
+                ...session,
+                tokenCount: session.tokenCount || 0
+            })).sort((a, b) => b.lastMessageAt - a.lastMessageAt);
         } else {
             sessions.value = [];
         }

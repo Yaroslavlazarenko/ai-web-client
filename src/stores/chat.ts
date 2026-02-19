@@ -296,14 +296,17 @@ export const useChatStore = defineStore('chat', () => {
 
 
     // --- Синхронизация ---
-    watch(() => sessionStore.currentSessionId, (newId) => {
+    watch([() => sessionStore.currentSessionId, () => sessionStore.isLoaded], ([newId, isLoaded]) => {
+
+        // Ждем, пока огромная база IndexedDB полностью прочитается с диска
+        if (!isLoaded) return;
+
         if (newId && currentSession.value) {
             config.selectedModelId = currentSession.value.model || '';
             config.systemPrompt = currentSession.value.systemInstruction || '';
 
-            // ВАЖНО: Берем токены из сохраненного состояния, НЕ вызываем API
+            // Теперь чат гарантированно существует в ОЗУ, безопасно берем токены
             totalSessionTokens.value = currentSession.value.tokenCount || 0;
-
         } else {
             totalSessionTokens.value = 0;
         }
