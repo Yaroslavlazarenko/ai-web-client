@@ -19,14 +19,24 @@ const md = new MarkdownIt({
     typographer: true,
     // Настройка подсветки синтаксиса
     highlight: (str: string, lang: string): string => {
-        if (lang && hljs.getLanguage(lang)) {
+        // --- ИЗМЕНЕНИЕ НАЧАЛО ---
+        // Если модель вернула ```vue, говорим хайлайтеру использовать режим xml (HTML),
+        // так как он идеально подходит для подсветки .vue файлов (<template>, <script>, <style>)
+        let languageToUse = lang;
+        if (lang === 'vue') {
+            languageToUse = 'xml';
+        }
+
+        if (languageToUse && hljs.getLanguage(languageToUse)) {
             try {
-                // Используем API v11: { language: lang }
-                const highlighted = hljs.highlight(str, { language: lang, ignoreIllegals: true }).value;
+                // Используем API v11: { language: languageToUse }
+                const highlighted = hljs.highlight(str, { language: languageToUse, ignoreIllegals: true }).value;
                 // Класс hljs важен для применения стилей темы
                 return `<pre class="hljs"><code>${highlighted}</code></pre>`;
             } catch (__) { /* Игнорируем ошибки */ }
         }
+        // --- ИЗМЕНЕНИЕ КОНЕЦ ---
+
         // Фолбек без подсветки
         return `<pre class="hljs"><code>${md.utils.escapeHtml(str)}</code></pre>`;
     }
