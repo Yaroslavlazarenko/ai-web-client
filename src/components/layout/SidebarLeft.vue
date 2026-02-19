@@ -63,6 +63,30 @@ const updateStorageStats = async () => {
   }
 };
 
+const handleClearChats = () => {
+  if (chat.sessions.length === 0) return;
+
+  if (confirm('Are you sure you want to delete ALL chats? This action cannot be undone.')) {
+    // Собираем все ID и удаляем их (стор сам обновит базу данных IndexedDB)
+    const ids = chat.sessions.map(s => s.id);
+    ids.forEach(id => chat.deleteSession(id));
+
+    // Принудительно обновляем статистику в интерфейсе
+    updateStorageStats();
+
+    // Возвращаемся на главную, если были в настройках
+    if (route.name !== 'chat') router.push({ name: 'chat' });
+    if (window.innerWidth < 768) ui.closeAll();
+  }
+};
+
+const handleClearConfig = () => {
+  if (confirm('Reset ALL settings? This will wipe your API key, prompts, and UI preferences, then reload the page.')) {
+    // auth.logout() уже написан так, что он полностью очищает localStorage и делает reload
+    auth.logout();
+  }
+};
+
 let statsInterval: ReturnType<typeof setInterval> | null = null;
 
 onMounted(() => {
@@ -204,7 +228,20 @@ const handleDeleteClick = (e: Event, id: string) => {
       <div class="storage-item">
         <div class="storage-header">
           <span class="storage-label">Database (Chats)</span>
-          <span class="storage-value">{{ formatBytes(dbUsage.used) }} / {{ dbUsage.total ? formatBytes(dbUsage.total) : '∞' }}</span>
+          <div class="storage-actions">
+            <span class="storage-value">{{ formatBytes(dbUsage.used) }} / {{ dbUsage.total ? formatBytes(dbUsage.total) : '∞' }}</span>
+            <button
+                class="clear-storage-btn"
+                @click="handleClearChats"
+                :disabled="chat.sessions.length === 0"
+                title="Delete all chats"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+            </button>
+          </div>
         </div>
         <div class="progress-bar">
           <div
@@ -219,7 +256,19 @@ const handleDeleteClick = (e: Event, id: string) => {
       <div class="storage-item">
         <div class="storage-header">
           <span class="storage-label">Local Store (Config)</span>
-          <span class="storage-value">{{ formatBytes(lsUsage.used) }} / 5 MB</span>
+          <div class="storage-actions">
+            <span class="storage-value">{{ formatBytes(lsUsage.used) }} / 5 MB</span>
+            <button
+                class="clear-storage-btn"
+                @click="handleClearConfig"
+                title="Reset all settings"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+            </button>
+          </div>
         </div>
         <div class="progress-bar">
           <div
@@ -266,6 +315,35 @@ const handleDeleteClick = (e: Event, id: string) => {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.storage-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.clear-storage-btn {
+  background: transparent;
+  border: none;
+  color: #666;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border-radius: 6px;
+  transition: all 0.2s ease;
+}
+
+.clear-storage-btn:hover:not(:disabled) {
+  color: #ff6b6b;
+  background: rgba(255, 107, 107, 0.1);
+}
+
+.clear-storage-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
 }
 
 .logo-wrapper img {
