@@ -5,22 +5,23 @@ export type AttachmentType = 'text-file' | 'image';
 export interface Attachment {
     id: string;
     name: string;
-    content: string; // Текст для файлов или Base64 строка (без префикса data:image/...)
+    content: string;
     type: AttachmentType;
-    mimeType?: string; // Например, 'image/jpeg'
-    url?: string;      // Локальный URL для превью (blob)
+    mimeType?: string;
+    url?: string;
 }
 
 export interface Message {
     id: string;
     role: Role;
     text: string;
-    thought?: string;          // Сырой текст мыслей
-    thoughtHtml?: string;      // Отрендеренный Markdown мыслей
-    thoughtSignature?: string; // Техническая подпись
-    html?: string;             // Отрендеренный Markdown основного ответа
+    thought?: string;
+    thoughtHtml?: string;
+    thoughtSignature?: string;
+    html?: string;
     timestamp: number;
     attachments?: Attachment[];
+    branchedTo?: string[];     // <--- ДОБАВЛЕНО: массив ID сессий, созданных из этого сообщения
 }
 
 export interface ChatSession {
@@ -32,9 +33,12 @@ export interface ChatSession {
     createdAt: number;
     lastMessageAt: number;
     lastScrollTop?: number;
-    tokenCount?: number; // <--- НОВОЕ ПОЛЕ
+    tokenCount?: number;
+    branchedFrom?: {           // <--- ДОБАВЛЕНО: инфа о том, откуда отпочковался этот чат
+        sessionId: string;
+        messageId: string;
+    };
 }
-
 
 export interface GeminiModel {
     name: string;

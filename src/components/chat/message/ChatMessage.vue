@@ -41,6 +41,21 @@ const handleSaveAndRegenerate = (newText: string) => {
   chat.retry(props.message.id);
   isEditing.value = false;
 };
+
+const isBranchedFromHere = computed(() => {
+  return chat.currentSession?.branchedFrom?.messageId === props.message.id;
+});
+
+// Получение названия сессии для красивого отображения в ссылке
+const getSessionTitle = (id: string) => {
+  const s = chat.sessions.find(session => session.id === id);
+  return s ? s.title : 'Unknown Chat';
+};
+
+// Функция перехода по ссылке
+const goToSession = (sessionId: string) => {
+  chat.switchSession(sessionId);
+};
 </script>
 
 <template>
@@ -57,7 +72,8 @@ const handleSaveAndRegenerate = (newText: string) => {
               :is-editing="isEditing" :is-generating="chat.isGenerating"
               @edit="handleStartEdit"
               @simple-save="isEditing = false"
-          />
+              @branch="chat.branchChat(message.id)"
+          /><!-- ^^^ ДОБАВЛЕНО @branch -->
         </div>
 
         <MessageEditForm
@@ -84,6 +100,32 @@ const handleSaveAndRegenerate = (newText: string) => {
                 @remove="id => chat.deleteAttachment(message.id, id)"
             />
           </div>
+
+          <div v-if="isBranchedFromHere || (message.branchedTo && message.branchedTo.length > 0)" class="branch-links-container">
+
+            <!-- Ссылка НАЗАД (в старый чат) -->
+            <button
+                v-if="isBranchedFromHere"
+                class="branch-link link-back"
+                @click="goToSession(chat.currentSession!.branchedFrom!.sessionId)"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+              Branched from: {{ getSessionTitle(chat.currentSession!.branchedFrom!.sessionId) }}
+            </button>
+
+            <!-- Ссылки ВПЕРЕД (в новые чаты) -->
+            <template v-if="message.branchedTo?.length">
+              <button
+                  v-for="branchId in message.branchedTo"
+                  :key="branchId"
+                  class="branch-link link-forward"
+                  @click="goToSession(branchId)"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+                View branch: {{ getSessionTitle(branchId) }}
+              </button>
+            </template>
+          </div>
         </div>
       </div>
     </div>
@@ -108,6 +150,57 @@ const handleSaveAndRegenerate = (newText: string) => {
 </template>
 
 <style scoped>
+
+.branch-links-container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+}
+
+.branch-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 6px 12px;
+  border-radius: 8px;
+  color: #aaa;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.branch-link svg {
+  opacity: 0.7;
+}
+
+.branch-link:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.link-back {
+  border-color: rgba(79, 172, 254, 0.2);
+  color: #4facfe;
+}
+.link-back:hover {
+  background: rgba(79, 172, 254, 0.1);
+}
+
+.link-forward {
+  border-color: rgba(156, 39, 176, 0.3);
+  color: #ce93d8;
+}
+.link-forward:hover {
+  background: rgba(156, 39, 176, 0.15);
+}
+
 .message-wrapper { width: 100%; display: flex; justify-content: center; padding: 24px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.03); scroll-margin-top: 60px; transition: background 0.3s; }
 .message-wrapper.user { background: rgba(255, 255, 255, 0.02); }
 .message-content { width: 100%; max-width: 800px; display: flex; gap: 20px; padding: 0 20px; position: relative; }

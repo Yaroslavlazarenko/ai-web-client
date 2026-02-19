@@ -51,6 +51,56 @@ export const useChatStore = defineStore('chat', () => {
         }
     }
 
+    function branchChat(messageId: string) {
+        if (!currentSession.value) return;
+
+        // 1. СОХРАНЯЕМ данные СТАРОГО чата до того, как создадим новый!
+        const oldSessionId = currentSession.value.id;
+        const oldSessionTitle = currentSession.value.title;
+        const oldModel = currentSession.value.model || config.selectedModelId;
+        const oldSystem = currentSession.value.systemInstruction || config.systemPrompt;
+
+        const currentIndex = currentSession.value.messages.findIndex(m => m.id === messageId);
+        if (currentIndex === -1) return;
+
+        // 2. Копируем историю ДО этого сообщения включительно
+        const historyToCopy = JSON.parse(JSON.stringify(currentSession.value.messages.slice(0, currentIndex + 1)));
+
+        // Очищаем поле branchedTo у скопированного сообщения в НОВОМ чате
+        // (чтобы новый чат не наследовал чужие ветки, если они уже были)
+        delete historyToCopy[historyToCopy.length - 1].branchedTo;
+
+        // 3. Создаем новую сессию (ВНИМАНИЕ: здесь currentSession переключится на новую!)
+        const newSessionId = sessionStore.createSession(oldModel, oldSystem);
+
+        const newSession = sessionStore.sessions.find(s => s.id === newSessionId);
+        if (!newSession) return;
+
+        // 4. Настраиваем новую сессию
+        newSession.messages = historyToCopy;
+        newSession.title = oldSessionTitle + ' (Branch)';
+        newSession.branchedFrom = {
+            sessionId: oldSessionId, // Используем сохраненный ID старого чата
+            messageId: messageId
+        };
+
+        // 5. В СТАРОМ чате помечаем, что от этого сообщения создана ветка
+        // Ищем старую сессию напрямую через массив, так как currentSession уже указывает на новую
+        const oldSession = sessionStore.sessions.find(s => s.id === oldSessionId);
+        if (oldSession) {
+            const oldMessage = oldSession.messages.find(m => m.id === messageId);
+            if (oldMessage) {
+                if (!oldMessage.branchedTo) {
+                    oldMessage.branchedTo = [];
+                }
+                oldMessage.branchedTo.push(newSessionId);
+            }
+        }
+
+        // 6. Пересчитываем токены для новой сессии
+        updateSessionTokens();
+    }
+
     async function updatePromptTokens(text: string, attachments: Attachment[]) {
         if (!auth.apiKey || !config.selectedModelId) return;
         if (!text.trim() && attachments.length === 0) {
@@ -247,6 +297,7 @@ export const useChatStore = defineStore('chat', () => {
         generatingSessionId, promptTokens, messages, currentSession, isGenerating, totalSessionTokens,
         sendMessage, stopGeneration, retry, updatePromptTokens, updateSessionTokens,
         editMessage, deleteMessage, clearChat, updateAttachment, deleteAttachment,
+        branchChat,
         createNewChat: () => sessionStore.createSession(config.selectedModelId, config.systemPrompt),
         switchSession: sessionStore.switchSession,
         deleteSession: sessionStore.deleteSession,
