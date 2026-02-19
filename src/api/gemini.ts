@@ -19,9 +19,11 @@ export async function countTokens(
 
     const ai = getClient(apiKey, baseUrl);
 
+    // ... (код сбора contents из history такой же, как был) ...
     const contents = history
         .filter(m => m.role !== 'error')
         .map(m => {
+            // ... (логика маппинга) ...
             const parts: any[] = [{ text: m.text }];
             if (m.attachments) {
                 m.attachments.forEach(att => {
@@ -35,7 +37,9 @@ export async function countTokens(
             return { role: m.role === 'user' ? 'user' : 'model', parts };
         });
 
+    // ... (код добавления текущего ввода такой же) ...
     if (currentUserText || currentUserAttachments?.length) {
+        // ... (логика userParts) ...
         const userParts: any[] = [{ text: currentUserText || '' }];
         if (currentUserAttachments) {
             currentUserAttachments.forEach(att => {
@@ -49,6 +53,12 @@ export async function countTokens(
         contents.push({ role: 'user', parts: userParts });
     }
 
+    // --- ВАЖНОЕ ИСПРАВЛЕНИЕ ---
+    // Если контента нет вообще (пустой чат и пустой инпут), не шлем запрос
+    if (contents.length === 0) {
+        return 0;
+    }
+
     try {
         const response = await ai.models.countTokens({
             model: modelName,
@@ -56,7 +66,8 @@ export async function countTokens(
         });
         return response.totalTokens || 0;
     } catch (error) {
-        console.error("Gemini countTokens Error:", error);
+        // Тихо подавляем ошибку подсчета, возвращаем 0
+        console.warn("Gemini countTokens Warning:", error);
         return 0;
     }
 }

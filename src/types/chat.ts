@@ -31,8 +31,10 @@ export interface ChatSession {
     systemInstruction?: string;
     createdAt: number;
     lastMessageAt: number;
-    lastScrollTop?: number; // <--- Новое поле
+    lastScrollTop?: number;
+    tokenCount?: number; // <--- НОВОЕ ПОЛЕ
 }
+
 
 export interface GeminiModel {
     name: string;

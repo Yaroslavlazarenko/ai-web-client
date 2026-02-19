@@ -9,7 +9,7 @@ export const useSessionStore = defineStore('sessions', () => {
     const sessions = ref<ChatSession[]>([]);
     const currentSessionId = ref<string | null>(localStorage.getItem(LS_CURRENT_ID_KEY));
 
-    // --- Инициализация (Загрузка из LocalStorage) ---
+    // --- Инициализация ---
     const savedSessions = localStorage.getItem(LS_SESSIONS_KEY);
     if (savedSessions) {
         try {
@@ -27,7 +27,7 @@ export const useSessionStore = defineStore('sessions', () => {
         sessions.value.find(s => s.id === currentSessionId.value) || null
     );
 
-    // --- Действия (Actions) ---
+    // --- Действия ---
     function createSession(initialModel: string, systemInstruction: string): string {
         const newSession: ChatSession = {
             id: crypto.randomUUID(),
@@ -36,11 +36,20 @@ export const useSessionStore = defineStore('sessions', () => {
             model: initialModel,
             systemInstruction,
             createdAt: Date.now(),
-            lastMessageAt: Date.now()
+            lastMessageAt: Date.now(),
+            tokenCount: 0 // <--- Инициализация
         };
         sessions.value.unshift(newSession);
         currentSessionId.value = newSession.id;
         return newSession.id;
+    }
+
+    // Новая функция для обновления токенов без передергивания всего массива
+    function updateSessionTokenCount(sessionId: string, count: number) {
+        const session = sessions.value.find(s => s.id === sessionId);
+        if (session) {
+            session.tokenCount = count;
+        }
     }
 
     function switchSession(id: string) {
@@ -89,7 +98,7 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
-    // --- Watchers (Автосохранение) ---
+    // --- Watchers ---
     watch(sessions, (newSessions) => {
         localStorage.setItem(LS_SESSIONS_KEY, JSON.stringify(newSessions));
     }, { deep: true });
@@ -102,6 +111,7 @@ export const useSessionStore = defineStore('sessions', () => {
     return {
         sessions, currentSessionId, currentSession,
         createSession, switchSession, deleteSession, touchSession,
-        saveSessionScroll, nextSession, prevSession
+        saveSessionScroll, nextSession, prevSession,
+        updateSessionTokenCount // <--- Экспорт
     };
 });

@@ -26,28 +26,38 @@ export const useChatStore = defineStore('chat', () => {
     );
 
     // --- Логика токенов ---
-    // Оставляем этот метод только для случаев смены чата или удаления сообщений вручную,
-    // но НЕ вызываем его после генерации.
-    async function updateSessionTokens() {
+    async function updateSessionTokens(force = false) {
         if (!currentSession.value || !auth.apiKey || !config.selectedModelId) {
             totalSessionTokens.value = 0; return;
         }
+
+        // Если сообщений нет — токенов 0, запрос не делаем
+        if (currentSession.value.messages.length === 0) {
+            totalSessionTokens.value = 0;
+            sessionStore.updateSessionTokenCount(currentSession.value.id, 0);
+            return;
+        }
+
         try {
-            totalSessionTokens.value = await countTokens(
+            const tokens = await countTokens(
                 auth.apiKey, auth.baseUrl, config.selectedModelId, currentSession.value.messages
             );
+            totalSessionTokens.value = tokens;
+            // Сохраняем в сессию
+            sessionStore.updateSessionTokenCount(currentSession.value.id, tokens);
         } catch (e) {
-            totalSessionTokens.value = 0;
+            // При ошибке не сбрасываем в 0, оставляем старое значение
+            console.warn('Token count failed', e);
         }
     }
 
-    // Этот метод нужен для "ChatInput" (отображение токенов во время набора текста),
-    // его можно оставить, так как он считает только превью.
     async function updatePromptTokens(text: string, attachments: Attachment[]) {
         if (!auth.apiKey || !config.selectedModelId) return;
         if (!text.trim() && attachments.length === 0) {
             promptTokens.value = 0; return;
         }
+        // Защита: если чат новый и пустой, токенов истории 0, считаем только инпут
+        // Сам countTokens внутри api/gemini.ts теперь защищен от пустого массива.
         promptTokens.value = await countTokens(
             auth.apiKey, auth.baseUrl, config.selectedModelId, [], text, attachments
         );
@@ -57,11 +67,17 @@ export const useChatStore = defineStore('chat', () => {
     async function sendMessage(text: string, attachments?: Attachment[]) {
         if ((!text.trim() && (!attachments || attachments.length === 0)) || isGenerating.value) return;
 
-        if (!sessionStore.currentSessionId) {
-            sessionStore.createSession(config.selectedModelId, config.systemPrompt);
+        let targetSessionId = sessionStore.currentSessionId;
+
+        // 1. ЯВНО создаем сессию, если её нет (на главной странице)
+        if (!targetSessionId) {
+            targetSessionId = sessionStore.createSession(config.selectedModelId, config.systemPrompt);
         }
 
-        const session = currentSession.value!;
+        // 2. Получаем сессию по ID (гарантировано существует)
+        const session = sessionStore.sessions.find(s => s.id === targetSessionId);
+        if (!session) return; // Should not happen
+
         if (session.messages.length === 0) {
             const titleText = text || (attachments ? attachments[0].name : 'New Chat');
             session.title = titleText.length > 30 ? titleText.substring(0, 30) + '...' : titleText;
@@ -73,8 +89,6 @@ export const useChatStore = defineStore('chat', () => {
 
         config.recordModelUsage(session.model || config.selectedModelId);
         sessionStore.touchSession(session.id);
-
-        // Сбрасываем токены промпта, так как сообщение ушло
         promptTokens.value = 0;
 
         await _executeAI(session.id);
@@ -106,12 +120,12 @@ export const useChatStore = defineStore('chat', () => {
 
             sessionStore.touchSession(targetSessionId);
 
-            // --- ОБНОВЛЕНИЕ ТОКЕНОВ ИЗ ОТВЕТА ---
+            // --- СОХРАНЕНИЕ ТОКЕНОВ ИЗ ОТВЕТА ---
             if (result.usage) {
-                // Берем готовые значения из ответа API
                 totalSessionTokens.value = result.usage.totalTokens;
+                // Сохраняем в Persistent Store
+                sessionStore.updateSessionTokenCount(targetSessionId, result.usage.totalTokens);
             } else {
-                // Фоллбэк, если вдруг usage не пришел (хотя должен)
                 updateSessionTokens();
             }
 
@@ -145,7 +159,6 @@ export const useChatStore = defineStore('chat', () => {
         config.recordModelUsage(currentSession.value.model || config.selectedModelId);
         sessionStore.touchSession(currentSession.value.id);
 
-        // Перед ретраем токены можно не пересчитывать, они обновятся при получении ответа
         await _executeAI(currentSession.value.id);
     }
 
@@ -156,7 +169,7 @@ export const useChatStore = defineStore('chat', () => {
             msg.text = newText;
             if (clearAttachments) msg.attachments = [];
             if (msg.role === 'model') msg.html = renderMarkdown(newText);
-            // Тут оставляем обновление, так как редактирование происходит вручную без запроса к API
+            // При ручном редактировании придется пересчитать
             updateSessionTokens();
         }
     }
@@ -166,7 +179,7 @@ export const useChatStore = defineStore('chat', () => {
         const idx = currentSession.value.messages.findIndex(m => m.id === messageId);
         if (idx !== -1) {
             currentSession.value.messages.splice(idx, 1);
-            // Тут тоже оставляем
+            // При удалении пересчитываем
             updateSessionTokens();
         }
     }
@@ -176,10 +189,11 @@ export const useChatStore = defineStore('chat', () => {
             currentSession.value.messages = [];
             currentSession.value.title = 'New Chat';
             totalSessionTokens.value = 0;
+            sessionStore.updateSessionTokenCount(currentSession.value.id, 0);
         }
     }
 
-    // --- Вложения ---
+    // ... (методы attachment update/delete такие же, вызывают updateSessionTokens) ...
     async function updateAttachment(messageId: string, attachmentId: string, newContent: string) {
         const msg = currentSession.value?.messages.find(m => m.id === messageId);
         const att = msg?.attachments?.find(a => a.id === attachmentId);
@@ -197,22 +211,27 @@ export const useChatStore = defineStore('chat', () => {
         }
     }
 
+
     // --- Синхронизация ---
     watch(() => sessionStore.currentSessionId, (newId) => {
         if (newId && currentSession.value) {
             config.selectedModelId = currentSession.value.model || '';
             config.systemPrompt = currentSession.value.systemInstruction || '';
-            // При смене чата обновляем один раз
-            updateSessionTokens();
+
+            // ВАЖНО: Берем токены из сохраненного состояния, НЕ вызываем API
+            totalSessionTokens.value = currentSession.value.tokenCount || 0;
+
         } else {
             totalSessionTokens.value = 0;
         }
     }, { immediate: true });
 
+    // (Остальные вотчеры config... без изменений)
     watch(() => config.selectedModelId, (newModel) => {
         if (currentSession.value && newModel && currentSession.value.model !== newModel) {
             currentSession.value.model = newModel;
-            updateSessionTokens();
+            // Тут можно не пересчитывать токены сразу, они обновятся при следующем сообщении
+            // Или можно оставить updateSessionTokens() если очень нужна точность (разные модели по разному считают)
         }
     });
 
