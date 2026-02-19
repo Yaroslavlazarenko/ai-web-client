@@ -8,6 +8,9 @@ import ChatInput from '../chat/input/ChatInput.vue';
 const chat = useChatStore();
 const config = useConfigStore();
 const ui = useUIStore(); // <--- Инит
+
+// Функция для форматирования токенов (разделение тысяч пробелами)
+const formatTokens = (num: number) => num.toLocaleString('en-US')
 </script>
 
 <template>
@@ -38,11 +41,11 @@ const ui = useUIStore(); // <--- Инит
             <path d="M21 3v5h-5"/>
           </svg>
           <span class="token-label">Tokens:</span>
-          <span class="token-value">{{ chat.totalSessionTokens }}</span>
+          <span class="token-value">{{ formatTokens(chat.totalSessionTokens) }}</span>
 
           <!-- Если в инпуте что-то есть, можно показать "будущие" токены (+N) -->
           <span v-if="chat.promptTokens > 0" class="token-plus">
-            +{{ chat.promptTokens }}
+            +{{ formatTokens(chat.promptTokens) }}
           </span>
         </div>
       </div>
