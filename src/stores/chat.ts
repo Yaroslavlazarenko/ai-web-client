@@ -311,6 +311,7 @@ export const useChatStore = defineStore('chat', () => {
         editMessage, deleteMessage, clearChat, updateAttachment, deleteAttachment,
         branchChat,
         createNewChat: () => sessionStore.createSession(config.selectedModelId, config.systemPrompt),
+        saveDraft: sessionStore.saveDraft,
         switchSession: sessionStore.switchSession,
         deleteSession: sessionStore.deleteSession,
         nextSession: sessionStore.nextSession,

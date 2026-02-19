@@ -34,10 +34,12 @@ export interface ChatSession {
     lastMessageAt: number;
     lastScrollTop?: number;
     tokenCount?: number;
-    branchedFrom?: {           // <--- ДОБАВЛЕНО: инфа о том, откуда отпочковался этот чат
+    branchedFrom?: {
         sessionId: string;
         messageId: string;
     };
+    draftText?: string;             // <--- ДОБАВЛЕНО
+    draftAttachments?: Attachment[]; // <--- ДОБАВЛЕНО
 }
 
 export interface GeminiModel {

@@ -125,12 +125,31 @@ const handleSend = () => {
 watch([text, attachments], () => {
   nextTick(adjustHeight);
 
+  // Сохраняем черновик в текущую сессию
+  if (chat.currentSessionId) {
+    chat.saveDraft(chat.currentSessionId, text.value, attachments.value);
+  }
+
   // Дебаунс обновления токенов в хедере
   if (debounceTimer.value) clearTimeout(debounceTimer.value);
   debounceTimer.value = setTimeout(() => {
     chat.updatePromptTokens(text.value, attachments.value);
   }, 1000);
 }, { deep: true });
+
+watch(() => chat.currentSessionId, (newId) => {
+  if (newId) {
+    const session = chat.sessions.find(s => s.id === newId);
+    if (session) {
+      text.value = session.draftText || '';
+      attachments.value = session.draftAttachments ? JSON.parse(JSON.stringify(session.draftAttachments)) : [];
+    }
+  } else {
+    text.value = '';
+    attachments.value = [];
+  }
+  nextTick(adjustHeight);
+}, { immediate: true });
 
 const onKeydown = (e: KeyboardEvent) => {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {

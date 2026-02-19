@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref, watch, computed } from 'vue';
-import type { ChatSession } from '../types/chat';
+import type { ChatSession, Attachment } from '../types/chat';
 
 const LS_SESSIONS_KEY = 'gemini_chat_sessions';
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
@@ -26,6 +26,15 @@ export const useSessionStore = defineStore('sessions', () => {
     const currentSession = computed(() =>
         sessions.value.find(s => s.id === currentSessionId.value) || null
     );
+
+    function saveDraft(sessionId: string, text: string, attachments: Attachment[]) {
+        const session = sessions.value.find(s => s.id === sessionId);
+        if (session) {
+            session.draftText = text;
+            // Делаем глубокую копию файлов, чтобы избежать конфликтов реактивности
+            session.draftAttachments = attachments.length > 0 ? JSON.parse(JSON.stringify(attachments)) : undefined;
+        }
+    }
 
     // --- Действия ---
     function createSession(initialModel: string, systemInstruction: string): string {
@@ -112,6 +121,6 @@ export const useSessionStore = defineStore('sessions', () => {
         sessions, currentSessionId, currentSession,
         createSession, switchSession, deleteSession, touchSession,
         saveSessionScroll, nextSession, prevSession,
-        updateSessionTokenCount // <--- Экспорт
+        updateSessionTokenCount, saveDraft // <--- Экспорт
     };
 });
