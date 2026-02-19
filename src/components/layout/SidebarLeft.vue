@@ -492,6 +492,20 @@ const handleDeleteClick = (e: Event, id: string) => {
   overflow: hidden;
 }
 
+.spinner-mini {
+  animation: spin 1s linear infinite;
+  transform-origin: center;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .progress-fill {
   height: 100%;
   border-radius: 4px;
