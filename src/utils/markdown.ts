@@ -17,21 +17,23 @@ const md = new MarkdownIt({
     html: true,
     linkify: true,
     typographer: true,
+    // Настройка подсветки синтаксиса
     highlight: (str: string, lang: string): string => {
         if (lang && hljs.getLanguage(lang)) {
             try {
-                return `<pre class="hljs"><code>${
-                    hljs.highlight(str, { language: lang, ignoreIllegals: true }).value
-                }</code></pre>`;
-            } catch (__) { /* Игнорируем ошибки подсветки */ }
+                // Используем API v11: { language: lang }
+                const highlighted = hljs.highlight(str, { language: lang, ignoreIllegals: true }).value;
+                // Класс hljs важен для применения стилей темы
+                return `<pre class="hljs"><code>${highlighted}</code></pre>`;
+            } catch (__) { /* Игнорируем ошибки */ }
         }
+        // Фолбек без подсветки
         return `<pre class="hljs"><code>${md.utils.escapeHtml(str)}</code></pre>`;
     }
 });
 
 /**
  * Подключение плагина LaTeX (texmath)
- * Используем режим 'dollars' ($...$ и $$...$$)
  */
 md.use(tm, {
     engine: katex,
@@ -46,7 +48,6 @@ md.use(tm, {
 
 /**
  * 1. Рендерер для блоков кода (fence)
- * Добавляет обертку с кнопкой копирования
  */
 const defaultFenceRender = md.renderer.rules.fence;
 md.renderer.rules.fence = (
@@ -59,8 +60,10 @@ md.renderer.rules.fence = (
     const token = tokens[idx];
     const code = token.content.trim();
     const info = token.info ? token.info.trim() : '';
+    // Берем первое слово как язык (js, python и т.д.)
     const langName = info.split(/\s+/g)[0] || 'text';
 
+    // Вызываем стандартный рендер, который теперь использует нашу функцию highlight выше
     const rendered = defaultFenceRender
         ? defaultFenceRender(tokens, idx, options, env, self)
         : md.utils.escapeHtml(code);

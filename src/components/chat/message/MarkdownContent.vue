@@ -120,7 +120,8 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 /* --- БЛОКИ КОДА (СИНТАКСИС) --- */
 :deep(.code-wrapper) {
   position: relative;
-  background: #0d1117;
+  /* Задаем основной фон блока здесь (темный, как в atom-one-dark) */
+  background: #282c34;
   border: 1px solid #30363d;
   border-radius: 12px;
   margin: 18px 0;
@@ -132,10 +133,9 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 :deep(.code-header) {
   display: flex;
   align-items: center;
-  /* Убираем лишнее центрирование, элементы идут по порядку */
   justify-content: flex-start;
-  gap: 12px; /* Расстояние между названием языка и кнопкой */
-  background: #161b22;
+  gap: 12px;
+  background: #21252b; /* Чуть темнее основного фона кода */
   padding: 8px 16px;
   border-bottom: 1px solid #30363d;
   position: sticky;
@@ -183,7 +183,12 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
   font-family: 'Fira Code', 'Cascadia Code', monospace;
   font-size: 0.9rem;
   line-height: 1.5;
+
+  /* ВАЖНО: Убираем фон, который ставит библиотека highlight.js,
+     чтобы он не перекрывал скругления .code-wrapper */
+  background: transparent !important;
 }
+
 
 /* --- LATEX (МАТЕМАТИКА) --- */
 /* Блочные формулы ($$ ... $$) */
