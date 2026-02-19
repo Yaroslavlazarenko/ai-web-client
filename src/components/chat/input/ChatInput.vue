@@ -129,7 +129,7 @@ watch([text, attachments], () => {
   if (debounceTimer.value) clearTimeout(debounceTimer.value);
   debounceTimer.value = setTimeout(() => {
     chat.updatePromptTokens(text.value, attachments.value);
-  }, 500);
+  }, 1000);
 }, { deep: true });
 
 const onKeydown = (e: KeyboardEvent) => {

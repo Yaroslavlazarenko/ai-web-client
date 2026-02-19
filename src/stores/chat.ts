@@ -14,11 +14,11 @@ export const useChatStore = defineStore('chat', () => {
 
     // --- Состояние ---
     const generatingSessionId = ref<string | null>(null);
-    const isStopRequested = ref(false);
+    const activeGenerationId = ref<string | null>(null);
     const totalSessionTokens = ref(0);
     const promptTokens = ref(0);
 
-    // --- Геттеры (проксируем из sessionStore) ---
+    // --- Геттеры ---
     const currentSession = computed(() => sessionStore.currentSession);
     const messages = computed(() => currentSession.value?.messages || []);
     const isGenerating = computed(() =>
@@ -26,6 +26,8 @@ export const useChatStore = defineStore('chat', () => {
     );
 
     // --- Логика токенов ---
+    // Оставляем этот метод только для случаев смены чата или удаления сообщений вручную,
+    // но НЕ вызываем его после генерации.
     async function updateSessionTokens() {
         if (!currentSession.value || !auth.apiKey || !config.selectedModelId) {
             totalSessionTokens.value = 0; return;
@@ -39,6 +41,8 @@ export const useChatStore = defineStore('chat', () => {
         }
     }
 
+    // Этот метод нужен для "ChatInput" (отображение токенов во время набора текста),
+    // его можно оставить, так как он считает только превью.
     async function updatePromptTokens(text: string, attachments: Attachment[]) {
         if (!auth.apiKey || !config.selectedModelId) return;
         if (!text.trim() && attachments.length === 0) {
@@ -69,6 +73,8 @@ export const useChatStore = defineStore('chat', () => {
 
         config.recordModelUsage(session.model || config.selectedModelId);
         sessionStore.touchSession(session.id);
+
+        // Сбрасываем токены промпта, так как сообщение ушло
         promptTokens.value = 0;
 
         await _executeAI(session.id);
@@ -78,8 +84,9 @@ export const useChatStore = defineStore('chat', () => {
         const session = sessionStore.sessions.find(s => s.id === targetSessionId);
         if (!session) return;
 
+        const currentRunId = crypto.randomUUID();
         generatingSessionId.value = targetSessionId;
-        isStopRequested.value = false;
+        activeGenerationId.value = currentRunId;
 
         try {
             const result = await generateResponse(
@@ -87,7 +94,7 @@ export const useChatStore = defineStore('chat', () => {
                 session.model || config.selectedModelId, session.systemInstruction || ''
             );
 
-            if (isStopRequested.value) return;
+            if (activeGenerationId.value !== currentRunId) return;
 
             session.messages.push({
                 id: crypto.randomUUID(), role: 'model',
@@ -98,25 +105,35 @@ export const useChatStore = defineStore('chat', () => {
             });
 
             sessionStore.touchSession(targetSessionId);
-            generatingSessionId.value = null; // Выключаем индикатор
-            updateSessionTokens(); // Обновляем токены в фоне
+
+            // --- ОБНОВЛЕНИЕ ТОКЕНОВ ИЗ ОТВЕТА ---
+            if (result.usage) {
+                // Берем готовые значения из ответа API
+                totalSessionTokens.value = result.usage.totalTokens;
+            } else {
+                // Фоллбэк, если вдруг usage не пришел (хотя должен)
+                updateSessionTokens();
+            }
+
         } catch (error: any) {
-            if (isStopRequested.value) return;
+            if (activeGenerationId.value !== currentRunId) return;
             session.messages.push({
                 id: crypto.randomUUID(), role: 'error',
                 text: `⚠️ Error: ${error.message}`, timestamp: Date.now()
             });
         } finally {
-            generatingSessionId.value = null;
+            if (activeGenerationId.value === currentRunId) {
+                generatingSessionId.value = null;
+                activeGenerationId.value = null;
+            }
         }
     }
 
     function stopGeneration() {
-        isStopRequested.value = true;
+        activeGenerationId.value = null;
         generatingSessionId.value = null;
     }
 
-    // --- Работа с сообщениями ---
     async function retry(messageId: string) {
         if (!currentSession.value || isGenerating.value) return;
         const idx = currentSession.value.messages.findIndex(m => m.id === messageId);
@@ -128,7 +145,7 @@ export const useChatStore = defineStore('chat', () => {
         config.recordModelUsage(currentSession.value.model || config.selectedModelId);
         sessionStore.touchSession(currentSession.value.id);
 
-        await updateSessionTokens();
+        // Перед ретраем токены можно не пересчитывать, они обновятся при получении ответа
         await _executeAI(currentSession.value.id);
     }
 
@@ -139,6 +156,7 @@ export const useChatStore = defineStore('chat', () => {
             msg.text = newText;
             if (clearAttachments) msg.attachments = [];
             if (msg.role === 'model') msg.html = renderMarkdown(newText);
+            // Тут оставляем обновление, так как редактирование происходит вручную без запроса к API
             updateSessionTokens();
         }
     }
@@ -148,6 +166,7 @@ export const useChatStore = defineStore('chat', () => {
         const idx = currentSession.value.messages.findIndex(m => m.id === messageId);
         if (idx !== -1) {
             currentSession.value.messages.splice(idx, 1);
+            // Тут тоже оставляем
             updateSessionTokens();
         }
     }
@@ -156,7 +175,7 @@ export const useChatStore = defineStore('chat', () => {
         if (currentSession.value) {
             currentSession.value.messages = [];
             currentSession.value.title = 'New Chat';
-            updateSessionTokens();
+            totalSessionTokens.value = 0;
         }
     }
 
@@ -178,11 +197,12 @@ export const useChatStore = defineStore('chat', () => {
         }
     }
 
-    // --- Синхронизация (Конфиг <-> Сессия) ---
+    // --- Синхронизация ---
     watch(() => sessionStore.currentSessionId, (newId) => {
         if (newId && currentSession.value) {
             config.selectedModelId = currentSession.value.model || '';
             config.systemPrompt = currentSession.value.systemInstruction || '';
+            // При смене чата обновляем один раз
             updateSessionTokens();
         } else {
             totalSessionTokens.value = 0;
@@ -203,18 +223,11 @@ export const useChatStore = defineStore('chat', () => {
     });
 
     return {
-        // Состояние (проксируем реактивность)
         sessions: computed(() => sessionStore.sessions),
         currentSessionId: computed(() => sessionStore.currentSessionId),
         generatingSessionId, promptTokens, messages, currentSession, isGenerating, totalSessionTokens,
-
-        // Actions (AI)
         sendMessage, stopGeneration, retry, updatePromptTokens, updateSessionTokens,
-
-        // Actions (Messages)
         editMessage, deleteMessage, clearChat, updateAttachment, deleteAttachment,
-
-        // Actions (Sessions - проксируем методы)
         createNewChat: () => sessionStore.createSession(config.selectedModelId, config.systemPrompt),
         switchSession: sessionStore.switchSession,
         deleteSession: sessionStore.deleteSession,

@@ -11,15 +11,14 @@ export async function countTokens(
     apiKey: string,
     baseUrl: string,
     modelName: string,
-    history: Message[], // Принимаем историю для подсчета всего контекста
-    currentUserText?: string, // Или только текущий текст пользователя
+    history: Message[],
+    currentUserText?: string,
     currentUserAttachments?: Attachment[]
 ): Promise<number> {
     if (!apiKey || !modelName) return 0;
 
     const ai = getClient(apiKey, baseUrl);
 
-    // Собираем контент для подсчета. Логика идентична generateResponse
     const contents = history
         .filter(m => m.role !== 'error')
         .map(m => {
@@ -36,7 +35,6 @@ export async function countTokens(
             return { role: m.role === 'user' ? 'user' : 'model', parts };
         });
 
-    // Добавляем текущий ввод пользователя, если он передан
     if (currentUserText || currentUserAttachments?.length) {
         const userParts: any[] = [{ text: currentUserText || '' }];
         if (currentUserAttachments) {
@@ -59,18 +57,14 @@ export async function countTokens(
         return response.totalTokens || 0;
     } catch (error) {
         console.error("Gemini countTokens Error:", error);
-        return 0; // Возвращаем 0 в случае ошибки
+        return 0;
     }
 }
 
-/**
- * Инициализация клиента согласно новым типам SDK
- */
 function getClient(apiKey: string, baseUrl: string): GoogleGenAI {
     if (!genAIInstance || currentApiKey !== apiKey || currentBaseUrl !== baseUrl) {
         genAIInstance = new GoogleGenAI({
             apiKey: apiKey,
-            // В новом SDK httpOptions принимает baseUrl напрямую
             httpOptions: baseUrl ? { baseUrl } : undefined
         });
         currentApiKey = apiKey;
@@ -79,24 +73,25 @@ function getClient(apiKey: string, baseUrl: string): GoogleGenAI {
     return genAIInstance;
 }
 
-/**
- * Генерация ответа: в новом SDK вызывается ai.models.generateContent
- */
+// Обновляем интерфейс возвращаемого значения
 export async function generateResponse(
     apiKey: string,
     baseUrl: string,
     history: Message[],
     modelName: string,
     systemInstruction?: string
-): Promise<{ text: string; thought?: string; thoughtSignature?: string }> {
+): Promise<{
+    text: string;
+    thought?: string;
+    thoughtSignature?: string;
+    usage?: { promptTokens: number; responseTokens: number; totalTokens: number } // <-- Новое поле
+}> {
     const ai = getClient(apiKey, baseUrl);
 
     const contents = history
         .filter(m => m.role !== 'error')
         .map(m => {
             const parts: any[] = [];
-
-            // Если была подпись, добавляем её в часть сообщения
             if (m.role === 'model' && m.thoughtSignature) {
                 parts.push({
                     text: m.text,
@@ -106,7 +101,6 @@ export async function generateResponse(
                 parts.push({ text: m.text });
             }
 
-            // Добавляем вложения
             if (m.attachments) {
                 m.attachments.forEach(att => {
                     if (att.type === 'image') {
@@ -121,7 +115,6 @@ export async function generateResponse(
         });
 
     try {
-        // ИСПРАВЛЕНО: Один аргумент-объект для предотвращения TS2554
         const response = await ai.models.generateContent({
             model: modelName,
             contents: contents,
@@ -137,46 +130,48 @@ export async function generateResponse(
         let signatureOutput = '';
 
         candidate?.content?.parts?.forEach(part => {
-            // 1. Извлекаем текст размышлений
             if ('thought' in part && part.thought) {
                 thoughtOutput += part.text;
             }
-            // 2. Извлекаем основной текст
             if ('text' in part && !part.thought) {
                 textOutput += part.text;
             }
-            // 3. Извлекаем подпись (thoughtSignature)
             if ('thoughtSignature' in part) {
                 signatureOutput = part.thoughtSignature as string;
             }
         });
 
+        // ИЗВЛЕКАЕМ СТАТИСТИКУ ИЗ ОТВЕТА
+        let usage = undefined;
+        if (response.usageMetadata) {
+            usage = {
+                promptTokens: response.usageMetadata.promptTokenCount || 0,
+                responseTokens: response.usageMetadata.candidatesTokenCount || 0,
+                totalTokens: response.usageMetadata.totalTokenCount || 0
+            };
+        }
+
         return {
             text: textOutput,
             thought: thoughtOutput,
-            thoughtSignature: signatureOutput
+            thoughtSignature: signatureOutput,
+            usage // <-- Возвращаем
         };
     } catch (error: any) {
         console.error("Gemini API Error:", error);
         throw error;
     }
 }
-/**
- * Получение списка моделей: используется ai.models.list
- */
+
 export async function fetchAvailableModels(apiKey: string, baseUrl: string): Promise<GeminiModel[]> {
     if (!apiKey) return [];
-
     const ai = getClient(apiKey, baseUrl);
 
     try {
-        // Метод list возвращает Pager, по которому можно итерироваться
         const pager = await ai.models.list();
         const models: GeminiModel[] = [];
 
-        // pager.page содержит массив моделей текущей страницы
         for (const model of pager.page) {
-            // Фильтруем модели, поддерживающие генерацию контента
             if (model.supportedActions?.includes('generateContent') && !model.name?.includes('embedding')) {
                 models.push({
                     name: model.name || '',
