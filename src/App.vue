@@ -5,10 +5,12 @@ import { useConfigStore } from './stores/config';
 import { useUIStore } from './stores/ui';
 import { useChatStore } from './stores/chat';
 import { useRouter } from 'vue-router';
+import { useSessionStore } from './stores/sessions';
 
 import SidebarLeft from './components/layout/SidebarLeft.vue';
 import ApiKeyModal from './components/modals/ApiKeyModal.vue';
 
+const sessionStore = useSessionStore();
 const auth = useAuthStore();
 const config = useConfigStore();
 const ui = useUIStore();
@@ -59,7 +61,10 @@ const handleShortcuts = (e: KeyboardEvent) => {
   }
 };
 
-onMounted(() => {
+onMounted(async () => {
+  // 1. ЖДЕМ ЗАГРУЗКИ БАЗЫ ДАННЫХ ПЕРЕД ОТРИСОВКОЙ ИНТЕРФЕЙСА
+  await sessionStore.initDB();
+
   if (auth.apiKey) config.refreshModels();
   window.addEventListener('keydown', handleShortcuts);
 });
@@ -71,6 +76,11 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <div v-if="!sessionStore.isLoaded" class="db-loading-screen">
+    <div class="spinner"></div>
+    <p>Loading secure storage...</p>
+  </div>
+
   <div class="app-container">
     <ApiKeyModal v-if="auth.showAuthModal" />
 
@@ -105,6 +115,34 @@ onUnmounted(() => {
   background: #121212;
   position: relative; /* Важно для позиционирования шторок */
 }
+
+.db-loading-screen {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  align-items: center;
+  justify-content: center;
+  background: #121212;
+  color: var(--accent-color);
+  font-family: system-ui, sans-serif;
+}
+
+.db-loading-screen .spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid rgba(var(--accent-rgb), 0.2);
+  border-top-color: var(--accent-color);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin-bottom: 16px;
+}
+
+.db-loading-screen p {
+  color: #888;
+  font-size: 0.9rem;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
 
 /* --- САЙДБАР --- */
 .sidebar-left-wrapper {

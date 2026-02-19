@@ -1,40 +1,50 @@
+// src/stores/sessions.ts
 import { defineStore } from 'pinia';
 import { ref, watch, computed } from 'vue';
 import type { ChatSession, Attachment } from '../types/chat';
+import * as db from '../utils/db'; // <--- Импорт нашей базы
 
-const LS_SESSIONS_KEY = 'gemini_chat_sessions';
+const DB_SESSIONS_KEY = 'gemini_chat_sessions';
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 
 export const useSessionStore = defineStore('sessions', () => {
     const sessions = ref<ChatSession[]>([]);
     const currentSessionId = ref<string | null>(localStorage.getItem(LS_CURRENT_ID_KEY));
+    const isLoaded = ref(false); // <--- Флаг готовности базы
 
-    // --- Инициализация ---
-    const savedSessions = localStorage.getItem(LS_SESSIONS_KEY);
-    if (savedSessions) {
-        try {
-            const parsed = JSON.parse(savedSessions);
-            if (Array.isArray(parsed)) {
-                sessions.value = parsed.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+    // --- АСИНХРОННАЯ ИНИЦИАЛИЗАЦИЯ И МИГРАЦИЯ ---
+    async function initDB() {
+        // 1. Просим браузер не удалять наши данные
+        await db.requestPersistentStorage();
+
+        // 2. МИГРАЦИЯ: Если есть старые данные в localStorage (5MB лимит), переносим их в IndexedDB
+        const legacySessions = localStorage.getItem('gemini_chat_sessions');
+        if (legacySessions) {
+            try {
+                const parsed = JSON.parse(legacySessions);
+                await db.set(DB_SESSIONS_KEY, parsed);
+                localStorage.removeItem('gemini_chat_sessions'); // Удаляем старые, очищая память
+                console.log('✅ Migrated sessions from localStorage to IndexedDB');
+            } catch (e) {
+                console.error('Migration failed', e);
             }
-        } catch {
+        }
+
+        // 3. Загружаем данные из быстрой и безлимитной IndexedDB
+        const savedSessions = await db.get<ChatSession[]>(DB_SESSIONS_KEY);
+        if (savedSessions && Array.isArray(savedSessions)) {
+            sessions.value = savedSessions.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+        } else {
             sessions.value = [];
         }
+
+        isLoaded.value = true;
     }
 
     // --- Геттеры ---
     const currentSession = computed(() =>
         sessions.value.find(s => s.id === currentSessionId.value) || null
     );
-
-    function saveDraft(sessionId: string, text: string, attachments: Attachment[]) {
-        const session = sessions.value.find(s => s.id === sessionId);
-        if (session) {
-            session.draftText = text;
-            // Делаем глубокую копию файлов, чтобы избежать конфликтов реактивности
-            session.draftAttachments = attachments.length > 0 ? JSON.parse(JSON.stringify(attachments)) : undefined;
-        }
-    }
 
     // --- Действия ---
     function createSession(initialModel: string, systemInstruction: string): string {
@@ -46,19 +56,16 @@ export const useSessionStore = defineStore('sessions', () => {
             systemInstruction,
             createdAt: Date.now(),
             lastMessageAt: Date.now(),
-            tokenCount: 0 // <--- Инициализация
+            tokenCount: 0
         };
         sessions.value.unshift(newSession);
         currentSessionId.value = newSession.id;
         return newSession.id;
     }
 
-    // Новая функция для обновления токенов без передергивания всего массива
     function updateSessionTokenCount(sessionId: string, count: number) {
         const session = sessions.value.find(s => s.id === sessionId);
-        if (session) {
-            session.tokenCount = count;
-        }
+        if (session) session.tokenCount = count;
     }
 
     function switchSession(id: string) {
@@ -86,8 +93,14 @@ export const useSessionStore = defineStore('sessions', () => {
 
     function saveSessionScroll(sessionId: string, scrollTop: number) {
         const session = sessions.value.find(s => s.id === sessionId);
+        if (session) session.lastScrollTop = scrollTop;
+    }
+
+    function saveDraft(sessionId: string, text: string, attachments: Attachment[]) {
+        const session = sessions.value.find(s => s.id === sessionId);
         if (session) {
-            session.lastScrollTop = scrollTop;
+            session.draftText = text;
+            session.draftAttachments = attachments.length > 0 ? JSON.parse(JSON.stringify(attachments)) : undefined;
         }
     }
 
@@ -107,9 +120,11 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
-    // --- Watchers ---
+    // --- Автосохранение в БД при любых изменениях ---
     watch(sessions, (newSessions) => {
-        localStorage.setItem(LS_SESSIONS_KEY, JSON.stringify(newSessions));
+        if (isLoaded.value) {
+            db.set(DB_SESSIONS_KEY, JSON.parse(JSON.stringify(newSessions))).catch(console.error);
+        }
     }, { deep: true });
 
     watch(currentSessionId, (newId) => {
@@ -118,9 +133,9 @@ export const useSessionStore = defineStore('sessions', () => {
     });
 
     return {
-        sessions, currentSessionId, currentSession,
-        createSession, switchSession, deleteSession, touchSession,
+        sessions, currentSessionId, currentSession, isLoaded,
+        initDB, createSession, switchSession, deleteSession, touchSession,
         saveSessionScroll, nextSession, prevSession,
-        updateSessionTokenCount, saveDraft // <--- Экспорт
+        updateSessionTokenCount, saveDraft
     };
 });
