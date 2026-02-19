@@ -1,61 +1,113 @@
 <script setup lang="ts">
-import { useRouter, useRoute } from 'vue-router'; // 1. Импорт роутера
+import { useRouter, useRoute } from 'vue-router';
 import { useChatStore } from '../../stores/chat';
 import { useAuthStore } from '../../stores/auth';
 import { useUIStore } from '../../stores/ui';
-import {ref} from "vue";
+import { ref, onMounted, onUnmounted, watch } from "vue";
 
 const chat = useChatStore();
 const auth = useAuthStore();
 const ui = useUIStore();
-const router = useRouter(); // 2. Инициализация
+const router = useRouter();
 const route = useRoute();
 
 const confirmingDeleteId = ref<string | null>(null);
 let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
-/**
- * Создание нового чата с переходом на главную
- */
+
+// --- ЛОГИКА ПОДСЧЕТА ПАМЯТИ ---
+
+// Форматирование байтов в читаемый вид
+const formatBytes = (bytes: number, decimals = 2) => {
+  if (!+bytes) return '0 B';
+  const k = 1024;
+  const dm = decimals < 0 ? 0 : decimals;
+  const sizes = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
+};
+
+// Хранилище размеров для каждого чата (чтобы не пересчитывать каждую секунду)
+const sessionSizes = ref<Record<string, string>>({});
+
+// Статистика хранилищ
+const lsUsage = ref({ used: 0, total: 5 * 1024 * 1024, percent: 0 }); // LocalStorage (обычно лимит ~5MB)
+const dbUsage = ref({ used: 0, total: 0, percent: 0 }); // IndexedDB
+
+const updateStorageStats = async () => {
+  // 1. Считаем вес каждого чата (кэшируем в объект, чтобы не грузить UI)
+  chat.sessions.forEach(session => {
+    // Вычисляем размер массива сообщений (без учета метаданных)
+    const size = new Blob([JSON.stringify(session.messages)]).size;
+    sessionSizes.value[session.id] = formatBytes(size, 1);
+  });
+
+  // 2. Считаем вес LocalStorage
+  let lsBytes = 0;
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key) {
+      lsBytes += new Blob([key]).size + new Blob([localStorage.getItem(key) || '']).size;
+    }
+  }
+  lsUsage.value.used = lsBytes;
+  lsUsage.value.percent = Math.min((lsBytes / lsUsage.value.total) * 100, 100);
+
+  // 3. Считаем вес IndexedDB (Браузерный Storage API)
+  if (navigator.storage && navigator.storage.estimate) {
+    const estimate = await navigator.storage.estimate();
+    dbUsage.value.used = estimate.usage || 0;
+    dbUsage.value.total = estimate.quota || 0;
+    if (dbUsage.value.total > 0) {
+      dbUsage.value.percent = Math.min((dbUsage.value.used / dbUsage.value.total) * 100, 100);
+    }
+  }
+};
+
+let statsInterval: ReturnType<typeof setInterval> | null = null;
+
+onMounted(() => {
+  updateStorageStats();
+  // Обновляем статистику раз в 5 секунд
+  statsInterval = setInterval(updateStorageStats, 5000);
+});
+
+onUnmounted(() => {
+  if (statsInterval) clearInterval(statsInterval);
+});
+
+// Немедленно обновляем статистику, если чатов стало больше/меньше
+watch(() => chat.sessions.length, () => {
+  updateStorageStats();
+});
+
+// ------------------------------
+
 const handleNewChat = () => {
   chat.createNewChat();
   if (route.name !== 'chat') router.push({ name: 'chat' });
-  // Опционально: закрывать меню после создания чата на мобильном
   if (window.innerWidth < 768) ui.closeAll();
 };
 
-/**
- * Клик по сессии: переключение + навигация
- */
 const handleSessionClick = (sessionId: string) => {
   chat.switchSession(sessionId);
   if (route.name !== 'chat') router.push({ name: 'chat' });
-  // Опционально: закрывать меню при выборе чата на мобильном (удобно)
   if (window.innerWidth < 768) ui.closeAll();
 };
 
 const handleDeleteClick = (e: Event, id: string) => {
-  e.stopPropagation(); // Блокируем переход в чат
+  e.stopPropagation();
 
   if (confirmingDeleteId.value === id) {
-    // ВТОРОЙ КЛИК: Удаляем
     chat.deleteSession(id);
     confirmingDeleteId.value = null;
     if (deleteTimeout) clearTimeout(deleteTimeout);
+    updateStorageStats(); // Сразу обновляем память после удаления
   } else {
-    // ПЕРВЫЙ КЛИК: Ждем подтверждения 3 секунды
     confirmingDeleteId.value = id;
     if (deleteTimeout) clearTimeout(deleteTimeout);
     deleteTimeout = setTimeout(() => {
       confirmingDeleteId.value = null;
     }, 3000);
-  }
-};
-/**
- * Выход из системы
- */
-const handleLogout = () => {
-  if (confirm('Sign out and reset all settings?')) {
-    auth.logout();
   }
 };
 </script>
@@ -110,10 +162,7 @@ const handleLogout = () => {
               :class="{ 'is-active': chat.currentSessionId === session.id }"
               @click="handleSessionClick(session.id)"
           >
-            <!-- ^^^ ЗАМЕНИЛИ chat.switchSession НА handleSessionClick ^^^ -->
-
             <div class="session-icon">
-              <!-- Показываем спиннер, если генерация идет в этом чате (фоновая или активная) -->
               <svg v-if="chat.generatingSessionId === session.id" class="spinner-mini" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
               </svg>
@@ -124,22 +173,22 @@ const handleLogout = () => {
 
             <div class="session-info">
               <span class="session-title">{{ session.title }}</span>
-              <span class="session-meta">{{ session.messages.length }} messages</span>
+              <!-- Выводим кол-во сообщений И вес чата -->
+              <span class="session-meta">
+                {{ session.messages.length }} msgs • {{ sessionSizes[session.id] || '0 B' }}
+              </span>
             </div>
 
-            <!-- Кнопка удаления -->
             <button
                 class="delete-session-btn"
                 :class="{ 'confirm-state': confirmingDeleteId === session.id }"
                 @click="handleDeleteClick($event, session.id)"
                 :title="confirmingDeleteId === session.id ? 'Click again to delete' : 'Delete chat'"
             >
-              <!-- Иконка мусорки (Обычное состояние) -->
               <svg v-if="confirmingDeleteId !== session.id" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="3 6 5 6 21 6"></polyline>
                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
               </svg>
-              <!-- Иконка галочки/подтверждения (Ждет второго клика) -->
               <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                 <path d="M20 6L9 17l-5-5"></path>
               </svg>
@@ -148,81 +197,69 @@ const handleLogout = () => {
         </div>
       </nav>
     </div>
+
+    <!-- НИЖНЯЯ ЧАСТЬ: ИНФО О ПАМЯТИ -->
+    <div class="storage-panel">
+      <!-- Database (IndexedDB) -->
+      <div class="storage-item">
+        <div class="storage-header">
+          <span class="storage-label">Database (Chats)</span>
+          <span class="storage-value">{{ formatBytes(dbUsage.used) }} / {{ dbUsage.total ? formatBytes(dbUsage.total) : '∞' }}</span>
+        </div>
+        <div class="progress-bar">
+          <div
+              class="progress-fill db-fill"
+              :style="{ width: `${dbUsage.percent}%` }"
+              :class="{ 'warning': dbUsage.percent > 80, 'danger': dbUsage.percent > 95 }"
+          ></div>
+        </div>
+      </div>
+
+      <!-- Local Store (Config) -->
+      <div class="storage-item">
+        <div class="storage-header">
+          <span class="storage-label">Local Store (Config)</span>
+          <span class="storage-value">{{ formatBytes(lsUsage.used) }} / 5 MB</span>
+        </div>
+        <div class="progress-bar">
+          <div
+              class="progress-fill ls-fill"
+              :style="{ width: `${lsUsage.percent}%` }"
+              :class="{ 'warning': lsUsage.percent > 80, 'danger': lsUsage.percent > 95 }"
+          ></div>
+        </div>
+      </div>
+    </div>
   </aside>
 </template>
 
 <style scoped>
-/* ОСНОВНОЙ КОНТЕЙНЕР */
 .sidebar-left {
-  width: 100%; /* БЫЛО: 260px */
+  width: 100%;
   height: 100%;
   background-color: #171717;
   border-right: 1px solid #2a2a2a;
   display: flex;
   flex-direction: column;
-  height: 100vh; /* Строго на всю высоту окна */
+  height: 100vh;
   flex-shrink: 0;
   color: #ececec;
-  overflow: hidden; /* Запрещаем скролл самого контейнера */
+  overflow: hidden;
 }
 
-.delete-session-btn.confirm-state {
-  opacity: 1; /* Кнопка не пропадает, даже если убрать мышку */
-  color: #ff6b6b;
-  background: rgba(255, 107, 107, 0.15);
-  animation: shake 0.3s ease-in-out;
-}
-
-@keyframes shake {
-  0%, 100% { transform: translateY(-50%) translateX(0); }
-  25% { transform: translateY(-50%) translateX(-2px); }
-  75% { transform: translateY(-50%) translateX(2px); }
-}
-
-/* ВЕРХНЯЯ СЕКЦИЯ (Лого + Навигация) */
-/* flex: 1 заставляет этот блок занять всё место, кроме футера */
 .top-section {
   flex: 1;
   display: flex;
   flex-direction: column;
-  min-height: 0; /* ВАЖНО: позволяет контенту сжиматься, иначе скролл не заработает */
+  min-height: 0;
 }
 
-/* ШАПКА */
 .header-actions {
-  /* Убедитесь, что тут flex */
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 16px;
   margin-bottom: 4px;
-}
-
-/* Стили кнопки закрытия */
-.mobile-close-btn {
-  display: none; /* На ПК скрыта */
-  width: 34px;
-  height: 34px;
-  background: transparent;
-  border: 1px solid #333;
-  border-radius: 8px;
-  color: #888;
-  cursor: pointer;
-  align-items: center;
-  justify-content: center;
-}
-
-/* МЕДИА-ЗАПРОС ДЛЯ ТЕЛЕФОНОВ */
-@media (max-width: 768px) {
-  .mobile-close-btn {
-    display: flex; /* Показываем на мобильном */
-  }
-}
-
-.header-buttons-group {
-  display: flex;
-  align-items: center;
-  gap: 8px; /* Расстояние между плюсом и крестиком */
 }
 
 .logo-wrapper {
@@ -232,11 +269,9 @@ const handleLogout = () => {
 }
 
 .logo-wrapper img {
-  width: 32px; /* Или 40px, 48px - выберите подходящий размер */
-  height: 32px; /* Важно: задаем высоту такой же, чтобы сохранить пропорции для квадратного значка */
-  /* Если изображение не квадратное, можно использовать height: auto; и задать только width */
-  margin-right: 8px; /* Отступ между изображением и текстом */
-  /* vertical-align: middle; /* Обычно не нужен при display: flex и align-items: center */
+  width: 32px;
+  height: 32px;
+  margin-right: 8px;
 }
 
 .logo-text {
@@ -265,12 +300,28 @@ const handleLogout = () => {
   color: var(--accent-color);
 }
 
-/* НАВИГАЦИЯ */
+.mobile-close-btn {
+  display: none;
+  width: 34px;
+  height: 34px;
+  background: transparent;
+  border: 1px solid #333;
+  border-radius: 8px;
+  color: #888;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 768px) {
+  .mobile-close-btn { display: flex; }
+}
+
 .sessions-nav {
-  flex: 1; /* Занимает всё место внутри top-section */
+  flex: 1;
   display: flex;
   flex-direction: column;
-  min-height: 0; /* ВАЖНО для вложенного скролла */
+  min-height: 0;
 }
 
 .nav-label {
@@ -283,18 +334,20 @@ const handleLogout = () => {
   padding: 0 16px 10px;
 }
 
-/* ОБЛАСТЬ ПРОКРУТКИ */
 .sessions-scroll-area {
   flex: 1;
-  overflow-y: auto; /* Вертикальный скролл при переполнении */
-  overflow-x: hidden; /* Скрываем горизонтальный скролл */
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 0 10px;
-  /* Кастомизация скроллбара (Firefox) */
   scrollbar-width: thin;
   scrollbar-color: #2a2a2a transparent;
 }
 
-/* ЭЛЕМЕНТ ЧАТА */
+.sessions-scroll-area::-webkit-scrollbar { width: 4px; }
+.sessions-scroll-area::-webkit-scrollbar-track { background: transparent; }
+.sessions-scroll-area::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 10px; }
+.sessions-scroll-area:hover::-webkit-scrollbar-thumb { background: #444; }
+
 .session-item {
   position: relative;
   display: flex;
@@ -305,16 +358,13 @@ const handleLogout = () => {
   cursor: pointer;
   margin-bottom: 2px;
   transition: background 0.2s;
-  border: 1px solid transparent; /* Резервируем место под рамку */
+  border: 1px solid transparent;
 }
 
-.session-item:hover {
-  background: #212121;
-}
-
+.session-item:hover { background: #212121; }
 .session-item.is-active {
   background: #252525;
-  border-color: #333; /* Рамка активного элемента */
+  border-color: #333;
 }
 
 .session-icon {
@@ -326,16 +376,14 @@ const handleLogout = () => {
   width: 20px;
 }
 
-.is-active .session-icon {
-  color: var(--accent-color);
-}
+.is-active .session-icon { color: var(--accent-color); }
 
 .session-info {
   flex: 1;
-  min-width: 0; /* Позволяет тексту сокращаться троеточием */
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  padding-right: 28px; /* Отступ справа, чтобы текст не наезжал на кнопку удаления */
+  padding-right: 28px;
 }
 
 .session-title {
@@ -343,18 +391,18 @@ const handleLogout = () => {
   color: #ddd;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis; /* Троеточие, если текст длинный */
+  text-overflow: ellipsis;
   font-weight: 500;
 }
 
 .session-meta {
   font-size: 0.7rem;
-  color: #555;
+  color: #666; /* Чуть ярче для читаемости */
+  font-family: 'Fira Code', monospace; /* Моноширинный для красивого отображения веса */
 }
 
-/* КНОПКА УДАЛЕНИЯ */
 .delete-session-btn {
-  opacity: 0; /* Скрыта по умолчанию */
+  opacity: 0;
   position: absolute;
   right: 8px;
   top: 50%;
@@ -373,17 +421,25 @@ const handleLogout = () => {
   z-index: 10;
 }
 
-/* Показываем кнопку при наведении на строку чата */
-.session-item:hover .delete-session-btn {
-  opacity: 1;
-}
-
+.session-item:hover .delete-session-btn { opacity: 1; }
 .delete-session-btn:hover {
   color: #ff6b6b;
   background: rgba(255, 255, 255, 0.05);
 }
 
-/* ПУСТОЙ СПИСОК */
+.delete-session-btn.confirm-state {
+  opacity: 1;
+  color: #ff6b6b;
+  background: rgba(255, 107, 107, 0.15);
+  animation: shake 0.3s ease-in-out;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateY(-50%) translateX(0); }
+  25% { transform: translateY(-50%) translateX(-2px); }
+  75% { transform: translateY(-50%) translateX(2px); }
+}
+
 .empty-nav {
   padding: 20px;
   text-align: center;
@@ -392,18 +448,61 @@ const handleLogout = () => {
   font-style: italic;
 }
 
-/* КАСТОМНЫЙ СКРОЛЛБАР (Webkit) */
-.sessions-scroll-area::-webkit-scrollbar {
-  width: 4px;
+/* --- ПАНЕЛЬ ПАМЯТИ --- */
+.storage-panel {
+  flex-shrink: 0;
+  padding: 16px;
+  background: #1e1e1e;
+  border-top: 1px solid #2a2a2a;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
-.sessions-scroll-area::-webkit-scrollbar-track {
-  background: transparent;
+
+.storage-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
-.sessions-scroll-area::-webkit-scrollbar-thumb {
+
+.storage-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.7rem;
+}
+
+.storage-label {
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: 600;
+}
+
+.storage-value {
+  color: #bbb;
+  font-family: 'Fira Code', monospace;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 6px;
   background: #2a2a2a;
-  border-radius: 10px;
+  border-radius: 4px;
+  overflow: hidden;
 }
-.sessions-scroll-area:hover::-webkit-scrollbar-thumb {
-  background: #444; /* Чуть ярче при наведении */
+
+.progress-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.5s ease, background-color 0.3s ease;
 }
+
+/* Цвета баров */
+.db-fill { background-color: var(--accent-color); }
+.ls-fill { background-color: #ce93d8; } /* Другой оттенок для LS */
+
+/* Состояния заполненности */
+.progress-fill.warning { background-color: #fb8c00 !important; }
+.progress-fill.danger { background-color: #e53935 !important; }
 </style>
