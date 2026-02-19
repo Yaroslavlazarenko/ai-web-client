@@ -1,2 +1,8 @@
 @import './base.css';
 
+:root {
+    /* Основной бардовый цвет */
+    --accent-color: #b3204d;
+    /* Тот же цвет в RGB для использования с прозрачностью: rgba(var(--accent-rgb), 0.5) */
+    --accent-rgb: 179, 32, 77;
+}

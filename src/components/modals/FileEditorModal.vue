@@ -103,7 +103,7 @@ onUnmounted(() => {
 
           <header class="modal-header">
             <div class="title-group">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="icon-blue">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="icon-accent">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
               </svg>
               <h3>Editing: {{ title }}</h3>
@@ -259,7 +259,7 @@ onUnmounted(() => {
   gap: 12px;
 }
 
-.icon-blue { color: #4facfe; }
+.icon-accent { color: var(--accent-color); }
 
 .modal-header h3 {
   margin: 0;
@@ -275,7 +275,7 @@ onUnmounted(() => {
 }
 
 .save-btn {
-  background: #4facfe;
+  background: var(--accent-color);
   color: #fff;
   border: none;
   padding: 6px 14px;

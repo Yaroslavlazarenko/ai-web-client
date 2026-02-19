@@ -311,8 +311,8 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
 }
 
 .input-group input:focus {
-  border-color: #4facfe;
-  box-shadow: 0 0 0 2px rgba(79, 172, 254, 0.1);
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.1);
 }
 
 /* Чекбокс */
@@ -333,7 +333,7 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
 }
 
 .switch-label input {
-  accent-color: #4facfe;
+  accent-color: var(--accent-color);
   width: 16px;
   height: 16px;
 }
@@ -448,9 +448,9 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
 }
 
 .toggle-btn.active {
-  background: rgba(79, 172, 254, 0.1);
-  color: #4facfe;
-  border-color: rgba(79, 172, 254, 0.3);
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--accent-color);
+  border-color: rgba(var(--accent-rgb), 0.3);
 }
 
 /* Статистика */

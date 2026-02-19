@@ -210,7 +210,7 @@ const handleRefreshModels = async () => {
 }
 
 .system-input:focus {
-  border-color: #4facfe;
+  border-color: var(--accent-color);
 }
 
 .field-hint {
@@ -252,7 +252,7 @@ const handleRefreshModels = async () => {
 }
 
 .icon-refresh-btn:hover:not(:disabled) {
-  color: #4facfe;
+  color: var(--accent-color);
 }
 
 .spinning {

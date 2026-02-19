@@ -68,7 +68,7 @@ const onKeydown = (e: KeyboardEvent) => {
   overflow-y: auto;
   transition: border-color 0.2s;
 }
-.edit-textarea:focus { border-color: #4facfe; box-shadow: 0 0 0 3px rgba(79, 172, 254, 0.1); }
+.edit-textarea:focus { border-color: var(--accent-color); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1); }
 .edit-hint { font-size: 0.7rem; color: #555; text-align: right; }
 .key-label { color: #888; font-weight: 600; }
 </style>

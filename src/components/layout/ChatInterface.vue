@@ -227,7 +227,7 @@ const formatTokens = (num: number) => num.toLocaleString('en-US')
 }
 
 .token-value {
-  color: #4facfe; /* Голубой */
+  color: var(--accent-color); /* Голубой */
   font-weight: 700;
   margin-left: 4px;
   font-family: 'Fira Code', 'Cascadia Code', monospace;

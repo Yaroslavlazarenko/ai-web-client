@@ -277,7 +277,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleGlobalKeyDown));
 }
 
 .attach-btn:hover {
-  color: #4facfe;
+  color: #b3204d;
 }
 
 textarea {

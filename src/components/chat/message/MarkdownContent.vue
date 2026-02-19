@@ -212,8 +212,8 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 }
 
 :deep(.copyable-math:hover) {
-  background: rgba(79, 172, 254, 0.1);
-  border-color: rgba(79, 172, 254, 0.3);
+  background: rgba(var(--accent-rgb), 0.1);
+  border-color: rgba(var(--accent-rgb), 0.3);
 }
 
 /* Успешное копирование формулы */

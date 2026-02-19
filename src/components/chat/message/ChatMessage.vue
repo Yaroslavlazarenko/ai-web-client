@@ -186,11 +186,11 @@ const goToSession = (sessionId: string) => {
 }
 
 .link-back {
-  border-color: rgba(79, 172, 254, 0.2);
-  color: #4facfe;
+  border-color: rgba(var(--accent-rgb), 0.2);
+  color: var(--accent-color);
 }
 .link-back:hover {
-  background: rgba(79, 172, 254, 0.1);
+  background: rgba(var(--accent-rgb), 0.1);
 }
 
 .link-forward {

@@ -27,6 +27,6 @@ defineProps<{ role: 'user' | 'model' | 'error' }>();
   background: #333;
   color: #aaa;
 }
-.avatar.user { background: #4facfe; color: white; }
-.avatar.model { background: #2f2f2f; color: #4facfe; border: 1px solid #444; }
+.avatar.user { background: var(--accent-color); color: white; }
+.avatar.model { background: #2f2f2f; color: var(--accent-color); border: 1px solid #444; }
 </style>

@@ -177,7 +177,7 @@ const imageSrc = computed(() => {
   width: 36px;
   height: 36px;
   background: #333;
-  color: #4facfe;
+  color: var(--accent-color);
   border-radius: 6px;
   display: flex;
   align-items: center;

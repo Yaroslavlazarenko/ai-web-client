@@ -155,8 +155,8 @@ const handleSave = async () => {
 .icon-circle {
   width: 50px;
   height: 50px;
-  background: rgba(79, 172, 254, 0.1);
-  color: #4facfe;
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--accent-color);
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -209,15 +209,15 @@ p {
 }
 
 .input-wrapper input:focus {
-  border-color: #4facfe;
+  border-color: var(--accent-color);
   background: #1a1a1a;
-  box-shadow: 0 0 0 3px rgba(79, 172, 254, 0.15);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15);
 }
 
 .helper-link {
   display: inline-block;
   margin-top: 8px;
-  color: #4facfe;
+  color: var(--accent-color);
   font-size: 0.75rem;
   text-decoration: none;
 }

@@ -230,8 +230,8 @@ const handleLogout = () => {
 
 .new-chat-btn:hover {
   background: #333;
-  border-color: #4facfe;
-  color: #4facfe;
+  border-color: var(--accent-color);
+  color: var(--accent-color);
 }
 
 /* НАВИГАЦИЯ */
@@ -296,7 +296,7 @@ const handleLogout = () => {
 }
 
 .is-active .session-icon {
-  color: #4facfe;
+  color: var(--accent-color);
 }
 
 .session-info {

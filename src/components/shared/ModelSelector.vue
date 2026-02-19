@@ -149,9 +149,9 @@ onUnmounted(() => {
 }
 
 .selector-trigger.is-active {
-  border-color: #4facfe;
+  border-color: var(--accent-color);
   background: #1a1a1a;
-  box-shadow: 0 0 0 3px rgba(79, 172, 254, 0.1);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
 }
 
 .current-info {
@@ -163,7 +163,7 @@ onUnmounted(() => {
 }
 
 .model-type-icon {
-  color: #4facfe;
+  color: var(--accent-color);
   display: flex;
 }
 
@@ -214,7 +214,7 @@ onUnmounted(() => {
 }
 
 .model-option.is-selected {
-  background: rgba(79, 172, 254, 0.1);
+  background: rgba(var(--accent-rgb), 0.1);
 }
 
 .option-main {
@@ -236,7 +236,7 @@ onUnmounted(() => {
 }
 
 .check-icon {
-  color: #4facfe;
+  color: var(--accent-color);
   font-weight: bold;
 }
 
@@ -245,7 +245,7 @@ onUnmounted(() => {
   width: 14px;
   height: 14px;
   border: 2px solid #333;
-  border-top-color: #4facfe;
+  border-top-color: var(--accent-color);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }

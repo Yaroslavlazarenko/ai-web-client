@@ -107,7 +107,7 @@ const auth = useAuthStore();
 }
 
 .back-link:hover {
-  color: #4facfe;
+  color: var(--accent-color);
 }
 
 .title-section h1 {
@@ -143,12 +143,12 @@ const auth = useAuthStore();
   display: flex;
   align-items: center;
   gap: 12px;
-  background: rgba(79, 172, 254, 0.05);
-  border: 1px solid rgba(79, 172, 254, 0.2);
+  background: rgba(var(--accent-rgb), 0.05);
+  border: 1px solid rgba(var(--accent-rgb), 0.2);
   padding: 14px 20px;
   border-radius: 12px;
   margin-bottom: 32px;
-  color: #4facfe;
+  color: var(--accent-color);
   font-size: 0.85rem;
 }
 
@@ -188,7 +188,7 @@ const auth = useAuthStore();
 }
 
 .primary-btn {
-  background: #4facfe;
+  background: var(--accent-color);
   color: #fff;
   text-decoration: none;
   padding: 10px 24px;

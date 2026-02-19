@@ -132,7 +132,7 @@ const copyFileContent = async (content: string) => {
   gap: 12px;
 }
 
-.file-icon { color: #4facfe; }
+.file-icon { color: var(--accent-color); }
 
 .modal-header h3 {
   margin: 0;

@@ -67,7 +67,7 @@ defineProps<{ thoughtHtml: string }>();
 
 .thought-block details[open] > summary::before {
   transform: rotate(90deg);
-  color: #4facfe; /* Подсвечиваем стрелочку при открытии */
+  color: var(--accent-color); /* Подсвечиваем стрелочку при открытии */
 }
 
 .thought-block summary:hover {
@@ -115,7 +115,7 @@ defineProps<{ thoughtHtml: string }>();
 
 /* Ссылки внутри мыслей */
 :deep(.thought-content.markdown-body a) {
-  color: #4facfe;
+  color: var(--accent-color);
   opacity: 0.7;
   text-decoration: underline;
 }
