@@ -93,7 +93,6 @@ md.renderer.rules.fence = (
 
 /**
  * 2. Рендерер для блочных формул LaTeX (math_block)
- * Добавляет обертку, аналогичную блокам кода, для возможности копирования формулы
  */
 md.renderer.rules.math_block = (tokens: Token[], idx: number): string => {
     const token = tokens[idx];
@@ -101,13 +100,11 @@ md.renderer.rules.math_block = (tokens: Token[], idx: number): string => {
 
     let renderedMath = '';
     try {
-        // Рендерим LaTeX в HTML строку
         renderedMath = katex.renderToString(content, {
             displayMode: true,
             throwOnError: false
         });
     } catch (e) {
-        // Если ошибка — просто выводим экранированный текст
         renderedMath = md.utils.escapeHtml(content);
     }
 
@@ -119,7 +116,8 @@ md.renderer.rules.math_block = (tokens: Token[], idx: number): string => {
                     Copy Formula
                 </button>
             </div>
-            <div class="math-content">
+            <!-- ДОБАВЛЕН КЛАСС copyable-math-block И АТРИБУТ data-clipboard-code -->
+            <div class="math-content copyable-math-block" data-clipboard-code="${encodeURIComponent(content)}">
                 ${renderedMath}
             </div>
         </div>
@@ -128,23 +126,26 @@ md.renderer.rules.math_block = (tokens: Token[], idx: number): string => {
 
 /**
  * 3. Рендерер для СТРОЧНЫХ формул LaTeX (math_inline)
- * Добавляем обертку с классом copyable-math
  */
 md.renderer.rules.math_inline = (tokens: Token[], idx: number): string => {
     const token = tokens[idx];
     const content = token.content.trim();
+
+    // Если в строчной формуле есть переносы или матрицы, делаем её крупной (displayMode: true)
+    const isMultiline = content.includes('\n') || content.includes('\\begin');
+
     let renderedMath = '';
     try {
-        renderedMath = katex.renderToString(content, { displayMode: false, throwOnError: false });
+        renderedMath = katex.renderToString(content, {
+            displayMode: isMultiline,
+            throwOnError: false
+        });
     } catch (e) {
         renderedMath = md.utils.escapeHtml(content);
     }
 
-    return `<span class="copyable-math" 
-                  data-clipboard-code="${encodeURIComponent(content)}" 
-                  title="Click to copy formula">${renderedMath}</span>`;
+    return `<span class="copyable-math" data-clipboard-code="${encodeURIComponent(content)}" title="Click to copy formula">${renderedMath}</span>`;
 };
-
 
 /**
  * Основная функция рендеринга

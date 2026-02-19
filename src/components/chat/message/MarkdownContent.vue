@@ -31,6 +31,60 @@ const handleContentClick = (event: MouseEvent) => {
   }
 };
 
+const handleCopy = (event: ClipboardEvent) => {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed) return;
+
+  // 1. Клонируем всё, что выделил пользователь, во временный контейнер
+  const container = document.createElement('div');
+  for (let i = 0; i < selection.rangeCount; i++) {
+    container.appendChild(selection.getRangeAt(i).cloneContents());
+  }
+
+  // 2. Находим ВСЕ формулы в выделении (и строчные, и блочные)
+  const mathElements = container.querySelectorAll('.copyable-math, .copyable-math-block');
+
+  // 3. Вырезаем все шапки блоков кода, чтобы в буфер не попали слова "python Copy" или "LaTeX Copy"
+  const codeHeaders = container.querySelectorAll('.code-header');
+  codeHeaders.forEach(header => header.remove());
+
+  // Если формул нет и шапок нет — пусть браузер копирует сам
+  if (mathElements.length === 0 && codeHeaders.length === 0) return;
+
+  // 4. Заменяем HTML-рендеринг на чистый текст
+  mathElements.forEach(el => {
+    const rawLatex = decodeURIComponent(el.getAttribute('data-clipboard-code') || '');
+    let textFormat = '';
+
+    // Блочные формулы (math_block) оборачиваем в $$
+    if (el.classList.contains('copyable-math-block')) {
+      textFormat = `\n$$\n${rawLatex}\n$$\n`;
+    } else {
+      // Строчные (math_inline), но если внутри матрица - делаем блоком
+      const isMultiline = rawLatex.includes('\n') || rawLatex.includes('\\begin');
+      textFormat = isMultiline ? `\n$$\n${rawLatex}\n$$\n` : `$${rawLatex}$`;
+    }
+
+    const textNode = document.createTextNode(textFormat);
+    el.parentNode?.replaceChild(textNode, el);
+  });
+
+  // 5. Рендерим контейнер за пределами экрана, чтобы браузер правильно расставил переносы строк
+  container.style.position = 'absolute';
+  container.style.left = '-9999px';
+  document.body.appendChild(container);
+
+  const cleanText = container.innerText; // innerText идеально сохраняет отступы и списки
+
+  document.body.removeChild(container);
+
+  // 6. Кладем чистый текст в буфер и отменяем стандартное сломанное копирование
+  if (event.clipboardData) {
+    event.clipboardData.setData('text/plain', cleanText);
+    event.preventDefault();
+  }
+};
+
 /**
  * Функция копирования с визуальной обратной связью
  */
@@ -59,7 +113,8 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 </script>
 
 <template>
-  <div class="content-body" @click="handleContentClick">
+  <!-- Добавлен слушатель @copy -->
+  <div class="content-body" @click="handleContentClick" @copy="handleCopy">
     <!-- Блок размышлений модели -->
     <ThoughtBlock v-if="thoughtHtml" :thought-html="thoughtHtml" />
 
