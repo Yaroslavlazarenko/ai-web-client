@@ -49,6 +49,13 @@ const handleShortcuts = (e: KeyboardEvent) => {
       chat.nextSession();
       if (router.currentRoute.value.name !== 'chat') router.push('/');
     }
+
+    // Перегенерация последнего сообщения: Alt + R
+    if (code === 'KeyR') {
+      e.preventDefault();
+      chat.retryLastMessage();
+      if (router.currentRoute.value.name !== 'chat') router.push('/');
+    }
   }
 };
 

@@ -101,6 +101,16 @@ export const useChatStore = defineStore('chat', () => {
         updateSessionTokens();
     }
 
+    function retryLastMessage() {
+        if (!currentSession.value || isGenerating.value || currentSession.value.messages.length === 0) return;
+
+        // Берем самое последнее сообщение в текущем чате (неважно, от юзера, модели или ошибка)
+        const lastMsg = currentSession.value.messages[currentSession.value.messages.length - 1];
+
+        // Вызываем стандартную перегенерацию для этого сообщения
+        retry(lastMsg.id);
+    }
+
     async function updatePromptTokens(text: string, attachments: Attachment[]) {
         if (!auth.apiKey || !config.selectedModelId) return;
         if (!text.trim() && attachments.length === 0) {
@@ -295,7 +305,9 @@ export const useChatStore = defineStore('chat', () => {
         sessions: computed(() => sessionStore.sessions),
         currentSessionId: computed(() => sessionStore.currentSessionId),
         generatingSessionId, promptTokens, messages, currentSession, isGenerating, totalSessionTokens,
-        sendMessage, stopGeneration, retry, updatePromptTokens, updateSessionTokens,
+        sendMessage, stopGeneration, retry,
+        retryLastMessage,
+        updatePromptTokens,  updateSessionTokens,
         editMessage, deleteMessage, clearChat, updateAttachment, deleteAttachment,
         branchChat,
         createNewChat: () => sessionStore.createSession(config.selectedModelId, config.systemPrompt),
