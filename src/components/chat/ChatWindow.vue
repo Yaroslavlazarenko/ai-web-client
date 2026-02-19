@@ -7,6 +7,8 @@ const chat = useChatStore();
 const containerRef = ref<HTMLDivElement | null>(null);
 const markers = ref<any[]>([]);
 
+let isRestoring = false;
+
 // Состояние кнопки скролла вниз и индикатора новых сообщений
 const showScrollDownBtn = ref(false);
 const hasNewMessagesWhileScrolled = ref(false);
@@ -140,17 +142,25 @@ watch(() => chat.currentSessionId, async (newId, oldId) => {
     chat.saveSessionScroll(oldId, containerRef.value.scrollTop);
   }
 
+  isRestoring = true; // Блокируем вмешательство ResizeObserver
   await nextTick();
 
-  if (newId && containerRef.value) {
-    const session = chat.sessions.find(s => s.id === newId);
-    if (session && typeof session.lastScrollTop === 'number') {
-      containerRef.value.scrollTop = session.lastScrollTop;
-    } else {
-      containerRef.value.scrollTop = containerRef.value.scrollHeight;
+  // Даем 100мс на полный рендер тяжелого Markdown (highlight.js / katex)
+  setTimeout(() => {
+    if (newId && containerRef.value) {
+      const session = chat.sessions.find(s => s.id === newId);
+
+      if (session && typeof session.lastScrollTop === 'number') {
+        containerRef.value.scrollTo({ top: session.lastScrollTop, behavior: 'auto' });
+      } else {
+        containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'auto' });
+      }
     }
-  }
-  updateMarkers();
+    updateMarkers();
+
+    // Снимаем блокировку чуть позже, чтобы пропустить остаточные скачки DOM
+    setTimeout(() => { isRestoring = false; }, 50);
+  }, 100);
 }, { immediate: true });
 
 let observer: ResizeObserver;
@@ -158,8 +168,12 @@ let observer: ResizeObserver;
 onMounted(() => {
   updateMarkers();
   observer = new ResizeObserver(() => {
+    // Если мы сейчас восстанавливаем скролл из памяти — ничего не делаем!
+    if (isRestoring) return;
+
     updateMarkers();
-    // При загрузке картинок прибиваем ко дну, только если не читаем историю
+    // Автоскролл вниз при подгрузке картинок (если мы не читаем историю)
+    // ИСПОЛЬЗУЕМ isUserReadingHistory() вместо isScrolledUp()
     if (containerRef.value && !isUserReadingHistory()) {
       containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'auto' });
     }
