@@ -3,6 +3,7 @@ import { useRouter, useRoute } from 'vue-router'; // 1. Импорт роуте�
 import { useChatStore } from '../../stores/chat';
 import { useAuthStore } from '../../stores/auth';
 import { useUIStore } from '../../stores/ui';
+import {ref} from "vue";
 
 const chat = useChatStore();
 const auth = useAuthStore();
@@ -10,6 +11,8 @@ const ui = useUIStore();
 const router = useRouter(); // 2. Инициализация
 const route = useRoute();
 
+const confirmingDeleteId = ref<string | null>(null);
+let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
 /**
  * Создание нового чата с переходом на главную
  */
@@ -30,14 +33,23 @@ const handleSessionClick = (sessionId: string) => {
   if (window.innerWidth < 768) ui.closeAll();
 };
 
-/**
- * Удаление конкретного чата
- */
-const confirmDelete = (e: Event, id: string) => {
-  e.stopPropagation();
-  chat.deleteSession(id);
-};
+const handleDeleteClick = (e: Event, id: string) => {
+  e.stopPropagation(); // Блокируем переход в чат
 
+  if (confirmingDeleteId.value === id) {
+    // ВТОРОЙ КЛИК: Удаляем
+    chat.deleteSession(id);
+    confirmingDeleteId.value = null;
+    if (deleteTimeout) clearTimeout(deleteTimeout);
+  } else {
+    // ПЕРВЫЙ КЛИК: Ждем подтверждения 3 секунды
+    confirmingDeleteId.value = id;
+    if (deleteTimeout) clearTimeout(deleteTimeout);
+    deleteTimeout = setTimeout(() => {
+      confirmingDeleteId.value = null;
+    }, 3000);
+  }
+};
 /**
  * Выход из системы
  */
@@ -118,12 +130,18 @@ const handleLogout = () => {
             <!-- Кнопка удаления -->
             <button
                 class="delete-session-btn"
-                @click="confirmDelete($event, session.id)"
-                title="Delete chat"
+                :class="{ 'confirm-state': confirmingDeleteId === session.id }"
+                @click="handleDeleteClick($event, session.id)"
+                :title="confirmingDeleteId === session.id ? 'Click again to delete' : 'Delete chat'"
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <!-- Иконка мусорки (Обычное состояние) -->
+              <svg v-if="confirmingDeleteId !== session.id" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="3 6 5 6 21 6"></polyline>
                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+              <!-- Иконка галочки/подтверждения (Ждет второго клика) -->
+              <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path d="M20 6L9 17l-5-5"></path>
               </svg>
             </button>
           </div>
@@ -146,6 +164,19 @@ const handleLogout = () => {
   flex-shrink: 0;
   color: #ececec;
   overflow: hidden; /* Запрещаем скролл самого контейнера */
+}
+
+.delete-session-btn.confirm-state {
+  opacity: 1; /* Кнопка не пропадает, даже если убрать мышку */
+  color: #ff6b6b;
+  background: rgba(255, 107, 107, 0.15);
+  animation: shake 0.3s ease-in-out;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateY(-50%) translateX(0); }
+  25% { transform: translateY(-50%) translateX(-2px); }
+  75% { transform: translateY(-50%) translateX(2px); }
 }
 
 /* ВЕРХНЯЯ СЕКЦИЯ (Лого + Навигация) */

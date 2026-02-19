@@ -33,6 +33,9 @@ const formPapisid = ref('');
 const formPsid = ref('');
 const formIsActive = ref(true);
 
+const confirmingCookieId = ref<number | null>(null);
+let cookieDeleteTimeout: ReturnType<typeof setTimeout> | null = null;
+
 const getHeaders = () => ({
   'Authorization': `Bearer ${auth.apiKey}`,
   'Content-Type': 'application/json'
@@ -116,12 +119,23 @@ async function toggleActive(cookie: CookieItem) {
 }
 
 async function deleteCookie(id: number) {
-  if (!confirm('Delete this account?')) return;
-  try {
-    await fetch(`${API_BASE}/cookies/${id}`, { method: 'DELETE', headers: getHeaders() });
-    cookies.value = cookies.value.filter(c => c.id !== id);
-  } catch (e: any) {
-    errorMsg.value = 'Delete failed';
+  if (confirmingCookieId.value === id) {
+    // ВТОРОЙ КЛИК: Удаляем
+    try {
+      await fetch(`${API_BASE}/cookies/${id}`, { method: 'DELETE', headers: getHeaders() });
+      cookies.value = cookies.value.filter(c => c.id !== id);
+    } catch (e: any) {
+      errorMsg.value = 'Delete failed';
+    }
+    confirmingCookieId.value = null;
+    if (cookieDeleteTimeout) clearTimeout(cookieDeleteTimeout);
+  } else {
+    // ПЕРВЫЙ КЛИК: Включаем ожидание
+    confirmingCookieId.value = id;
+    if (cookieDeleteTimeout) clearTimeout(cookieDeleteTimeout);
+    cookieDeleteTimeout = setTimeout(() => {
+      confirmingCookieId.value = null;
+    }, 3000);
   }
 }
 
@@ -208,8 +222,15 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
             </td>
 
             <td data-label="Actions">
-              <button class="delete-btn" @click="deleteCookie(cookie.id)">Delete</button>
+              <button
+                  class="delete-btn"
+                  :class="{ 'confirm-state': confirmingCookieId === cookie.id }"
+                  @click="deleteCookie(cookie.id)"
+              >
+                {{ confirmingCookieId === cookie.id ? 'Sure?' : 'Delete' }}
+              </button>
             </td>
+
           </tr>
           </tbody>
         </table>
@@ -231,6 +252,12 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   font-family: sans-serif;
 }
 
+.delete-btn.confirm-state {
+  background: rgba(255, 107, 107, 0.2);
+  border-color: #ff6b6b;
+  color: #ff6b6b;
+  font-weight: bold;
+}
 /* --- КАРТОЧКИ (Стиль как env-card в сайдбаре) --- */
 .card {
   background: #1e1e1e;
