@@ -110,10 +110,11 @@ onUnmounted(() => {
 .app-container {
   display: flex;
   width: 100vw;
-  height: 100vh;
+  height: 100vh; /* Оставляем как фолбэк для старых браузеров */
+  height: 100dvh; /* 🔥 Учитывает адресную строку */
   overflow: hidden;
   background: #121212;
-  position: relative; /* Важно для позиционирования шторок */
+  position: relative;
 }
 
 .db-loading-screen {
@@ -121,6 +122,7 @@ onUnmounted(() => {
   flex-direction: column;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   align-items: center;
   justify-content: center;
   background: #121212;
