@@ -2,6 +2,7 @@
 /**
  * Основной компонент ввода чата.
  * Управляет состоянием текста, вложениями, высотой поля и интеграцией со стором.
+ * Поддерживает Drag & Drop файлов на всю страницу.
  */
 import { ref, watch, nextTick, computed, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../../stores/chat';
@@ -19,12 +20,16 @@ const text = ref('');
 const attachments = ref<Attachment[]>([]);
 const editingAttachmentId = ref<string | null>(null);
 
+// Drag & Drop состояние
+const isDragging = ref(false);
+let dragCounter = 0;
+
 // Ссылки на DOM-элементы
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
 // Настройки
-const THRESHOLD = 1000; // Порог символов, после которого текст превращается в файл
+const THRESHOLD = 1000; // Порог символов, после которого вставленный текст превращается в файл
 const debounceTimer = ref<ReturnType<typeof setTimeout> | null>(null);
 
 // --- Вычисляемые свойства ---
@@ -55,10 +60,8 @@ const processImageFile = (file: File) => {
   reader.readAsDataURL(file);
 };
 
-const handleFileUpload = async (e: Event) => {
-  const files = (e.target as HTMLInputElement).files;
-  if (!files) return;
-
+// Общая функция для добавления массива файлов (используется и для кнопки, и для Drag&Drop)
+const addFilesToAttachments = async (files: FileList | File[]) => {
   for (const file of Array.from(files)) {
     if (file.type.startsWith('image/')) {
       processImageFile(file);
@@ -72,7 +75,45 @@ const handleFileUpload = async (e: Event) => {
       });
     }
   }
+};
+
+const handleFileUpload = async (e: Event) => {
+  const files = (e.target as HTMLInputElement).files;
+  if (files) await addFilesToAttachments(files);
   if (fileInputRef.value) fileInputRef.value.value = '';
+};
+
+// --- Drag & Drop логика ---
+const onDragEnter = (e: DragEvent) => {
+  e.preventDefault();
+  // Проверяем, что тянут именно файл, а не просто выделенный текст
+  if (e.dataTransfer?.types.includes('Files')) {
+    dragCounter++;
+    isDragging.value = true;
+  }
+};
+
+const onDragLeave = (e: DragEvent) => {
+  e.preventDefault();
+  dragCounter--;
+  if (dragCounter === 0) {
+    isDragging.value = false;
+  }
+};
+
+const onDragOver = (e: DragEvent) => {
+  e.preventDefault(); // Обязательно для разрешения drop
+};
+
+const onDrop = async (e: DragEvent) => {
+  e.preventDefault();
+  dragCounter = 0;
+  isDragging.value = false;
+
+  const files = e.dataTransfer?.files;
+  if (files && files.length > 0) {
+    await addFilesToAttachments(files);
+  }
 };
 
 // --- Обработка ввода и системные события ---
@@ -86,7 +127,6 @@ const handlePaste = (e: ClipboardEvent) => {
   const pastedText = e.clipboardData?.getData('text');
   const items = e.clipboardData?.items;
 
-  // Если текст слишком большой — создаем .txt вложение
   if (pastedText && pastedText.length > THRESHOLD) {
     e.preventDefault();
     attachments.value.push({
@@ -98,7 +138,6 @@ const handlePaste = (e: ClipboardEvent) => {
     return;
   }
 
-  // Обработка изображений из буфера
   for (const item of Array.from(items || [])) {
     if (item.type.startsWith('image/')) {
       const file = item.getAsFile();
@@ -115,28 +154,14 @@ const handleSend = () => {
 
   chat.sendMessage(text.value.trim(), [...attachments.value]);
 
-  // Сброс состояния
   text.value = '';
   attachments.value = [];
   nextTick(adjustHeight);
 };
 
 // --- Жизненный цикл и Watchers ---
-watch([text, attachments], () => {
-  nextTick(adjustHeight);
 
-  // Сохраняем черновик в текущую сессию
-  if (chat.currentSessionId) {
-    chat.saveDraft(chat.currentSessionId, text.value, attachments.value);
-  }
-
-  // Дебаунс обновления токенов в хедере
-  if (debounceTimer.value) clearTimeout(debounceTimer.value);
-  debounceTimer.value = setTimeout(() => {
-    chat.updatePromptTokens(text.value, attachments.value);
-  }, 1000);
-}, { deep: true });
-
+// 1. Загрузка черновика при входе в чат
 watch(() => chat.currentSessionId, (newId) => {
   if (newId) {
     const session = chat.sessions.find(s => s.id === newId);
@@ -151,6 +176,20 @@ watch(() => chat.currentSessionId, (newId) => {
   nextTick(adjustHeight);
 }, { immediate: true });
 
+// 2. Сохранение черновика при любом изменении текста или файлов
+watch([text, attachments], () => {
+  nextTick(adjustHeight);
+
+  if (chat.currentSessionId) {
+    chat.saveDraft(chat.currentSessionId, text.value, attachments.value);
+  }
+
+  if (debounceTimer.value) clearTimeout(debounceTimer.value);
+  debounceTimer.value = setTimeout(() => {
+    chat.updatePromptTokens(text.value, attachments.value);
+  }, 1000);
+}, { deep: true });
+
 const onKeydown = (e: KeyboardEvent) => {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
@@ -158,10 +197,6 @@ const onKeydown = (e: KeyboardEvent) => {
   }
 };
 
-/**
- * Глобальный фокус: если пользователь начинает печатать, не находясь в инпуте,
- * фокус автоматически переносится в поле ввода чата.
- */
 const handleGlobalKeyDown = (e: KeyboardEvent) => {
   const ignoreTags = ['INPUT', 'TEXTAREA', 'SELECT'];
   if (ignoreTags.includes(document.activeElement?.tagName || '')) return;
@@ -170,12 +205,41 @@ const handleGlobalKeyDown = (e: KeyboardEvent) => {
   textareaRef.value?.focus();
 };
 
-onMounted(() => window.addEventListener('keydown', handleGlobalKeyDown));
-onUnmounted(() => window.removeEventListener('keydown', handleGlobalKeyDown));
+onMounted(() => {
+  window.addEventListener('keydown', handleGlobalKeyDown);
+  // Глобальные слушатели Drag & Drop
+  window.addEventListener('dragenter', onDragEnter);
+  window.addEventListener('dragleave', onDragLeave);
+  window.addEventListener('dragover', onDragOver);
+  window.addEventListener('drop', onDrop);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleGlobalKeyDown);
+  // Удаляем слушатели Drag & Drop
+  window.removeEventListener('dragenter', onDragEnter);
+  window.removeEventListener('dragleave', onDragLeave);
+  window.removeEventListener('dragover', onDragOver);
+  window.removeEventListener('drop', onDrop);
+});
 </script>
 
 <template>
   <div class="input-container">
+
+    <!-- Глобальный оверлей для перетягивания файлов -->
+    <Teleport to="body">
+      <Transition name="fade-overlay">
+        <div v-if="isDragging" class="global-drag-overlay">
+          <div class="drag-content">
+            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+            </svg>
+            <h2>Drop files here to attach to chat</h2>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
 
     <!-- 1. Сетка вложений (черновики) -->
     <ChatAttachmentGrid
@@ -248,6 +312,50 @@ onUnmounted(() => window.removeEventListener('keydown', handleGlobalKeyDown));
   position: relative;
 }
 
+/* --- ОВЕРЛЕЙ DRAG & DROP --- */
+.global-drag-overlay {
+  position: fixed;
+  inset: 12px;
+  background: rgba(18, 18, 18, 0.85);
+  backdrop-filter: blur(5px);
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px dashed var(--accent-color);
+  border-radius: 20px;
+  pointer-events: none; /* Чтобы события мыши не ломались на внутренних элементах */
+}
+
+.drag-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  color: var(--accent-color);
+  animation: bounce 2s infinite ease-in-out;
+}
+
+.drag-content h2 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin: 0;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0,0,0,0.5);
+}
+
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+.fade-overlay-enter-active, .fade-overlay-leave-active {
+  transition: opacity 0.2s ease;
+}
+.fade-overlay-enter-from, .fade-overlay-leave-to {
+  opacity: 0;
+}
+
 /* --- КОНТЕЙНЕР TEXTAREA --- */
 .input-box {
   display: flex;
@@ -277,7 +385,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleGlobalKeyDown));
 }
 
 .attach-btn:hover {
-  color: #b3204d;
+  color: var(--accent-color);
 }
 
 textarea {
