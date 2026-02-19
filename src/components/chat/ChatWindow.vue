@@ -7,54 +7,45 @@ const chat = useChatStore();
 const containerRef = ref<HTMLDivElement | null>(null);
 const markers = ref<any[]>([]);
 
-// Состояние для отображения кнопки скролла
+// Состояние кнопки скролла вниз и индикатора новых сообщений
 const showScrollDownBtn = ref(false);
 const hasNewMessagesWhileScrolled = ref(false);
-// ID первого нового сообщения, появившегося пока мы наверху. Ключевая переменная.
 const newUnreadMessageId = ref<string | null>(null);
 
 /**
- * Определяет, находится ли пользователь выше "зоны потока".
+ * ПРОСТАЯ ПРОВЕРКА: Читает ли пользователь историю?
+ * Если скролл поднят вверх больше чем на 75% высоты экрана — да.
  */
 const isUserReadingHistory = () => {
   if (!containerRef.value) return false;
-  const c = containerRef.value;
-  const distanceFromBottom = c.scrollHeight - c.scrollTop - c.clientHeight;
-  return distanceFromBottom > 200; // Порог появления кнопки
+  const { scrollTop, scrollHeight, clientHeight } = containerRef.value;
+  return (scrollHeight - scrollTop - clientHeight) > (clientHeight * 0.75);
 };
 
 /**
- * УМНЫЙ СКРОЛЛ ВНИЗ
- * Проверяет, есть ли конкретное сообщение, к которому надо перейти.
+ * Умный прыжок вниз (при клике на кнопку)
  */
 const smartScrollDown = () => {
   if (!containerRef.value) return;
 
-  // Если есть ID нового сообщения — скроллим к нему
   if (hasNewMessagesWhileScrolled.value && newUnreadMessageId.value) {
     const newMsgEl = containerRef.value.querySelector(`[data-message-id="${newUnreadMessageId.value}"]`);
     if (newMsgEl) {
-      newMsgEl.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start' // <-- ВОТ КЛЮЧЕВОЙ МОМЕНТ: К НАЧАЛУ СООБЩЕНИЯ
-      });
+      newMsgEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else {
-      // Fallback на случай, если элемент не найден (маловероятно)
       containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
     }
   } else {
-    // Стандартное поведение: в самый низ
     containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
   }
 
-  // Сбрасываем состояния после клика
   showScrollDownBtn.value = false;
   hasNewMessagesWhileScrolled.value = false;
   newUnreadMessageId.value = null;
 };
 
 /**
- * Обработчик скролла для показа/скрытия кнопки
+ * ОБРАБОТЧИК РУЧНОГО СКРОЛЛА
  */
 const handleScroll = () => {
   updateMarkers();
@@ -66,14 +57,13 @@ const handleScroll = () => {
     newUnreadMessageId.value = null;
   }
 
-  // Сохраняем позицию в стор (чтобы зафиксировать в localStorage через watch)
   if (chat.currentSessionId && containerRef.value) {
     chat.saveSessionScroll(chat.currentSessionId, containerRef.value.scrollTop);
   }
 };
 
 /**
- * Обновление маркеров на миникарте
+ * Отрисовка миникарты скроллбара
  */
 const updateMarkers = () => {
   if (!containerRef.value) return;
@@ -82,72 +72,86 @@ const updateMarkers = () => {
   const nodes = container.querySelectorAll('.message-wrapper');
   markers.value = Array.from(nodes).map((el: any, i) => {
     const msg = chat.messages[i];
-    return { id: msg?.id || i, top: `${(el.offsetTop / scrollHeight) * 100}%`, height: `${(el.offsetHeight / scrollHeight) * 100}%`, role: msg?.role || 'user' };
+    return {
+      id: msg?.id || i,
+      top: `${(el.offsetTop / scrollHeight) * 100}%`,
+      height: `${(el.offsetHeight / scrollHeight) * 100}%`,
+      role: msg?.role || 'user'
+    };
   });
 };
 
-/**
- * Главный наблюдатель за сообщениями
- */
+// --- ГЛАВНАЯ ЛОГИКА АВТОСКРОЛЛА ---
+
+// 1. Появление новых сообщений
 watch(() => chat.messages.length, async (newLen, oldLen) => {
   if (newLen <= oldLen) {
     updateMarkers();
     return;
   }
 
-  const isReading = isUserReadingHistory();
+  // Запоминаем, был ли пользователь наверху ДО отрисовки ответа
+  const wasReading = isUserReadingHistory();
   const lastMsgData = chat.messages[newLen - 1];
 
-  // Если мы наверху, просто показываем индикатор, но не скроллим
-  if (isReading) {
+  if (wasReading) {
     hasNewMessagesWhileScrolled.value = true;
-    // Запоминаем ID первого нового сообщения
     if (!newUnreadMessageId.value) {
       newUnreadMessageId.value = lastMsgData.id;
     }
   }
 
+  // Ждем, пока сообщение физически вставится в DOM
   await nextTick();
 
-  // Скроллим автоматически, только если пользователь находится внизу
-  if (containerRef.value && !isReading) {
-    const lastEl = containerRef.value.querySelector('.message-wrapper:last-child') as HTMLElement;
+  // Если пользователь НЕ уходил наверх - скроллим
+  if (!wasReading && containerRef.value) {
+    // Находим самое последнее сообщение
+    const messagesEl = containerRef.value.querySelectorAll('.message-wrapper');
+    const lastEl = messagesEl[messagesEl.length - 1] as HTMLElement;
+
     if (lastEl) {
-      if (lastMsgData.role === 'model') {
-        lastEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      } else { // Если сообщение от пользователя
-        smartScrollDown(); // просто скроллим вниз
-      }
+      // Идеально выравниваем верх сообщения по верху экрана
+      lastEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
     }
   }
 
   updateMarkers();
-}, { deep: true });
+});
 
+// 2. Появление "Gemini is typing..."
+watch(() => chat.isGenerating, async (isGen) => {
+  if (!isGen) return; // Реагируем только на начало загрузки
+
+  const wasReading = isUserReadingHistory();
+  await nextTick();
+
+  // Если были внизу - прыгаем в абсолютный низ, чтобы увидеть индикатор
+  if (!wasReading && containerRef.value) {
+    containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
+  }
+});
+
+// 3. Восстановление позиции при смене чата
 watch(() => chat.currentSessionId, async (newId, oldId) => {
-  // 1. Перед уходом из старого чата — сохраняем его позицию
   if (oldId && containerRef.value) {
     chat.saveSessionScroll(oldId, containerRef.value.scrollTop);
   }
 
-  // Ждем, пока Vue отрисует сообщения нового чата
   await nextTick();
 
-  // 2. При входе в новый чат — восстанавливаем позицию
   if (newId && containerRef.value) {
     const session = chat.sessions.find(s => s.id === newId);
     if (session && typeof session.lastScrollTop === 'number') {
       containerRef.value.scrollTop = session.lastScrollTop;
     } else {
-      // Если позиции нет (новый чат) — скроллим в самый низ
       containerRef.value.scrollTop = containerRef.value.scrollHeight;
     }
   }
-
-  // Обновляем маркеры на миникарте для нового контекста
   updateMarkers();
 }, { immediate: true });
-
 
 let observer: ResizeObserver;
 
@@ -155,10 +159,9 @@ onMounted(() => {
   updateMarkers();
   observer = new ResizeObserver(() => {
     updateMarkers();
-    // Авто-скролл при изменении размера (например, загрузка картинок),
-    // но только если мы внизу и не идет генерация текста
-    if (!chat.isGenerating && !isUserReadingHistory() && containerRef.value) {
-      containerRef.value.scrollTop = containerRef.value.scrollHeight;
+    // При загрузке картинок прибиваем ко дну, только если не читаем историю
+    if (containerRef.value && !isUserReadingHistory()) {
+      containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'auto' });
     }
   });
 
@@ -184,7 +187,6 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Добавляем data-атрибут для легкого поиска элемента -->
       <ChatMessage
           v-for="msg in chat.messages"
           :key="msg.id"
@@ -192,12 +194,11 @@ onUnmounted(() => {
           :data-message-id="msg.id"
       />
 
+      <!-- Индикатор загрузки с живым таймером -->
       <div v-if="chat.isGenerating" class="loading-bar">
         <div class="loading-content">
           <div class="typing-dots"><span></span><span></span><span></span></div>
           <span class="loading-text">Gemini is typing...</span>
-
-          <!-- ДОБАВЛЕНО: Живой таймер -->
           <span class="live-timer">{{ (chat.generationElapsedTime / 1000).toFixed(1) }}s</span>
         </div>
       </div>
@@ -218,7 +219,7 @@ onUnmounted(() => {
       </button>
     </Transition>
 
-    <!-- Миникарта -->
+    <!-- Миникарта сбоку -->
     <div class="scrollbar-map" v-if="markers.length > 1">
       <div v-for="m in markers" :key="m.id" class="marker" :class="m.role" :style="{ top: m.top, height: m.height }"></div>
     </div>
@@ -246,16 +247,7 @@ onUnmounted(() => {
 }
 
 :deep(.message-wrapper) {
-  scroll-margin-top: 80px; /* Запас под шапку */
-}
-
-.live-timer {
-  font-size: 0.8rem;
-  color: var(--accent-color); /* Используем наш бардовый цвет */
-  font-family: 'Fira Code', 'Cascadia Code', monospace;
-  font-weight: 600;
-  margin-left: 8px;
-  font-variant-numeric: tabular-nums; /* Чтобы цифры не прыгали по ширине */
+  scroll-margin-top: 80px; /* Запас под шапку при умном скролле */
 }
 
 /* --- СТИЛИ КНОПКИ СКРОЛЛА --- */
@@ -288,7 +280,7 @@ onUnmounted(() => {
   transform: translateY(0);
 }
 
-/* Индикатор нового сообщения на кнопке */
+/* Индикатор нового сообщения на кнопке (использует новые CSS-переменные) */
 .new-msg-dot {
   position: absolute;
   top: -2px;
@@ -325,30 +317,52 @@ onUnmounted(() => {
 .chat-window::-webkit-scrollbar { width: 6px; }
 .chat-window::-webkit-scrollbar-track { background: transparent; }
 .chat-window::-webkit-scrollbar-thumb { background-color: #333; border-radius: 10px; }
+
 .empty-state { margin: auto; text-align: center; padding: 40px; }
 .empty-state h3 { color: #fff; margin-bottom: 8px; font-weight: 500; }
 .empty-state p { color: #666; font-size: 0.9rem; }
+
 .loading-bar {
   width: 100%;
   display: flex;
-  justify-content: center; /* Центрируем внутренний контент */
+  justify-content: center;
 }
 .loading-content {
   width: 100%;
-  max-width: 800px; /* Установите ту же ширину, что в ChatMessage (обычно 700-900px) */
-  padding: 12px 24px; /* Горизонтальные отступы как у сообщений */
+  max-width: 800px;
+  padding: 12px 24px;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding-left: 72px;
+  padding-left: 72px; /* Выравнивание с текстом ответов */
 }
+
 .typing-dots { display: flex; gap: 4px; }
-.typing-dots span { width: 6px; height: 6px; background: var(--accent-color); border-radius: 50%; animation: bounce 1.4s infinite ease-in-out both; }
+.typing-dots span {
+  width: 6px;
+  height: 6px;
+  background: var(--accent-color);
+  border-radius: 50%;
+  animation: bounce 1.4s infinite ease-in-out both;
+}
 .typing-dots span:nth-child(1) { animation-delay: -0.32s; }
 .typing-dots span:nth-child(2) { animation-delay: -0.16s; }
 @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+
 .loading-text { font-size: 0.8rem; color: #555; font-style: italic; }
+
+.live-timer {
+  font-size: 0.8rem;
+  color: var(--accent-color);
+  font-family: 'Fira Code', 'Cascadia Code', monospace;
+  font-weight: 600;
+  margin-left: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
 .bottom-spacer { height: 20px; min-height: 20px; }
+
+/* Миникарта */
 .scrollbar-map { position: absolute; top: 0; right: 0; width: 4px; height: 100%; pointer-events: none; z-index: 10; background: rgba(255, 255, 255, 0.02); }
 .marker { position: absolute; width: 100%; min-height: 2px; opacity: 0.5; transition: opacity 0.2s; }
 .marker.user { background: var(--accent-color); }
