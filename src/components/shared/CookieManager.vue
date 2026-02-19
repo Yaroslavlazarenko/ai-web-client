@@ -244,9 +244,8 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
               <button
                   class="delete-btn"
                   :class="{ 'confirm-state': confirmingCookieId === cookie.id }"
-                  @click.prevent
-                  @dblclick="deleteCookie(cookie.id)"
-                  :title="confirmingCookieId === cookie.id ? 'Double-click to confirm' : 'Delete'"
+                  @click.prevent="deleteCookie(cookie.id)"
+                  :title="confirmingCookieId === cookie.id ? 'Click again to confirm' : 'Delete'"
               >
                 <svg v-if="confirmingCookieId !== cookie.id" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <polyline points="3 6 5 6 21 6"></polyline>
