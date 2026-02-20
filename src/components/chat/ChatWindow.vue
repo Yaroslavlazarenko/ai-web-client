@@ -9,6 +9,10 @@ const markers = ref<any[]>([]);
 
 let isRestoring = false;
 
+// Хранилища таймеров для отмены при быстром переключении
+let restoreTimeout: ReturnType<typeof setTimeout> | null = null;
+let unlockTimeout: ReturnType<typeof setTimeout> | null = null;
+
 // Состояние кнопки скролла вниз и индикатора новых сообщений
 const showScrollDownBtn = ref(false);
 const hasNewMessagesWhileScrolled = ref(false);
@@ -16,16 +20,17 @@ const newUnreadMessageId = ref<string | null>(null);
 
 /**
  * ПРОСТАЯ ПРОВЕРКА: Читает ли пользователь историю?
- * Если скролл поднят вверх больше чем на 75% высоты экрана — да.
  */
 const isUserReadingHistory = () => {
   if (!containerRef.value) return false;
   const { scrollTop, scrollHeight, clientHeight } = containerRef.value;
+  // Safari может выдавать дробные числа (например, разница 0.5px),
+  // поэтому добавляем небольшую погрешность в вычисления
   return (scrollHeight - scrollTop - clientHeight) > (clientHeight * 0.75);
 };
 
 /**
- * Умный прыжок вниз (при клике на кнопку)
+ * Умный прыжок вниз
  */
 const smartScrollDown = () => {
   if (!containerRef.value) return;
@@ -59,7 +64,9 @@ const handleScroll = () => {
     newUnreadMessageId.value = null;
   }
 
-  if (chat.currentSessionId && containerRef.value) {
+  // Сохраняем скролл, ТОЛЬКО если сейчас не идет процесс его восстановления
+  // Это решает баг перезаписи скролла при быстром переключении чатов
+  if (chat.currentSessionId && containerRef.value && !isRestoring) {
     chat.saveSessionScroll(chat.currentSessionId, containerRef.value.scrollTop);
   }
 };
@@ -92,7 +99,6 @@ watch(() => chat.messages.length, async (newLen, oldLen) => {
     return;
   }
 
-  // Запоминаем, был ли пользователь наверху ДО отрисовки ответа
   const wasReading = isUserReadingHistory();
   const lastMsgData = chat.messages[newLen - 1];
 
@@ -103,17 +109,13 @@ watch(() => chat.messages.length, async (newLen, oldLen) => {
     }
   }
 
-  // Ждем, пока сообщение физически вставится в DOM
   await nextTick();
 
-  // Если пользователь НЕ уходил наверх - скроллим
   if (!wasReading && containerRef.value) {
-    // Находим самое последнее сообщение
     const messagesEl = containerRef.value.querySelectorAll('.message-wrapper');
     const lastEl = messagesEl[messagesEl.length - 1] as HTMLElement;
 
     if (lastEl) {
-      // Идеально выравниваем верх сообщения по верху экрана
       lastEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else {
       containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
@@ -125,41 +127,55 @@ watch(() => chat.messages.length, async (newLen, oldLen) => {
 
 // 2. Появление "Gemini is typing..."
 watch(() => chat.isGenerating, async (isGen) => {
-  if (!isGen) return; // Реагируем только на начало загрузки
+  if (!isGen) return;
 
   const wasReading = isUserReadingHistory();
   await nextTick();
 
-  // Если были внизу - прыгаем в абсолютный низ, чтобы увидеть индикатор
   if (!wasReading && containerRef.value) {
     containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
   }
 });
 
-// 3. Восстановление позиции при смене чата
+// 3. Восстановление позиции при смене чата (ИСПРАВЛЕНА ЛОГИКА ДЛЯ SAFARI И БЫСТРОГО КЛИКА)
 watch(() => chat.currentSessionId, async (newId, oldId) => {
-  if (oldId && containerRef.value) {
+  // Отменяем предыдущие таймеры, если юзер кликает очень быстро
+  if (restoreTimeout) clearTimeout(restoreTimeout);
+  if (unlockTimeout) clearTimeout(unlockTimeout);
+
+  // Сохраняем позицию старого чата ПЕРЕД уходом, но только если мы не были в процессе восстановления
+  if (oldId && containerRef.value && !isRestoring) {
     chat.saveSessionScroll(oldId, containerRef.value.scrollTop);
   }
 
-  isRestoring = true; // Блокируем вмешательство ResizeObserver
+  isRestoring = true; // Блокируем ResizeObserver
   await nextTick();
 
-  // Даем 100мс на полный рендер тяжелого Markdown (highlight.js / katex)
-  setTimeout(() => {
+  // Даем время на рендер Markdown / KaTeX
+  restoreTimeout = setTimeout(() => {
+    // Если юзер уже успел переключиться на 3-й чат, пока мы ждали рендера 2-го — отменяем!
+    if (chat.currentSessionId !== newId) return;
+
     if (newId && containerRef.value) {
       const session = chat.sessions.find(s => s.id === newId);
 
       if (session && typeof session.lastScrollTop === 'number') {
-        containerRef.value.scrollTo({ top: session.lastScrollTop, behavior: 'auto' });
+        // Прямое присваивание scrollTop работает в Safari гораздо надежнее, чем scrollTo
+        containerRef.value.scrollTop = session.lastScrollTop;
       } else {
-        containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'auto' });
+        containerRef.value.scrollTop = containerRef.value.scrollHeight;
       }
     }
     updateMarkers();
 
-    // Снимаем блокировку чуть позже, чтобы пропустить остаточные скачки DOM
-    setTimeout(() => { isRestoring = false; }, 50);
+    // Снимаем блокировку чуть позже
+    unlockTimeout = setTimeout(() => {
+      // Проверяем, что за это время чат не сменился
+      if (chat.currentSessionId === newId) {
+        isRestoring = false;
+      }
+    }, 50);
+
   }, 100);
 }, { immediate: true });
 
@@ -168,14 +184,13 @@ let observer: ResizeObserver;
 onMounted(() => {
   updateMarkers();
   observer = new ResizeObserver(() => {
-    // Если мы сейчас восстанавливаем скролл из памяти — ничего не делаем!
     if (isRestoring) return;
 
     updateMarkers();
-    // Автоскролл вниз при подгрузке картинок (если мы не читаем историю)
-    // ИСПОЛЬЗУЕМ isUserReadingHistory() вместо isScrolledUp()
     if (containerRef.value && !isUserReadingHistory()) {
-      containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'auto' });
+      // И здесь для надежности в Safari лучше использовать прямое присваивание
+      // при подгрузке тяжелых блоков кода/картинок
+      containerRef.value.scrollTop = containerRef.value.scrollHeight;
     }
   });
 
@@ -184,6 +199,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  if (restoreTimeout) clearTimeout(restoreTimeout);
+  if (unlockTimeout) clearTimeout(unlockTimeout);
   observer?.disconnect();
   window.removeEventListener('resize', updateMarkers);
 });

@@ -187,13 +187,14 @@ const handleDeleteClick = (e: Event, id: string) => {
               @click="handleSessionClick(session.id)"
           >
             <div class="session-icon">
-              <svg v-if="chat.generatingSessionId === session.id" class="spinner-mini" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg v-if="chat.isSessionGenerating(session.id)" class="spinner-mini" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
               </svg>
               <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
               </svg>
             </div>
+
 
             <div class="session-info">
               <span class="session-title">{{ session.title }}</span>

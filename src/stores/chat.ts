@@ -7,26 +7,66 @@ import { generateResponse, countTokens } from '../api/gemini';
 import type { Message, Attachment } from '../types/chat';
 import { renderMarkdown } from "../utils/markdown";
 
+// Описываем состояние генерации для конкретного чата
+interface GenerationState {
+    runId: string;
+    startTime: number;
+    elapsedTime: number;
+}
+
 export const useChatStore = defineStore('chat', () => {
     const auth = useAuthStore();
     const config = useConfigStore();
     const sessionStore = useSessionStore();
 
     // --- Состояние ---
-    const generatingSessionId = ref<string | null>(null);
-    const activeGenerationId = ref<string | null>(null);
     const totalSessionTokens = ref(0);
     const promptTokens = ref(0);
 
-    const generationElapsedTime = ref(0);
-    let generationTimer: ReturnType<typeof setInterval> | null = null;
+    // СЛОВАРЬ АКТИВНЫХ ГЕНЕРАЦИЙ: { [sessionId]: GenerationState }
+    const activeGenerations = ref<Record<string, GenerationState>>({});
+    let globalTimer: ReturnType<typeof setInterval> | null = null;
 
     // --- Геттеры ---
     const currentSession = computed(() => sessionStore.currentSession);
     const messages = computed(() => currentSession.value?.messages || []);
-    const isGenerating = computed(() =>
-        generatingSessionId.value !== null && generatingSessionId.value === sessionStore.currentSessionId
-    );
+
+    // Генерирует ли текущий открытый чат?
+    const isGenerating = computed(() => {
+        if (!sessionStore.currentSessionId) return false;
+        return !!activeGenerations.value[sessionStore.currentSessionId];
+    });
+
+    // Время генерации текущего открытого чата
+    const generationElapsedTime = computed(() => {
+        if (!sessionStore.currentSessionId) return 0;
+        return activeGenerations.value[sessionStore.currentSessionId]?.elapsedTime || 0;
+    });
+
+    // Метод для проверки генерации ЛЮБОГО чата (нужно для сайдбара)
+    function isSessionGenerating(sessionId: string): boolean {
+        return !!activeGenerations.value[sessionId];
+    }
+
+    // --- Управление таймерами ---
+    function _startGlobalTimer() {
+        if (!globalTimer) {
+            globalTimer = setInterval(() => {
+                const now = Date.now();
+                // Обновляем время для ВСЕХ чатов, которые сейчас генерируют
+                for (const sessionId in activeGenerations.value) {
+                    activeGenerations.value[sessionId].elapsedTime = now - activeGenerations.value[sessionId].startTime;
+                }
+            }, 100);
+        }
+    }
+
+    function _stopGlobalTimerIfEmpty() {
+        if (Object.keys(activeGenerations.value).length === 0 && globalTimer) {
+            clearInterval(globalTimer);
+            globalTimer = null;
+        }
+    }
 
     // --- Логика токенов ---
     async function updateSessionTokens(force = false) {
@@ -34,7 +74,6 @@ export const useChatStore = defineStore('chat', () => {
             totalSessionTokens.value = 0; return;
         }
 
-        // Если сообщений нет — токенов 0, запрос не делаем
         if (currentSession.value.messages.length === 0) {
             totalSessionTokens.value = 0;
             sessionStore.updateSessionTokenCount(currentSession.value.id, 0);
@@ -46,10 +85,8 @@ export const useChatStore = defineStore('chat', () => {
                 auth.apiKey, auth.baseUrl, config.selectedModelId, currentSession.value.messages
             );
             totalSessionTokens.value = tokens;
-            // Сохраняем в сессию
             sessionStore.updateSessionTokenCount(currentSession.value.id, tokens);
         } catch (e) {
-            // При ошибке не сбрасываем в 0, оставляем старое значение
             console.warn('Token count failed', e);
         }
     }
@@ -57,7 +94,6 @@ export const useChatStore = defineStore('chat', () => {
     function branchChat(messageId: string) {
         if (!currentSession.value) return;
 
-        // 1. СОХРАНЯЕМ данные СТАРОГО чата до того, как создадим новый!
         const oldSessionId = currentSession.value.id;
         const oldSessionTitle = currentSession.value.title;
         const oldModel = currentSession.value.model || config.selectedModelId;
@@ -66,51 +102,35 @@ export const useChatStore = defineStore('chat', () => {
         const currentIndex = currentSession.value.messages.findIndex(m => m.id === messageId);
         if (currentIndex === -1) return;
 
-        // 2. Копируем историю ДО этого сообщения включительно
         const historyToCopy = JSON.parse(JSON.stringify(currentSession.value.messages.slice(0, currentIndex + 1)));
-
-        // Очищаем поле branchedTo у скопированного сообщения в НОВОМ чате
-        // (чтобы новый чат не наследовал чужие ветки, если они уже были)
         delete historyToCopy[historyToCopy.length - 1].branchedTo;
 
-        // 3. Создаем новую сессию (ВНИМАНИЕ: здесь currentSession переключится на новую!)
         const newSessionId = sessionStore.createSession(oldModel, oldSystem);
-
         const newSession = sessionStore.sessions.find(s => s.id === newSessionId);
         if (!newSession) return;
 
-        // 4. Настраиваем новую сессию
         newSession.messages = historyToCopy;
         newSession.title = oldSessionTitle + ' (Branch)';
         newSession.branchedFrom = {
-            sessionId: oldSessionId, // Используем сохраненный ID старого чата
+            sessionId: oldSessionId,
             messageId: messageId
         };
 
-        // 5. В СТАРОМ чате помечаем, что от этого сообщения создана ветка
-        // Ищем старую сессию напрямую через массив, так как currentSession уже указывает на новую
         const oldSession = sessionStore.sessions.find(s => s.id === oldSessionId);
         if (oldSession) {
             const oldMessage = oldSession.messages.find(m => m.id === messageId);
             if (oldMessage) {
-                if (!oldMessage.branchedTo) {
-                    oldMessage.branchedTo = [];
-                }
+                if (!oldMessage.branchedTo) oldMessage.branchedTo = [];
                 oldMessage.branchedTo.push(newSessionId);
             }
         }
 
-        // 6. Пересчитываем токены для новой сессии
         updateSessionTokens();
     }
 
     function retryLastMessage() {
         if (!currentSession.value || isGenerating.value || currentSession.value.messages.length === 0) return;
-
-        // Берем самое последнее сообщение в текущем чате (неважно, от юзера, модели или ошибка)
         const lastMsg = currentSession.value.messages[currentSession.value.messages.length - 1];
-
-        // Вызываем стандартную перегенерацию для этого сообщения
         retry(lastMsg.id);
     }
 
@@ -119,8 +139,6 @@ export const useChatStore = defineStore('chat', () => {
         if (!text.trim() && attachments.length === 0) {
             promptTokens.value = 0; return;
         }
-        // Защита: если чат новый и пустой, токенов истории 0, считаем только инпут
-        // Сам countTokens внутри api/gemini.ts теперь защищен от пустого массива.
         promptTokens.value = await countTokens(
             auth.apiKey, auth.baseUrl, config.selectedModelId, [], text, attachments
         );
@@ -132,14 +150,12 @@ export const useChatStore = defineStore('chat', () => {
 
         let targetSessionId = sessionStore.currentSessionId;
 
-        // 1. ЯВНО создаем сессию, если её нет (на главной странице)
         if (!targetSessionId) {
             targetSessionId = sessionStore.createSession(config.selectedModelId, config.systemPrompt);
         }
 
-        // 2. Получаем сессию по ID (гарантировано существует)
         const session = sessionStore.sessions.find(s => s.id === targetSessionId);
-        if (!session) return; // Should not happen
+        if (!session) return;
 
         if (session.messages.length === 0) {
             const titleText = text || (attachments ? attachments[0].name : 'New Chat');
@@ -154,7 +170,8 @@ export const useChatStore = defineStore('chat', () => {
         sessionStore.touchSession(session.id);
         promptTokens.value = 0;
 
-        await _executeAI(session.id);
+        // Не ждем `await`, чтобы пользователь мог сразу переключиться на другой чат
+        _executeAI(session.id);
     }
 
     async function _executeAI(targetSessionId: string) {
@@ -162,16 +179,14 @@ export const useChatStore = defineStore('chat', () => {
         if (!session) return;
 
         const currentRunId = crypto.randomUUID();
-        generatingSessionId.value = targetSessionId;
-        activeGenerationId.value = currentRunId;
 
-        // 1. Засекаем время и запускаем живой таймер
-        const startTime = Date.now();
-        generationElapsedTime.value = 0;
-        if (generationTimer) clearInterval(generationTimer);
-        generationTimer = setInterval(() => {
-            generationElapsedTime.value = Date.now() - startTime;
-        }, 100);
+        // РЕГИСТРИРУЕМ ГЕНЕРАЦИЮ ДЛЯ ЭТОГО ЧАТА
+        activeGenerations.value[targetSessionId] = {
+            runId: currentRunId,
+            startTime: Date.now(),
+            elapsedTime: 0
+        };
+        _startGlobalTimer();
 
         try {
             const result = await generateResponse(
@@ -179,10 +194,10 @@ export const useChatStore = defineStore('chat', () => {
                 session.model || config.selectedModelId, session.systemInstruction || ''
             );
 
-            if (activeGenerationId.value !== currentRunId) return;
+            // ПРОВЕРЯЕМ, НЕ БЫЛА ЛИ ОСТАНОВЛЕНА ИМЕННО ЭТА ГЕНЕРАЦИЯ
+            if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) return;
 
-            const endTime = Date.now();
-            const generationDuration = endTime - startTime;
+            const generationDuration = Date.now() - activeGenerations.value[targetSessionId].startTime;
 
             session.messages.push({
                 id: crypto.randomUUID(), role: 'model',
@@ -196,40 +211,38 @@ export const useChatStore = defineStore('chat', () => {
             sessionStore.touchSession(targetSessionId);
 
             if (result.usage) {
-                totalSessionTokens.value = result.usage.totalTokens;
+                // Обновляем общие токены только если юзер СЕЙЧАС смотрит этот чат
+                if (sessionStore.currentSessionId === targetSessionId) {
+                    totalSessionTokens.value = result.usage.totalTokens;
+                }
                 sessionStore.updateSessionTokenCount(targetSessionId, result.usage.totalTokens);
             } else {
-                updateSessionTokens();
+                if (sessionStore.currentSessionId === targetSessionId) updateSessionTokens();
             }
 
         } catch (error: any) {
-            if (activeGenerationId.value !== currentRunId) return;
+            if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) return;
             session.messages.push({
                 id: crypto.randomUUID(), role: 'error',
                 text: `⚠️ Error: ${error.message}`, timestamp: Date.now()
             });
         } finally {
-            if (activeGenerationId.value === currentRunId) {
-                generatingSessionId.value = null;
-                activeGenerationId.value = null;
-                // Очищаем таймер при завершении
-                if (generationTimer) {
-                    clearInterval(generationTimer);
-                    generationTimer = null;
-                }
+            // ОЧИЩАЕМ СОСТОЯНИЕ ИМЕННО ЭТОГО ЧАТА
+            if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
+                delete activeGenerations.value[targetSessionId];
+                _stopGlobalTimerIfEmpty();
             }
         }
     }
 
+    // Остановка (Escape / Кнопка Stop). Останавливает генерацию в ТЕКУЩЕМ чате
     function stopGeneration() {
-        activeGenerationId.value = null;
-        generatingSessionId.value = null;
-        if (generationTimer) {
-            clearInterval(generationTimer);
-            generationTimer = null;
+        const targetId = sessionStore.currentSessionId;
+        if (targetId && activeGenerations.value[targetId]) {
+            delete activeGenerations.value[targetId];
+            _stopGlobalTimerIfEmpty();
         }
     }
-
 
     async function retry(messageId: string) {
         if (!currentSession.value || isGenerating.value) return;
@@ -242,7 +255,7 @@ export const useChatStore = defineStore('chat', () => {
         config.recordModelUsage(currentSession.value.model || config.selectedModelId);
         sessionStore.touchSession(currentSession.value.id);
 
-        await _executeAI(currentSession.value.id);
+        _executeAI(currentSession.value.id);
     }
 
     function editMessage(messageId: string, newText: string, clearAttachments = false) {
@@ -252,7 +265,6 @@ export const useChatStore = defineStore('chat', () => {
             msg.text = newText;
             if (clearAttachments) msg.attachments = [];
             if (msg.role === 'model') msg.html = renderMarkdown(newText);
-            // При ручном редактировании придется пересчитать
             updateSessionTokens();
         }
     }
@@ -262,7 +274,6 @@ export const useChatStore = defineStore('chat', () => {
         const idx = currentSession.value.messages.findIndex(m => m.id === messageId);
         if (idx !== -1) {
             currentSession.value.messages.splice(idx, 1);
-            // При удалении пересчитываем
             updateSessionTokens();
         }
     }
@@ -276,7 +287,6 @@ export const useChatStore = defineStore('chat', () => {
         }
     }
 
-    // ... (методы attachment update/delete такие же, вызывают updateSessionTokens) ...
     async function updateAttachment(messageId: string, attachmentId: string, newContent: string) {
         const msg = currentSession.value?.messages.find(m => m.id === messageId);
         const att = msg?.attachments?.find(a => a.id === attachmentId);
@@ -294,30 +304,21 @@ export const useChatStore = defineStore('chat', () => {
         }
     }
 
-
     // --- Синхронизация ---
     watch([() => sessionStore.currentSessionId, () => sessionStore.isLoaded], ([newId, isLoaded]) => {
-
-        // Ждем, пока огромная база IndexedDB полностью прочитается с диска
         if (!isLoaded) return;
-
         if (newId && currentSession.value) {
             config.selectedModelId = currentSession.value.model || '';
             config.systemPrompt = currentSession.value.systemInstruction || '';
-
-            // Теперь чат гарантированно существует в ОЗУ, безопасно берем токены
             totalSessionTokens.value = currentSession.value.tokenCount || 0;
         } else {
             totalSessionTokens.value = 0;
         }
     }, { immediate: true });
 
-    // (Остальные вотчеры config... без изменений)
     watch(() => config.selectedModelId, (newModel) => {
         if (currentSession.value && newModel && currentSession.value.model !== newModel) {
             currentSession.value.model = newModel;
-            // Тут можно не пересчитывать токены сразу, они обновятся при следующем сообщении
-            // Или можно оставить updateSessionTokens() если очень нужна точность (разные модели по разному считают)
         }
     });
 
@@ -330,12 +331,15 @@ export const useChatStore = defineStore('chat', () => {
     return {
         sessions: computed(() => sessionStore.sessions),
         currentSessionId: computed(() => sessionStore.currentSessionId),
-        generatingSessionId, promptTokens, messages, currentSession, isGenerating, totalSessionTokens,
-        sendMessage, stopGeneration, retry,
-        retryLastMessage,
-        updatePromptTokens,  updateSessionTokens,
+
+        promptTokens, messages, currentSession, isGenerating, totalSessionTokens,
+        generationElapsedTime,
+
+        sendMessage, stopGeneration, retry, retryLastMessage,
+        updatePromptTokens, updateSessionTokens,
         editMessage, deleteMessage, clearChat, updateAttachment, deleteAttachment,
-        branchChat, generationElapsedTime,
+        branchChat, isSessionGenerating,
+
         createNewChat: () => sessionStore.createSession(config.selectedModelId, config.systemPrompt),
         saveDraft: sessionStore.saveDraft,
         switchSession: sessionStore.switchSession,
