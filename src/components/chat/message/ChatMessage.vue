@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, nextTick } from 'vue';
+import {ref, computed, nextTick, onMounted, onUnmounted} from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import type { Attachment, Message } from '../../../types/chat';
 
@@ -21,8 +21,50 @@ const fullScreenImage = ref<Attachment | null>(null);
 const editingFileId = ref<string | null>(null);
 const currentEditText = ref('');
 const editingImageFile = ref<Attachment | null>(null);
+const wrapperRef = ref<HTMLElement | null>(null);
 
 const currentEditingFile = computed(() => props.message.attachments?.find(a => a.id === editingFileId.value));
+
+const headerRef = ref<HTMLElement | null>(null);
+const isActionsStuck = ref(false);
+let observer: IntersectionObserver | null = null;
+
+
+
+onMounted(() => {
+  const scrollRoot = document.querySelector('.chat-window') as HTMLElement;
+  if (!scrollRoot) return;
+
+  observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!wrapperRef.value) return;
+
+        // 1. Быстрая и дешевая проверка высоты в момент пересечения
+        // Разрешаем эффект, только если сообщение больше 50% высоты окна чата
+        const isTallEnough = wrapperRef.value.offsetHeight > (scrollRoot.clientHeight * 0.5);
+
+        // 2. Проверка позиции: скрылась ли шапка за верхом окна?
+        const rootTop = entry.rootBounds?.top || scrollRoot.getBoundingClientRect().top;
+        const headerTop = entry.boundingClientRect.top;
+
+        // Включаем вертикальные кнопки только для высоких сообщений, у которых уехала шапка
+        isActionsStuck.value = isTallEnough && (headerTop < rootTop + 1);
+      },
+      {
+        root: scrollRoot,
+        rootMargin: '0px',
+        // Вернули легкий порог: срабатывает только когда элемент полностью появляется (1) или начинает скрываться (0)
+        threshold: [0, 1]
+      }
+  );
+
+  if (headerRef.value) observer.observe(headerRef.value);
+});
+
+
+onUnmounted(() => {
+  if (observer) observer.disconnect();
+});
 
 // Логика начала редактирования со скроллом
 const handleStartEdit = async () => {
@@ -74,27 +116,28 @@ const goToSession = (sessionId: string) => {
 </script>
 
 <template>
-  <div class="message-wrapper" :class="[message.role, { 'is-editing': isEditing }]" :data-message-id="dataMessageId">
+  <div class="message-wrapper" ref="wrapperRef" :class="[message.role, { 'is-editing': isEditing }]" :data-message-id="dataMessageId">
     <div class="message-content">
       <MessageAvatar :role="message.role" />
 
       <div class="text-block">
-        <div class="header-row">
+        <div class="header-row" ref="headerRef">
           <span class="role-name">{{ message.role === 'user' ? 'You' : 'Gemini' }}</span>
-          <!-- Бекап времени генерации (только для модели) -->
           <span v-if="message.role === 'model' && message.generationTime" class="generation-time">
-              {{ (message.generationTime / 1000).toFixed(1) }}s
+                {{ (message.generationTime / 1000).toFixed(1) }}s
             </span>
         </div>
         <div class="sticky-actions-container">
           <MessageActions
               :message-id="message.id" :text="message.text"
               :is-editing="isEditing" :is-generating="chat.isGenerating"
+              :is-vertical="isActionsStuck"
               @edit="handleStartEdit"
               @simple-save="handleSaveMessage"
               @branch="chat.branchChat(message.id)"
           />
         </div>
+
 
         <MessageEditForm
             v-if="isEditing"

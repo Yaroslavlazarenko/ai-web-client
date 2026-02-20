@@ -8,6 +8,7 @@ const props = defineProps<{
   text: string;
   isEditing: boolean;
   isGenerating: boolean;
+  isVertical?: boolean; // <--- ДОБАВИТЬ ЭТУ СТРОКУ
 }>();
 
 const emit = defineEmits(['edit', 'simpleSave', 'branch']);
@@ -47,7 +48,7 @@ const handleDelete = () => {
 </script>
 
 <template>
-  <div class="action-buttons">
+  <div class="action-buttons" :class="{ 'is-vertical': isVertical }">
     <!-- Кнопка сохранения при редактировании -->
     <button v-if="isEditing" class="action-btn save-check-btn" @click="emit('simpleSave')" title="Save (Alt + Enter)">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4caf50" stroke-width="3">
@@ -113,38 +114,77 @@ const handleDelete = () => {
 /* Контейнер кнопок */
 .action-buttons {
   display: flex;
+  flex-direction: row;
+  justify-content: flex-end; /* Выравнивание по правому краю (горизонтально) */
+  align-items: flex-start;   /* Прижимаем к верху (вертикально) */
   gap: 6px;
-  /* Важно: кнопки прилипают к верху сообщения при скролле длинных текстов */
+
   position: sticky;
-  top: -4px;
-  padding: 0 0 8px 20px;
-  /* Изначально скрыты, проявляются при наведении на .message-wrapper (в родителе) */
+  /* Прилипает ровно в 10px от верха окна прокрутки! */
+  top: 10px;
+  padding: 0;
+
   opacity: 0;
-  transition: opacity 0.2s ease;
   pointer-events: auto;
+  z-index: 10;
+
+  transform: translateX(0);
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease;
 }
 
-/* Базовый стиль кнопки */
+/* --- СОСТОЯНИЕ ВЕРТИКАЛЬНОГО СТОЛБИКА --- */
+.action-buttons.is-vertical {
+  flex-direction: column;
+  justify-content: flex-start; /* Прижимаем к верху (вертикально) */
+  align-items: flex-end;       /* Выравнивание по правому краю (горизонтально) */
+
+  /* Выпрыгивает вправо от текста */
+  transform: translateX(45px);
+}
+
+/* Красивое "стекло" для плавающих кнопок */
+.action-buttons.is-vertical .action-btn {
+  background: rgba(35, 35, 35, 0.85);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.action-buttons.is-vertical .action-btn:hover:not(:disabled) {
+  background: rgba(70, 70, 70, 0.95);
+  border-color: #777;
+}
+
+/* --- САМИ КНОПКИ --- */
 .action-btn {
   background: #2a2a2a;
   border: 1px solid #444;
   color: #aaa;
-  padding: 6px;
+
+  /* --- ИЗМЕНЕНИЯ ЗДЕСЬ --- */
+  min-width: 28px; /* Минимальная ширина для квадратных кнопок */
+  width: auto;     /* Разрешаем растягиваться, если контента много */
+  height: 28px;
+  padding: 0 6px;  /* Добавляем пространство по бокам для текста */
+  flex-shrink: 0;
+  /* ----------------------- */
+
   border-radius: 6px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all 0.2s ease;
 }
 
 .action-btn svg {
+  width: 14px;
+  height: 14px;
   stroke: currentColor;
   fill: none;
   display: block;
 }
 
-/* Ховер эффекты */
 .action-btn:hover:not(:disabled) {
   color: #fff;
   border-color: #666;
@@ -152,31 +192,12 @@ const handleDelete = () => {
 }
 
 .action-btn:active:not(:disabled) {
-  transform: scale(0.92);
+  transform: scale(0.85);
 }
 
 .action-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-/* --- УМНОЕ КОПИРОВАНИЕ --- */
-.copy-smart-btn {
-  min-width: 34px; /* Чтобы ширина не прыгала при появлении текста TXT/MD */
-}
-
-/* Состояние 1: Скопирован чистый текст (Зеленый) */
-.copy-smart-btn.copied-clean {
-  background: rgba(76, 175, 80, 0.15);
-  border-color: rgba(76, 175, 80, 0.5);
-  color: #81c784;
-}
-
-/* Состояние 2: Скопирован Markdown (Фиолетовый) */
-.copy-smart-btn.copied-raw {
-  background: rgba(123, 31, 162, 0.15);
-  border-color: rgba(123, 31, 162, 0.5);
-  color: #ce93d8;
 }
 
 .state-icon {
@@ -190,10 +211,10 @@ const handleDelete = () => {
 
 .txt-label {
   font-family: 'Fira Code', monospace;
-  font-size: 0.65rem;
-  letter-spacing: -0.5px;
+  font-size: 0.65rem; /* Сделали чуть крупнее для читаемости */
+  font-weight: 800;
+  white-space: nowrap; /* Запрещаем перенос текста! */
 }
-
 /* --- УДАЛЕНИЕ --- */
 .action-btn.delete-btn:hover {
   color: #ff6b6b;

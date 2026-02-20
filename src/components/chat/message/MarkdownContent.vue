@@ -93,18 +93,12 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
     await navigator.clipboard.writeText(text);
 
     if (isInline) {
-      // Анимация для строчной формулы (подсветка фоном)
       el.classList.add('math-copied-success');
       setTimeout(() => el.classList.remove('math-copied-success'), 1000);
     } else {
-      // Анимация для кнопки (замена текста)
-      const originalText = el.innerText;
-      el.innerText = 'Copied!';
+      // Идеально чистое переключение состояния кнопки
       el.classList.add('copied');
-      setTimeout(() => {
-        el.innerText = originalText;
-        el.classList.remove('copied');
-      }, 2000);
+      setTimeout(() => el.classList.remove('copied'), 2000);
     }
   } catch (err) {
     console.error('Failed to copy content:', err);
@@ -175,7 +169,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 /* --- БЛОКИ КОДА (СИНТАКСИС) --- */
 :deep(.code-wrapper) {
   position: relative;
-  /* Задаем основной фон блока здесь (темный, как в atom-one-dark) */
+  /* Темный фон в стиле atom-one-dark */
   background: #282c34;
   border: 1px solid #30363d;
   border-radius: 12px;
@@ -188,8 +182,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 :deep(.code-header) {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 12px;
+  justify-content: space-between; /* Название языка - слева, кнопка - справа */
   background: #21252b; /* Чуть темнее основного фона кода */
   padding: 8px 16px;
   border-bottom: 1px solid #30363d;
@@ -204,31 +197,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
   font-family: monospace;
   font-weight: 600;
   text-transform: uppercase;
-  /* Гарантируем, что текст не переносится */
   white-space: nowrap;
-}
-
-:deep(.copy-btn) {
-  background: transparent;
-  border: 1px solid #30363d;
-  color: #c9d1d9;
-  padding: 2px 10px;
-  border-radius: 6px;
-  font-size: 0.7rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-:deep(.copy-btn:hover) {
-  background: #21262d;
-  border-color: #8b949e;
-  color: #fff;
-}
-
-:deep(.copy-btn.copied) {
-  border-color: #3fb950;
-  color: #3fb950;
 }
 
 :deep(.code-wrapper pre) {
@@ -239,9 +208,69 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
   font-size: 0.9rem;
   line-height: 1.5;
 
-  /* ВАЖНО: Убираем фон, который ставит библиотека highlight.js,
-     чтобы он не перекрывал скругления .code-wrapper */
+  /* Убираем фон от highlight.js, чтобы работали скругления враппера */
   background: transparent !important;
+}
+
+
+/* --- КНОПКА КОПИРОВАНИЯ КОДА И ФОРМУЛ --- */
+:deep(.copy-btn) {
+  margin-left: auto; /* Жестко отталкиваем кнопку вправо */
+  background: transparent;
+  border: 1px solid #444;
+  color: #c9d1d9;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-family: system-ui, sans-serif;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Обертки для разных состояний текста и иконок внутри кнопки */
+:deep(.copy-default),
+:deep(.copy-success) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+:deep(.copy-btn svg) {
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+/* Наведение на кнопку */
+:deep(.copy-btn:hover:not(.copied)) {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: #8b949e;
+  color: #fff;
+}
+
+/* Нажатие */
+:deep(.copy-btn:active) {
+  transform: scale(0.95);
+}
+
+/* По умолчанию скрываем блок "Copied!" */
+:deep(.copy-success) {
+  display: none;
+}
+
+/* Успешное копирование (меняется фон и текст через классы) */
+:deep(.copy-btn.copied) {
+  background: rgba(63, 185, 80, 0.15);
+  border-color: #3fb950;
+  color: #3fb950;
+}
+
+/* Прячем слово "Copy", показываем "Copied!" */
+:deep(.copy-btn.copied .copy-default) {
+  display: none;
+}
+:deep(.copy-btn.copied .copy-success) {
+  display: flex;
 }
 
 
@@ -271,18 +300,18 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
   border-color: rgba(var(--accent-rgb), 0.3);
 }
 
-/* Успешное копирование формулы */
+/* Успешное копирование строчной формулы */
 :deep(.math-copied-success) {
   background: rgba(76, 175, 80, 0.2) !important;
   border-color: rgba(76, 175, 80, 0.5) !important;
 }
 
-/* Отключаем события внутри KaTeX, чтобы клик ловил только родитель .copyable-math */
+/* Отключаем события внутри KaTeX, чтобы клик ловил только родитель */
 :deep(.copyable-math *) {
   pointer-events: none;
 }
 
-/* Скроллбары для горизонтального контента */
+/* --- КАСТОМНЫЕ СКРОЛЛБАРЫ --- */
 :deep(.code-wrapper pre::-webkit-scrollbar),
 :deep(.math-content::-webkit-scrollbar) {
   height: 6px;
@@ -290,7 +319,12 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 
 :deep(.code-wrapper pre::-webkit-scrollbar-thumb),
 :deep(.math-content::-webkit-scrollbar-thumb) {
-  background: #333;
+  background: #444;
   border-radius: 10px;
+}
+
+:deep(.code-wrapper pre::-webkit-scrollbar-thumb:hover),
+:deep(.math-content::-webkit-scrollbar-thumb:hover) {
+  background: #555;
 }
 </style>

@@ -83,7 +83,19 @@ md.renderer.rules.fence = (
             <div class="code-header">
                 <span class="code-lang">${langName}</span>
                 <button class="copy-btn" data-clipboard-code="${encodeURIComponent(code)}">
-                    Copy
+                    <span class="copy-default">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <span>Copy</span>
+                    </span>
+                    <span class="copy-success">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span>Copied!</span>
+                    </span>
                 </button>
             </div>
             ${rendered}
@@ -113,10 +125,21 @@ md.renderer.rules.math_block = (tokens: Token[], idx: number): string => {
             <div class="code-header">
                 <span class="code-lang">LaTeX</span>
                 <button class="copy-btn" data-clipboard-code="${encodeURIComponent(content)}">
-                    Copy Formula
+                    <span class="copy-default">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <span>Copy Formula</span>
+                    </span>
+                    <span class="copy-success">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span>Copied!</span>
+                    </span>
                 </button>
             </div>
-            <!-- ДОБАВЛЕН КЛАСС copyable-math-block И АТРИБУТ data-clipboard-code -->
             <div class="math-content copyable-math-block" data-clipboard-code="${encodeURIComponent(content)}">
                 ${renderedMath}
             </div>
