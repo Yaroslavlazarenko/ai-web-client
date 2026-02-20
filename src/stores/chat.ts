@@ -157,9 +157,12 @@ export const useChatStore = defineStore('chat', () => {
 
     // --- Методы AI ---
     async function sendMessage(text: string, attachments?: Attachment[]) {
-        if ((!text.trim() && (!attachments || attachments.length === 0)) || isGenerating.value) return;
-
         let targetSessionId = sessionStore.currentSessionId;
+
+        // Надежно блокируем, если именно этот чат уже генерирует
+        if (targetSessionId && activeGenerations.value[targetSessionId]) return;
+
+        if ((!text.trim() && (!attachments || attachments.length === 0))) return;
 
         if (!targetSessionId) {
             targetSessionId = sessionStore.createSession(config.selectedModelId, config.systemPrompt);
@@ -198,6 +201,9 @@ export const useChatStore = defineStore('chat', () => {
             elapsedTime: 0
         };
         _startGlobalTimer();
+
+        // Форсируем браузер отрисовать интерфейс (крутилки и блокировку кнопок)
+        await new Promise(resolve => setTimeout(resolve, 10));
 
         try {
             const result = await generateResponse(
@@ -256,7 +262,8 @@ export const useChatStore = defineStore('chat', () => {
     }
 
     async function retry(messageId: string) {
-        if (!currentSession.value || isGenerating.value) return;
+        if (!currentSession.value || activeGenerations.value[currentSession.value.id]) return;
+
         const idx = currentSession.value.messages.findIndex(m => m.id === messageId);
         if (idx === -1) return;
 
@@ -298,20 +305,20 @@ export const useChatStore = defineStore('chat', () => {
         }
     }
 
-    async function updateAttachment(messageId: string, attachmentId: string, newContent: string) {
+    function updateAttachment(messageId: string, attachmentId: string, newContent: string) {
         const msg = currentSession.value?.messages.find(m => m.id === messageId);
         const att = msg?.attachments?.find(a => a.id === attachmentId);
         if (att) {
             att.content = newContent;
-            await updateSessionTokens();
+            updateSessionTokens(); // Без await! Подсчет пойдет в фоне.
         }
     }
 
-    async function deleteAttachment(messageId: string, attachmentId: string) {
+    function deleteAttachment(messageId: string, attachmentId: string) {
         const msg = currentSession.value?.messages.find(m => m.id === messageId);
         if (msg?.attachments) {
             msg.attachments = msg.attachments.filter(a => a.id !== attachmentId);
-            await updateSessionTokens();
+            updateSessionTokens(); // Без await!
         }
     }
 

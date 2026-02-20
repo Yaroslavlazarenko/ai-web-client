@@ -47,6 +47,16 @@ const handleSaveAndRegenerate = () => {
   isEditing.value = false;
 };
 
+const handleSaveAndRegenerateFile = () => {
+  if (!currentEditingFile.value) return;
+
+  // Убрали await
+  chat.updateAttachment(props.message.id, currentEditingFile.value.id, currentEditingFile.value.content);
+
+  editingFileId.value = null;
+  chat.retry(props.message.id);
+};
+
 const isBranchedFromHere = computed(() => {
   return chat.currentSession?.branchedFrom?.messageId === props.message.id;
 });
@@ -162,6 +172,7 @@ const goToSession = (sessionId: string) => {
       :is-open="!!editingFileId"
       @close="editingFileId = null"
       @save="chat.updateAttachment(message.id, currentEditingFile.id, currentEditingFile.content)"
+      @save-regenerate="handleSaveAndRegenerateFile"
   />
 
   <ImageEditorModal

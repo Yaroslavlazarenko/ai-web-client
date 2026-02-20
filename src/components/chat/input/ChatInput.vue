@@ -308,6 +308,7 @@ onUnmounted(() => {
         :title="currentEditingDraft.name"
         :is-open="!!editingAttachmentId"
         @close="editingAttachmentId = null"
+        @save-regenerate="handleSend"
     />
 
     <MessageMediaViewer
