@@ -55,7 +55,6 @@ const smartScrollDown = () => {
  * ОБРАБОТЧИК РУЧНОГО СКРОЛЛА
  */
 const handleScroll = () => {
-  updateMarkers();
   const isUp = isUserReadingHistory();
   showScrollDownBtn.value = isUp;
 
@@ -64,8 +63,6 @@ const handleScroll = () => {
     newUnreadMessageId.value = null;
   }
 
-  // Сохраняем скролл, ТОЛЬКО если сейчас не идет процесс его восстановления
-  // Это решает баг перезаписи скролла при быстром переключении чатов
   if (chat.currentSessionId && containerRef.value && !isRestoring) {
     chat.saveSessionScroll(chat.currentSessionId, containerRef.value.scrollTop);
   }
@@ -223,6 +220,7 @@ onUnmounted(() => {
           :key="msg.id"
           :message="msg"
           :data-message-id="msg.id"
+          v-memo="[msg.text, msg.html, msg.thoughtHtml, msg.attachments?.length]"
       />
 
       <!-- Индикатор загрузки с живым таймером -->

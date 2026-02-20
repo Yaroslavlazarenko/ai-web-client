@@ -28,20 +28,10 @@ const formatBytes = (bytes: number, decimals = 2) => {
 
 // Хранилище размеров для каждого чата (чтобы не пересчитывать каждую секунду)
 const sessionSizes = ref<Record<string, string>>({});
-
-// Статистика хранилищ
-const lsUsage = ref({ used: 0, total: 5 * 1024 * 1024, percent: 0 }); // LocalStorage (обычно лимит ~5MB)
-const dbUsage = ref({ used: 0, total: 0, percent: 0 }); // IndexedDB
+const lsUsage = ref({ used: 0, total: 5 * 1024 * 1024, percent: 0 });
+const dbUsage = ref({ used: 0, total: 0, percent: 0 });
 
 const updateStorageStats = async () => {
-  // 1. Считаем вес каждого чата (кэшируем в объект, чтобы не грузить UI)
-  chat.sessions.forEach(session => {
-    // Вычисляем размер массива сообщений (без учета метаданных)
-    const size = new Blob([JSON.stringify(session.messages)]).size;
-    sessionSizes.value[session.id] = formatBytes(size, 1);
-  });
-
-  // 2. Считаем вес LocalStorage
   let lsBytes = 0;
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
@@ -52,7 +42,6 @@ const updateStorageStats = async () => {
   lsUsage.value.used = lsBytes;
   lsUsage.value.percent = Math.min((lsBytes / lsUsage.value.total) * 100, 100);
 
-  // 3. Считаем вес IndexedDB (Браузерный Storage API)
   if (navigator.storage && navigator.storage.estimate) {
     const estimate = await navigator.storage.estimate();
     dbUsage.value.used = estimate.usage || 0;
@@ -98,6 +87,30 @@ onMounted(() => {
 onUnmounted(() => {
   if (statsInterval) clearInterval(statsInterval);
 });
+
+watch(() => chat.sessions.map(s => s.lastMessageAt), (newTimes, oldTimes) => {
+  chat.sessions.forEach((session, index) => {
+    // Если время изменилось ИЛИ размер еще не посчитан
+    if (!oldTimes || newTimes[index] !== oldTimes[index] || !sessionSizes.value[session.id]) {
+
+      // Считаем размер вручную без JSON.stringify!
+      let totalChars = 0;
+      for (let i = 0; i < session.messages.length; i++) {
+        const msg = session.messages[i];
+        totalChars += msg.text?.length || 0;
+        if (msg.attachments) {
+          for (let j = 0; j < msg.attachments.length; j++) {
+            totalChars += msg.attachments[j].content?.length || 0;
+          }
+        }
+      }
+
+      // 1 символ ≈ 1 байт (в среднем для английского и base64)
+      sessionSizes.value[session.id] = formatBytes(totalChars, 1);
+    }
+  });
+}, { immediate: true, deep: false });
+
 
 // Немедленно обновляем статистику, если чатов стало больше/меньше
 watch(() => chat.sessions.length, () => {
