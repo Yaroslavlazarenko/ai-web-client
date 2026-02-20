@@ -26,45 +26,68 @@ const wrapperRef = ref<HTMLElement | null>(null);
 const currentEditingFile = computed(() => props.message.attachments?.find(a => a.id === editingFileId.value));
 
 const headerRef = ref<HTMLElement | null>(null);
-const isActionsStuck = ref(false);
-let observer: IntersectionObserver | null = null;
 
+// --- ИСПРАВЛЕННАЯ ЛОГИКА СТИКЕРОВ (КНОПОК) ---
+const isHeaderOut = ref(false);
+const isTallEnough = ref(false);
+// Кнопки становятся вертикальными только если шапка уехала И сообщение достаточно высокое
+const isActionsStuck = computed(() => isHeaderOut.value && isTallEnough.value);
 
+let intObserver: IntersectionObserver | null = null;
+let resObserver: ResizeObserver | null = null;
+let checkTimeout: ReturnType<typeof setTimeout> | null = null;
 
 onMounted(() => {
   const scrollRoot = document.querySelector('.chat-window') as HTMLElement;
   if (!scrollRoot) return;
 
-  observer = new IntersectionObserver(
+  // 1. Наблюдатель за высотой (Решает проблему с загрузкой картинок и Markdown)
+  resObserver = new ResizeObserver(() => {
+    if (!wrapperRef.value) return;
+    // Сообщение должно быть выше 40% от высоты окна чата
+    isTallEnough.value = wrapperRef.value.offsetHeight > (scrollRoot.clientHeight * 0.4);
+  });
+  if (wrapperRef.value) resObserver.observe(wrapperRef.value);
+
+  // 2. Наблюдатель за скроллом (Решает проблему плавного скролла и скролла снизу вверх)
+  // Создаем 21 точку срабатывания (от 0 до 1 с шагом 0.05), чтобы браузер не пропускал события
+  const thresholds = Array.from({ length: 21 }, (_, i) => i * 0.05);
+
+  intObserver = new IntersectionObserver(
       ([entry]) => {
-        if (!wrapperRef.value) return;
-
-        // 1. Быстрая и дешевая проверка высоты в момент пересечения
-        // Разрешаем эффект, только если сообщение больше 50% высоты окна чата
-        const isTallEnough = wrapperRef.value.offsetHeight > (scrollRoot.clientHeight * 0.5);
-
-        // 2. Проверка позиции: скрылась ли шапка за верхом окна?
         const rootTop = entry.rootBounds?.top || scrollRoot.getBoundingClientRect().top;
         const headerTop = entry.boundingClientRect.top;
 
-        // Включаем вертикальные кнопки только для высоких сообщений, у которых уехала шапка
-        isActionsStuck.value = isTallEnough && (headerTop < rootTop + 1);
+        // Если верхняя граница шапки ушла за верхнюю границу контейнера скролла
+        isHeaderOut.value = headerTop < rootTop + 1;
       },
       {
         root: scrollRoot,
         rootMargin: '0px',
-        // Вернули легкий порог: срабатывает только когда элемент полностью появляется (1) или начинает скрываться (0)
-        threshold: [0, 1]
+        threshold: thresholds
       }
   );
 
-  if (headerRef.value) observer.observe(headerRef.value);
-});
+  if (headerRef.value) intObserver.observe(headerRef.value);
 
+  // 3. Страховочный таймаут для момента, когда мы перезагружаем страницу
+  // или прыгаем по истории чатов (скролл восстанавливается с задержкой)
+  checkTimeout = setTimeout(() => {
+    if (!headerRef.value || !wrapperRef.value || !scrollRoot) return;
+    const rootTop = scrollRoot.getBoundingClientRect().top;
+    const headerTop = headerRef.value.getBoundingClientRect().top;
+
+    isHeaderOut.value = headerTop < rootTop + 1;
+    isTallEnough.value = wrapperRef.value.offsetHeight > (scrollRoot.clientHeight * 0.4);
+  }, 300);
+});
 
 onUnmounted(() => {
-  if (observer) observer.disconnect();
+  if (intObserver) intObserver.disconnect();
+  if (resObserver) resObserver.disconnect();
+  if (checkTimeout) clearTimeout(checkTimeout);
 });
+// --- КОНЕЦ ИСПРАВЛЕННОЙ ЛОГИКИ ---
 
 // Логика начала редактирования со скроллом
 const handleStartEdit = async () => {
@@ -92,7 +115,6 @@ const handleSaveAndRegenerate = () => {
 const handleSaveAndRegenerateFile = () => {
   if (!currentEditingFile.value) return;
 
-  // Убрали await
   chat.updateAttachment(props.message.id, currentEditingFile.value.id, currentEditingFile.value.content);
 
   editingFileId.value = null;
@@ -114,6 +136,7 @@ const goToSession = (sessionId: string) => {
   chat.switchSession(sessionId);
 };
 </script>
+
 
 <template>
   <div class="message-wrapper" ref="wrapperRef" :class="[message.role, { 'is-editing': isEditing }]" :data-message-id="dataMessageId">
