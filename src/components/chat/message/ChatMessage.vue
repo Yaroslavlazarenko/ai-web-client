@@ -374,10 +374,6 @@ const goToSession = (sessionId: string) => {
   border-bottom: 1px solid rgba(255, 255, 255, 0.03);
   scroll-margin-top: 60px;
   transition: background 0.3s;
-
-  /* --- НОВОЕ: ОПТИМИЗАЦИЯ РЕНДЕРА --- */
-  content-visibility: auto;
-  contain-intrinsic-size: auto 150px; /* Примерная высота сообщения по умолчанию */
 }
 
 .message-wrapper.user { background: rgba(255, 255, 255, 0.02); }

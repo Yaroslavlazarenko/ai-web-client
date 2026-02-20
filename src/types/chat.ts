@@ -28,7 +28,6 @@ export interface Message {
 export interface ChatSession {
     id: string;
     title: string;
-    messages: Message[];
     model: string;
     systemInstruction?: string;
     createdAt: number;
@@ -39,9 +38,14 @@ export interface ChatSession {
         sessionId: string;
         messageId: string;
     };
-    draftText?: string;             // <--- ДОБАВЛЕНО
-    draftAttachments?: Attachment[]; // <--- ДОБАВЛЕНО
+    draftText?: string;
+    draftAttachments?: Attachment[];
+
+    // Новые поля для разделенного стейта:
+    messageCount?: number;
+    sizeBytes?: number;
 }
+
 
 export interface GeminiModel {
     name: string;
