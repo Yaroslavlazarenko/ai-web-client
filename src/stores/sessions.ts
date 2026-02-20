@@ -123,10 +123,16 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
-    // --- Автосохранение в БД при любых изменениях ---
+    let dbSaveTimeout: ReturnType<typeof setTimeout> | null = null;
+
     watch(sessions, (newSessions) => {
         if (isLoaded.value) {
-            db.set(DB_SESSIONS_KEY, JSON.parse(JSON.stringify(newSessions))).catch(console.error);
+            if (dbSaveTimeout) clearTimeout(dbSaveTimeout);
+
+            // Ждем 1 секунду перед тем как сериализовать и записать огромный массив в БД
+            dbSaveTimeout = setTimeout(() => {
+                db.set(DB_SESSIONS_KEY, JSON.parse(JSON.stringify(newSessions))).catch(console.error);
+            }, 1000);
         }
     }, { deep: true });
 

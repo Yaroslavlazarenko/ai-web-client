@@ -166,7 +166,12 @@ const handleSend = () => {
 // --- Жизненный цикл и Watchers ---
 
 // 1. Загрузка черновика при входе в чат
-watch(() => chat.currentSessionId, (newId) => {
+watch(() => chat.currentSessionId, (newId, oldId) => {
+  // Сохраняем черновик старого чата перед переключением
+  if (oldId) {
+    chat.saveDraft(oldId, text.value, attachments.value);
+  }
+
   if (newId) {
     const session = chat.sessions.find(s => s.id === newId);
     if (session) {
@@ -180,16 +185,17 @@ watch(() => chat.currentSessionId, (newId) => {
   nextTick(adjustHeight);
 }, { immediate: true });
 
-// 2. Сохранение черновика при любом изменении текста или файлов
+// 2. Сохранение черновика и подсчет токенов с ЗАДЕРЖКОЙ (Debounce)
 watch([text, attachments], () => {
   nextTick(adjustHeight);
 
-  if (chat.currentSessionId) {
-    chat.saveDraft(chat.currentSessionId, text.value, attachments.value);
-  }
-
   if (debounceTimer.value) clearTimeout(debounceTimer.value);
+
   debounceTimer.value = setTimeout(() => {
+    // Сохраняем черновик в стор только когда пользователь перестал печатать (1 сек)
+    if (chat.currentSessionId) {
+      chat.saveDraft(chat.currentSessionId, text.value, attachments.value);
+    }
     chat.updatePromptTokens(text.value, attachments.value);
   }, 1000);
 }, { deep: true });
