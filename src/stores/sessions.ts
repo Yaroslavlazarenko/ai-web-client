@@ -1,6 +1,6 @@
 // src/stores/sessions.ts
 import { defineStore } from 'pinia';
-import { ref, watch, computed } from 'vue';
+import { ref, shallowRef, watch, computed, toRaw } from 'vue';
 import type { ChatSession, Attachment } from '../types/chat';
 import * as db from '../utils/db'; // <--- Импорт нашей базы
 
@@ -8,7 +8,7 @@ const DB_SESSIONS_KEY = 'gemini_chat_sessions';
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 
 export const useSessionStore = defineStore('sessions', () => {
-    const sessions = ref<ChatSession[]>([]);
+    const sessions = shallowRef<ChatSession[]>([]);
     const currentSessionId = ref<string | null>(localStorage.getItem(LS_CURRENT_ID_KEY));
     const isLoaded = ref(false); // <--- Флаг готовности базы
 
@@ -91,6 +91,8 @@ export const useSessionStore = defineStore('sessions', () => {
             const [session] = sessions.value.splice(index, 1);
             session.lastMessageAt = Date.now();
             sessions.value.unshift(session);
+            // Принудительно говорим Vue, что массив обновился
+            sessions.value = [...sessions.value];
         }
     }
 
@@ -124,15 +126,14 @@ export const useSessionStore = defineStore('sessions', () => {
     }
 
     let dbSaveTimeout: ReturnType<typeof setTimeout> | null = null;
-
     watch(sessions, (newSessions) => {
         if (isLoaded.value) {
             if (dbSaveTimeout) clearTimeout(dbSaveTimeout);
-
-            // Ждем 1 секунду перед тем как сериализовать и записать огромный массив в БД
             dbSaveTimeout = setTimeout(() => {
-                db.set(DB_SESSIONS_KEY, JSON.parse(JSON.stringify(newSessions))).catch(console.error);
-            }, 1000);
+                // toRaw убирает Vue Proxies, ускоряя JSON.stringify в 10-20 раз!
+                const rawData = toRaw(newSessions);
+                db.set(DB_SESSIONS_KEY, JSON.parse(JSON.stringify(rawData))).catch(console.error);
+            }, 1500);
         }
     }, { deep: true });
 

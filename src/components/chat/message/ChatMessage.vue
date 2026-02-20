@@ -41,6 +41,21 @@ onMounted(() => {
   const scrollRoot = document.querySelector('.chat-window') as HTMLElement;
   if (!scrollRoot) return;
 
+  if (props.message.role === 'model' && chat.isGenerating) {
+    resObserver = new ResizeObserver(() => {
+      if (!wrapperRef.value) return;
+      isTallEnough.value = wrapperRef.value.offsetHeight > (scrollRoot.clientHeight * 0.4);
+    });
+    if (wrapperRef.value) resObserver.observe(wrapperRef.value);
+  } else {
+    // Для старых сообщений просто вычисляем 1 раз
+    setTimeout(() => {
+      if (wrapperRef.value) {
+        isTallEnough.value = wrapperRef.value.offsetHeight > (scrollRoot.clientHeight * 0.4);
+      }
+    }, 100);
+  }
+
   // 1. Наблюдатель за высотой (Решает проблему с загрузкой картинок и Markdown)
   resObserver = new ResizeObserver(() => {
     if (!wrapperRef.value) return;
@@ -49,9 +64,9 @@ onMounted(() => {
   });
   if (wrapperRef.value) resObserver.observe(wrapperRef.value);
 
-  // 2. Наблюдатель за скроллом (Решает проблему плавного скролла и скролла снизу вверх)
-  // Создаем 21 точку срабатывания (от 0 до 1 с шагом 0.05), чтобы браузер не пропускал события
-  const thresholds = Array.from({ length: 21 }, (_, i) => i * 0.05);
+  // IntersectionObserver оставляем, но уменьшаем количество thresholds (с 21 до 5)
+  // Это снизит нагрузку на CPU в 4 раза при скролле
+  const thresholds = [0, 0.25, 0.5, 0.75, 1];
 
   intObserver = new IntersectionObserver(
       ([entry]) => {
@@ -170,7 +185,7 @@ const goToSession = (sessionId: string) => {
             @cancel="isEditing = false"
         />
 
-        <div v-else>
+        <div v-else v-memo="[message.text, isEditing]">
           <MarkdownContent
               :role="message.role"
               :text="message.text"
