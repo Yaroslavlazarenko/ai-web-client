@@ -54,7 +54,7 @@ jobs:
             sudo podman login docker.io -u ${{ secrets.DOCKERHUB_USERNAME }} -p ${{ secrets.DOCKERHUB_TOKEN }}
             
             echo "Pulling the latest frontend-chat image..."
-            sudo podman compose pull frontend-chat
+            sudo podman pull docker.io/${{ secrets.DOCKERHUB_USERNAME }}/gemini-cluster:frontend-prod
             
             IS_RUNNING=$(sudo podman ps -q -f name=frontend-chat)
             
