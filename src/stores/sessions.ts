@@ -10,7 +10,8 @@ const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 export const useSessionStore = defineStore('sessions', () => {
     const sessions = shallowRef<ChatSession[]>([]);
     const currentSessionId = ref<string | null>(localStorage.getItem(LS_CURRENT_ID_KEY));
-    const isLoaded = ref(false); // <--- Флаг готовности базы
+    const isLoaded = ref(false);
+    const dbUpdateTrigger = ref(0);// <--- Флаг готовности базы
 
     // --- АСИНХРОННАЯ ИНИЦИАЛИЗАЦИЯ И МИГРАЦИЯ ---
     async function initDB() {
@@ -63,12 +64,13 @@ export const useSessionStore = defineStore('sessions', () => {
         };
         sessions.value.unshift(newSession);
         currentSessionId.value = newSession.id;
+        dbUpdateTrigger.value++;
         return newSession.id;
     }
 
     function updateSessionTokenCount(sessionId: string, count: number) {
         const session = sessions.value.find(s => s.id === sessionId);
-        if (session) session.tokenCount = count;
+        if (session) { session.tokenCount = count; dbUpdateTrigger.value++; }
     }
 
     function switchSession(id: string) {
@@ -82,6 +84,7 @@ export const useSessionStore = defineStore('sessions', () => {
             if (currentSessionId.value === id) {
                 currentSessionId.value = sessions.value[0]?.id || null;
             }
+            dbUpdateTrigger.value++;
         }
     }
 
@@ -93,6 +96,7 @@ export const useSessionStore = defineStore('sessions', () => {
             sessions.value.unshift(session);
             // Принудительно говорим Vue, что массив обновился
             sessions.value = [...sessions.value];
+            dbUpdateTrigger.value++;
         }
     }
 
@@ -106,6 +110,7 @@ export const useSessionStore = defineStore('sessions', () => {
         if (session) {
             session.draftText = text;
             session.draftAttachments = attachments.length > 0 ? JSON.parse(JSON.stringify(attachments)) : undefined;
+            dbUpdateTrigger.value++;
         }
     }
 
@@ -126,16 +131,15 @@ export const useSessionStore = defineStore('sessions', () => {
     }
 
     let dbSaveTimeout: ReturnType<typeof setTimeout> | null = null;
-    watch(sessions, (newSessions) => {
+    watch(dbUpdateTrigger, () => {
         if (isLoaded.value) {
             if (dbSaveTimeout) clearTimeout(dbSaveTimeout);
             dbSaveTimeout = setTimeout(() => {
-                // toRaw убирает Vue Proxies, ускоряя JSON.stringify в 10-20 раз!
-                const rawData = toRaw(newSessions);
+                const rawData = toRaw(sessions.value); // берем sessions.value
                 db.set(DB_SESSIONS_KEY, JSON.parse(JSON.stringify(rawData))).catch(console.error);
             }, 1500);
         }
-    }, { deep: true });
+    });
 
     watch(currentSessionId, (newId) => {
         if (newId) localStorage.setItem(LS_CURRENT_ID_KEY, newId);

@@ -1,5 +1,69 @@
+<!--
+  БЛОК 1: ГЛОБАЛЬНЫЙ СКРИПТ (SINGLETON)
+  Выполняется ровно 1 раз при загрузке страницы.
+  Создает один общий Observer для всех 100+ сообщений.
+-->
+<script lang="ts">
+// WeakMap связывает конкретный HTML-элемент с функцией внутри конкретного сообщения.
+// Когда сообщение удаляется из DOM, сборщик мусора автоматически очищает память.
+const resizeCallbacks = new WeakMap<Element, () => void>();
+const intersectionCallbacks = new WeakMap<Element, (isOut: boolean) => void>();
+
+let sharedResObserver: ResizeObserver | null = null;
+let sharedIntObserver: IntersectionObserver | null = null;
+
+function observeResize(el: Element, callback: () => void) {
+  if (!sharedResObserver) {
+    sharedResObserver = new ResizeObserver((entries) => {
+      entries.forEach(entry => {
+        const cb = resizeCallbacks.get(entry.target);
+        if (cb) cb();
+      });
+    });
+  }
+  resizeCallbacks.set(el, callback);
+  sharedResObserver.observe(el);
+}
+
+function observeIntersection(el: Element, scrollRoot: Element, callback: (isOut: boolean) => void) {
+  if (!sharedIntObserver) {
+    sharedIntObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        const cb = intersectionCallbacks.get(entry.target);
+        if (cb) {
+          const rootTop = entry.rootBounds?.top || scrollRoot.getBoundingClientRect().top;
+          // Если верх шапки выше верхней границы контейнера — значит она уехала
+          cb(entry.boundingClientRect.top < rootTop + 1);
+        }
+      });
+    }, {
+      root: scrollRoot,
+      rootMargin: '0px',
+      threshold: [0, 0.25, 0.5, 0.75, 1]
+    });
+  }
+  intersectionCallbacks.set(el, callback);
+  sharedIntObserver.observe(el);
+}
+
+function unobserveAll(wrapperEl: Element | null, headerEl: Element | null) {
+  if (wrapperEl && sharedResObserver) {
+    sharedResObserver.unobserve(wrapperEl);
+    resizeCallbacks.delete(wrapperEl);
+  }
+  if (headerEl && sharedIntObserver) {
+    sharedIntObserver.unobserve(headerEl);
+    intersectionCallbacks.delete(headerEl);
+  }
+}
+</script>
+
+<!--
+  БЛОК 2: СКРИПТ КОМПОНЕНТА
+  Выполняется для каждого отдельного сообщения.
+-->
 <script setup lang="ts">
-import {ref, computed, nextTick, onMounted, onUnmounted} from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import type { Attachment, Message } from '../../../types/chat';
 
@@ -21,72 +85,41 @@ const fullScreenImage = ref<Attachment | null>(null);
 const editingFileId = ref<string | null>(null);
 const currentEditText = ref('');
 const editingImageFile = ref<Attachment | null>(null);
+
 const wrapperRef = ref<HTMLElement | null>(null);
+const headerRef = ref<HTMLElement | null>(null);
 
 const currentEditingFile = computed(() => props.message.attachments?.find(a => a.id === editingFileId.value));
 
-const headerRef = ref<HTMLElement | null>(null);
-
-// --- ИСПРАВЛЕННАЯ ЛОГИКА СТИКЕРОВ (КНОПОК) ---
+// --- ЛОГИКА СТИКЕРОВ (КНОПОК) ---
 const isHeaderOut = ref(false);
 const isTallEnough = ref(false);
+
 // Кнопки становятся вертикальными только если шапка уехала И сообщение достаточно высокое
 const isActionsStuck = computed(() => isHeaderOut.value && isTallEnough.value);
 
-let intObserver: IntersectionObserver | null = null;
-let resObserver: ResizeObserver | null = null;
 let checkTimeout: ReturnType<typeof setTimeout> | null = null;
 
 onMounted(() => {
   const scrollRoot = document.querySelector('.chat-window') as HTMLElement;
   if (!scrollRoot) return;
 
-  if (props.message.role === 'model' && chat.isGenerating) {
-    resObserver = new ResizeObserver(() => {
-      if (!wrapperRef.value) return;
-      isTallEnough.value = wrapperRef.value.offsetHeight > (scrollRoot.clientHeight * 0.4);
+  // 1. Подписываемся на глобальный Resize Observer
+  if (wrapperRef.value) {
+    observeResize(wrapperRef.value, () => {
+      // Сообщение должно быть выше 40% от высоты окна чата
+      isTallEnough.value = wrapperRef.value!.offsetHeight > (scrollRoot.clientHeight * 0.4);
     });
-    if (wrapperRef.value) resObserver.observe(wrapperRef.value);
-  } else {
-    // Для старых сообщений просто вычисляем 1 раз
-    setTimeout(() => {
-      if (wrapperRef.value) {
-        isTallEnough.value = wrapperRef.value.offsetHeight > (scrollRoot.clientHeight * 0.4);
-      }
-    }, 100);
   }
 
-  // 1. Наблюдатель за высотой (Решает проблему с загрузкой картинок и Markdown)
-  resObserver = new ResizeObserver(() => {
-    if (!wrapperRef.value) return;
-    // Сообщение должно быть выше 40% от высоты окна чата
-    isTallEnough.value = wrapperRef.value.offsetHeight > (scrollRoot.clientHeight * 0.4);
-  });
-  if (wrapperRef.value) resObserver.observe(wrapperRef.value);
+  // 2. Подписываемся на глобальный Intersection Observer
+  if (headerRef.value) {
+    observeIntersection(headerRef.value, scrollRoot, (isOut) => {
+      isHeaderOut.value = isOut;
+    });
+  }
 
-  // IntersectionObserver оставляем, но уменьшаем количество thresholds (с 21 до 5)
-  // Это снизит нагрузку на CPU в 4 раза при скролле
-  const thresholds = [0, 0.25, 0.5, 0.75, 1];
-
-  intObserver = new IntersectionObserver(
-      ([entry]) => {
-        const rootTop = entry.rootBounds?.top || scrollRoot.getBoundingClientRect().top;
-        const headerTop = entry.boundingClientRect.top;
-
-        // Если верхняя граница шапки ушла за верхнюю границу контейнера скролла
-        isHeaderOut.value = headerTop < rootTop + 1;
-      },
-      {
-        root: scrollRoot,
-        rootMargin: '0px',
-        threshold: thresholds
-      }
-  );
-
-  if (headerRef.value) intObserver.observe(headerRef.value);
-
-  // 3. Страховочный таймаут для момента, когда мы перезагружаем страницу
-  // или прыгаем по истории чатов (скролл восстанавливается с задержкой)
+  // 3. Страховочный таймаут при перезагрузке страницы
   checkTimeout = setTimeout(() => {
     if (!headerRef.value || !wrapperRef.value || !scrollRoot) return;
     const rootTop = scrollRoot.getBoundingClientRect().top;
@@ -98,17 +131,18 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  if (intObserver) intObserver.disconnect();
-  if (resObserver) resObserver.disconnect();
+  // Аккуратно отписываем именно ЭТО сообщение от глобальных обзерверов при его удалении
+  unobserveAll(wrapperRef.value, headerRef.value);
   if (checkTimeout) clearTimeout(checkTimeout);
 });
-// --- КОНЕЦ ИСПРАВЛЕННОЙ ЛОГИКИ ---
+// --- КОНЕЦ ЛОГИКИ СТИКЕРОВ ---
 
-// Логика начала редактирования со скроллом
+
+// Логика редактирования и ветвления
 const handleStartEdit = async () => {
   if (chat.isGenerating) return;
 
-  currentEditText.value = props.message.text; // Копируем текущий текст в форму
+  currentEditText.value = props.message.text;
   isEditing.value = true;
 
   await nextTick();
@@ -140,17 +174,16 @@ const isBranchedFromHere = computed(() => {
   return chat.currentSession?.branchedFrom?.messageId === props.message.id;
 });
 
-// Получение названия сессии для красивого отображения в ссылке
 const getSessionTitle = (id: string) => {
   const s = chat.sessions.find(session => session.id === id);
   return s ? s.title : 'Unknown Chat';
 };
 
-// Функция перехода по ссылке
 const goToSession = (sessionId: string) => {
   chat.switchSession(sessionId);
 };
 </script>
+
 
 
 <template>
