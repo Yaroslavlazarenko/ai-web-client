@@ -298,8 +298,27 @@ const goToSession = (sessionId: string) => {
 
 .message-wrapper { width: 100%; display: flex; justify-content: center; padding: 24px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.03); scroll-margin-top: 60px; transition: background 0.3s; }
 .message-wrapper.user { background: rgba(255, 255, 255, 0.02); }
-.message-content { width: 100%; max-width: 800px; display: flex; gap: 20px; padding: 0 20px; position: relative; }
-.text-block { flex: 1; min-width: 0; position: relative; }
+.message-content {
+  width: 100%;
+  /* Чуть увеличим максимальную ширину, чтобы на экранах 1280px текст дышал свободнее */
+  max-width: 840px;
+  display: flex;
+  gap: 20px;
+
+  /* ИЗМЕНЕНО: Слева оставляем 20px (для аватарки), а справа убираем лишнее,
+     оставляя лишь 4px буфера до скроллбара */
+  padding: 0 4px 0 20px;
+
+  position: relative;
+}
+.text-block {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+
+  /* ЗАРАНЕЕ выделяем 44px справа на всех экранах под колонку кнопок */
+  padding-right: 44px;
+}
 .header-row { margin-bottom: 8px; }
 .role-name { font-weight: 700; font-size: 0.85rem; color: #fff; text-transform: capitalize; letter-spacing: 0.5px; }
 .sticky-actions-container { position: absolute; top: 0; right: 0; height: 100%; pointer-events: none; z-index: 5; }

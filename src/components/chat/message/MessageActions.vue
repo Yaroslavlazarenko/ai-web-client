@@ -115,12 +115,11 @@ const handleDelete = () => {
 .action-buttons {
   display: flex;
   flex-direction: row;
-  justify-content: flex-end; /* Выравнивание по правому краю (горизонтально) */
-  align-items: flex-start;   /* Прижимаем к верху (вертикально) */
+  justify-content: flex-end;
+  align-items: flex-start;
   gap: 6px;
 
   position: sticky;
-  /* Прилипает ровно в 10px от верха окна прокрутки! */
   top: 10px;
   padding: 0;
 
@@ -128,18 +127,18 @@ const handleDelete = () => {
   pointer-events: auto;
   z-index: 10;
 
-  transform: translateX(0);
-  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease;
+  /* ИЗМЕНЕНО: Сдвигаем влево на 44px, чтобы правый край кнопок совпадал с краем текста */
+  transform: translateX(-44px) translateY(0);
+  transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-
 /* --- СОСТОЯНИЕ ВЕРТИКАЛЬНОГО СТОЛБИКА --- */
 .action-buttons.is-vertical {
   flex-direction: column;
-  justify-content: flex-start; /* Прижимаем к верху (вертикально) */
-  align-items: flex-end;       /* Выравнивание по правому краю (горизонтально) */
+  justify-content: flex-start;
+  align-items: flex-end;
 
-  /* Выпрыгивает вправо от текста */
-  transform: translateX(45px);
+  /* ИЗМЕНЕНО: Убираем сдвиг влево (кнопки уезжают вправо в пустой коридор) и опускаем их вниз */
+  transform: translateX(0) translateY(32px);
 }
 
 /* Красивое "стекло" для плавающих кнопок */
@@ -152,7 +151,7 @@ const handleDelete = () => {
 
 .action-buttons.is-vertical .action-btn:hover:not(:disabled) {
   background: rgba(70, 70, 70, 0.95);
-  border-color: #777;
+  border-color: #888;
 }
 
 /* --- САМИ КНОПКИ --- */
