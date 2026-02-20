@@ -22,6 +22,7 @@ export const useChatStore = defineStore('chat', () => {
     // --- Состояние ---
     const totalSessionTokens = ref(0);
     const promptTokens = ref(0);
+    const isCountingTokens = ref(false);
 
     // СЛОВАРЬ АКТИВНЫХ ГЕНЕРАЦИЙ: { [sessionId]: GenerationState }
     const activeGenerations = ref<Record<string, GenerationState>>({});
@@ -80,6 +81,7 @@ export const useChatStore = defineStore('chat', () => {
             return;
         }
 
+        isCountingTokens.value = true; // <--- ВКЛЮЧАЕМ СПИННЕР
         try {
             const tokens = await countTokens(
                 auth.apiKey, auth.baseUrl, config.selectedModelId, currentSession.value.messages
@@ -88,6 +90,8 @@ export const useChatStore = defineStore('chat', () => {
             sessionStore.updateSessionTokenCount(currentSession.value.id, tokens);
         } catch (e) {
             console.warn('Token count failed', e);
+        } finally {
+            isCountingTokens.value = false; // <--- ВЫКЛЮЧАЕМ СПИННЕР
         }
     }
 
@@ -139,10 +143,17 @@ export const useChatStore = defineStore('chat', () => {
         if (!text.trim() && attachments.length === 0) {
             promptTokens.value = 0; return;
         }
-        promptTokens.value = await countTokens(
-            auth.apiKey, auth.baseUrl, config.selectedModelId, [], text, attachments
-        );
+
+        isCountingTokens.value = true; // <--- ВКЛЮЧАЕМ СПИННЕР
+        try {
+            promptTokens.value = await countTokens(
+                auth.apiKey, auth.baseUrl, config.selectedModelId, [], text, attachments
+            );
+        } finally {
+            isCountingTokens.value = false; // <--- ВЫКЛЮЧАЕМ СПИННЕР
+        }
     }
+
 
     // --- Методы AI ---
     async function sendMessage(text: string, attachments?: Attachment[]) {
@@ -338,7 +349,7 @@ export const useChatStore = defineStore('chat', () => {
         sendMessage, stopGeneration, retry, retryLastMessage,
         updatePromptTokens, updateSessionTokens,
         editMessage, deleteMessage, clearChat, updateAttachment, deleteAttachment,
-        branchChat, isSessionGenerating,
+        branchChat, isSessionGenerating, isCountingTokens,
 
         createNewChat: () => sessionStore.createSession(config.selectedModelId, config.systemPrompt),
         saveDraft: sessionStore.saveDraft,

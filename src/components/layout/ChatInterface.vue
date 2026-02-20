@@ -35,11 +35,22 @@ const formatTokens = (num: number) => num.toLocaleString('en-US')
         </div>
 
         <!-- Токены (скрываем на совсем маленьких экранах, если мешает) -->
-        <div class="token-counter" title="Total tokens in current conversation">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px; opacity: 0.6;">
+        <div
+            class="token-counter"
+            title="Click to recalculate tokens"
+            @click="chat.updateSessionTokens(true)"
+        >
+          <!-- КРУТИЛКА (показывается во время запроса) -->
+          <svg v-if="chat.isCountingTokens" class="spinner-mini token-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+          </svg>
+
+          <!-- ОБЫЧНАЯ ИКОНКА (показывается в покое) -->
+          <svg v-else class="token-icon static-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
             <path d="M21 3v5h-5"/>
           </svg>
+
           <span class="token-label">Tokens:</span>
           <span class="token-value">{{ formatTokens(chat.totalSessionTokens) }}</span>
 
@@ -219,11 +230,9 @@ const formatTokens = (num: number) => num.toLocaleString('en-US')
   border-radius: 8px;
   font-size: 0.75rem;
   color: #888;
-  transition: all 0.2s ease;
-}
-.token-label {
-  color: #777;
-  font-weight: 500;
+  transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+  cursor: pointer; /* Делает курсор как у кнопки */
+  user-select: none; /* Запрещает выделение текста при двойном клике */
 }
 
 .token-value {
@@ -266,8 +275,44 @@ const formatTokens = (num: number) => num.toLocaleString('en-US')
 }
 
 .token-counter:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #ddd; /* Делает текст чуть ярче */
+}
+
+.token-counter:active {
+  transform: scale(0.96);
+}
+
+.token-icon {
+  margin-right: 6px;
+  color: var(--accent-color);
+}
+
+.static-icon {
+  opacity: 0.6;
+  transition: opacity 0.2s;
+}
+
+.token-counter:hover .static-icon {
+  opacity: 1;
+}
+
+/* Анимация крутилки */
+.spinner-mini {
+  animation: spin 1s linear infinite;
+  transform-origin: center;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.token-label {
+  color: inherit;
+  font-weight: 500;
+  transition: color 0.2s;
 }
 
 .token-separator {
