@@ -136,12 +136,15 @@ onUnmounted(() => {
 <style scoped>
 .app-container {
   display: flex;
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
+  /* ЖЕСТКАЯ ФИКСАЦИЯ: приложение всегда будет занимать только видимую область,
+     никогда не залезая под прячущуюся адресную строку */
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   overflow: hidden;
   background: #121212;
-  position: relative;
 }
 
 .db-loading-screen {

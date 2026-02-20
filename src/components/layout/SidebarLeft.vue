@@ -290,8 +290,8 @@ const handleDeleteClick = (e: Event, id: string) => {
   border-right: 1px solid #2a2a2a;
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
+  /* Заменяем 100vh и 100dvh на 100% */
+  height: 100%;
   flex-shrink: 0;
   color: #ececec;
   overflow: hidden;
