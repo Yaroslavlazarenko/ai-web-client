@@ -90,22 +90,26 @@ onUnmounted(() => {
 
 watch(() => chat.sessions.map(s => s.lastMessageAt), (newTimes, oldTimes) => {
   chat.sessions.forEach((session, index) => {
-    // Если время последнего сообщения изменилось ИЛИ размер еще не посчитан
+    // Если время изменилось ИЛИ размер еще не посчитан
     if (!oldTimes || newTimes[index] !== oldTimes[index] || !sessionSizes.value[session.id]) {
-      // requestIdleCallback выполнит тяжелый код только когда браузер простаивает (не лагает)
-      const calculate = () => {
-        const size = new Blob([JSON.stringify(session.messages)]).size;
-        sessionSizes.value[session.id] = formatBytes(size, 1);
-      };
 
-      if ('requestIdleCallback' in window) {
-        window.requestIdleCallback(calculate);
-      } else {
-        setTimeout(calculate, 0); // Fallback для Safari
+      // Считаем размер вручную без JSON.stringify!
+      let totalChars = 0;
+      for (let i = 0; i < session.messages.length; i++) {
+        const msg = session.messages[i];
+        totalChars += msg.text?.length || 0;
+        if (msg.attachments) {
+          for (let j = 0; j < msg.attachments.length; j++) {
+            totalChars += msg.attachments[j].content?.length || 0;
+          }
+        }
       }
+
+      // 1 символ ≈ 1 байт (в среднем для английского и base64)
+      sessionSizes.value[session.id] = formatBytes(totalChars, 1);
     }
   });
-}, { immediate: true, deep: false }); // deep: false обязательно!
+}, { immediate: true, deep: false });
 
 
 // Немедленно обновляем статистику, если чатов стало больше/меньше

@@ -2,47 +2,66 @@
 import { defineStore } from 'pinia';
 import { ref, shallowRef, watch, computed, toRaw } from 'vue';
 import type { ChatSession, Attachment } from '../types/chat';
-import * as db from '../utils/db'; // <--- Импорт нашей базы
+import * as db from '../utils/db';
 
-const DB_SESSIONS_KEY = 'gemini_chat_sessions';
+const LEGACY_DB_KEY = 'gemini_chat_sessions';
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 
 export const useSessionStore = defineStore('sessions', () => {
     const sessions = shallowRef<ChatSession[]>([]);
     const currentSessionId = ref<string | null>(localStorage.getItem(LS_CURRENT_ID_KEY));
     const isLoaded = ref(false);
-    const dbUpdateTrigger = ref(0);// <--- Флаг готовности базы
+
+    // Хранилище таймеров для независимого автосохранения каждого чата
+    const saveTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
 
     // --- АСИНХРОННАЯ ИНИЦИАЛИЗАЦИЯ И МИГРАЦИЯ ---
     async function initDB() {
-        // 1. Просим браузер не удалять наши данные
         await db.requestPersistentStorage();
 
-        // 2. МИГРАЦИЯ: Если есть старые данные в localStorage (5MB лимит), переносим их в IndexedDB
-        const legacySessions = localStorage.getItem('gemini_chat_sessions');
-        if (legacySessions) {
-            try {
-                const parsed = JSON.parse(legacySessions);
-                await db.set(DB_SESSIONS_KEY, parsed);
-                localStorage.removeItem('gemini_chat_sessions'); // Удаляем старые, очищая память
-                console.log('✅ Migrated sessions from localStorage to IndexedDB');
-            } catch (e) {
-                console.error('Migration failed', e);
+        // 1. МИГРАЦИЯ: Перенос данных из старого гигантского массива в раздельные ключи
+        const legacyData = await db.get<ChatSession[]>(LEGACY_DB_KEY);
+        if (legacyData && Array.isArray(legacyData)) {
+            console.log('Migrating DB from single blob to split keys...');
+            for (const session of legacyData) {
+                await db.set(`session_${session.id}`, session);
             }
+            await db.remove(LEGACY_DB_KEY); // Удаляем старый тормозящий ключ
         }
 
-        // 3. Загружаем данные из быстрой и безлимитной IndexedDB
-        const savedSessions = await db.get<ChatSession[]>(DB_SESSIONS_KEY);
-        if (savedSessions && Array.isArray(savedSessions)) {
-            sessions.value = savedSessions.map(session => ({
-                ...session,
-                tokenCount: session.tokenCount || 0
-            })).sort((a, b) => b.lastMessageAt - a.lastMessageAt);
-        } else {
-            sessions.value = [];
-        }
+        // 2. Загружаем все раздельные сессии из базы
+        const allData = await db.getAll<any>();
+
+        // Отфильтровываем системные ключи базы, оставляем только чаты
+        const loadedSessions = allData.filter(item => item && item.id && Array.isArray(item.messages));
+
+        sessions.value = loadedSessions.map(session => ({
+            ...session,
+            tokenCount: session.tokenCount || 0
+        })).sort((a, b) => b.lastMessageAt - a.lastMessageAt);
 
         isLoaded.value = true;
+    }
+
+    // --- УМНОЕ СОХРАНЕНИЕ (БЕЗ ФРИЗОВ) ---
+    function triggerSave(sessionId: string) {
+        if (!isLoaded.value) return;
+
+        // Отменяем предыдущий таймер сохранения именно для этого чата
+        if (saveTimeouts.has(sessionId)) {
+            clearTimeout(saveTimeouts.get(sessionId)!);
+        }
+
+        // Ждем 1 секунду после последнего изменения и сохраняем ТОЛЬКО этот чат
+        saveTimeouts.set(sessionId, setTimeout(() => {
+            const session = sessions.value.find(s => s.id === sessionId);
+            if (session) {
+                // toRaw убирает обертки Proxy от Vue.
+                // IndexedDB (через Structured Clone) сохранит объект без `JSON.stringify`!
+                db.set(`session_${sessionId}`, toRaw(session)).catch(console.error);
+            }
+            saveTimeouts.delete(sessionId);
+        }, 1000));
     }
 
     // --- Геттеры ---
@@ -62,15 +81,21 @@ export const useSessionStore = defineStore('sessions', () => {
             lastMessageAt: Date.now(),
             tokenCount: 0
         };
+
         sessions.value.unshift(newSession);
+        sessions.value = [...sessions.value]; // Триггер реактивности для shallowRef
         currentSessionId.value = newSession.id;
-        dbUpdateTrigger.value++;
+        triggerSave(newSession.id);
+
         return newSession.id;
     }
 
     function updateSessionTokenCount(sessionId: string, count: number) {
         const session = sessions.value.find(s => s.id === sessionId);
-        if (session) { session.tokenCount = count; dbUpdateTrigger.value++; }
+        if (session) {
+            session.tokenCount = count;
+            triggerSave(sessionId);
+        }
     }
 
     function switchSession(id: string) {
@@ -81,10 +106,20 @@ export const useSessionStore = defineStore('sessions', () => {
         const index = sessions.value.findIndex(s => String(s.id) === String(id));
         if (index !== -1) {
             sessions.value.splice(index, 1);
+            sessions.value = [...sessions.value]; // Триггер реактивности
+
             if (currentSessionId.value === id) {
                 currentSessionId.value = sessions.value[0]?.id || null;
             }
-            dbUpdateTrigger.value++;
+
+            // Очищаем таймер, если чат пытался сохраниться
+            if (saveTimeouts.has(id)) {
+                clearTimeout(saveTimeouts.get(id)!);
+                saveTimeouts.delete(id);
+            }
+
+            // Физически удаляем из базы
+            db.remove(`session_${id}`);
         }
     }
 
@@ -94,15 +129,17 @@ export const useSessionStore = defineStore('sessions', () => {
             const [session] = sessions.value.splice(index, 1);
             session.lastMessageAt = Date.now();
             sessions.value.unshift(session);
-            // Принудительно говорим Vue, что массив обновился
-            sessions.value = [...sessions.value];
-            dbUpdateTrigger.value++;
+            sessions.value = [...sessions.value]; // Триггер реактивности
+            triggerSave(sessionId);
         }
     }
 
     function saveSessionScroll(sessionId: string, scrollTop: number) {
         const session = sessions.value.find(s => s.id === sessionId);
-        if (session) session.lastScrollTop = scrollTop;
+        if (session) {
+            session.lastScrollTop = scrollTop;
+            triggerSave(sessionId);
+        }
     }
 
     function saveDraft(sessionId: string, text: string, attachments: Attachment[]) {
@@ -110,7 +147,7 @@ export const useSessionStore = defineStore('sessions', () => {
         if (session) {
             session.draftText = text;
             session.draftAttachments = attachments.length > 0 ? JSON.parse(JSON.stringify(attachments)) : undefined;
-            dbUpdateTrigger.value++;
+            triggerSave(sessionId);
         }
     }
 
@@ -130,17 +167,7 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
-    let dbSaveTimeout: ReturnType<typeof setTimeout> | null = null;
-    watch(dbUpdateTrigger, () => {
-        if (isLoaded.value) {
-            if (dbSaveTimeout) clearTimeout(dbSaveTimeout);
-            dbSaveTimeout = setTimeout(() => {
-                const rawData = toRaw(sessions.value); // берем sessions.value
-                db.set(DB_SESSIONS_KEY, JSON.parse(JSON.stringify(rawData))).catch(console.error);
-            }, 1500);
-        }
-    });
-
+    // Сохраняем ID текущего чата в LocalStorage, чтобы восстанавливать при F5
     watch(currentSessionId, (newId) => {
         if (newId) localStorage.setItem(LS_CURRENT_ID_KEY, newId);
         else localStorage.removeItem(LS_CURRENT_ID_KEY);

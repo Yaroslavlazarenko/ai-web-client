@@ -220,6 +220,7 @@ onUnmounted(() => {
           :key="msg.id"
           :message="msg"
           :data-message-id="msg.id"
+          v-memo="[msg.text, msg.html, msg.thoughtHtml, msg.attachments?.length]"
       />
 
       <!-- Индикатор загрузки с живым таймером -->

@@ -366,8 +366,20 @@ const goToSession = (sessionId: string) => {
 .link-forward:hover {
   background: rgba(156, 39, 176, 0.15);
 }
+.message-wrapper {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 24px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  scroll-margin-top: 60px;
+  transition: background 0.3s;
 
-.message-wrapper { width: 100%; display: flex; justify-content: center; padding: 24px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.03); scroll-margin-top: 60px; transition: background 0.3s; }
+  /* --- НОВОЕ: ОПТИМИЗАЦИЯ РЕНДЕРА --- */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 150px; /* Примерная высота сообщения по умолчанию */
+}
+
 .message-wrapper.user { background: rgba(255, 255, 255, 0.02); }
 .message-content {
   width: 100%;
