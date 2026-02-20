@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref, onUnmounted } from 'vue';
 import { useChatStore } from '../stores/chat';
 import { useUIStore } from '../stores/ui';
 import ChatInterface from '../components/layout/ChatInterface.vue';
@@ -6,22 +7,67 @@ import SidebarRight from '../components/layout/SidebarRight.vue';
 
 const chat = useChatStore();
 const ui = useUIStore();
+
+// --- ЛОГИКА РЕСАЙЗА ПРАВОЙ ПАНЕЛИ ---
+const isDraggingRight = ref(false);
+
+const startDragRight = (e: MouseEvent) => {
+  if (window.innerWidth < 768) return;
+  isDraggingRight.value = true;
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+  window.addEventListener('mousemove', onDragRight);
+  window.addEventListener('mouseup', stopDragRight);
+};
+
+const onDragRight = (e: MouseEvent) => {
+  if (!isDraggingRight.value) return;
+
+  // Ширина правой панели = ширина окна минус позиция мыши
+  let newWidth = window.innerWidth - e.clientX;
+
+  // Ограничения
+  if (newWidth < 250) newWidth = 250;
+  const maxWidth = Math.min(600, window.innerWidth / 2);
+  if (newWidth > maxWidth) newWidth = maxWidth;
+
+  ui.rightSidebarWidth = newWidth;
+};
+
+const stopDragRight = () => {
+  isDraggingRight.value = false;
+  document.body.style.cursor = '';
+  document.body.style.userSelect = '';
+  window.removeEventListener('mousemove', onDragRight);
+  window.removeEventListener('mouseup', stopDragRight);
+};
+
+onUnmounted(() => {
+  stopDragRight();
+});
 </script>
 
 <template>
-  <div class="chat-layout">
+  <div class="chat-layout" :style="{ '--right-width': ui.rightSidebarWidth + 'px' }">
 
     <ChatInterface class="chat-main-area" />
 
-    <!-- Backdrop для правого меню -->
     <div
         class="mobile-backdrop-right"
         :class="{ 'is-visible': ui.isRightSidebarOpen }"
         @click="ui.closeAll"
     ></div>
 
-    <!-- Правая панель -->
-    <div class="sidebar-right-wrapper" :class="{ 'collapsed': !ui.isRightSidebarOpen }">
+    <div
+        class="sidebar-right-wrapper"
+        :class="{
+        'collapsed': !ui.isRightSidebarOpen,
+        'no-transition': isDraggingRight
+      }"
+    >
+      <!-- ПОЛЗУНОК РЕСАЙЗА -->
+      <div class="sidebar-resizer" @mousedown="startDragRight"></div>
+
       <SidebarRight />
     </div>
 
@@ -45,22 +91,52 @@ const ui = useUIStore();
 
 /* --- ПРАВЫЙ САЙДБАР --- */
 .sidebar-right-wrapper {
-  width: 320px;
+  width: var(--right-width); /* Используем CSS переменную */
   flex-shrink: 0;
   border-left: 1px solid #2a2a2a;
   background: #171717;
   transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), width 0.3s ease;
   z-index: 50;
-  overflow: hidden;
+  position: relative;
+  overflow: visible; /* Должно быть visible, чтобы ползунок выходил за край */
 }
 
-/* Десктопное скрытие */
+/* Отключаем плавность при перетаскивании */
+.sidebar-right-wrapper.no-transition {
+  transition: none !important;
+}
+
 .sidebar-right-wrapper.collapsed {
-  width: 0;
+  width: 0 !important;
   border-left: none;
 }
 
-/* --- BACKDROP --- */
+/* Скрываем контент при сжатии до нуля, чтобы не вылезал */
+.sidebar-right-wrapper :deep(.sidebar-right) {
+  width: var(--right-width);
+}
+
+/* --- ПОЛЗУНОК РЕСАЙЗА --- */
+.sidebar-resizer {
+  position: absolute;
+  top: 0;
+  left: -3px; /* Центрируем поверх границы */
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 55;
+  background: transparent;
+  transition: background 0.2s ease;
+}
+
+.sidebar-resizer:hover,
+.sidebar-right-wrapper.no-transition .sidebar-resizer {
+  background: var(--accent-color);
+  opacity: 0.5;
+}
+
+
+/* --- МОБИЛЬНЫЕ СТИЛИ --- */
 .mobile-backdrop-right {
   display: none;
   position: fixed;
@@ -72,30 +148,27 @@ const ui = useUIStore();
   pointer-events: none;
 }
 
-/* --- МОБИЛЬНЫЕ СТИЛИ --- */
 @media (max-width: 768px) {
-  .mobile-backdrop-right {
-    display: block;
-  }
-  .mobile-backdrop-right.is-visible {
-    opacity: 1;
-    pointer-events: auto;
-  }
+  .mobile-backdrop-right { display: block; }
+  .mobile-backdrop-right.is-visible { opacity: 1; pointer-events: auto; }
 
   .sidebar-right-wrapper {
     position: absolute;
     top: 0;
     bottom: 0;
     right: 0;
-    width: 300px; /* Чуть шире для настроек */
+    width: 300px !important; /* Жестко на мобилках */
     transform: translateX(0);
     box-shadow: -5px 0 15px rgba(0,0,0,0.5);
   }
 
   .sidebar-right-wrapper.collapsed {
-    width: 300px;
-    transform: translateX(100%); /* Уезжает за правый край */
+    transform: translateX(100%);
     border-left: 1px solid #2a2a2a;
+  }
+
+  .sidebar-resizer {
+    display: none;
   }
 }
 </style>

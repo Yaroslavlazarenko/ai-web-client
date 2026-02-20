@@ -5,4 +5,7 @@
     --accent-color: #b3204d;
     /* Тот же цвет в RGB для использования с прозрачностью: rgba(var(--accent-rgb), 0.5) */
     --accent-rgb: 179, 32, 77;
+
+    --right-width: 320px;
+    --left-width: 320px;
 }
