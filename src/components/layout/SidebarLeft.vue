@@ -26,8 +26,6 @@ const formatBytes = (bytes: number, decimals = 2) => {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
 };
 
-// Хранилище размеров для каждого чата (чтобы не пересчитывать каждую секунду)
-const sessionSizes = ref<Record<string, string>>({});
 const lsUsage = ref({ used: 0, total: 5 * 1024 * 1024, percent: 0 });
 const dbUsage = ref({ used: 0, total: 0, percent: 0 });
 
@@ -56,14 +54,9 @@ const handleClearChats = () => {
   if (chat.sessions.length === 0) return;
 
   if (confirm('Are you sure you want to delete ALL chats? This action cannot be undone.')) {
-    // Собираем все ID и удаляем их (стор сам обновит базу данных IndexedDB)
     const ids = chat.sessions.map(s => s.id);
     ids.forEach(id => chat.deleteSession(id));
-
-    // Принудительно обновляем статистику в интерфейсе
     updateStorageStats();
-
-    // Возвращаемся на главную, если были в настройках
     if (route.name !== 'chat') router.push({ name: 'chat' });
     if (window.innerWidth < 768) ui.closeAll();
   }
@@ -71,7 +64,6 @@ const handleClearChats = () => {
 
 const handleClearConfig = () => {
   if (confirm('Reset ALL settings? This will wipe your API key, prompts, and UI preferences, then reload the page.')) {
-    // auth.logout() уже написан так, что он полностью очищает localStorage и делает reload
     auth.logout();
   }
 };
@@ -80,37 +72,12 @@ let statsInterval: ReturnType<typeof setInterval> | null = null;
 
 onMounted(() => {
   updateStorageStats();
-  // Обновляем статистику раз в 5 секунд
   statsInterval = setInterval(updateStorageStats, 5000);
 });
 
 onUnmounted(() => {
   if (statsInterval) clearInterval(statsInterval);
 });
-
-watch(() => chat.sessions.map(s => s.lastMessageAt), (newTimes, oldTimes) => {
-  chat.sessions.forEach((session, index) => {
-    // Если время изменилось ИЛИ размер еще не посчитан
-    if (!oldTimes || newTimes[index] !== oldTimes[index] || !sessionSizes.value[session.id]) {
-
-      // Считаем размер вручную без JSON.stringify!
-      let totalChars = 0;
-      for (let i = 0; i < session.messages.length; i++) {
-        const msg = session.messages[i];
-        totalChars += msg.text?.length || 0;
-        if (msg.attachments) {
-          for (let j = 0; j < msg.attachments.length; j++) {
-            totalChars += msg.attachments[j].content?.length || 0;
-          }
-        }
-      }
-
-      // 1 символ ≈ 1 байт (в среднем для английского и base64)
-      sessionSizes.value[session.id] = formatBytes(totalChars, 1);
-    }
-  });
-}, { immediate: true, deep: false });
-
 
 // Немедленно обновляем статистику, если чатов стало больше/меньше
 watch(() => chat.sessions.length, () => {
@@ -138,7 +105,7 @@ const handleDeleteClick = (e: Event, id: string) => {
     chat.deleteSession(id);
     confirmingDeleteId.value = null;
     if (deleteTimeout) clearTimeout(deleteTimeout);
-    updateStorageStats(); // Сразу обновляем память после удаления
+    updateStorageStats();
   } else {
     confirmingDeleteId.value = id;
     if (deleteTimeout) clearTimeout(deleteTimeout);
@@ -185,7 +152,6 @@ const handleDeleteClick = (e: Event, id: string) => {
         <div class="nav-label">Recent Conversations</div>
 
         <div class="sessions-scroll-area">
-          <!-- Если чатов еще нет -->
           <div v-if="!chat.sessions || chat.sessions.length === 0" class="empty-nav">
             No chats yet
           </div>
@@ -208,12 +174,11 @@ const handleDeleteClick = (e: Event, id: string) => {
               </svg>
             </div>
 
-
             <div class="session-info">
               <span class="session-title">{{ session.title }}</span>
-              <!-- Выводим кол-во сообщений И вес чата -->
+              <!-- ЗДЕСЬ БЕРЕМ ДАННЫЕ НАПРЯМУЮ ИЗ МЕТАДАННЫХ СЕССИИ -->
               <span class="session-meta">
-                {{ session.messages.length }} msgs • {{ sessionSizes[session.id] || '0 B' }}
+                {{ session.messageCount || 0 }} msgs • {{ formatBytes(session.sizeBytes || 0, 1) }}
               </span>
             </div>
 
@@ -303,7 +268,6 @@ const handleDeleteClick = (e: Event, id: string) => {
   border-right: 1px solid #2a2a2a;
   display: flex;
   flex-direction: column;
-  /* Заменяем 100vh и 100dvh на 100% */
   height: 100%;
   flex-shrink: 0;
   color: #ececec;
@@ -489,8 +453,8 @@ const handleDeleteClick = (e: Event, id: string) => {
 
 .session-meta {
   font-size: 0.7rem;
-  color: #666; /* Чуть ярче для читаемости */
-  font-family: 'Fira Code', monospace; /* Моноширинный для красивого отображения веса */
+  color: #666;
+  font-family: 'Fira Code', monospace;
 }
 
 .delete-session-btn {
@@ -606,7 +570,7 @@ const handleDeleteClick = (e: Event, id: string) => {
 
 /* Цвета баров */
 .db-fill { background-color: var(--accent-color); }
-.ls-fill { background-color: #ce93d8; } /* Другой оттенок для LS */
+.ls-fill { background-color: #ce93d8; }
 
 /* Состояния заполненности */
 .progress-fill.warning { background-color: #fb8c00 !important; }

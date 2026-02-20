@@ -1,213 +1,103 @@
 <script setup lang="ts">
-import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue';
+import { ref, watch, nextTick, computed } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import ChatMessage from './message/ChatMessage.vue';
+import { useVirtualizer } from '@tanstack/vue-virtual';
 
 const chat = useChatStore();
 const containerRef = ref<HTMLDivElement | null>(null);
-const markers = ref<any[]>([]);
 
-let isRestoring = false;
-
-// Хранилища таймеров для отмены при быстром переключении
-let restoreTimeout: ReturnType<typeof setTimeout> | null = null;
-let unlockTimeout: ReturnType<typeof setTimeout> | null = null;
-
-// Состояние кнопки скролла вниз и индикатора новых сообщений
+// Состояние кнопки скролла
 const showScrollDownBtn = ref(false);
-const hasNewMessagesWhileScrolled = ref(false);
-const newUnreadMessageId = ref<string | null>(null);
+const isUserReadingHistory = ref(false);
+
+// --- ВИРТУАЛИЗАЦИЯ ---
+const virtualizerOptions = computed(() => ({
+  count: chat.messages.length,
+  getScrollElement: () => containerRef.value,
+  estimateSize: () => 100,
+  overscan: 10,
+}));
+
+const virtualizer = useVirtualizer(virtualizerOptions);
+
+const virtualItems = computed(() => virtualizer.value.getVirtualItems());
+const totalSize = computed(() => virtualizer.value.getTotalSize());
 
 /**
- * ПРОСТАЯ ПРОВЕРКА: Читает ли пользователь историю?
+ * Хелпер для TS, чтобы успокоить ошибку типов в ref.
+ * Мы явно говорим: "да, этот el - точно Element (или null)".
  */
-const isUserReadingHistory = () => {
-  if (!containerRef.value) return false;
-  const { scrollTop, scrollHeight, clientHeight } = containerRef.value;
-  // Safari может выдавать дробные числа (например, разница 0.5px),
-  // поэтому добавляем небольшую погрешность в вычисления
-  return (scrollHeight - scrollTop - clientHeight) > (clientHeight * 0.75);
+const measureElement = (el: Element | unknown | null) => {
+  virtualizer.value.measureElement(el as Element | null);
 };
 
-/**
- * Умный прыжок вниз
- */
-const smartScrollDown = () => {
-  if (!containerRef.value) return;
+// --- ЛОГИКА СКРОЛЛА ---
 
-  if (hasNewMessagesWhileScrolled.value && newUnreadMessageId.value) {
-    const newMsgEl = containerRef.value.querySelector(`[data-message-id="${newUnreadMessageId.value}"]`);
-    if (newMsgEl) {
-      newMsgEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } else {
-      containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
-    }
-  } else {
-    containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
-  }
-
-  showScrollDownBtn.value = false;
-  hasNewMessagesWhileScrolled.value = false;
-  newUnreadMessageId.value = null;
-};
-
-/**
- * ОБРАБОТЧИК РУЧНОГО СКРОЛЛА
- */
 const handleScroll = () => {
-  const isUp = isUserReadingHistory();
-  showScrollDownBtn.value = isUp;
-
-  if (!isUp) {
-    hasNewMessagesWhileScrolled.value = false;
-    newUnreadMessageId.value = null;
-  }
-
-  if (chat.currentSessionId && containerRef.value && !isRestoring) {
-    chat.saveSessionScroll(chat.currentSessionId, containerRef.value.scrollTop);
-  }
-};
-
-/**
- * Отрисовка миникарты скроллбара
- */
-const updateMarkers = () => {
   if (!containerRef.value) return;
-  const container = containerRef.value;
-  const scrollHeight = container.scrollHeight;
-  const nodes = container.querySelectorAll('.message-wrapper');
-  markers.value = Array.from(nodes).map((el: any, i) => {
-    const msg = chat.messages[i];
-    return {
-      id: msg?.id || i,
-      top: `${(el.offsetTop / scrollHeight) * 100}%`,
-      height: `${(el.offsetHeight / scrollHeight) * 100}%`,
-      role: msg?.role || 'user'
-    };
-  });
+
+  const { scrollTop, scrollHeight, clientHeight } = containerRef.value;
+  const distanceToBottom = scrollHeight - scrollTop - clientHeight;
+
+  // Если отступ снизу > 100px, считаем, что юзер читает историю
+  isUserReadingHistory.value = distanceToBottom > 100;
+  showScrollDownBtn.value = isUserReadingHistory.value;
 };
 
-// --- ГЛАВНАЯ ЛОГИКА АВТОСКРОЛЛА ---
+const forceScrollToBottom = () => {
+  if (!containerRef.value || chat.messages.length === 0) return;
 
-// 1. Появление новых сообщений
-watch(() => chat.messages.length, async (newLen, oldLen) => {
-  if (newLen <= oldLen) {
-    updateMarkers();
-    return;
-  }
+  // 1. Просим виртуализатор отрендерить последнее сообщение
+  virtualizer.value.scrollToIndex(chat.messages.length - 1, { align: 'end' });
 
-  const wasReading = isUserReadingHistory();
-  const lastMsgData = chat.messages[newLen - 1];
-
-  if (wasReading) {
-    hasNewMessagesWhileScrolled.value = true;
-    if (!newUnreadMessageId.value) {
-      newUnreadMessageId.value = lastMsgData.id;
-    }
-  }
-
-  await nextTick();
-
-  if (!wasReading && containerRef.value) {
-    const messagesEl = containerRef.value.querySelectorAll('.message-wrapper');
-    const lastEl = messagesEl[messagesEl.length - 1] as HTMLElement;
-
-    if (lastEl) {
-      lastEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } else {
-      containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
-    }
-  }
-
-  updateMarkers();
-});
-
-// 2. Появление "Gemini is typing..."
-watch(() => chat.isGenerating, async (isGen) => {
-  if (!isGen) return;
-
-  const wasReading = isUserReadingHistory();
-  await nextTick();
-
-  if (!wasReading && containerRef.value) {
-    containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
-  }
-});
-
-// 3. Восстановление позиции при смене чата (ИСПРАВЛЕНА ЛОГИКА ДЛЯ SAFARI И БЫСТРОГО КЛИКА)
-watch(() => chat.currentSessionId, async (newId, oldId) => {
-  // Отменяем предыдущие таймеры, если юзер кликает очень быстро
-  if (restoreTimeout) clearTimeout(restoreTimeout);
-  if (unlockTimeout) clearTimeout(unlockTimeout);
-
-  // Сохраняем позицию старого чата ПЕРЕД уходом, но только если мы не были в процессе восстановления
-  if (oldId && containerRef.value && !isRestoring) {
-    chat.saveSessionScroll(oldId, containerRef.value.scrollTop);
-  }
-
-  isRestoring = true; // Блокируем ResizeObserver
-  await nextTick();
-
-  // Даем время на рендер Markdown / KaTeX
-  restoreTimeout = setTimeout(() => {
-    // Если юзер уже успел переключиться на 3-й чат, пока мы ждали рендера 2-го — отменяем!
-    if (chat.currentSessionId !== newId) return;
-
-    if (newId && containerRef.value) {
-      const session = chat.sessions.find(s => s.id === newId);
-
-      if (session && typeof session.lastScrollTop === 'number') {
-        // Прямое присваивание scrollTop работает в Safari гораздо надежнее, чем scrollTo
-        containerRef.value.scrollTop = session.lastScrollTop;
-      } else {
-        containerRef.value.scrollTop = containerRef.value.scrollHeight;
-      }
-    }
-    updateMarkers();
-
-    // Снимаем блокировку чуть позже
-    unlockTimeout = setTimeout(() => {
-      // Проверяем, что за это время чат не сменился
-      if (chat.currentSessionId === newId) {
-        isRestoring = false;
-      }
-    }, 50);
-
-  }, 100);
-}, { immediate: true });
-
-let observer: ResizeObserver;
-
-onMounted(() => {
-  updateMarkers();
-  observer = new ResizeObserver(() => {
-    if (isRestoring) return;
-
-    updateMarkers();
-    if (containerRef.value && !isUserReadingHistory()) {
-      // И здесь для надежности в Safari лучше использовать прямое присваивание
-      // при подгрузке тяжелых блоков кода/картинок
+  // 2. Делаем микро-задержку и докручиваем нативный скролл в самый низ,
+  // чтобы показать индикатор "Gemini is typing" и отступы.
+  requestAnimationFrame(() => {
+    if (containerRef.value) {
       containerRef.value.scrollTop = containerRef.value.scrollHeight;
     }
   });
+};
 
-  if (containerRef.value) observer.observe(containerRef.value);
-  window.addEventListener('resize', updateMarkers);
+const scrollToBottom = () => {
+  forceScrollToBottom();
+  showScrollDownBtn.value = false;
+};
+
+// 1. Автоскролл при новых сообщениях
+watch(() => chat.messages.length, async (newLen, oldLen) => {
+  await nextTick();
+  if (newLen > oldLen && !isUserReadingHistory.value) {
+    forceScrollToBottom();
+  }
 });
 
-onUnmounted(() => {
-  if (restoreTimeout) clearTimeout(restoreTimeout);
-  if (unlockTimeout) clearTimeout(unlockTimeout);
-  observer?.disconnect();
-  window.removeEventListener('resize', updateMarkers);
+// 2. Автоскролл при генерации
+watch(() => chat.isGenerating, async (isGen) => {
+  if (isGen && !isUserReadingHistory.value) {
+    await nextTick();
+    forceScrollToBottom();
+  }
+});
+
+// 3. Скролл при смене чата
+watch(() => chat.currentSessionId, async () => {
+  await nextTick();
+  forceScrollToBottom();
 });
 </script>
 
 <template>
   <div class="chat-container-wrapper">
-    <!-- Основное окно скролла -->
-    <div class="chat-window" ref="containerRef" @scroll="handleScroll">
+    <!-- Основной скролл-контейнер -->
+    <div
+        class="chat-window"
+        ref="containerRef"
+        @scroll="handleScroll"
+    >
 
+      <!-- Пустое состояние -->
       <div v-if="chat.messages.length === 0" class="empty-state">
         <div class="empty-content">
           <h3>How can I help you today?</h3>
@@ -215,15 +105,35 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <ChatMessage
-          v-for="msg in chat.messages"
-          :key="msg.id"
-          :message="msg"
-          :data-message-id="msg.id"
-          v-memo="[msg.text, msg.html, msg.thoughtHtml, msg.attachments?.length]"
-      />
+      <!-- Внутренний контейнер виртуального списка -->
+      <div v-else class="virtual-list-inner" :style="{ height: `${totalSize}px` }">
 
-      <!-- Индикатор загрузки с живым таймером -->
+        <!--
+           ИСПРАВЛЕНО: используем функцию measureElement вместо инлайн-стрелочной функции,
+           чтобы избежать ошибки типов TS2345 и TS2322.
+        -->
+        <div
+            v-for="virtualRow in virtualItems"
+            :key="virtualRow.index"
+            :data-index="virtualRow.index"
+            :ref="measureElement"
+            class="virtual-row-item"
+            :style="{
+            position: 'absolute',
+            top: `${virtualRow.start}px`,
+            left: 0,
+            width: '100%'
+          }"
+        >
+          <ChatMessage
+              :message="chat.messages[virtualRow.index]"
+              :data-message-id="chat.messages[virtualRow.index].id"
+          />
+        </div>
+
+      </div>
+
+      <!-- Индикатор загрузки -->
       <div v-if="chat.isGenerating" class="loading-bar">
         <div class="loading-content">
           <div class="typing-dots"><span></span><span></span><span></span></div>
@@ -232,6 +142,7 @@ onUnmounted(() => {
         </div>
       </div>
 
+      <!-- Распорка снизу -->
       <div class="bottom-spacer"></div>
     </div>
 
@@ -240,18 +151,13 @@ onUnmounted(() => {
       <button
           v-if="showScrollDownBtn"
           class="scroll-down-btn"
-          @click="smartScrollDown"
-          :class="{ 'has-new': hasNewMessagesWhileScrolled }"
+          @click="scrollToBottom"
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M7 13l5 5 5-5M7 6l5 5 5-5"/></svg>
-        <span v-if="hasNewMessagesWhileScrolled" class="new-msg-dot"></span>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+          <path d="M7 13l5 5 5-5M7 6l5 5 5-5"/>
+        </svg>
       </button>
     </Transition>
-
-    <!-- Миникарта сбоку -->
-    <div class="scrollbar-map" v-if="markers.length > 1">
-      <div v-for="m in markers" :key="m.id" class="marker" :class="m.role" :style="{ top: m.top, height: m.height }"></div>
-    </div>
   </div>
 </template>
 
@@ -271,12 +177,18 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   position: relative;
-  scroll-behavior: smooth;
   padding-top: 20px;
 }
 
-:deep(.message-wrapper) {
-  scroll-margin-top: 80px; /* Запас под шапку при умном скролле */
+/* Контейнер для виртуальных элементов */
+.virtual-list-inner {
+  width: 100%;
+  position: relative;
+  flex-shrink: 0; /* ДОБАВИТЬ: запрещаем сжатие виртуального блока */
+}
+
+.virtual-row-item {
+  box-sizing: border-box;
 }
 
 /* --- СТИЛИ КНОПКИ СКРОЛЛА --- */
@@ -309,30 +221,6 @@ onUnmounted(() => {
   transform: translateY(0);
 }
 
-/* Индикатор нового сообщения на кнопке (использует новые CSS-переменные) */
-.new-msg-dot {
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  width: 12px;
-  height: 12px;
-  background: var(--accent-color);
-  border: 2px solid #212121;
-  border-radius: 50%;
-  box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.5);
-}
-
-.scroll-down-btn.has-new {
-  border-color: var(--accent-color);
-  animation: pulse-border 2s infinite;
-}
-
-@keyframes pulse-border {
-  0% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.4); }
-  70% { box-shadow: 0 0 0 10px rgba(var(--accent-rgb), 0); }
-  100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0); }
-}
-
 /* Анимация появления кнопки */
 .fade-up-enter-active, .fade-up-leave-active {
   transition: all 0.3s ease;
@@ -342,28 +230,32 @@ onUnmounted(() => {
   transform: translateY(10px) scale(0.8);
 }
 
-/* --- ОСТАЛЬНЫЕ СТИЛИ --- */
-.chat-window::-webkit-scrollbar { width: 6px; }
-.chat-window::-webkit-scrollbar-track { background: transparent; }
-.chat-window::-webkit-scrollbar-thumb { background-color: #333; border-radius: 10px; }
-
+/* --- ПУСТОЕ СОСТОЯНИЕ --- */
 .empty-state { margin: auto; text-align: center; padding: 40px; }
 .empty-state h3 { color: #fff; margin-bottom: 8px; font-weight: 500; }
 .empty-state p { color: #666; font-size: 0.9rem; }
 
+/* --- ИНДИКАТОР ЗАГРУЗКИ --- */
 .loading-bar {
   width: 100%;
   display: flex;
   justify-content: center;
+  margin-top: 10px;
+
+  flex-shrink: 0; /* ДОБАВИТЬ: лоадер больше не будет схлопываться в 0px */
+  position: relative; /* ДОБАВИТЬ: для работы z-index */
+  z-index: 10; /* ДОБАВИТЬ: поднимаем над абсолютными сообщениями */
 }
+
 .loading-content {
   width: 100%;
-  max-width: 800px;
-  padding: 12px 24px;
+  max-width: 840px; /* 1. Синхронизируем ширину с блоком сообщений (было 800) */
   display: flex;
   align-items: center;
   gap: 12px;
-  padding-left: 72px; /* Выравнивание с текстом ответов */
+
+  /* 2. Убираем padding-left: 72px и ставим такие же отступы, как у сообщений */
+  padding: 12px 4px 12px 20px;
 }
 
 .typing-dots { display: flex; gap: 4px; }
@@ -389,13 +281,14 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
 }
 
-.bottom-spacer { height: 20px; min-height: 20px; }
+.bottom-spacer {
+  height: 20px;
+  min-height: 20px;
+  flex-shrink: 0; /* ДОБАВИТЬ: сохраняем отступ железобетонным */
+}
 
-/* Миникарта */
-.scrollbar-map { position: absolute; top: 0; right: 0; width: 4px; height: 100%; pointer-events: none; z-index: 10; background: rgba(255, 255, 255, 0.02); }
-.marker { position: absolute; width: 100%; min-height: 2px; opacity: 0.5; transition: opacity 0.2s; }
-.marker.user { background: var(--accent-color); }
-.marker.model { background: #444; }
-.marker.error { background: #ff6b6b; }
-.chat-container-wrapper:hover .marker { opacity: 0.8; }
+/* Кастомный скроллбар */
+.chat-window::-webkit-scrollbar { width: 6px; }
+.chat-window::-webkit-scrollbar-track { background: transparent; }
+.chat-window::-webkit-scrollbar-thumb { background-color: #333; border-radius: 10px; }
 </style>

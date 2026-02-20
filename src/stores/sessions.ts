@@ -1,64 +1,122 @@
-// src/stores/sessions.ts
 import { defineStore } from 'pinia';
 import { ref, shallowRef, watch, computed, toRaw } from 'vue';
-import type { ChatSession, Attachment } from '../types/chat';
+import type { ChatSession, Attachment, Message } from '../types/chat';
 import * as db from '../utils/db';
 
 const LEGACY_DB_KEY = 'gemini_chat_sessions';
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 
 export const useSessionStore = defineStore('sessions', () => {
+    // Хранит ТОЛЬКО легкие метаданные (без сообщений)
     const sessions = shallowRef<ChatSession[]>([]);
+
+    // Хранит сообщения ТОЛЬКО активного чата (экономия RAM)
+    const currentMessages = shallowRef<Message[]>([]);
+
     const currentSessionId = ref<string | null>(localStorage.getItem(LS_CURRENT_ID_KEY));
     const isLoaded = ref(false);
 
-    // Хранилище таймеров для независимого автосохранения каждого чата
+    // Хранилище таймеров для независимого дебаунса автосохранения
     const saveTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
 
     // --- АСИНХРОННАЯ ИНИЦИАЛИЗАЦИЯ И МИГРАЦИЯ ---
     async function initDB() {
         await db.requestPersistentStorage();
 
-        // 1. МИГРАЦИЯ: Перенос данных из старого гигантского массива в раздельные ключи
-        const legacyData = await db.get<ChatSession[]>(LEGACY_DB_KEY);
-        if (legacyData && Array.isArray(legacyData)) {
-            console.log('Migrating DB from single blob to split keys...');
-            for (const session of legacyData) {
-                await db.set(`session_${session.id}`, session);
-            }
-            await db.remove(LEGACY_DB_KEY); // Удаляем старый тормозящий ключ
+        // 1. Очистка самого старого формата (если остался)
+        const legacyData = await db.get<any>(LEGACY_DB_KEY);
+        if (legacyData) {
+            await db.remove(LEGACY_DB_KEY);
         }
 
-        // 2. Загружаем все раздельные сессии из базы
+        // 2. Загружаем все значения из IndexedDB
         const allData = await db.getAll<any>();
+        const loadedSessions: ChatSession[] = [];
 
-        // Отфильтровываем системные ключи базы, оставляем только чаты
-        const loadedSessions = allData.filter(item => item && item.id && Array.isArray(item.messages));
+        for (const item of allData) {
+            if (item && typeof item === 'object' && item.id) {
+                // МИГРАЦИЯ: Если в объекте есть массив messages, значит это старый формат
+                if (Array.isArray(item.messages)) {
+                    const { messages, ...meta } = item;
 
-        sessions.value = loadedSessions.map(session => ({
-            ...session,
-            tokenCount: session.tokenCount || 0
-        })).sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+                    meta.messageCount = messages.length;
 
+                    // Считаем примерный вес чата вручную с явным указанием типов
+                    let size = 0;
+                    messages.forEach((m: Message) => {
+                        size += (m.text?.length || 0);
+                        m.attachments?.forEach((a: Attachment) => size += (a.content?.length || 0));
+                    });
+                    meta.sizeBytes = size;
+
+                    loadedSessions.push(meta);
+
+                    // Разделяем в БД: отдельно метадату, отдельно сообщения
+                    await db.set(`session_${meta.id}`, meta);
+                    await db.set(`messages_${meta.id}`, messages);
+                }
+                // НОВЫЙ ФОРМАТ: это просто объект метаданных (без messages, но с title)
+                else if (item.title && !Array.isArray(item.messages)) {
+                    loadedSessions.push(item);
+                }
+            }
+        }
+
+        // Сортируем: свежие чаты сверху
+        sessions.value = loadedSessions.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
         isLoaded.value = true;
+
+        // 3. Восстанавливаем сообщения для последнего открытого чата
+        if (currentSessionId.value) {
+            // Проверяем, существует ли этот чат вообще
+            const exists = sessions.value.find(s => s.id === currentSessionId.value);
+            if (exists) {
+                await loadMessagesForSession(currentSessionId.value);
+            } else {
+                currentSessionId.value = null;
+            }
+        }
     }
 
-    // --- УМНОЕ СОХРАНЕНИЕ (БЕЗ ФРИЗОВ) ---
+    // Загрузка сообщений конкретного чата из IndexedDB
+    async function loadMessagesForSession(id: string) {
+        currentMessages.value = []; // Сначала очищаем RAM
+        const msgs = await db.get<Message[]>(`messages_${id}`);
+        currentMessages.value = msgs || [];
+    }
+
+    // --- УМНОЕ АВТОСОХРАНЕНИЕ ---
     function triggerSave(sessionId: string) {
         if (!isLoaded.value) return;
 
-        // Отменяем предыдущий таймер сохранения именно для этого чата
+        // Отменяем предыдущий таймер именно для этого чата
         if (saveTimeouts.has(sessionId)) {
             clearTimeout(saveTimeouts.get(sessionId)!);
         }
 
-        // Ждем 1 секунду после последнего изменения и сохраняем ТОЛЬКО этот чат
+        // Ждем 1 секунду после последнего изменения (Debounce)
         saveTimeouts.set(sessionId, setTimeout(() => {
             const session = sessions.value.find(s => s.id === sessionId);
             if (session) {
-                // toRaw убирает обертки Proxy от Vue.
-                // IndexedDB (через Structured Clone) сохранит объект без `JSON.stringify`!
+                // Если мы сохраняем ТЕКУЩИЙ активный чат
+                if (sessionId === currentSessionId.value) {
+                    session.messageCount = currentMessages.value.length;
+
+                    // Считаем примерный вес чата вручную с явным указанием типов
+                    let size = 0;
+                    currentMessages.value.forEach((m: Message) => {
+                        size += (m.text?.length || 0);
+                        m.attachments?.forEach((a: Attachment) => size += (a.content?.length || 0));
+                    });
+                    session.sizeBytes = size;
+
+                    // Сохраняем массив сообщений в свой ключ (toRaw отвязывает Vue Proxy для скорости)
+                    db.set(`messages_${sessionId}`, toRaw(currentMessages.value)).catch(console.error);
+                }
+
+                // В любом случае сохраняем метадату чата
                 db.set(`session_${sessionId}`, toRaw(session)).catch(console.error);
+                sessions.value = [...sessions.value]; // Обновляем shallowRef для UI
             }
             saveTimeouts.delete(sessionId);
         }, 1000));
@@ -74,52 +132,61 @@ export const useSessionStore = defineStore('sessions', () => {
         const newSession: ChatSession = {
             id: crypto.randomUUID(),
             title: 'New Chat',
-            messages: [],
             model: initialModel,
             systemInstruction,
             createdAt: Date.now(),
             lastMessageAt: Date.now(),
-            tokenCount: 0
+            tokenCount: 0,
+            messageCount: 0,
+            sizeBytes: 0
         };
 
         sessions.value.unshift(newSession);
-        sessions.value = [...sessions.value]; // Триггер реактивности для shallowRef
-        currentSessionId.value = newSession.id;
-        triggerSave(newSession.id);
+        sessions.value = [...sessions.value];
 
+        // Синхронно меняем ID, загрузка сообщений не нужна, так как чат пуст
+        currentSessionId.value = newSession.id;
+        currentMessages.value = [];
+
+        triggerSave(newSession.id);
         return newSession.id;
     }
 
-    function updateSessionTokenCount(sessionId: string, count: number) {
-        const session = sessions.value.find(s => s.id === sessionId);
-        if (session) {
-            session.tokenCount = count;
-            triggerSave(sessionId);
-        }
-    }
+    async function switchSession(id: string) {
+        if (currentSessionId.value === id) return;
 
-    function switchSession(id: string) {
+        // Перед переключением сбросим таймер сохранения старого чата,
+        // чтобы он сохранился немедленно, если были правки
+        if (currentSessionId.value && saveTimeouts.has(currentSessionId.value)) {
+            clearTimeout(saveTimeouts.get(currentSessionId.value)!);
+            triggerSave(currentSessionId.value);
+        }
+
         currentSessionId.value = id;
+        await loadMessagesForSession(id); // Загружаем тяжелые данные только сейчас
     }
 
     function deleteSession(id: string) {
         const index = sessions.value.findIndex(s => String(s.id) === String(id));
         if (index !== -1) {
             sessions.value.splice(index, 1);
-            sessions.value = [...sessions.value]; // Триггер реактивности
+            sessions.value = [...sessions.value];
 
             if (currentSessionId.value === id) {
-                currentSessionId.value = sessions.value[0]?.id || null;
+                const nextId = sessions.value[0]?.id || null;
+                currentSessionId.value = nextId;
+                if (nextId) loadMessagesForSession(nextId);
+                else currentMessages.value = [];
             }
 
-            // Очищаем таймер, если чат пытался сохраниться
             if (saveTimeouts.has(id)) {
                 clearTimeout(saveTimeouts.get(id)!);
                 saveTimeouts.delete(id);
             }
 
-            // Физически удаляем из базы
+            // Физически удаляем оба ключа из базы
             db.remove(`session_${id}`);
+            db.remove(`messages_${id}`);
         }
     }
 
@@ -129,7 +196,7 @@ export const useSessionStore = defineStore('sessions', () => {
             const [session] = sessions.value.splice(index, 1);
             session.lastMessageAt = Date.now();
             sessions.value.unshift(session);
-            sessions.value = [...sessions.value]; // Триггер реактивности
+            sessions.value = [...sessions.value];
             triggerSave(sessionId);
         }
     }
@@ -147,6 +214,14 @@ export const useSessionStore = defineStore('sessions', () => {
         if (session) {
             session.draftText = text;
             session.draftAttachments = attachments.length > 0 ? JSON.parse(JSON.stringify(attachments)) : undefined;
+            triggerSave(sessionId);
+        }
+    }
+
+    function updateSessionTokenCount(sessionId: string, count: number) {
+        const session = sessions.value.find(s => s.id === sessionId);
+        if (session) {
+            session.tokenCount = count;
             triggerSave(sessionId);
         }
     }
@@ -174,9 +249,9 @@ export const useSessionStore = defineStore('sessions', () => {
     });
 
     return {
-        sessions, currentSessionId, currentSession, isLoaded,
+        sessions, currentSessionId, currentSession, currentMessages, isLoaded,
         initDB, createSession, switchSession, deleteSession, touchSession,
         saveSessionScroll, nextSession, prevSession,
-        updateSessionTokenCount, saveDraft
+        updateSessionTokenCount, saveDraft, triggerSave
     };
 });
