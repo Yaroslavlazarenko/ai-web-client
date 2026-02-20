@@ -61,6 +61,7 @@ jobs:
             if [ -n "$IS_RUNNING" ]; then
                 echo "Контейнер работает. Пересоздаем с новым образом..."
                 sudo podman compose up -d frontend-chat
+                sudo podman compose restart nginx
             else
                 echo "Контейнер frontend-chat сейчас остановлен."
                 echo "Новый образ скачан, но контейнер НЕ будет запущен автоматически."
