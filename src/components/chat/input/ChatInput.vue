@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, nextTick } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import type { Attachment } from '../../../types/chat';
 
@@ -80,13 +80,47 @@ const handleSend = () => {
   nextTick(adjustHeight);
 };
 
-// --- KEYBOARD ---
-const onKeydown = (e: KeyboardEvent) => {
+const isFocusInOtherInput = () => {
+  const active = document.activeElement;
+  return active && 
+    ['INPUT', 'TEXTAREA'].includes(active.tagName) && 
+    active !== textareaRef.value;
+};
+
+const handleGlobalKeydown = (e: KeyboardEvent) => {
+  if (isFocusInOtherInput()) return;
+  
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
     handleSend();
+    return;
+  }
+
+  if ((e.key.length === 1 || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (document.activeElement !== textareaRef.value) {
+      textareaRef.value?.focus();
+    }
   }
 };
+
+const handleGlobalPaste = (e: ClipboardEvent) => {
+  if (isFocusInOtherInput()) return;
+  
+  handlePaste(e);
+  
+  nextTick(() => textareaRef.value?.focus()); 
+};
+
+onMounted(() => {
+  window.addEventListener('keydown', handleGlobalKeydown);
+  window.addEventListener('paste', handleGlobalPaste);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown);
+  window.removeEventListener('paste', handleGlobalPaste);
+});
+
 </script>
 
 <template>
@@ -139,8 +173,6 @@ const onKeydown = (e: KeyboardEvent) => {
             v-model="text"
             placeholder="Message Gemini..."
             rows="1"
-            @keydown="onKeydown"
-            @paste="handlePaste"
         ></textarea>
       </div>
 
