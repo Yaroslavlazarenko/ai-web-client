@@ -148,6 +148,12 @@ onUnmounted(() => {
   pointer-events: none;
 }
 
+
+.sidebar-right-wrapper.collapsed .sidebar-resizer {
+  display: none;
+  pointer-events: none;
+}
+
 @media (max-width: 768px) {
   .mobile-backdrop-right { display: block; }
   .mobile-backdrop-right.is-visible { opacity: 1; pointer-events: auto; }
@@ -170,6 +176,7 @@ onUnmounted(() => {
   .sidebar-resizer {
     display: none;
   }
+
 }
 
 @media print {

@@ -348,6 +348,11 @@ onUnmounted(() => {
   pointer-events: none;
 }
 
+.sidebar-left-wrapper.collapsed .sidebar-resizer {
+  display: none;
+  pointer-events: none;
+}
+
 /* --- МОБИЛЬНЫЕ СТИЛИ --- */
 @media (max-width: 768px) {
   .mobile-backdrop { display: block; }
@@ -367,7 +372,6 @@ onUnmounted(() => {
     transform: translateX(-100%);
     border-right: 1px solid #2a2a2a;
   }
-
   /* Скрываем ползунок на мобилках */
   .sidebar-resizer {
     display: none;
