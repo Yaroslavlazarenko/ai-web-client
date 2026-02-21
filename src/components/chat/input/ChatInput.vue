@@ -33,7 +33,7 @@ const fileInputRef = ref<HTMLInputElement | null>(null);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
 // Настройки
-const THRESHOLD = 1000; // Порог символов, после которого вставленный текст превращается в файл
+const THRESHOLD = 1000;
 const debounceTimer = ref<ReturnType<typeof setTimeout> | null>(null);
 
 // --- Вычисляемые свойства ---
@@ -45,7 +45,7 @@ const canSend = computed(() =>
     text.value.trim().length > 0 || attachments.value.length > 0
 );
 
-// --- Логика вложений (Файлы и Изображения) ---
+// --- Логика вложений ---
 const triggerFileInput = () => fileInputRef.value?.click();
 
 const processImageFile = (file: File) => {
@@ -64,7 +64,6 @@ const processImageFile = (file: File) => {
   reader.readAsDataURL(file);
 };
 
-// Общая функция для добавления массива файлов (используется и для кнопки, и для Drag&Drop)
 const addFilesToAttachments = async (files: FileList | File[]) => {
   for (const file of Array.from(files)) {
     if (file.type.startsWith('image/')) {
@@ -90,7 +89,6 @@ const handleFileUpload = async (e: Event) => {
 // --- Drag & Drop логика ---
 const onDragEnter = (e: DragEvent) => {
   e.preventDefault();
-  // Проверяем, что тянут именно файл, а не просто выделенный текст
   if (e.dataTransfer?.types.includes('Files')) {
     dragCounter++;
     isDragging.value = true;
@@ -105,9 +103,7 @@ const onDragLeave = (e: DragEvent) => {
   }
 };
 
-const onDragOver = (e: DragEvent) => {
-  e.preventDefault(); // Обязательно для разрешения drop
-};
+const onDragOver = (e: DragEvent) => { e.preventDefault(); };
 
 const onDrop = async (e: DragEvent) => {
   e.preventDefault();
@@ -120,11 +116,9 @@ const onDrop = async (e: DragEvent) => {
   }
 };
 
-// --- Обработка ввода и системные события ---
+// --- Обработка ввода ---
 const adjustHeight = () => {
   if (!textareaRef.value) return;
-
-  // requestAnimationFrame позволяет браузеру сгруппировать пересчет макета
   requestAnimationFrame(() => {
     if (!textareaRef.value) return;
     textareaRef.value.style.height = 'auto';
@@ -168,41 +162,51 @@ const handleSend = () => {
   nextTick(adjustHeight);
 };
 
-// --- Жизненный цикл и Watchers ---
+// --- ИСПРАВЛЕННЫЙ ЖИЗНЕННЫЙ ЦИКЛ (Синхронизация с IndexedDB) ---
 
-// 1. Загрузка черновика при входе в чат
-watch(() => chat.currentSessionId, (newId, oldId) => {
-  // Сохраняем черновик старого чата перед переключением
-  if (oldId) {
-    chat.saveDraft(oldId, text.value, attachments.value);
-  }
+const lastLoadedDraftId = ref<string | null>(null);
 
-  if (newId) {
-    const session = chat.sessions.find(s => s.id === newId);
-    if (session) {
-      text.value = session.draftText || '';
-      attachments.value = session.draftAttachments ? JSON.parse(JSON.stringify(session.draftAttachments)) : [];
-    }
-  } else {
+// 1. Надежная загрузка черновика (Ждет, пока БД ответит)
+watch(() => chat.currentSession, (session) => {
+  // Если сессия еще не загрузилась или чатов нет
+  if (!session) {
     text.value = '';
     attachments.value = [];
+    lastLoadedDraftId.value = null;
+    return;
   }
-  nextTick(adjustHeight);
+
+  // Если мы действительно переключили чат (или загрузили его впервые)
+  if (lastLoadedDraftId.value !== session.id) {
+
+    // Сохраняем старый черновик перед переключением
+    if (lastLoadedDraftId.value) {
+      chat.saveDraft(lastLoadedDraftId.value, text.value, attachments.value);
+    }
+
+    // Восстанавливаем черновик из базы
+    text.value = session.draftText || '';
+    attachments.value = session.draftAttachments ? JSON.parse(JSON.stringify(session.draftAttachments)) : [];
+    lastLoadedDraftId.value = session.id;
+
+    nextTick(adjustHeight);
+    chat.updatePromptTokens(text.value, attachments.value);
+  }
 }, { immediate: true });
 
-// 2. Сохранение черновика и подсчет токенов с ЗАДЕРЖКОЙ (Debounce)
+// 2. Автосохранение черновика при наборе текста
 watch([text, attachments], () => {
   nextTick(adjustHeight);
 
   if (debounceTimer.value) clearTimeout(debounceTimer.value);
 
   debounceTimer.value = setTimeout(() => {
-    // Сохраняем черновик в стор только когда пользователь перестал печатать (1 сек)
-    if (chat.currentSessionId) {
+    // Сохраняем только если мы не в процессе загрузки/смены чата
+    if (chat.currentSessionId && lastLoadedDraftId.value === chat.currentSessionId) {
       chat.saveDraft(chat.currentSessionId, text.value, attachments.value);
+      chat.updatePromptTokens(text.value, attachments.value);
     }
-    chat.updatePromptTokens(text.value, attachments.value);
-  }, 1000);
+  }, 500); // Сохраняем спустя полсекунды после остановки ввода
 }, { deep: true });
 
 const onKeydown = (e: KeyboardEvent) => {
@@ -222,7 +226,6 @@ const handleGlobalKeyDown = (e: KeyboardEvent) => {
 
 onMounted(() => {
   window.addEventListener('keydown', handleGlobalKeyDown);
-  // Глобальные слушатели Drag & Drop
   window.addEventListener('dragenter', onDragEnter);
   window.addEventListener('dragleave', onDragLeave);
   window.addEventListener('dragover', onDragOver);
@@ -231,7 +234,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeyDown);
-  // Удаляем слушатели Drag & Drop
   window.removeEventListener('dragenter', onDragEnter);
   window.removeEventListener('dragleave', onDragLeave);
   window.removeEventListener('dragover', onDragOver);

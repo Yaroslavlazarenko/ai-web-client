@@ -135,6 +135,8 @@ export async function generateResponse(
             }
         });
 
+        console.log(response);
+
         const candidate = response.candidates?.[0];
         let textOutput = '';
         let thoughtOutput = '';
