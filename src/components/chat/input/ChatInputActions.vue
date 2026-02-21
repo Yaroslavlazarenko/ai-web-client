@@ -1,24 +1,19 @@
 <script setup lang="ts">
 /**
  * Компонент панели действий для ChatInput.
- * Содержит счетчик файлов, выбор модели и кнопку отправки/остановки.
+ * Содержит счетчик файлов, выбор модели и кнопку отправки.
  */
 import { useConfigStore } from '../../../stores/config';
 import ModelSelector from '../../shared/ModelSelector.vue';
 
 const props = defineProps<{
-  /** Флаг процесса генерации ответа моделью */
   isGenerating: boolean;
-  /** Количество текущих вложений (черновиков) */
   attachmentCount: number;
-  /** Разрешена ли отправка (есть ли текст или файлы) */
   canSend: boolean;
 }>();
 
 const emit = defineEmits<{
-  /** Событие отправки сообщения */
   (e: 'send'): void;
-  /** Событие принудительной остановки генерации */
   (e: 'stop'): void;
 }>();
 
@@ -27,16 +22,17 @@ const config = useConfigStore();
 
 <template>
   <div class="controls-row">
-    <!-- Счетчик вложений слева -->
-    <p class="info-text">
-      {{ attachmentCount > 0 ? `${attachmentCount} files attached` : '' }}
-    </p>
 
-    <!-- ПРАВЫЙ БЛОК: Выбор модели + Кнопка -->
+    <!-- ЛЕВАЯ ЧАСТЬ: Инфо о файлах -->
+    <div class="actions-left">
+      <p v-if="attachmentCount > 0" class="info-text mobile-hide">
+        {{ attachmentCount }} file{{ attachmentCount > 1 ? 's' : '' }} attached
+      </p>
+    </div>
+
+    <!-- ПРАВАЯ ЧАСТЬ: Выбор модели + Кнопка -->
     <div class="actions-right">
-
-      <!-- Селектор моделей -->
-      <div class="model-select-wrapper">
+      <div class="model-select-wrapper mobile-hide">
         <ModelSelector
             v-model="config.selectedModelId"
             :models="config.sortedModels"
@@ -53,7 +49,6 @@ const config = useConfigStore();
           :disabled="!canSend && !isGenerating"
           @click="isGenerating ? emit('stop') : emit('send')"
       >
-        <!-- Состояние: Идет генерация (кнопка Stop) -->
         <div v-if="isGenerating" class="btn-content">
           <span class="run-text">Stop</span>
           <div class="loader-wrapper">
@@ -63,7 +58,6 @@ const config = useConfigStore();
           </div>
         </div>
 
-        <!-- Состояние: Ожидание (кнопка Run) -->
         <div v-else class="btn-content">
           <span class="run-text">Run</span>
           <div class="shortcut-keys">
@@ -86,9 +80,15 @@ const config = useConfigStore();
   gap: 12px;
 }
 
+/* --- БЛОК СЛЕВА (Файлы) --- */
+.actions-left {
+  display: flex;
+  align-items: center;
+}
+
 .info-text {
   font-size: 0.75rem;
-  color: #555;
+  color: #666;
   font-weight: 500;
   margin: 0;
   white-space: nowrap;
@@ -98,36 +98,34 @@ const config = useConfigStore();
 .actions-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 16px; /* Увеличено расстояние между селектором и кнопкой */
   margin-left: auto;
 }
 
-/* --- СЕЛЕКТОР МОДЕЛЕЙ (Вложенный) --- */
+/* Селектор моделей (Вложенный) */
 .model-select-wrapper {
   width: 220px;
 }
 
-/* ПЕРЕОПРЕДЕЛЯЕМ ВЫПАДАШКУ ВВЕРХ */
 .model-select-wrapper :deep(.dropdown-menu) {
   top: auto;
-  bottom: calc(100% + 8px); /* Открывается вверх от кнопки */
+  bottom: calc(100% + 8px); /* Открывается вверх */
   box-shadow: 0 -10px 25px rgba(0, 0, 0, 0.4);
 }
 
-/* Делаем кнопку селектора одной высоты с кнопкой Run (38px) */
 .model-select-wrapper :deep(.selector-trigger) {
   height: 38px;
   padding: 0 12px;
-  background: #2a2a2a;
+  background: transparent;
   border: 1px solid #444;
   border-radius: 10px;
 }
 
 .model-select-wrapper :deep(.selector-trigger:hover) {
-  background: #333;
+  background: rgba(255, 255, 255, 0.05);
+  border-color: #666;
 }
 
-/* Обрезаем длинные названия моделей, если они не влезают */
 .model-select-wrapper :deep(.model-label) {
   white-space: nowrap;
   overflow: hidden;
@@ -152,7 +150,6 @@ const config = useConfigStore();
   flex-shrink: 0;
 }
 
-/* Активное состояние кнопки */
 .send-btn:not(:disabled):not(.generating) {
   background: #ececec;
   border-color: #fff;
@@ -165,7 +162,6 @@ const config = useConfigStore();
   transform: translateY(-1px);
 }
 
-/* Состояние генерации (Stop) */
 .send-btn.generating {
   background: rgba(255, 107, 107, 0.1) !important;
   border-color: #ff6b6b !important;
@@ -183,29 +179,10 @@ const config = useConfigStore();
   cursor: not-allowed;
 }
 
-.btn-content {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.run-text {
-  font-weight: 700;
-  font-size: 0.85rem;
-  letter-spacing: 0.2px;
-}
-
-.loader-wrapper {
-  display: flex;
-  margin-left: 8px;
-}
-
-.shortcut-keys {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  opacity: 0.5;
-}
+.btn-content { display: flex; align-items: center; gap: 10px; }
+.run-text { font-weight: 700; font-size: 0.85rem; letter-spacing: 0.2px; }
+.loader-wrapper { display: flex; margin-left: 8px; }
+.shortcut-keys { display: flex; align-items: center; gap: 4px; opacity: 0.5; }
 
 .key {
   font-size: 0.65rem;
@@ -216,24 +193,11 @@ const config = useConfigStore();
   background: rgba(0, 0, 0, 0.1);
   border: 1px solid rgba(0, 0, 0, 0.1);
 }
-
-.key.icon {
-  font-size: 0.85rem;
-}
+.key.icon { font-size: 0.85rem; }
 
 /* --- АДАПТИВНОСТЬ ДЛЯ МОБИЛЬНЫХ ЭКРАНОВ --- */
 @media (max-width: 600px) {
-  .info-text {
-    display: none; /* Скрываем текст о файлах, если места совсем нет */
-  }
-  .actions-right {
-    width: 100%; /* Растягиваем блок управления на всю ширину */
-  }
-  .model-select-wrapper {
-    flex: 1; /* Селектор занимает оставшееся место */
-  }
-  .model-select-wrapper :deep(.model-label) {
-    max-width: 100px;
-  }
+  .mobile-hide { display: none !important; }
+  .controls-row { justify-content: flex-end; }
 }
 </style>
