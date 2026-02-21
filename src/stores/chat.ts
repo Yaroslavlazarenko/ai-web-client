@@ -126,7 +126,6 @@ export const useChatStore = defineStore('chat', () => {
     async function sendMessage(text: string, attachments?: Attachment[]) {
         let targetSessionId = sessionStore.currentSessionId;
 
-        // Надежно блокируем, если именно этот чат уже генерирует
         if (targetSessionId && activeGenerations.value[targetSessionId]) return;
         if ((!text.trim() && (!attachments || attachments.length === 0))) return;
 
@@ -142,14 +141,26 @@ export const useChatStore = defineStore('chat', () => {
             session.title = titleText.length > 30 ? titleText.substring(0, 30) + '...' : titleText;
         }
 
-        // ВАЖНО: Используем spread-оператор, так как стейт сообщений теперь shallowRef
-        sessionStore.currentMessages = [
-            ...sessionStore.currentMessages,
-            { id: crypto.randomUUID(), role: 'user', text, attachments, timestamp: Date.now() }
-        ];
+        const cleanAttachments = attachments ? JSON.parse(JSON.stringify(attachments)) : undefined;
+
+        // Создаем сообщение со ссылкой на сессию
+        const newMsg: Message = {
+            id: crypto.randomUUID(),
+            sessionId: session.id, // <--- ВАЖНО
+            role: 'user',
+            text,
+            attachments: cleanAttachments,
+            timestamp: Date.now()
+        };
+
+        // Обновляем UI
+        sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg];
+
+        // СОХРАНЯЕМ В БД ТОЛЬКО ОДНО ЭТО СООБЩЕНИЕ! (Мгновенно)
+        await db.putMessage(newMsg);
 
         config.recordModelUsage(session.model || config.selectedModelId);
-        sessionStore.touchSession(session.id); // Триггерит автосохранение
+        sessionStore.touchSession(session.id);
         promptTokens.value = 0;
 
         _executeAI(session.id);
@@ -168,16 +179,16 @@ export const useChatStore = defineStore('chat', () => {
         };
         _startGlobalTimer();
 
+        // Захватываем историю для отправки в API
+        const messagesForGeneration = sessionStore.currentSessionId === targetSessionId
+            ? [...sessionStore.currentMessages]
+            : await db.getMessagesBySession(targetSessionId); // <--- Берем из нового индекса
+
         await new Promise(resolve => setTimeout(resolve, 10));
 
         try {
-            // Если юзер быстро переключил чат, берем сообщения нужного чата напрямую из БД
-            const targetMessages = sessionStore.currentSessionId === targetSessionId
-                ? sessionStore.currentMessages
-                : await db.get<Message[]>(`messages_${targetSessionId}`) || [];
-
             const result = await generateResponse(
-                auth.apiKey, auth.baseUrl, targetMessages,
+                auth.apiKey, auth.baseUrl, messagesForGeneration,
                 session.model || config.selectedModelId, session.systemInstruction || ''
             );
 
@@ -186,7 +197,9 @@ export const useChatStore = defineStore('chat', () => {
             const generationDuration = Date.now() - activeGenerations.value[targetSessionId].startTime;
 
             const newMsg: Message = {
-                id: crypto.randomUUID(), role: 'model',
+                id: crypto.randomUUID(),
+                sessionId: targetSessionId, // <--- ВАЖНО
+                role: 'model',
                 text: result.text, thought: result.thought, thoughtSignature: result.thoughtSignature,
                 html: renderMarkdown(result.text),
                 thoughtHtml: result.thought ? renderMarkdown(result.thought) : undefined,
@@ -194,13 +207,13 @@ export const useChatStore = defineStore('chat', () => {
                 generationTime: generationDuration
             };
 
-            // Если юзер все еще в этом чате - обновляем UI, иначе пишем тихо в БД
+            // Обновляем UI если юзер в этой вкладке
             if (sessionStore.currentSessionId === targetSessionId) {
                 sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg];
-            } else {
-                targetMessages.push(newMsg);
-                await db.set(`messages_${targetSessionId}`, toRaw(targetMessages));
             }
+
+            // СОХРАНЯЕМ В БД ТОЛЬКО ЭТОТ ОТВЕТ (работает железно даже в фоне)
+            await db.putMessage(newMsg);
 
             sessionStore.touchSession(targetSessionId);
 
@@ -217,17 +230,20 @@ export const useChatStore = defineStore('chat', () => {
             if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) return;
 
             const errMsg: Message = {
-                id: crypto.randomUUID(), role: 'error',
-                text: `⚠️ Error: ${error.message}`, timestamp: Date.now()
+                id: crypto.randomUUID(),
+                sessionId: targetSessionId, // <--- ДОБАВЛЕНО
+                role: 'error',
+                text: `⚠️ Error: ${error.message}`,
+                timestamp: Date.now()
             };
 
             if (sessionStore.currentSessionId === targetSessionId) {
                 sessionStore.currentMessages = [...sessionStore.currentMessages, errMsg];
-            } else {
-                const targetMessages = await db.get<Message[]>(`messages_${targetSessionId}`) || [];
-                targetMessages.push(errMsg);
-                await db.set(`messages_${targetSessionId}`, toRaw(targetMessages));
             }
+
+            // <--- ИСПРАВЛЕНО: Просто сохраняем сообщение об ошибке, как и обычный ответ
+            await db.putMessage(errMsg);
+
             sessionStore.touchSession(targetSessionId);
         } finally {
             if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
@@ -253,10 +269,18 @@ export const useChatStore = defineStore('chat', () => {
 
         const message = sessionStore.currentMessages[idx];
 
+        // Запоминаем, какие сообщения мы сейчас отрежем с экрана
+        const messagesToDelete = sessionStore.currentMessages.slice(message.role === 'user' ? idx + 1 : idx);
+
         // Обрезаем массив безопасно для shallowRef
         const newMsgs = [...sessionStore.currentMessages];
         newMsgs.splice(message.role === 'user' ? idx + 1 : idx);
         sessionStore.currentMessages = newMsgs;
+
+        // <--- ДОБАВЛЕНО: Удаляем отрезанные хвосты из базы данных
+        for (const m of messagesToDelete) {
+            await db.deleteMessage(m.id);
+        }
 
         config.recordModelUsage(currentSession.value.model || config.selectedModelId);
         sessionStore.touchSession(currentSession.value.id);
@@ -271,7 +295,7 @@ export const useChatStore = defineStore('chat', () => {
     }
 
     // --- Управление сообщениями ---
-    function editMessage(messageId: string, newText: string, clearAttachments = false) {
+    async function editMessage(messageId: string, newText: string, clearAttachments = false) {
         if (!currentSession.value) return;
 
         const newMsgs = [...sessionStore.currentMessages];
@@ -281,14 +305,17 @@ export const useChatStore = defineStore('chat', () => {
             msg.text = newText;
             if (clearAttachments) msg.attachments = [];
             if (msg.role === 'model') msg.html = renderMarkdown(newText);
-            sessionStore.currentMessages = newMsgs; // Триггер UI
+
+            sessionStore.currentMessages = newMsgs;
+            // СОХРАНЯЕМ ТОЛЬКО ИЗМЕНЕННОЕ СООБЩЕНИЕ
+            await db.putMessage(msg);
 
             sessionStore.touchSession(currentSession.value.id);
             updateSessionTokens();
         }
     }
 
-    function deleteMessage(messageId: string) {
+    async function deleteMessage(messageId: string) {
         if (!currentSession.value) return;
 
         const newMsgs = [...sessionStore.currentMessages];
@@ -297,48 +324,61 @@ export const useChatStore = defineStore('chat', () => {
             newMsgs.splice(idx, 1);
             sessionStore.currentMessages = newMsgs;
 
+            // УДАЛЯЕМ ОДНО СООБЩЕНИЕ ИЗ БД
+            await db.deleteMessage(messageId);
+
             sessionStore.touchSession(currentSession.value.id);
             updateSessionTokens();
         }
     }
 
-    function clearChat() {
-        if (currentSession.value) {
-            sessionStore.currentMessages = [];
-            currentSession.value.title = 'New Chat';
-            totalSessionTokens.value = 0;
-            sessionStore.updateSessionTokenCount(currentSession.value.id, 0);
-            sessionStore.touchSession(currentSession.value.id);
-        }
-    }
-
-    function updateAttachment(messageId: string, attachmentId: string, newContent: string) {
+    async function updateAttachment(messageId: string, attachmentId: string, newContent: string) {
         const newMsgs = [...sessionStore.currentMessages];
         const msg = newMsgs.find(m => m.id === messageId);
         const att = msg?.attachments?.find(a => a.id === attachmentId);
 
-        if (att) {
+        if (msg && att) {
             att.content = newContent;
             sessionStore.currentMessages = newMsgs;
+
+            // СОХРАНЯЕМ ИЗМЕНЕННОЕ СООБЩЕНИЕ
+            await db.putMessage(msg);
+
             sessionStore.touchSession(currentSession.value!.id);
             updateSessionTokens();
         }
     }
 
-    function deleteAttachment(messageId: string, attachmentId: string) {
+    async function clearChat() { // <--- ДОБАВЛЕН async
+        if (currentSession.value) {
+            const id = currentSession.value.id;
+            sessionStore.currentMessages = [];
+            currentSession.value.title = 'New Chat';
+            totalSessionTokens.value = 0;
+            sessionStore.updateSessionTokenCount(id, 0);
+            sessionStore.touchSession(id);
+
+            await db.deleteMessagesBySession(id); // <--- ДОБАВЛЕНО: сносим сообщения из БД
+        }
+    }
+
+    async function deleteAttachment(messageId: string, attachmentId: string) { // <--- ДОБАВЛЕН async
         const newMsgs = [...sessionStore.currentMessages];
         const msg = newMsgs.find(m => m.id === messageId);
 
         if (msg?.attachments) {
             msg.attachments = msg.attachments.filter(a => a.id !== attachmentId);
             sessionStore.currentMessages = newMsgs;
+
+            await db.putMessage(msg); // <--- ДОБАВЛЕНО: сохраняем изменение в БД
+
             sessionStore.touchSession(currentSession.value!.id);
             updateSessionTokens();
         }
     }
 
     // --- Ветвление (Branch) ---
-    function branchChat(messageId: string) {
+    async function branchChat(messageId: string) {
         if (!currentSession.value) return;
 
         const oldSessionId = currentSession.value.id;
@@ -349,32 +389,35 @@ export const useChatStore = defineStore('chat', () => {
         const currentIndex = sessionStore.currentMessages.findIndex(m => m.id === messageId);
         if (currentIndex === -1) return;
 
-        // Копируем историю
+        // Копируем историю и даем новые ID
         const historyToCopy = JSON.parse(JSON.stringify(sessionStore.currentMessages.slice(0, currentIndex + 1)));
-        delete historyToCopy[historyToCopy.length - 1].branchedTo;
 
-        // Создаем и переключаемся на новую сессию
         const newSessionId = sessionStore.createSession(oldModel, oldSystem);
         const newSession = sessionStore.sessions.find(s => s.id === newSessionId);
         if (!newSession) return;
 
-        // ВАЖНО: При создании сессии произошел switchSession, currentMessages уже пуст и принадлежит новому чату
-        sessionStore.currentMessages = historyToCopy;
+        // Проходимся по скопированным сообщениям и привязываем их к новому чату
+        for (const msg of historyToCopy) {
+            msg.id = crypto.randomUUID(); // Уникальный ID для БД
+            msg.sessionId = newSessionId; // Привязка к новой сессии
+            delete msg.branchedTo;
+            await db.putMessage(msg); // Сохраняем в фоне по одному
+        }
 
+        sessionStore.currentMessages = historyToCopy;
         newSession.title = oldSessionTitle + ' (Branch)';
         newSession.branchedFrom = {
             sessionId: oldSessionId,
             messageId: messageId
         };
 
-        // Так как старый чат теперь в фоне, обновляем связи о ветвлении напрямую в БД
-        db.get<Message[]>(`messages_${oldSessionId}`).then(oldMessages => {
+        db.getMessagesBySession(oldSessionId).then(oldMessages => { // <--- ИСПРАВЛЕНО
             if (oldMessages) {
                 const oldMsg = oldMessages.find(m => m.id === messageId);
                 if (oldMsg) {
                     if (!oldMsg.branchedTo) oldMsg.branchedTo = [];
                     oldMsg.branchedTo.push(newSessionId);
-                    db.set(`messages_${oldSessionId}`, oldMessages);
+                    db.putMessage(oldMsg); // <--- ИСПРАВЛЕНО
                 }
             }
         });

@@ -13,6 +13,7 @@ export interface Attachment {
 
 export interface Message {
     id: string;
+    sessionId: string; // <--- ДОБАВЛЕНО: Связь с сессией
     role: Role;
     text: string;
     thought?: string;
@@ -22,7 +23,7 @@ export interface Message {
     timestamp: number;
     attachments?: Attachment[];
     branchedTo?: string[];
-    generationTime?: number;   // <--- ДОБАВЛЕНО: время генерации в миллисекундах
+    generationTime?: number;
 }
 
 export interface ChatSession {
