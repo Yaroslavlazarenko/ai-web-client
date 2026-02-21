@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref, watch, nextTick, computed, onUnmounted} from 'vue';
+import { ref, watch, nextTick, computed, onUnmounted } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import ChatMessage from './message/ChatMessage.vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
@@ -7,10 +7,8 @@ import { useVirtualizer } from '@tanstack/vue-virtual';
 const chat = useChatStore();
 const containerRef = ref<HTMLDivElement | null>(null);
 
-// Состояние кнопки скролла
 const showScrollDownBtn = ref(false);
 const isUserReadingHistory = ref(false);
-
 const liveTimerMs = ref(0);
 let timerFrame: number;
 
@@ -23,90 +21,160 @@ const updateTimer = () => {
   }
 };
 
-
-// --- ВИРТУАЛИЗАЦИЯ ---
 const virtualizerOptions = computed(() => ({
   count: chat.messages.length,
   getScrollElement: () => containerRef.value,
-  estimateSize: () => 100,
+  estimateSize: () => 100, // Примерная высота элементов до рендера
   overscan: 10,
 }));
 
 const virtualizer = useVirtualizer(virtualizerOptions);
-
 const virtualItems = computed(() => virtualizer.value.getVirtualItems());
 const totalSize = computed(() => virtualizer.value.getTotalSize());
 
-/**
- * Хелпер для TS, чтобы успокоить ошибку типов в ref.
- * Мы явно говорим: "да, этот el - точно Element (или null)".
- */
 const measureElement = (el: Element | unknown | null) => {
   virtualizer.value.measureElement(el as Element | null);
 };
 
 // --- ЛОГИКА СКРОЛЛА ---
+let scrollSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let ignoreScrollTimer: ReturnType<typeof setTimeout> | null = null;
+const isRestoring = ref(false);
 
-const handleScroll = () => {
+// Включаем "слепоту" к событиям @scroll на 500мс, пока элементы прыгают по экрану
+const lockScrollSaving = () => {
+  isRestoring.value = true;
+  if (ignoreScrollTimer) clearTimeout(ignoreScrollTimer);
+  ignoreScrollTimer = setTimeout(() => {
+    isRestoring.value = false;
+  }, 500);
+};
+
+const checkScrollBtnState = () => {
   if (!containerRef.value) return;
-
   const { scrollTop, scrollHeight, clientHeight } = containerRef.value;
   const distanceToBottom = scrollHeight - scrollTop - clientHeight;
-
-  // Если отступ снизу > 100px, считаем, что юзер читает историю
   isUserReadingHistory.value = distanceToBottom > 100;
   showScrollDownBtn.value = isUserReadingHistory.value;
 };
 
-const forceScrollToBottom = () => {
+// 1. НАДЕЖНОЕ СОХРАНЕНИЕ
+const handleScroll = () => {
   if (!containerRef.value || chat.messages.length === 0) return;
 
-  // 1. Просим виртуализатор отрендерить последнее сообщение
-  virtualizer.value.scrollToIndex(chat.messages.length - 1, { align: 'end' });
+  checkScrollBtnState();
 
-  // 2. Делаем микро-задержку и докручиваем нативный скролл в самый низ,
-  // чтобы показать индикатор "Gemini is typing" и отступы.
-  requestAnimationFrame(() => {
-    if (containerRef.value) {
-      containerRef.value.scrollTop = containerRef.value.scrollHeight;
+  // Если мы сейчас восстанавливаем позицию - игнорируем (защита от мусорных сохранений)
+  if (isRestoring.value) return;
+
+  const activeId = chat.currentSessionId;
+  if (!activeId) return;
+
+  if (scrollSaveTimer) clearTimeout(scrollSaveTimer);
+  scrollSaveTimer = setTimeout(() => {
+    // Двойная защита: сохраняем только если юзер не переключил чат за эти 200мс
+    if (activeId === chat.currentSessionId && containerRef.value && !isRestoring.value) {
+      chat.saveSessionScroll(activeId, containerRef.value.scrollTop);
     }
-  });
+  }, 200);
 };
 
+// 2. ПРОКРУТКА В САМЫЙ НИЗ
+const forceScrollToBottom = () => {
+  if (!containerRef.value || chat.messages.length === 0) return;
+  lockScrollSaving();
+
+  virtualizer.value.scrollToIndex(chat.messages.length - 1, { align: 'end' });
+
+  setTimeout(() => {
+    if (containerRef.value) {
+      containerRef.value.scrollTop = containerRef.value.scrollHeight;
+      checkScrollBtnState();
+    }
+  }, 50);
+};
+
+// ВОЗВРАЩЕНО: функция для кнопки прокрутки вниз в шаблоне
 const scrollToBottom = () => {
   forceScrollToBottom();
   showScrollDownBtn.value = false;
 };
 
-// 1. Автоскролл при новых сообщениях
-watch(() => chat.messages.length, async (newLen, oldLen) => {
-  await nextTick();
-  if (newLen > oldLen && !isUserReadingHistory.value) {
-    forceScrollToBottom();
-  }
-});
+// 3. ВОССТАНОВЛЕНИЕ КОНКРЕТНОЙ ПОЗИЦИИ (ХАК ДЛЯ VUE-VIRTUAL)
+const restoreScrollPosition = (targetPos: number) => {
+  lockScrollSaving();
 
-// 2. Автоскролл при генерации
+  let attempts = 0;
+  // Мы вдалбливаем позицию 5 раз подряд (каждые 20мс), чтобы перебить попытки браузера
+  // обрезать скролл из-за еще не прогрузившегося размера Markdown и картинок.
+  const interval = setInterval(() => {
+    if (containerRef.value) {
+      virtualizer.value.scrollToOffset(targetPos);
+      containerRef.value.scrollTop = targetPos;
+    }
+    attempts++;
+    if (attempts > 5) {
+      clearInterval(interval);
+      checkScrollBtnState();
+    }
+  }, 20);
+};
+
+// --- СИНХРОННОЕ СОХРАНЕНИЕ ПРИ УХОДЕ ИЗ ЧАТА ---
+watch(() => chat.currentSessionId, (newId, oldId) => {
+  // Вызывается МГНОВЕННО, ДО того как массив сообщений очистится и схлопнется
+  if (oldId && containerRef.value && !isRestoring.value) {
+    chat.saveSessionScroll(oldId, containerRef.value.scrollTop);
+  }
+  lockScrollSaving();
+}, { flush: 'sync' });
+
+
+// --- ВОССТАНОВЛЕНИЕ ПРИ ОТКРЫТИИ НОВОГО ЧАТА ---
+const lastRenderedSessionId = ref<string | null>(null);
+
+watch(() => chat.messages, async (newMsgs, oldMsgs) => {
+  const currentId = chat.currentSessionId;
+  if (!currentId || newMsgs.length === 0) return;
+
+  if (lastRenderedSessionId.value !== currentId) {
+    lastRenderedSessionId.value = currentId;
+    lockScrollSaving();
+
+    // Ждем один тик, чтобы Vue вставил DOM-узлы
+    await nextTick();
+
+    const session = chat.sessions.find(s => s.id === currentId);
+    if (session && session.lastScrollTop !== undefined && session.lastScrollTop > 0) {
+      restoreScrollPosition(session.lastScrollTop);
+    } else {
+      forceScrollToBottom();
+    }
+  } else {
+    // Обычное добавление нового сообщения
+    const isNewMessage = newMsgs.length > (oldMsgs?.length || 0);
+    if (isNewMessage && !isUserReadingHistory.value) {
+      forceScrollToBottom();
+    }
+  }
+}, { flush: 'post' });
+
 watch(() => chat.isGenerating, async (isGen) => {
   if (isGen) {
-    timerFrame = requestAnimationFrame(updateTimer); // Запуск таймера
+    timerFrame = requestAnimationFrame(updateTimer);
     if (!isUserReadingHistory.value) {
       await nextTick();
       forceScrollToBottom();
     }
   } else {
-    cancelAnimationFrame(timerFrame); // Остановка таймера
+    cancelAnimationFrame(timerFrame);
   }
-});
-
-// 3. Скролл при смене чата
-watch(() => chat.currentSessionId, async () => {
-  await nextTick();
-  forceScrollToBottom();
 });
 
 onUnmounted(() => {
   cancelAnimationFrame(timerFrame);
+  if (scrollSaveTimer) clearTimeout(scrollSaveTimer);
+  if (ignoreScrollTimer) clearTimeout(ignoreScrollTimer);
 });
 </script>
 

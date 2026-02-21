@@ -107,8 +107,11 @@ onMounted(() => {
   // 1. Подписываемся на глобальный Resize Observer
   if (wrapperRef.value) {
     observeResize(wrapperRef.value, () => {
-      // Сообщение должно быть выше 40% от высоты окна чата
-      isTallEnough.value = wrapperRef.value!.offsetHeight > (scrollRoot.clientHeight * 0.4);
+      // ---> ДОБАВИТЬ ЭТУ СТРОКУ <---
+      // Если виртуализатор уже уничтожил компонент, прерываем функцию!
+      if (!wrapperRef.value || !scrollRoot) return;
+
+      isTallEnough.value = wrapperRef.value.offsetHeight > (scrollRoot.clientHeight * 0.4);
     });
   }
 
@@ -119,7 +122,7 @@ onMounted(() => {
     });
   }
 
-  // 3. Страховочный таймаут при перезагрузке страницы
+  // 3. Страховочный таймаут
   checkTimeout = setTimeout(() => {
     if (!headerRef.value || !wrapperRef.value || !scrollRoot) return;
     const rootTop = scrollRoot.getBoundingClientRect().top;
