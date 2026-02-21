@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Компонент панели действий для ChatInput.
- * Содержит счетчик файлов, выбор модели и кнопку отправки.
+ * Содержит кнопку вложений, счетчик файлов, выбор модели и кнопку отправки.
  */
 import { useConfigStore } from '../../../stores/config';
 import ModelSelector from '../../shared/ModelSelector.vue';
@@ -15,6 +15,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'send'): void;
   (e: 'stop'): void;
+  (e: 'attach'): void;
 }>();
 
 const config = useConfigStore();
@@ -23,8 +24,14 @@ const config = useConfigStore();
 <template>
   <div class="controls-row">
 
-    <!-- ЛЕВАЯ ЧАСТЬ: Инфо о файлах -->
+    <!-- ЛЕВАЯ ЧАСТЬ: Скрепка + Инфо о файлах -->
     <div class="actions-left">
+      <button type="button" class="attach-btn" @click="emit('attach')" title="Attach file or image">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+        </svg>
+      </button>
+
       <p v-if="attachmentCount > 0" class="info-text mobile-hide">
         {{ attachmentCount }} file{{ attachmentCount > 1 ? 's' : '' }} attached
       </p>
@@ -75,15 +82,35 @@ const config = useConfigStore();
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 4px 2px;
+  padding: 0; /* Обертка chat-input-wrapper уже задает отступы */
   min-height: 40px;
   gap: 12px;
 }
 
-/* --- БЛОК СЛЕВА (Файлы) --- */
+/* --- БЛОК СЛЕВА (Скрепка + Файлы) --- */
 .actions-left {
   display: flex;
   align-items: center;
+  gap: 8px; /* Расстояние между скрепкой и текстом */
+}
+
+/* Кнопка прикрепления файла */
+.attach-btn {
+  background: transparent;
+  border: none;
+  color: #888;
+  cursor: pointer;
+  padding: 8px; /* Удобная зона для клика */
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.attach-btn:hover {
+  color: #ececec;
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .info-text {
@@ -98,7 +125,7 @@ const config = useConfigStore();
 .actions-right {
   display: flex;
   align-items: center;
-  gap: 16px; /* Увеличено расстояние между селектором и кнопкой */
+  gap: 16px;
   margin-left: auto;
 }
 
@@ -109,7 +136,7 @@ const config = useConfigStore();
 
 .model-select-wrapper :deep(.dropdown-menu) {
   top: auto;
-  bottom: calc(100% + 8px); /* Открывается вверх */
+  bottom: calc(100% + 8px);
   box-shadow: 0 -10px 25px rgba(0, 0, 0, 0.4);
 }
 

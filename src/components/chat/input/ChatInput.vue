@@ -162,13 +162,10 @@ const handleSend = () => {
   nextTick(adjustHeight);
 };
 
-// --- ИСПРАВЛЕННЫЙ ЖИЗНЕННЫЙ ЦИКЛ (Синхронизация с IndexedDB) ---
-
+// --- ЖИЗНЕННЫЙ ЦИКЛ (Синхронизация с IndexedDB) ---
 const lastLoadedDraftId = ref<string | null>(null);
 
-// 1. Надежная загрузка черновика (Ждет, пока БД ответит)
 watch(() => chat.currentSession, (session) => {
-  // Если сессия еще не загрузилась или чатов нет
   if (!session) {
     text.value = '';
     attachments.value = [];
@@ -176,15 +173,11 @@ watch(() => chat.currentSession, (session) => {
     return;
   }
 
-  // Если мы действительно переключили чат (или загрузили его впервые)
   if (lastLoadedDraftId.value !== session.id) {
-
-    // Сохраняем старый черновик перед переключением
     if (lastLoadedDraftId.value) {
       chat.saveDraft(lastLoadedDraftId.value, text.value, attachments.value);
     }
 
-    // Восстанавливаем черновик из базы
     text.value = session.draftText || '';
     attachments.value = session.draftAttachments ? JSON.parse(JSON.stringify(session.draftAttachments)) : [];
     lastLoadedDraftId.value = session.id;
@@ -194,19 +187,17 @@ watch(() => chat.currentSession, (session) => {
   }
 }, { immediate: true });
 
-// 2. Автосохранение черновика при наборе текста
 watch([text, attachments], () => {
   nextTick(adjustHeight);
 
   if (debounceTimer.value) clearTimeout(debounceTimer.value);
 
   debounceTimer.value = setTimeout(() => {
-    // Сохраняем только если мы не в процессе загрузки/смены чата
     if (chat.currentSessionId && lastLoadedDraftId.value === chat.currentSessionId) {
       chat.saveDraft(chat.currentSessionId, text.value, attachments.value);
       chat.updatePromptTokens(text.value, attachments.value);
     }
-  }, 500); // Сохраняем спустя полсекунды после остановки ввода
+  }, 500);
 }, { deep: true });
 
 const onKeydown = (e: KeyboardEvent) => {
@@ -264,9 +255,9 @@ onUnmounted(() => {
         @remove="id => attachments = attachments.filter(a => a.id !== id)"
         @edit="f => {
           if (f.type === 'image') {
-            editingImageFile = f; // Открываем редактор картинок
+            editingImageFile = f;
           } else {
-            editingAttachmentId = f.id; // Открываем текстовый редактор
+            editingAttachmentId = f.id;
           }
         }"
         @view="f => fullScreenImage = f"
@@ -278,41 +269,38 @@ onUnmounted(() => {
         }"
     />
 
-    <!-- 2. Основная область ввода -->
-    <div class="input-box">
-      <button class="attach-btn" @click="triggerFileInput" title="Attach file or image">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
-        </svg>
-      </button>
+    <!-- 2 & 3. Объединенный блок: область ввода + панель действий -->
+    <div class="chat-input-wrapper">
+      <div class="input-box">
+        <input
+            type="file"
+            ref="fileInputRef"
+            style="display: none"
+            multiple
+            accept="image/*,text/plain,.ts,.js,.vue,.py,.md"
+            @change="handleFileUpload"
+        />
 
-      <input
-          type="file"
-          ref="fileInputRef"
-          style="display: none"
-          multiple
-          accept="image/*,text/plain,.ts,.js,.vue,.py,.md"
-          @change="handleFileUpload"
+        <textarea
+            ref="textareaRef"
+            v-model="text"
+            placeholder="Message Gemini..."
+            rows="1"
+            @keydown="onKeydown"
+            @paste="handlePaste"
+        ></textarea>
+      </div>
+
+      <!-- Нижняя панель действий (передаем событие attach) -->
+      <ChatInputActions
+          :is-generating="chat.isGenerating"
+          :attachment-count="attachments.length"
+          :can-send="canSend"
+          @send="handleSend"
+          @stop="chat.stopGeneration"
+          @attach="triggerFileInput"
       />
-
-      <textarea
-          ref="textareaRef"
-          v-model="text"
-          placeholder="Message Gemini..."
-          rows="1"
-          @keydown="onKeydown"
-          @paste="handlePaste"
-      ></textarea>
     </div>
-
-    <!-- 3. Нижняя панель действий -->
-    <ChatInputActions
-        :is-generating="chat.isGenerating"
-        :attachment-count="attachments.length"
-        :can-send="canSend"
-        @send="handleSend"
-        @stop="chat.stopGeneration"
-    />
 
     <!-- 4. Модальное окно редактирования вложенного файла -->
     <FileEditorModal
@@ -337,7 +325,6 @@ onUnmounted(() => {
         :file="editingImageFile"
         @close="editingImageFile = null"
         @save="(updatedFile) => {
-          // Ищем картинку в черновиках и заменяем content на новый base64
           const idx = attachments.findIndex(a => a.id === updatedFile.id);
           if (idx !== -1) {
             attachments[idx].content = updatedFile.content;
@@ -371,7 +358,7 @@ onUnmounted(() => {
   justify-content: center;
   border: 3px dashed var(--accent-color);
   border-radius: 20px;
-  pointer-events: none; /* Чтобы события мыши не ломались на внутренних элементах */
+  pointer-events: none;
 }
 
 .drag-content {
@@ -403,36 +390,28 @@ onUnmounted(() => {
   opacity: 0;
 }
 
-/* --- КОНТЕЙНЕР TEXTAREA --- */
-.input-box {
+/* --- ОБЪЕДИНЕННЫЙ КОНТЕЙНЕР (ФОН) --- */
+.chat-input-wrapper {
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
   background: #2f2f2f;
   border: 1px solid #424242;
   border-radius: 16px;
-  padding: 12px 14px;
+  padding: 12px 14px 8px 14px;
   transition: all 0.2s ease;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
-.input-box:focus-within {
+.chat-input-wrapper:focus-within {
   border-color: #555;
   background: #353535;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
-.attach-btn {
-  background: transparent;
-  border: none;
-  color: #888;
-  cursor: pointer;
-  padding: 0 12px 4px 0;
+/* --- КОНТЕЙНЕР TEXTAREA (Внутренний) --- */
+.input-box {
   display: flex;
-  transition: color 0.2s;
-}
-
-.attach-btn:hover {
-  color: var(--accent-color);
+  padding-bottom: 12px;
 }
 
 textarea {
@@ -463,7 +442,7 @@ textarea::-webkit-scrollbar-track {
   background: transparent;
 }
 textarea::-webkit-scrollbar-thumb {
-  background: #444;
+  background: #555;
   border-radius: 10px;
 }
 </style>
