@@ -3,46 +3,34 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import type { GeminiModel } from '../../types/chat';
 
 const props = defineProps<{
-  modelValue: string; // Значение для v-model
+  modelValue: string;
   models: GeminiModel[];
   isLoading: boolean;
 }>();
 
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: string): void
+  (e: 'update:modelValue', value: string): void;
+  (e: 'refresh'): void; // <--- Новое событие
 }>();
 
-// Состояние открытого списка
 const isOpen = ref(false);
 const selectorRef = ref<HTMLElement | null>(null);
 
-/**
- * Получаем данные текущей выбранной модели для отображения в "шапке" селектора
- */
 const selectedModelData = computed(() =>
     props.models.find(m => m.name === props.modelValue)
 );
 
-/**
- * Переключение видимости списка
- */
 const toggleDropdown = () => {
   if (!props.isLoading && props.models.length > 0) {
     isOpen.value = !isOpen.value;
   }
 };
 
-/**
- * Выбор модели
- */
 const selectModel = (name: string) => {
   emit('update:modelValue', name);
   isOpen.value = false;
 };
 
-/**
- * Закрытие списка при клике в любое другое место экрана
- */
 const handleClickOutside = (event: MouseEvent) => {
   if (selectorRef.value && !selectorRef.value.contains(event.target as Node)) {
     isOpen.value = false;
@@ -100,6 +88,22 @@ onUnmounted(() => {
     <!-- Выпадающее меню -->
     <Transition name="slide-fade">
       <div v-if="isOpen" class="dropdown-menu">
+
+        <!-- НОВАЯ ШАПКА МЕНЮ С КНОПКОЙ ОБНОВЛЕНИЯ -->
+        <div class="dropdown-header">
+          <span class="models-count">{{ models.length }} models available</span>
+          <button
+              class="refresh-btn"
+              @click.stop="emit('refresh')"
+              :disabled="isLoading"
+              title="Refresh models list"
+          >
+            <svg :class="{ 'spinning': isLoading }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+            </svg>
+          </button>
+        </div>
+
         <div class="menu-scroll-area">
           <button
               v-for="model in models"
@@ -128,7 +132,6 @@ onUnmounted(() => {
   width: 100%;
 }
 
-/* Стили кнопки-триггера */
 .selector-trigger {
   width: 100%;
   background: #252525;
@@ -177,7 +180,6 @@ onUnmounted(() => {
   transform: rotate(180deg);
 }
 
-/* Выпадающее меню */
 .dropdown-menu {
   position: absolute;
   top: calc(100% + 8px);
@@ -189,7 +191,57 @@ onUnmounted(() => {
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
   z-index: 100;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
+
+/* --- СТИЛИ ДЛЯ НОВОЙ ШАПКИ МЕНЮ --- */
+.dropdown-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: #1a1a1a;
+  border-bottom: 1px solid #2a2a2a;
+}
+
+.models-count {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #666;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.refresh-btn {
+  background: transparent;
+  border: none;
+  color: #888;
+  padding: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+
+.refresh-btn:hover:not(:disabled) {
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--accent-color);
+}
+
+.refresh-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.spinning {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+/* ---------------------------------- */
 
 .menu-scroll-area {
   max-height: 280px;
@@ -240,7 +292,6 @@ onUnmounted(() => {
   font-weight: bold;
 }
 
-/* Спиннер загрузки */
 .spinner-small {
   width: 14px;
   height: 14px;
@@ -250,29 +301,10 @@ onUnmounted(() => {
   animation: spin 0.8s linear infinite;
 }
 
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
+.slide-fade-enter-active { transition: all 0.2s ease-out; }
+.slide-fade-leave-active { transition: all 0.2s cubic-bezier(1, 0.5, 0.8, 1); }
+.slide-fade-enter-from, .slide-fade-leave-to { transform: translateY(-10px); opacity: 0; }
 
-/* Анимация появления */
-.slide-fade-enter-active {
-  transition: all 0.2s ease-out;
-}
-.slide-fade-leave-active {
-  transition: all 0.2s cubic-bezier(1, 0.5, 0.8, 1);
-}
-.slide-fade-enter-from,
-.slide-fade-leave-to {
-  transform: translateY(-10px);
-  opacity: 0;
-}
-
-/* Кастомизация скроллбара меню */
-.menu-scroll-area::-webkit-scrollbar {
-  width: 4px;
-}
-.menu-scroll-area::-webkit-scrollbar-thumb {
-  background: #333;
-  border-radius: 4px;
-}
+.menu-scroll-area::-webkit-scrollbar { width: 4px; }
+.menu-scroll-area::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
 </style>

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /**
  * Компонент панели действий для ChatInput.
- * Содержит счетчик файлов, дисклеймер и кнопку отправки/остановки.
+ * Содержит счетчик файлов, выбор модели и кнопку отправки/остановки.
  */
+import { useConfigStore } from '../../../stores/config';
+import ModelSelector from '../../shared/ModelSelector.vue';
 
 const props = defineProps<{
   /** Флаг процесса генерации ответа моделью */
@@ -19,6 +21,8 @@ const emit = defineEmits<{
   /** Событие принудительной остановки генерации */
   (e: 'stop'): void;
 }>();
+
+const config = useConfigStore();
 </script>
 
 <template>
@@ -28,38 +32,47 @@ const emit = defineEmits<{
       {{ attachmentCount > 0 ? `${attachmentCount} files attached` : '' }}
     </p>
 
-    <!-- Центральный дисклеймер -->
-    <p class="disclaimer-text">
-      Gemini provides information "as is". Critical data should be verified.
-    </p>
+    <!-- ПРАВЫЙ БЛОК: Выбор модели + Кнопка -->
+    <div class="actions-right">
 
-    <!-- Динамическая кнопка Run / Stop справа -->
-    <button
-        type="button"
-        class="send-btn"
-        :class="{ 'generating': isGenerating }"
-        :disabled="!canSend && !isGenerating"
-        @click="isGenerating ? emit('stop') : emit('send')"
-    >
-      <!-- Состояние: Идет генерация (кнопка Stop) -->
-      <div v-if="isGenerating" class="btn-content">
-        <span class="run-text">Stop</span>
-        <div class="loader-wrapper">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-            <rect x="6" y="6" width="12" height="12" rx="2"/>
-          </svg>
-        </div>
+      <!-- Селектор моделей -->
+      <div class="model-select-wrapper">
+        <ModelSelector
+            v-model="config.selectedModelId"
+            :models="config.sortedModels"
+            :is-loading="config.isLoading"
+            @refresh="config.refreshModels(true)"
+        />
       </div>
 
-      <!-- Состояние: Ожидание (кнопка Run) -->
-      <div v-else class="btn-content">
-        <span class="run-text">Run</span>
-        <div class="shortcut-keys">
-          <span class="key">Ctrl</span>
-          <span class="key icon">↵</span>
+      <!-- Динамическая кнопка Run / Stop -->
+      <button
+          type="button"
+          class="send-btn"
+          :class="{ 'generating': isGenerating }"
+          :disabled="!canSend && !isGenerating"
+          @click="isGenerating ? emit('stop') : emit('send')"
+      >
+        <!-- Состояние: Идет генерация (кнопка Stop) -->
+        <div v-if="isGenerating" class="btn-content">
+          <span class="run-text">Stop</span>
+          <div class="loader-wrapper">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="6" width="12" height="12" rx="2"/>
+            </svg>
+          </div>
         </div>
-      </div>
-    </button>
+
+        <!-- Состояние: Ожидание (кнопка Run) -->
+        <div v-else class="btn-content">
+          <span class="run-text">Run</span>
+          <div class="shortcut-keys">
+            <span class="key">Ctrl</span>
+            <span class="key icon">↵</span>
+          </div>
+        </div>
+      </button>
+    </div>
   </div>
 </template>
 
@@ -69,8 +82,8 @@ const emit = defineEmits<{
   justify-content: space-between;
   align-items: center;
   padding: 4px 2px;
-  position: relative; /* Необходимо для абсолютного позиционирования дисклеймера */
   min-height: 40px;
+  gap: 12px;
 }
 
 .info-text {
@@ -78,19 +91,48 @@ const emit = defineEmits<{
   color: #555;
   font-weight: 500;
   margin: 0;
-  flex: 1; /* Занимает место слева */
+  white-space: nowrap;
 }
 
-.disclaimer-text {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 0.75rem;
-  color: #666;
+/* --- БЛОК СПРАВА --- */
+.actions-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* --- СЕЛЕКТОР МОДЕЛЕЙ (Вложенный) --- */
+.model-select-wrapper {
+  width: 220px;
+}
+
+/* ПЕРЕОПРЕДЕЛЯЕМ ВЫПАДАШКУ ВВЕРХ */
+.model-select-wrapper :deep(.dropdown-menu) {
+  top: auto;
+  bottom: calc(100% + 8px); /* Открывается вверх от кнопки */
+  box-shadow: 0 -10px 25px rgba(0, 0, 0, 0.4);
+}
+
+/* Делаем кнопку селектора одной высоты с кнопкой Run (38px) */
+.model-select-wrapper :deep(.selector-trigger) {
+  height: 38px;
+  padding: 0 12px;
+  background: #2a2a2a;
+  border: 1px solid #444;
+  border-radius: 10px;
+}
+
+.model-select-wrapper :deep(.selector-trigger:hover) {
+  background: #333;
+}
+
+/* Обрезаем длинные названия моделей, если они не влезают */
+.model-select-wrapper :deep(.model-label) {
   white-space: nowrap;
-  pointer-events: none;
-  margin: 0;
-  opacity: 0.8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
 }
 
 /* --- КНОПКА ОТПРАВКИ --- */
@@ -106,11 +148,11 @@ const emit = defineEmits<{
   border: 1px solid #444;
   background: #2a2a2a;
   color: #888;
-  margin-left: auto; /* Прижимает кнопку к правому краю */
   z-index: 1;
+  flex-shrink: 0;
 }
 
-/* Активное состояние кнопки (когда можно нажать Run) */
+/* Активное состояние кнопки */
 .send-btn:not(:disabled):not(.generating) {
   background: #ececec;
   border-color: #fff;
@@ -128,14 +170,12 @@ const emit = defineEmits<{
   background: rgba(255, 107, 107, 0.1) !important;
   border-color: #ff6b6b !important;
   color: #ff6b6b !important;
-  cursor: pointer;
 }
 
 .send-btn.generating:hover {
   background: rgba(255, 107, 107, 0.2) !important;
 }
 
-/* Отключенная кнопка */
 .send-btn:disabled:not(.generating) {
   background: #1e1e1e;
   border-color: #333;
@@ -160,7 +200,6 @@ const emit = defineEmits<{
   margin-left: 8px;
 }
 
-/* Шорткаты */
 .shortcut-keys {
   display: flex;
   align-items: center;
@@ -182,10 +221,19 @@ const emit = defineEmits<{
   font-size: 0.85rem;
 }
 
-/* Адаптивность */
+/* --- АДАПТИВНОСТЬ ДЛЯ МОБИЛЬНЫХ ЭКРАНОВ --- */
 @media (max-width: 600px) {
-  .disclaimer-text {
-    display: none; /* Скрываем дисклеймер на маленьких экранах, чтобы не мешал */
+  .info-text {
+    display: none; /* Скрываем текст о файлах, если места совсем нет */
+  }
+  .actions-right {
+    width: 100%; /* Растягиваем блок управления на всю ширину */
+  }
+  .model-select-wrapper {
+    flex: 1; /* Селектор занимает оставшееся место */
+  }
+  .model-select-wrapper :deep(.model-label) {
+    max-width: 100px;
   }
 }
 </style>
