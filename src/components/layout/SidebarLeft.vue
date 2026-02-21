@@ -29,12 +29,15 @@ const formatBytes = (bytes: number, decimals = 2) => {
 const lsUsage = ref({ used: 0, total: 5 * 1024 * 1024, percent: 0 });
 const dbUsage = ref({ used: 0, total: 0, percent: 0 });
 
+const encoder = new TextEncoder();
+
 const updateStorageStats = async () => {
   let lsBytes = 0;
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
     if (key) {
-      lsBytes += new Blob([key]).size + new Blob([localStorage.getItem(key) || '']).size;
+      // Быстрый подсчет байтов без создания объектов
+      lsBytes += encoder.encode(key).length + encoder.encode(localStorage.getItem(key) || '').length;
     }
   }
   lsUsage.value.used = lsBytes;

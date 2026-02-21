@@ -107,6 +107,30 @@ export async function getMessagesBySession(sessionId: string): Promise<any[]> {
     });
 }
 
+// --- ИСПРАВЛЕНИЕ 3: Массовые операции (Одна транзакция вместо цикла) ---
+export async function putMessagesBulk(messages: any[]): Promise<void> {
+    const db = await getDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
+        const store = tx.objectStore(MSG_STORE_NAME);
+        // Добавляем все сообщения внутри одной транзакции
+        messages.forEach(msg => store.put(JSON.parse(JSON.stringify(msg))));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+
+export async function deleteMessagesBulk(messageIds: string[]): Promise<void> {
+    const db = await getDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
+        const store = tx.objectStore(MSG_STORE_NAME);
+        messageIds.forEach(id => store.delete(id));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+
 // Удалить одно сообщение
 export async function deleteMessage(messageId: string): Promise<void> {
     const db = await getDB();

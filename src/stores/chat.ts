@@ -277,10 +277,8 @@ export const useChatStore = defineStore('chat', () => {
         newMsgs.splice(message.role === 'user' ? idx + 1 : idx);
         sessionStore.currentMessages = newMsgs;
 
-        // <--- ДОБАВЛЕНО: Удаляем отрезанные хвосты из базы данных
-        for (const m of messagesToDelete) {
-            await db.deleteMessage(m.id);
-        }
+        const idsToDelete = messagesToDelete.map(m => m.id);
+        await db.deleteMessagesBulk(idsToDelete);
 
         config.recordModelUsage(currentSession.value.model || config.selectedModelId);
         sessionStore.touchSession(currentSession.value.id);
@@ -396,13 +394,12 @@ export const useChatStore = defineStore('chat', () => {
         const newSession = sessionStore.sessions.find(s => s.id === newSessionId);
         if (!newSession) return;
 
-        // Проходимся по скопированным сообщениям и привязываем их к новому чату
         for (const msg of historyToCopy) {
-            msg.id = crypto.randomUUID(); // Уникальный ID для БД
-            msg.sessionId = newSessionId; // Привязка к новой сессии
+            msg.id = crypto.randomUUID();
+            msg.sessionId = newSessionId;
             delete msg.branchedTo;
-            await db.putMessage(msg); // Сохраняем в фоне по одному
         }
+        await db.putMessagesBulk(historyToCopy);
 
         sessionStore.currentMessages = historyToCopy;
         newSession.title = oldSessionTitle + ' (Branch)';
