@@ -51,12 +51,120 @@ const stopDragLeft = () => {
   window.removeEventListener('mouseup', stopDragLeft);
 };
 
+// --- ПЕЧАТЬ ЧАТА ---
+const printChat = () => {
+  if (!chat.messages || chat.messages.length === 0) return;
+
+  const title = chat.currentSession?.title || 'Chat Transcript';
+
+  // Генерируем чистый HTML для печати
+  let printHtml = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>${title}</title>
+      <style>
+        body { font-family: system-ui, -apple-system, sans-serif; line-height: 1.6; color: #000; max-width: 800px; margin: 0 auto; padding: 20px; }
+        h1 { border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 30px; }
+        .message { margin-bottom: 24px; padding-bottom: 24px; border-bottom: 1px solid #ddd; page-break-inside: avoid; }
+        .role { font-weight: bold; margin-bottom: 8px; font-size: 1.1em; }
+        .user .role { color: #1a73e8; }
+        .model .role { color: #188038; }
+        .content { font-size: 1rem; }
+        pre, code { background: #f1f3f4; padding: 12px; border-radius: 8px; white-space: pre-wrap; word-wrap: break-word; font-family: monospace; font-size: 0.9em; }
+        code { padding: 2px 4px; }
+        img { max-width: 100%; height: auto; border-radius: 8px; margin-top: 10px; }
+        .attachment { background: #f8f9fa; border: 1px solid #dadce0; padding: 10px; border-radius: 8px; margin-top: 10px; }
+        .attachment-title { font-weight: bold; font-size: 0.85em; color: #5f6368; margin-bottom: 5px; }
+        /* Прячем кнопки копирования, которые генерирует Markdown */
+        .copy-btn, .code-header button { display: none !important; }
+        .code-header { font-weight: bold; background: #e8eaed; padding: 5px 10px; border-radius: 8px 8px 0 0; font-size: 0.8em; }
+        .code-wrapper pre { margin-top: 0; border-radius: 0 0 8px 8px; }
+      </style>
+    </head>
+    <body>
+      <h1>${title}</h1>
+  `;
+
+  chat.messages.forEach(m => {
+    if (m.role === 'error') return;
+
+    const roleName = m.role === 'user' ? 'You' : 'Gemini';
+    printHtml += `<div class="message ${m.role}">`;
+    printHtml += `<div class="role">${roleName}</div>`;
+    printHtml += `<div class="content">`;
+
+    // Если это ответ модели (рендерим сохраненный HTML)
+    if (m.role === 'model' && m.html) {
+      printHtml += m.html;
+    } else {
+      // Текст пользователя (экранируем HTML-теги)
+      const escapedText = m.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+      printHtml += escapedText;
+
+      // Прикрепленные файлы пользователя
+      if (m.attachments && m.attachments.length > 0) {
+        m.attachments.forEach(att => {
+          if (att.type === 'image') {
+            printHtml += `<img src="data:${att.mimeType};base64,${att.content}" alt="attached image" />`;
+          } else {
+            const escapedContent = att.content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            printHtml += `
+              <div class="attachment">
+                <div class="attachment-title">📎 ${att.name}</div>
+                <pre>${escapedContent}</pre>
+              </div>`;
+          }
+        });
+      }
+    }
+    printHtml += `</div></div>`;
+  });
+
+  printHtml += `</body></html>`;
+
+  // Создаем скрытое окно для печати
+  const printWindow = window.open('', '_blank');
+  if (printWindow) {
+    printWindow.document.open();
+    printWindow.document.write(printHtml);
+    printWindow.document.close();
+
+    // Ждем загрузки изображений и применяем стили перед вызовом печати
+    setTimeout(() => {
+      printWindow.focus();
+      printWindow.print();
+      // Закрываем окно после печати (пользователь может отменить, но окно закроется)
+      printWindow.onafterprint = () => printWindow.close();
+    }, 250);
+  }
+};
+
 // --- ШОРТКАТЫ ---
 const handleShortcuts = (e: KeyboardEvent) => {
   const code = e.code;
 
   if (e.key === 'Escape') {
     if (chat.isGenerating) chat.stopGeneration();
+  }
+
+  if ((e.ctrlKey || e.metaKey) && code === 'KeyP' && !e.altKey && !e.shiftKey) {
+    e.preventDefault();
+    if (!ui.isPrinting) {
+      ui.isPrinting = true;
+      // Даем Vue время отрендерить все скрытые компоненты чата
+      setTimeout(() => {
+        window.print();
+      }, 400);
+    }
+    return;
+  }
+
+  // Ctrl+P / Cmd+P - Перехват печати
+  if ((e.ctrlKey || e.metaKey) && code === 'KeyP' && !e.altKey && !e.shiftKey) {
+    e.preventDefault(); // Блокируем стандартное окно печати браузера
+    printChat();
+    return;
   }
 
   if ((e.ctrlKey || e.metaKey) && e.altKey && code === 'KeyN') {
@@ -89,11 +197,17 @@ onMounted(async () => {
   await sessionStore.initDB();
   if (auth.apiKey) config.refreshModels();
   window.addEventListener('keydown', handleShortcuts);
+
+  // Отключаем режим печати, когда системный диалог закроется
+  window.addEventListener('afterprint', () => {
+    ui.isPrinting = false;
+  });
 });
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleShortcuts);
-  stopDragLeft(); // Очистка эвентов
+  window.removeEventListener('afterprint', () => ui.isPrinting = false);
+  stopDragLeft();
 });
 </script>
 
@@ -259,4 +373,39 @@ onUnmounted(() => {
     display: none;
   }
 }
+
+@media print {
+  /* Сбрасываем жесткую фиксацию у корневых элементов страницы */
+  :global(html), :global(body), :global(#app) {
+    height: auto !important;
+    overflow: visible !important;
+    position: static !important;
+    background: #121212 !important;
+  }
+
+  /* Разрешаем главному контейнеру расти бесконечно вниз */
+  :global(.app-container), :global(.main-content) {
+    position: static !important;
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  /* Прячем всё лишнее */
+  :global(.sidebar-left-wrapper),
+  :global(.sidebar-right-wrapper),
+  :global(.sidebar-resizer),
+  :global(.mobile-backdrop),
+  :global(.ApiKeyModal),
+  :global(.db-loading-screen) {
+    display: none !important;
+  }
+
+  /* Форсируем темную тему на бумаге/в PDF */
+  :global(*) {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
+
 </style>

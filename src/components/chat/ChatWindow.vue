@@ -2,9 +2,11 @@
 import { ref, watch, nextTick, computed, onUnmounted, onMounted } from 'vue'; // Добавили onMounted
 import { useChatStore } from '../../stores/chat';
 import ChatMessage from './message/ChatMessage.vue';
+import { useUIStore } from '../../stores/ui';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 
 const chat = useChatStore();
+const ui = useUIStore();
 const containerRef = ref<HTMLDivElement | null>(null); // Это ссылка на .chat-window (область прокрутки)
 const wrapperRef = ref<HTMLDivElement | null>(null);   // НОВОЕ: Это ссылка на .chat-container-wrapper
 
@@ -251,12 +253,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Внутренний контейнер виртуального списка -->
-      <div v-else class="virtual-list-inner" :style="{ height: `${totalSize}px` }">
-
-        <!--
-           ИСПРАВЛЕНО: используем функцию measureElement вместо инлайн-стрелочной функции,
-           чтобы избежать ошибки типов TS2345 и TS2322.
-        -->
+      <div v-else v-show="!ui.isPrinting" class="virtual-list-inner" :style="{ height: `${totalSize}px` }">
         <div
             v-for="virtualRow in virtualItems"
             :key="virtualRow.index"
@@ -275,7 +272,16 @@ onUnmounted(() => {
               :data-message-id="chat.messages[virtualRow.index].id"
           />
         </div>
+      </div>
 
+      <!-- НОВОЕ: СТАТИЧЕСКИЙ СПИСОК ТОЛЬКО ДЛЯ ПЕЧАТИ -->
+      <div v-if="ui.isPrinting" class="print-only-list">
+        <ChatMessage
+            v-for="msg in chat.messages"
+            :key="msg.id"
+            :message="msg"
+            :data-message-id="msg.id"
+        />
       </div>
 
       <!-- Индикатор загрузки -->
@@ -465,4 +471,24 @@ onUnmounted(() => {
 .chat-window::-webkit-scrollbar { width: 6px; }
 .chat-window::-webkit-scrollbar-track { background: transparent; }
 .chat-window::-webkit-scrollbar-thumb { background-color: #333; border-radius: 10px; }
+
+@media print {
+  .chat-container-wrapper, .chat-window {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    position: static !important;
+    padding: 0 !important;
+  }
+
+  /* Прячем кнопку скролла, лоадеры и пустые отступы */
+  .scroll-down-btn, .loading-bar, .bottom-spacer {
+    display: none !important;
+  }
+
+  .print-only-list {
+    display: block !important;
+    width: 100% !important;
+  }
+}
 </style>

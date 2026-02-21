@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, nextTick } from 'vue';
+import { ref, nextTick, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import { useUIStore } from '../../stores/ui';
 import { useSessionStore } from '../../stores/sessions';
@@ -10,10 +10,10 @@ const chat = useChatStore();
 const ui = useUIStore();
 const sessionStore = useSessionStore();
 
-// Форматирование токенов (разделение тысяч пробелами)
+// Форматирование токенов
 const formatTokens = (num: number) => num.toLocaleString('en-US');
 
-// --- ЛОГИКА РЕДАКТИРОВАНИЯ НАЗВАНИЯ ЧАТА ---
+// --- ЛОГИКА РЕДАКТИРОВАНИЯ НАЗВАНИЯ ---
 const isEditingTitle = ref(false);
 const editTitleText = ref('');
 const titleInputRef = ref<HTMLInputElement | null>(null);
@@ -22,7 +22,6 @@ const startEditTitle = async () => {
   if (!chat.currentSession) return;
   editTitleText.value = chat.currentSession.title;
   isEditingTitle.value = true;
-
   await nextTick();
   titleInputRef.value?.focus();
   titleInputRef.value?.select();
@@ -30,18 +29,115 @@ const startEditTitle = async () => {
 
 const saveTitle = () => {
   if (!isEditingTitle.value || !chat.currentSession) return;
-
   const newTitle = editTitleText.value.trim();
   if (newTitle) {
     chat.currentSession.title = newTitle.substring(0, 50);
     sessionStore.triggerSave(chat.currentSession.id);
   }
-
   isEditingTitle.value = false;
 };
 
 const cancelEditTitle = () => {
   isEditingTitle.value = false;
+};
+
+// --- ЛОГИКА ЭКСПОРТА (MD, TXT, PDF) ---
+const showExportMenu = ref(false);
+const exportMenuRef = ref<HTMLElement | null>(null);
+
+// Закрытие меню при клике вне его
+const handleClickOutside = (event: MouseEvent) => {
+  if (exportMenuRef.value && !exportMenuRef.value.contains(event.target as Node)) {
+    showExportMenu.value = false;
+  }
+};
+
+onMounted(() => document.addEventListener('click', handleClickOutside));
+onUnmounted(() => document.removeEventListener('click', handleClickOutside));
+
+// Утилита очистки Markdown для TXT формата
+const stripMarkdown = (text: string): string => {
+  return text
+      .replace(/^#+\s+/gm, '')           // Заголовки
+      .replace(/(\*\*|__)(.*?)\1/g, '$2') // Жирный
+      .replace(/(\*|_)(.*?)\1/g, '$2')    // Курсив
+      .replace(/`([^`]+)`/g, '$1')        // Инлайн код
+      .replace(/```[\s\S]*?```/g, '<code block>') // Блоки кода (заменяем на плейсхолдер или оставляем текст внутри)
+      .replace(/\[([^\]]+)\]\([^\)]+\)/g, '$1') // Ссылки
+      .replace(/^>\s+/gm, '')             // Цитаты
+      .replace(/^\s*[-*+]\s+/gm, '• ')    // Списки
+      .trim();
+};
+
+const triggerDownload = (content: string, filename: string, mime: string) => {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
+const handleExport = (format: 'md' | 'txt' | 'pdf') => {
+  showExportMenu.value = false; // Закрываем меню
+
+  if (!chat.currentSession || chat.messages.length === 0) return;
+
+  const rawTitle = chat.currentSession.title || 'Chat Export';
+  const safeTitle = rawTitle.replace(/[/\\?%*:|"<>]/g, '-').trim(); // Безопасное имя файла
+
+  // 1. PDF (Используем логику печати)
+  if (format === 'pdf') {
+    ui.isPrinting = true;
+    setTimeout(() => {
+      window.print();
+    }, 500); // Ждем рендера полного списка
+    return;
+  }
+
+  // Сборка текста
+  let content = '';
+
+  // Заголовок
+  if (format === 'md') content += `# ${rawTitle}\n\n`;
+  if (format === 'txt') content += `${rawTitle.toUpperCase()}\n${'='.repeat(rawTitle.length)}\n\n`;
+
+  chat.messages.forEach(m => {
+    if (m.role === 'error') return;
+
+    const roleName = m.role === 'user' ? 'You' : 'Gemini';
+    const time = new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    // Обработка текста
+    let msgText = m.text;
+    if (format === 'txt') msgText = stripMarkdown(msgText);
+
+    // Формирование блока сообщения
+    if (format === 'md') {
+      content += `### ${roleName} (${time}):\n${msgText}\n`;
+    } else {
+      content += `[${time}] ${roleName.toUpperCase()}:\n${msgText}\n`;
+    }
+
+    // Вложения
+    if (m.attachments?.length) {
+      m.attachments.forEach(att => {
+        if (format === 'md') content += `> 📎 Attached: *${att.name}*\n`;
+        else content += `[Attachment: ${att.name}]\n`;
+      });
+      content += '\n';
+    }
+
+    // Разделитель
+    content += format === 'md' ? `\n---\n\n` : `\n${'-'.repeat(40)}\n\n`;
+  });
+
+  // Скачивание
+  if (format === 'md') triggerDownload(content, `${safeTitle}.md`, 'text/markdown');
+  if (format === 'txt') triggerDownload(content, `${safeTitle}.txt`, 'text/plain');
 };
 </script>
 
@@ -49,9 +145,8 @@ const cancelEditTitle = () => {
   <section class="chat-interface">
     <header class="chat-header">
 
-      <!-- ЛЕВАЯ ЧАСТЬ (Кнопка меню, Название, Токены) -->
+      <!-- ЛЕВАЯ ЧАСТЬ (без изменений) -->
       <div class="header-left">
-        <!-- Кнопка левого сайдбара -->
         <button class="toggle-sidebar-btn" @click="ui.toggleLeft" title="Toggle Sidebar">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path v-if="ui.isLeftSidebarOpen" d="M19 12H5M12 19l-7-7 7-7"/>
@@ -59,7 +154,6 @@ const cancelEditTitle = () => {
           </svg>
         </button>
 
-        <!-- Название чата -->
         <div v-if="!isEditingTitle" class="chat-title-container" @click="startEditTitle" title="Click to rename">
           <span class="chat-title">{{ chat.currentSession?.title || 'New Chat' }}</span>
           <svg class="edit-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -67,7 +161,6 @@ const cancelEditTitle = () => {
           </svg>
         </div>
 
-        <!-- Редактирование названия -->
         <div v-else class="chat-title-edit">
           <input
               ref="titleInputRef"
@@ -81,12 +174,7 @@ const cancelEditTitle = () => {
           />
         </div>
 
-        <!-- ТОКЕНЫ: Перенесены обратно в шапку -->
-        <div
-            class="token-counter mobile-hide"
-            title="Click to recalculate tokens"
-            @click="chat.updateSessionTokens(true)"
-        >
+        <div class="token-counter mobile-hide" @click="chat.updateSessionTokens(true)">
           <svg v-if="chat.isCountingTokens" class="spinner-mini token-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
           </svg>
@@ -94,17 +182,66 @@ const cancelEditTitle = () => {
             <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
             <path d="M21 3v5h-5"/>
           </svg>
-
           <span class="token-label">Tokens:</span>
           <span class="token-value">{{ formatTokens(chat.totalSessionTokens) }}</span>
           <span v-if="chat.promptTokens > 0" class="token-plus">+{{ formatTokens(chat.promptTokens) }}</span>
         </div>
       </div>
 
-      <!-- ПРАВАЯ ЧАСТЬ -->
+      <!-- ПРАВАЯ ЧАСТЬ (ИЗМЕНЕНО) -->
       <div class="header-right">
         <div v-if="chat.isGenerating" class="typing-indicator mobile-hide">
           Thinking...
+        </div>
+
+        <!-- КНОПКА ЭКСПОРТА С МЕНЮ -->
+        <div class="export-dropdown-wrapper" ref="exportMenuRef">
+          <button
+              class="toggle-sidebar-btn"
+              :class="{ 'active': showExportMenu }"
+              @click="showExportMenu = !showExportMenu"
+              title="Share / Export"
+              :disabled="chat.messages.length === 0"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>
+              <polyline points="16 6 12 2 8 6"/>
+              <line x1="12" y1="2" x2="12" y2="15"/>
+            </svg>
+          </button>
+
+          <!-- Выпадающее меню -->
+          <Transition name="fade-scale">
+            <div v-if="showExportMenu" class="export-menu">
+              <div class="menu-header">Export Chat</div>
+
+              <button class="menu-item" @click="handleExport('md')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                <div class="item-text">
+                  <span>Markdown</span>
+                  <small>.md file</small>
+                </div>
+              </button>
+
+              <button class="menu-item" @click="handleExport('txt')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+                <div class="item-text">
+                  <span>Plain Text</span>
+                  <small>.txt file</small>
+                </div>
+              </button>
+
+              <div class="menu-divider"></div>
+
+              <button class="menu-item" @click="handleExport('pdf')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                <div class="item-text">
+                  <span>Print / PDF</span>
+                  <small>Save as PDF</small>
+                </div>
+              </button>
+            </div>
+          </Transition>
         </div>
 
         <button class="toggle-sidebar-btn" @click="ui.toggleRight" title="Toggle Settings">
@@ -247,6 +384,16 @@ const cancelEditTitle = () => {
 
 .token-counter:active { transform: scale(0.96); }
 
+.share-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.share-btn:hover:not(:disabled) {
+  color: var(--accent-color);
+  background: rgba(var(--accent-rgb), 0.1);
+}
+
 .token-value {
   color: var(--accent-color);
   font-weight: 700;
@@ -322,5 +469,90 @@ const cancelEditTitle = () => {
   .header-left { padding-right: 8px; }
   .input-area { padding: 0 10px 10px; }
   .chat-title-container { max-width: 150px; }
+}
+
+.export-dropdown-wrapper {
+  position: relative;
+}
+
+.toggle-sidebar-btn.active {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.export-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 180px;
+  background: #1e1e1e;
+  border: 1px solid #333;
+  border-radius: 12px;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  z-index: 100;
+}
+
+.menu-header {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  color: #666;
+  font-weight: 700;
+  padding: 6px 10px;
+  letter-spacing: 0.5px;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: #ccc;
+  text-align: left;
+  transition: all 0.2s;
+}
+
+.menu-item:hover {
+  background: #2a2a2a;
+  color: #fff;
+}
+
+.item-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.item-text span { font-size: 0.85rem; font-weight: 500; }
+.item-text small { font-size: 0.7rem; color: #666; }
+
+.menu-divider {
+  height: 1px;
+  background: #333;
+  margin: 4px 0;
+}
+
+/* Анимация появления меню */
+.fade-scale-enter-active, .fade-scale-leave-active { transition: all 0.2s ease; }
+.fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: scale(0.95) translateY(-5px); }
+
+/* --- ПЕЧАТЬ (Обязательно сохраните этот блок в конце) --- */
+@media print {
+  .chat-interface, .messages-viewport {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    position: static !important;
+    background-color: transparent !important;
+  }
+  .chat-header, .input-area {
+    display: none !important;
+  }
 }
 </style>
