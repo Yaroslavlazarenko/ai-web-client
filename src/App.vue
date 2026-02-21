@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue';
+import { onMounted, onUnmounted } from 'vue';
 import { useAuthStore } from './stores/auth';
 import { useConfigStore } from './stores/config';
 import { useUIStore } from './stores/ui';
@@ -10,6 +10,10 @@ import { useSessionStore } from './stores/sessions';
 import SidebarLeft from './components/layout/SidebarLeft.vue';
 import ApiKeyModal from './components/modals/ApiKeyModal.vue';
 
+// --- НОВЫЕ ИМПОРТЫ (РЕФАКТОРИНГ) ---
+import { printChat } from './utils/printService';
+import { useResizable } from './composables/useResizable';
+
 const sessionStore = useSessionStore();
 const auth = useAuthStore();
 const config = useConfigStore();
@@ -17,156 +21,32 @@ const ui = useUIStore();
 const chat = useChatStore();
 const router = useRouter();
 
-// --- ЛОГИКА РЕСАЙЗА ЛЕВОЙ ПАНЕЛИ ---
-const isDraggingLeft = ref(false);
-
-const startDragLeft = (e: MouseEvent) => {
-  if (window.innerWidth < 768) return; // Отключаем на мобилках
-  isDraggingLeft.value = true;
-  document.body.style.cursor = 'col-resize';
-  document.body.style.userSelect = 'none'; // Запрещаем выделение текста при свайпе
-  window.addEventListener('mousemove', onDragLeft);
-  window.addEventListener('mouseup', stopDragLeft);
-};
-
-const onDragLeft = (e: MouseEvent) => {
-  if (!isDraggingLeft.value) return;
-
-  // Координата X мыши и есть ширина левой панели
-  let newWidth = e.clientX;
-
-  // Ограничения (минимум 200px, максимум 500px или половина экрана)
-  if (newWidth < 200) newWidth = 200;
-  const maxWidth = Math.min(500, window.innerWidth / 2);
-  if (newWidth > maxWidth) newWidth = maxWidth;
-
-  ui.leftSidebarWidth = newWidth;
-};
-
-const stopDragLeft = () => {
-  isDraggingLeft.value = false;
-  document.body.style.cursor = '';
-  document.body.style.userSelect = '';
-  window.removeEventListener('mousemove', onDragLeft);
-  window.removeEventListener('mouseup', stopDragLeft);
-};
-
-// --- ПЕЧАТЬ ЧАТА ---
-const printChat = () => {
-  if (!chat.messages || chat.messages.length === 0) return;
-
-  const title = chat.currentSession?.title || 'Chat Transcript';
-
-  // Генерируем чистый HTML для печати
-  let printHtml = `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <title>${title}</title>
-      <style>
-        body { font-family: system-ui, -apple-system, sans-serif; line-height: 1.6; color: #000; max-width: 800px; margin: 0 auto; padding: 20px; }
-        h1 { border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 30px; }
-        .message { margin-bottom: 24px; padding-bottom: 24px; border-bottom: 1px solid #ddd; page-break-inside: avoid; }
-        .role { font-weight: bold; margin-bottom: 8px; font-size: 1.1em; }
-        .user .role { color: #1a73e8; }
-        .model .role { color: #188038; }
-        .content { font-size: 1rem; }
-        pre, code { background: #f1f3f4; padding: 12px; border-radius: 8px; white-space: pre-wrap; word-wrap: break-word; font-family: monospace; font-size: 0.9em; }
-        code { padding: 2px 4px; }
-        img { max-width: 100%; height: auto; border-radius: 8px; margin-top: 10px; }
-        .attachment { background: #f8f9fa; border: 1px solid #dadce0; padding: 10px; border-radius: 8px; margin-top: 10px; }
-        .attachment-title { font-weight: bold; font-size: 0.85em; color: #5f6368; margin-bottom: 5px; }
-        /* Прячем кнопки копирования, которые генерирует Markdown */
-        .copy-btn, .code-header button { display: none !important; }
-        .code-header { font-weight: bold; background: #e8eaed; padding: 5px 10px; border-radius: 8px 8px 0 0; font-size: 0.8em; }
-        .code-wrapper pre { margin-top: 0; border-radius: 0 0 8px 8px; }
-      </style>
-    </head>
-    <body>
-      <h1>${title}</h1>
-  `;
-
-  chat.messages.forEach(m => {
-    if (m.role === 'error') return;
-
-    const roleName = m.role === 'user' ? 'You' : 'Gemini';
-    printHtml += `<div class="message ${m.role}">`;
-    printHtml += `<div class="role">${roleName}</div>`;
-    printHtml += `<div class="content">`;
-
-    // Если это ответ модели (рендерим сохраненный HTML)
-    if (m.role === 'model' && m.html) {
-      printHtml += m.html;
-    } else {
-      // Текст пользователя (экранируем HTML-теги)
-      const escapedText = m.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
-      printHtml += escapedText;
-
-      // Прикрепленные файлы пользователя
-      if (m.attachments && m.attachments.length > 0) {
-        m.attachments.forEach(att => {
-          if (att.type === 'image') {
-            printHtml += `<img src="data:${att.mimeType};base64,${att.content}" alt="attached image" />`;
-          } else {
-            const escapedContent = att.content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            printHtml += `
-              <div class="attachment">
-                <div class="attachment-title">📎 ${att.name}</div>
-                <pre>${escapedContent}</pre>
-              </div>`;
-          }
-        });
-      }
-    }
-    printHtml += `</div></div>`;
-  });
-
-  printHtml += `</body></html>`;
-
-  // Создаем скрытое окно для печати
-  const printWindow = window.open('', '_blank');
-  if (printWindow) {
-    printWindow.document.open();
-    printWindow.document.write(printHtml);
-    printWindow.document.close();
-
-    // Ждем загрузки изображений и применяем стили перед вызовом печати
-    setTimeout(() => {
-      printWindow.focus();
-      printWindow.print();
-      // Закрываем окно после печати (пользователь может отменить, но окно закроется)
-      printWindow.onafterprint = () => printWindow.close();
-    }, 250);
-  }
-};
+// --- ЛОГИКА РЕСАЙЗА ЛЕВОЙ ПАНЕЛИ (через Composable) ---
+// Мы переименовываем isDragging в isDraggingLeft для совместимости с шаблоном
+const { isDragging: isDraggingLeft, startDrag: startDragLeft } = useResizable(
+    'left',
+    (newWidth) => { ui.leftSidebarWidth = newWidth; },
+    200, // Мин. ширина
+    500  // Макс. ширина
+);
 
 // --- ШОРТКАТЫ ---
 const handleShortcuts = (e: KeyboardEvent) => {
   const code = e.code;
 
+  // Escape - остановить генерацию
   if (e.key === 'Escape') {
     if (chat.isGenerating) chat.stopGeneration();
   }
 
+  // Ctrl+P / Cmd+P - Перехват печати (ИСПОЛЬЗУЕМ НОВЫЙ СЕРВИС)
   if ((e.ctrlKey || e.metaKey) && code === 'KeyP' && !e.altKey && !e.shiftKey) {
     e.preventDefault();
-    if (!ui.isPrinting) {
-      ui.isPrinting = true;
-      // Даем Vue время отрендерить все скрытые компоненты чата
-      setTimeout(() => {
-        window.print();
-      }, 400);
-    }
+    printChat(chat.messages, chat.currentSession?.title);
     return;
   }
 
-  // Ctrl+P / Cmd+P - Перехват печати
-  if ((e.ctrlKey || e.metaKey) && code === 'KeyP' && !e.altKey && !e.shiftKey) {
-    e.preventDefault(); // Блокируем стандартное окно печати браузера
-    printChat();
-    return;
-  }
-
+  // Ctrl+Alt+N - Новый чат
   if ((e.ctrlKey || e.metaKey) && e.altKey && code === 'KeyN') {
     e.preventDefault();
     chat.createNewChat();
@@ -174,6 +54,7 @@ const handleShortcuts = (e: KeyboardEvent) => {
     return;
   }
 
+  // Навигация Alt + W/S/R
   if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
     if (code === 'KeyW') {
       e.preventDefault();
@@ -198,7 +79,7 @@ onMounted(async () => {
   if (auth.apiKey) config.refreshModels();
   window.addEventListener('keydown', handleShortcuts);
 
-  // Отключаем режим печати, когда системный диалог закроется
+  // Отключаем режим печати в сторе UI, когда системный диалог закроется
   window.addEventListener('afterprint', () => {
     ui.isPrinting = false;
   });
@@ -207,7 +88,7 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('keydown', handleShortcuts);
   window.removeEventListener('afterprint', () => ui.isPrinting = false);
-  stopDragLeft();
+  // stopDragLeft() теперь вызывается автоматически внутри useResizable при unmounted
 });
 </script>
 
@@ -231,9 +112,9 @@ onUnmounted(() => {
     <div
         class="sidebar-left-wrapper"
         :class="{
-        'collapsed': !ui.isLeftSidebarOpen,
-        'no-transition': isDraggingLeft
-      }"
+          'collapsed': !ui.isLeftSidebarOpen,
+          'no-transition': isDraggingLeft
+        }"
     >
       <SidebarLeft />
 
@@ -250,8 +131,7 @@ onUnmounted(() => {
 <style scoped>
 .app-container {
   display: flex;
-  /* ЖЕСТКАЯ ФИКСАЦИЯ: приложение всегда будет занимать только видимую область,
-     никогда не залезая под прячущуюся адресную строку */
+  /* ЖЕСТКАЯ ФИКСАЦИЯ: приложение всегда будет занимать только видимую область */
   position: fixed;
   top: 0;
   left: 0;
@@ -411,5 +291,4 @@ onUnmounted(() => {
     print-color-adjust: exact !important;
   }
 }
-
 </style>

@@ -2,11 +2,12 @@
 /**
  * Основной компонент ввода чата.
  * Управляет состоянием текста, вложениями, высотой поля и интеграцией со стором.
- * Поддерживает Drag & Drop файлов на всю страницу.
+ * Логика Drag&Drop и Paste вынесена в useFileHandlers.
  */
 import { ref, watch, nextTick, computed, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import type { Attachment } from '../../../types/chat';
+import { useFileHandlers } from '../../../composables/useFileHandlers';
 
 // Дочерние компоненты
 import FileEditorModal from '../../modals/FileEditorModal.vue';
@@ -24,16 +25,10 @@ const editingAttachmentId = ref<string | null>(null);
 const fullScreenImage = ref<Attachment | null>(null);
 const editingImageFile = ref<Attachment | null>(null);
 
-// Drag & Drop состояние
-const isDragging = ref(false);
-let dragCounter = 0;
-
 // Ссылки на DOM-элементы
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
-// Настройки
-const THRESHOLD = 1000;
 const debounceTimer = ref<ReturnType<typeof setTimeout> | null>(null);
 
 // --- Вычисляемые свойства ---
@@ -45,9 +40,7 @@ const canSend = computed(() =>
     text.value.trim().length > 0 || attachments.value.length > 0
 );
 
-// --- Логика вложений ---
-const triggerFileInput = () => fileInputRef.value?.click();
-
+// --- Логика обработки файлов (Helpers) ---
 const processImageFile = (file: File) => {
   const reader = new FileReader();
   reader.onload = (event) => {
@@ -80,41 +73,31 @@ const addFilesToAttachments = async (files: FileList | File[]) => {
   }
 };
 
+const triggerFileInput = () => fileInputRef.value?.click();
+
 const handleFileUpload = async (e: Event) => {
   const files = (e.target as HTMLInputElement).files;
   if (files) await addFilesToAttachments(files);
   if (fileInputRef.value) fileInputRef.value.value = '';
 };
 
-// --- Drag & Drop логика ---
-const onDragEnter = (e: DragEvent) => {
-  e.preventDefault();
-  if (e.dataTransfer?.types.includes('Files')) {
-    dragCounter++;
-    isDragging.value = true;
-  }
-};
-
-const onDragLeave = (e: DragEvent) => {
-  e.preventDefault();
-  dragCounter--;
-  if (dragCounter === 0) {
-    isDragging.value = false;
-  }
-};
-
-const onDragOver = (e: DragEvent) => { e.preventDefault(); };
-
-const onDrop = async (e: DragEvent) => {
-  e.preventDefault();
-  dragCounter = 0;
-  isDragging.value = false;
-
-  const files = e.dataTransfer?.files;
-  if (files && files.length > 0) {
+// --- Подключение Composable (Drag & Drop + Paste) ---
+const { isDragging, handlePaste } = useFileHandlers({
+  // Коллбэк при перетаскивании файлов или вставке файлов из буфера
+  onFilesReceived: async (files) => {
     await addFilesToAttachments(files);
-  }
-};
+  },
+  // Коллбэк при вставке длинного текста (автоматическое создание файла)
+  onTextPasted: (pastedText) => {
+    attachments.value.push({
+      id: crypto.randomUUID(),
+      name: `pasted_note_${new Date().getMilliseconds()}.txt`,
+      content: pastedText,
+      type: 'text-file'
+    });
+  },
+  pasteThreshold: 1000 // Текст длиннее 1000 символов превращается в файл
+});
 
 // --- Обработка ввода ---
 const adjustHeight = () => {
@@ -124,32 +107,6 @@ const adjustHeight = () => {
     textareaRef.value.style.height = 'auto';
     textareaRef.value.style.height = Math.min(textareaRef.value.scrollHeight, 200) + 'px';
   });
-};
-
-const handlePaste = (e: ClipboardEvent) => {
-  const pastedText = e.clipboardData?.getData('text');
-  const items = e.clipboardData?.items;
-
-  if (pastedText && pastedText.length > THRESHOLD) {
-    e.preventDefault();
-    attachments.value.push({
-      id: crypto.randomUUID(),
-      name: `pasted_note_${new Date().getMilliseconds()}.txt`,
-      content: pastedText,
-      type: 'text-file'
-    });
-    return;
-  }
-
-  for (const item of Array.from(items || [])) {
-    if (item.type.startsWith('image/')) {
-      const file = item.getAsFile();
-      if (file) {
-        e.preventDefault();
-        processImageFile(file);
-      }
-    }
-  }
 };
 
 const handleSend = () => {
@@ -217,18 +174,10 @@ const handleGlobalKeyDown = (e: KeyboardEvent) => {
 
 onMounted(() => {
   window.addEventListener('keydown', handleGlobalKeyDown);
-  window.addEventListener('dragenter', onDragEnter);
-  window.addEventListener('dragleave', onDragLeave);
-  window.addEventListener('dragover', onDragOver);
-  window.addEventListener('drop', onDrop);
 });
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeyDown);
-  window.removeEventListener('dragenter', onDragEnter);
-  window.removeEventListener('dragleave', onDragLeave);
-  window.removeEventListener('dragover', onDragOver);
-  window.removeEventListener('drop', onDrop);
 });
 </script>
 

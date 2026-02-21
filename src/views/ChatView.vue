@@ -1,50 +1,19 @@
 <script setup lang="ts">
-import { ref, onUnmounted } from 'vue';
-import { useChatStore } from '../stores/chat';
 import { useUIStore } from '../stores/ui';
 import ChatInterface from '../components/layout/ChatInterface.vue';
 import SidebarRight from '../components/layout/SidebarRight.vue';
+import { useResizable } from '../composables/useResizable';
 
-const chat = useChatStore();
 const ui = useUIStore();
 
 // --- ЛОГИКА РЕСАЙЗА ПРАВОЙ ПАНЕЛИ ---
-const isDraggingRight = ref(false);
-
-const startDragRight = (e: MouseEvent) => {
-  if (window.innerWidth < 768) return;
-  isDraggingRight.value = true;
-  document.body.style.cursor = 'col-resize';
-  document.body.style.userSelect = 'none';
-  window.addEventListener('mousemove', onDragRight);
-  window.addEventListener('mouseup', stopDragRight);
-};
-
-const onDragRight = (e: MouseEvent) => {
-  if (!isDraggingRight.value) return;
-
-  // Ширина правой панели = ширина окна минус позиция мыши
-  let newWidth = window.innerWidth - e.clientX;
-
-  // Ограничения
-  if (newWidth < 250) newWidth = 250;
-  const maxWidth = Math.min(600, window.innerWidth / 2);
-  if (newWidth > maxWidth) newWidth = maxWidth;
-
-  ui.rightSidebarWidth = newWidth;
-};
-
-const stopDragRight = () => {
-  isDraggingRight.value = false;
-  document.body.style.cursor = '';
-  document.body.style.userSelect = '';
-  window.removeEventListener('mousemove', onDragRight);
-  window.removeEventListener('mouseup', stopDragRight);
-};
-
-onUnmounted(() => {
-  stopDragRight();
-});
+// Используем универсальный хук, указывая направление 'right'
+const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
+    'right',
+    (newWidth) => { ui.rightSidebarWidth = newWidth; },
+    250, // Минимальная ширина
+    600  // Максимальная ширина
+);
 </script>
 
 <template>
