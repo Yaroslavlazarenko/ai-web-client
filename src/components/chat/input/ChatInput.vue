@@ -123,8 +123,13 @@ const onDrop = async (e: DragEvent) => {
 // --- Обработка ввода и системные события ---
 const adjustHeight = () => {
   if (!textareaRef.value) return;
-  textareaRef.value.style.height = 'auto';
-  textareaRef.value.style.height = Math.min(textareaRef.value.scrollHeight, 200) + 'px';
+
+  // requestAnimationFrame позволяет браузеру сгруппировать пересчет макета
+  requestAnimationFrame(() => {
+    if (!textareaRef.value) return;
+    textareaRef.value.style.height = 'auto';
+    textareaRef.value.style.height = Math.min(textareaRef.value.scrollHeight, 200) + 'px';
+  });
 };
 
 const handlePaste = (e: ClipboardEvent) => {

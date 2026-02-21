@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import type { Attachment } from '../../types/chat';
 
 const props = withDefaults(defineProps<{
   file: Attachment;
-  mode?: 'draft' | 'message'; // Режим отображения
+  mode?: 'draft' | 'message';
 }>(), {
   mode: 'message'
 });
@@ -12,11 +12,10 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   (e: 'remove', id: string): void;
   (e: 'edit', file: Attachment): void;
-  (e: 'view', file: Attachment): void;     // Для открытия лайтбокса/модалки
-  (e: 'expand', id: string): void;         // Только для draft (развернуть в текст)
+  (e: 'view', file: Attachment): void;
+  (e: 'expand', id: string): void;
 }>();
 
-// --- Логика подтверждения удаления (только для mode='message') ---
 const showConfirm = ref(false);
 let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -25,7 +24,6 @@ const handleDeleteClick = () => {
     emit('remove', props.file.id);
     return;
   }
-
   if (showConfirm.value) {
     if (deleteTimeout) clearTimeout(deleteTimeout);
     emit('remove', props.file.id);
@@ -33,9 +31,7 @@ const handleDeleteClick = () => {
   } else {
     showConfirm.value = true;
     if (deleteTimeout) clearTimeout(deleteTimeout);
-    deleteTimeout = setTimeout(() => {
-      showConfirm.value = false;
-    }, 3000);
+    deleteTimeout = setTimeout(() => showConfirm.value = false, 3000);
   }
 };
 
@@ -45,16 +41,39 @@ const formattedSize = computed(() => {
   return (size / 1024).toFixed(1) + ' KB';
 });
 
-// --- ИСПРАВЛЕНИЕ: Источник изображения ---
-const imageSrc = computed(() => {
-  // Временный blob url (file.url) умирает после перезагрузки страницы.
-  // Поэтому для картинок мы ВСЕГДА собираем url из надежного base64 кода (file.content),
-  // который восстанавливается из базы данных.
-  if (props.file.type === 'image' && props.file.content && props.file.mimeType) {
-    return `data:${props.file.mimeType};base64,${props.file.content}`;
+// --- ИСПРАВЛЕНИЕ 1: Оптимизация Base64 ---
+const objectUrl = ref('');
+
+onMounted(() => {
+  if (props.file.type === 'image') {
+    if (props.file.url) {
+      objectUrl.value = props.file.url;
+    } else if (props.file.content && props.file.mimeType) {
+      try {
+        // Конвертируем Base64 в бинарный Blob ОДИН раз
+        const bstr = atob(props.file.content);
+        let n = bstr.length;
+        const u8arr = new Uint8Array(n);
+        while (n--) {
+          u8arr[n] = bstr.charCodeAt(n);
+        }
+        const blob = new Blob([u8arr], { type: props.file.mimeType });
+        objectUrl.value = URL.createObjectURL(blob);
+      } catch (e) {
+        console.error("Failed to decode image", e);
+      }
+    }
   }
-  return props.file.url || '';
 });
+
+onUnmounted(() => {
+  // Освобождаем память при удалении компонента (очистка Blob)
+  if (objectUrl.value && !props.file.url && objectUrl.value.startsWith('blob:')) {
+    URL.revokeObjectURL(objectUrl.value);
+  }
+});
+
+const imageSrc = computed(() => objectUrl.value || props.file.url || '');
 </script>
 
 <template>

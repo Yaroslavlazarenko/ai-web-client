@@ -1,16 +1,26 @@
-// src/utils/db.ts
 const DB_NAME = 'gemini-db';
-const STORE_NAME = 'keyval';
-const VERSION = 1;
+const STORE_NAME = 'keyval'; // Для сессий и конфигов
+const MSG_STORE_NAME = 'messages'; // НОВОЕ: Для сообщений
+const VERSION = 2; // Увеличили версию для миграции
 
 function getDB(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
         const request = indexedDB.open(DB_NAME, VERSION);
-        request.onupgradeneeded = () => {
-            if (!request.result.objectStoreNames.contains(STORE_NAME)) {
-                request.result.createObjectStore(STORE_NAME);
+
+        request.onupgradeneeded = (event: any) => {
+            const db = request.result;
+            // Старое хранилище ключ-значение
+            if (!db.objectStoreNames.contains(STORE_NAME)) {
+                db.createObjectStore(STORE_NAME);
+            }
+            // НОВОЕ ХРАНИЛИЩЕ СООБЩЕНИЙ (1 ко многим)
+            if (!db.objectStoreNames.contains(MSG_STORE_NAME)) {
+                const msgStore = db.createObjectStore(MSG_STORE_NAME, { keyPath: 'id' });
+                // Создаем индекс для быстрого поиска сообщений по ID сессии
+                msgStore.createIndex('sessionId', 'sessionId', { unique: false });
             }
         };
+
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
     });
@@ -23,6 +33,7 @@ export async function requestPersistentStorage() {
     }
 }
 
+// --- МЕТОДЫ ДЛЯ СЕССИЙ И КОНФИГА (key-value) ---
 export async function set(key: string, val: any): Promise<void> {
     const db = await getDB();
     return new Promise((resolve, reject) => {
@@ -43,7 +54,6 @@ export async function get<T>(key: string): Promise<T | undefined> {
     });
 }
 
-// НОВЫЙ МЕТОД: Удаление ключа
 export async function remove(key: string): Promise<void> {
     const db = await getDB();
     return new Promise((resolve, reject) => {
@@ -54,7 +64,6 @@ export async function remove(key: string): Promise<void> {
     });
 }
 
-// НОВЫЙ МЕТОД: Получение всех значений (для загрузки всех сессий)
 export async function getAll<T>(): Promise<T[]> {
     const db = await getDB();
     return new Promise((resolve, reject) => {
@@ -62,5 +71,95 @@ export async function getAll<T>(): Promise<T[]> {
         const req = tx.objectStore(STORE_NAME).getAll();
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
+    });
+}
+
+// --- НОВЫЕ МЕТОДЫ ДЛЯ ОТДЕЛЬНЫХ СООБЩЕНИЙ ---
+
+// Сохранить или обновить одно сообщение
+export async function putMessage(msg: any): Promise<void> {
+    const db = await getDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
+        // Очищаем от Vue Proxies перед записью
+        const cleanMsg = JSON.parse(JSON.stringify(msg));
+        tx.objectStore(MSG_STORE_NAME).put(cleanMsg);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+
+// Получить все сообщения конкретной сессии
+export async function getMessagesBySession(sessionId: string): Promise<any[]> {
+    const db = await getDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(MSG_STORE_NAME, 'readonly');
+        const store = tx.objectStore(MSG_STORE_NAME);
+        const index = store.index('sessionId');
+        const req = index.getAll(IDBKeyRange.only(sessionId));
+
+        req.onsuccess = () => {
+            // Сортируем по времени, так как IndexedDB не гарантирует порядок
+            const msgs = req.result.sort((a, b) => a.timestamp - b.timestamp);
+            resolve(msgs);
+        };
+        req.onerror = () => reject(req.error);
+    });
+}
+
+// --- ИСПРАВЛЕНИЕ 3: Массовые операции (Одна транзакция вместо цикла) ---
+export async function putMessagesBulk(messages: any[]): Promise<void> {
+    const db = await getDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
+        const store = tx.objectStore(MSG_STORE_NAME);
+        // Добавляем все сообщения внутри одной транзакции
+        messages.forEach(msg => store.put(JSON.parse(JSON.stringify(msg))));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+
+export async function deleteMessagesBulk(messageIds: string[]): Promise<void> {
+    const db = await getDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
+        const store = tx.objectStore(MSG_STORE_NAME);
+        messageIds.forEach(id => store.delete(id));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+
+// Удалить одно сообщение
+export async function deleteMessage(messageId: string): Promise<void> {
+    const db = await getDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
+        tx.objectStore(MSG_STORE_NAME).delete(messageId);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+
+// Удалить все сообщения сессии (при удалении чата)
+export async function deleteMessagesBySession(sessionId: string): Promise<void> {
+    const db = await getDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
+        const store = tx.objectStore(MSG_STORE_NAME);
+        const index = store.index('sessionId');
+        const req = index.openCursor(IDBKeyRange.only(sessionId));
+
+        req.onsuccess = (e: any) => {
+            const cursor = e.target.result;
+            if (cursor) {
+                cursor.delete();
+                cursor.continue();
+            } else {
+                resolve(); // Завершили
+            }
+        };
+        req.onerror = () => reject(tx.error);
     });
 }
