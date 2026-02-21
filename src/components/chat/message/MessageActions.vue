@@ -120,25 +120,30 @@ const handleDelete = () => {
   gap: 6px;
 
   position: sticky;
-  top: 10px;
+  /* ИЗМЕНЕНО: Было 10px, ставим 0, чтобы кнопки прилипали к самому верху */
+  top: 0;
   padding: 0;
 
   opacity: 0;
   pointer-events: auto;
   z-index: 10;
 
-  /* ИЗМЕНЕНО: Сдвигаем влево на 44px, чтобы правый край кнопок совпадал с краем текста */
-  transform: translateX(-44px) translateY(0);
+  /* ИЗМЕНЕНО: Добавили translateY(-6px), чтобы визуально поднять ряд кнопок
+     на уровень заголовка (имени) или первой строки текста */
+  transform: translateX(-44px) translateY(-6px);
+
   transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
+
 /* --- СОСТОЯНИЕ ВЕРТИКАЛЬНОГО СТОЛБИКА --- */
 .action-buttons.is-vertical {
   flex-direction: column;
   justify-content: flex-start;
   align-items: flex-end;
 
-  /* ИЗМЕНЕНО: Убираем сдвиг влево (кнопки уезжают вправо в пустой коридор) и опускаем их вниз */
-  transform: translateX(0) translateY(32px);
+  /* ИЗМЕНЕНО: Убрали translateY(32px), заменив на 0 или минимальный отступ.
+     Теперь при скролле кнопки не уезжают вниз, а остаются наверху видимой области. */
+  transform: translateX(0) translateY(4px);
 }
 
 /* Красивое "стекло" для плавающих кнопок */
@@ -160,13 +165,11 @@ const handleDelete = () => {
   border: 1px solid #444;
   color: #aaa;
 
-  /* --- ИЗМЕНЕНИЯ ЗДЕСЬ --- */
-  min-width: 28px; /* Минимальная ширина для квадратных кнопок */
-  width: auto;     /* Разрешаем растягиваться, если контента много */
+  min-width: 28px;
+  width: auto;
   height: 28px;
-  padding: 0 6px;  /* Добавляем пространство по бокам для текста */
+  padding: 0 6px;
   flex-shrink: 0;
-  /* ----------------------- */
 
   border-radius: 6px;
   cursor: pointer;
@@ -210,10 +213,11 @@ const handleDelete = () => {
 
 .txt-label {
   font-family: 'Fira Code', monospace;
-  font-size: 0.65rem; /* Сделали чуть крупнее для читаемости */
+  font-size: 0.65rem;
   font-weight: 800;
-  white-space: nowrap; /* Запрещаем перенос текста! */
+  white-space: nowrap;
 }
+
 /* --- УДАЛЕНИЕ --- */
 .action-btn.delete-btn:hover {
   color: #ff6b6b;
@@ -250,7 +254,6 @@ const handleDelete = () => {
   75% { transform: translateX(2px); }
 }
 
-/* Плавное вращение иконки регенерации (если нужно будет добавить класс при загрузке) */
 .is-busy {
   animation: rotate 1s linear infinite;
   pointer-events: none;
