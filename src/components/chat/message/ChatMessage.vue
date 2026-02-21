@@ -100,6 +100,27 @@ const isActionsStuck = computed(() => isHeaderOut.value && isTallEnough.value);
 
 let checkTimeout: ReturnType<typeof setTimeout> | null = null;
 
+const isBranchedFromHere = computed(() => {
+  return chat.currentSession?.branchedFrom?.messageId === props.message.id;
+});
+
+// ПРОТЕКТОР: Проверяем, существует ли родительский чат, прежде чем показывать кнопку "Назад"
+const validBranchBack = computed(() => {
+  if (!isBranchedFromHere.value) return null;
+  const parentId = chat.currentSession?.branchedFrom?.sessionId;
+  if (!parentId) return null;
+  // Вернем ID только если чат всё еще существует в списке
+  return chat.sessions.some(s => s.id === parentId) ? parentId : null;
+});
+
+// ПРОТЕКТОР: Оставляем только те чаты "Вперед", которые еще не были удалены
+const validBranchesForward = computed(() => {
+  if (!props.message.branchedTo) return [];
+  return props.message.branchedTo.filter(id => chat.sessions.some(s => s.id === id));
+});
+
+
+
 onMounted(() => {
   const scrollRoot = document.querySelector('.chat-window') as HTMLElement;
   if (!scrollRoot) return;
@@ -173,9 +194,6 @@ const handleSaveAndRegenerateFile = () => {
   chat.retry(props.message.id);
 };
 
-const isBranchedFromHere = computed(() => {
-  return chat.currentSession?.branchedFrom?.messageId === props.message.id;
-});
 
 const getSessionTitle = (id: string) => {
   const s = chat.sessions.find(session => session.id === id);
@@ -244,22 +262,22 @@ const goToSession = (sessionId: string) => {
             />
           </div>
 
-          <div v-if="isBranchedFromHere || (message.branchedTo && message.branchedTo.length > 0)" class="branch-links-container">
+          <div v-if="validBranchBack || validBranchesForward.length > 0" class="branch-links-container">
 
             <!-- Ссылка НАЗАД (в старый чат) -->
             <button
-                v-if="isBranchedFromHere"
+                v-if="validBranchBack"
                 class="branch-link link-back"
-                @click="goToSession(chat.currentSession!.branchedFrom!.sessionId)"
+                @click="goToSession(validBranchBack)"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-              Branched from: {{ getSessionTitle(chat.currentSession!.branchedFrom!.sessionId) }}
+              Branched from: {{ getSessionTitle(validBranchBack) }}
             </button>
 
             <!-- Ссылки ВПЕРЕД (в новые чаты) -->
-            <template v-if="message.branchedTo?.length">
+            <template v-if="validBranchesForward.length > 0">
               <button
-                  v-for="branchId in message.branchedTo"
+                  v-for="branchId in validBranchesForward"
                   :key="branchId"
                   class="branch-link link-forward"
                   @click="goToSession(branchId)"

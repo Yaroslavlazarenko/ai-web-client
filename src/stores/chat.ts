@@ -338,38 +338,54 @@ export const useChatStore = defineStore('chat', () => {
         const currentIndex = sessionStore.currentMessages.findIndex(m => m.id === messageId);
         if (currentIndex === -1) return;
 
+        // 1. Копируем историю для новой ветки
         const historyToCopy = JSON.parse(JSON.stringify(sessionStore.currentMessages.slice(0, currentIndex + 1)));
 
+        // 2. Создаем новую сессию (Внимание: интерфейс сразу переключается на неё)
         const newSessionId = sessionStore.createSession(oldModel, oldSystem);
         const newSession = sessionStore.sessions.find(s => s.id === newSessionId);
         if (!newSession) return;
 
-        for (const msg of historyToCopy) {
+        // 3. Раздаем новые ID скопированным сообщениям
+        let newTargetMessageId = '';
+        for (let i = 0; i < historyToCopy.length; i++) {
+            const msg = historyToCopy[i];
             msg.id = crypto.randomUUID();
             msg.sessionId = newSessionId;
-            delete msg.branchedTo;
-        }
-        await db.putMessagesBulk(historyToCopy);
+            delete msg.branchedTo; // Очищаем чужие ссылки "вперед"
 
+            // ИСПРАВЛЕНИЕ: Запоминаем НОВЫЙ ID сообщения, под которым появится кнопка "Назад"
+            if (i === historyToCopy.length - 1) {
+                newTargetMessageId = msg.id;
+            }
+        }
+
+        // 4. Сохраняем новые сообщения в БД и обновляем текущий экран
+        await db.putMessagesBulk(historyToCopy);
         sessionStore.currentMessages = historyToCopy;
+
+        // 5. Устанавливаем связь в НОВОЙ сессии (Ссылка "Назад")
         newSession.title = oldSessionTitle + ' (Branch)';
         newSession.branchedFrom = {
             sessionId: oldSessionId,
-            messageId: messageId
+            messageId: newTargetMessageId // Привязываем к новому ID
         };
+        sessionStore.touchSession(newSessionId);
 
-        db.getMessagesBySession(oldSessionId).then(oldMessages => {
-            if (oldMessages) {
-                const oldMsg = oldMessages.find(m => m.id === messageId);
-                if (oldMsg) {
-                    if (!oldMsg.branchedTo) oldMsg.branchedTo = [];
-                    oldMsg.branchedTo.push(newSessionId);
-                    db.putMessage(oldMsg);
+        // 6. Устанавливаем связь в СТАРОЙ сессии (Ссылка "Вперед")
+        // Так как мы уже в новом чате, старый стейт выгружен из памяти. Обновляем его прямо в БД.
+        const oldMessages = await db.getMessagesBySession(oldSessionId);
+        if (oldMessages) {
+            const oldMsgToUpdate = oldMessages.find(m => m.id === messageId); // Ищем по старому ID
+            if (oldMsgToUpdate) {
+                if (!oldMsgToUpdate.branchedTo) oldMsgToUpdate.branchedTo = [];
+                if (!oldMsgToUpdate.branchedTo.includes(newSessionId)) {
+                    oldMsgToUpdate.branchedTo.push(newSessionId);
+                    await db.putMessage(oldMsgToUpdate);
                 }
             }
-        });
+        }
 
-        sessionStore.touchSession(newSessionId);
         updateSessionTokens();
     }
 
