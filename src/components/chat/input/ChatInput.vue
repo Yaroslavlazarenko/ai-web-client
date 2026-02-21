@@ -1,15 +1,14 @@
 <script setup lang="ts">
-/**
- * Основной компонент ввода чата.
- * Управляет состоянием текста, вложениями, высотой поля и интеграцией со стором.
- * Логика Drag&Drop и Paste вынесена в useFileHandlers.
- */
-import { ref, watch, nextTick, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, nextTick } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import type { Attachment } from '../../../types/chat';
-import { useFileHandlers } from '../../../composables/useFileHandlers';
 
-// Дочерние компоненты
+// Composables
+import { useFileHandlers } from '../../../composables/useFileHandlers';
+import { useAttachmentManager } from '../../../composables/input/useAttachmentManager';
+import { useDraftSystem } from '../../../composables/input/useDraftSystem';
+
+// Components
 import FileEditorModal from '../../modals/FileEditorModal.vue';
 import ChatAttachmentGrid from './ChatAttachmentGrid.vue';
 import ChatInputActions from './ChatInputActions.vue';
@@ -18,173 +17,82 @@ import MessageMediaViewer from '../../modals/MessageMediaViewer.vue';
 
 const chat = useChatStore();
 
-// --- Состояние ---
-const text = ref('');
-const attachments = ref<Attachment[]>([]);
+// --- UI REFS ---
+const fileInputRef = ref<HTMLInputElement | null>(null);
+const textareaRef = ref<HTMLTextAreaElement | null>(null);
+
+// --- MODAL STATES ---
 const editingAttachmentId = ref<string | null>(null);
 const fullScreenImage = ref<Attachment | null>(null);
 const editingImageFile = ref<Attachment | null>(null);
 
-// Ссылки на DOM-элементы
-const fileInputRef = ref<HTMLInputElement | null>(null);
-const textareaRef = ref<HTMLTextAreaElement | null>(null);
+// --- 1. ATTACHMENT LOGIC ---
+const {
+  attachments,
+  addFiles,
+  addTextAsFile,
+  removeAttachment,
+  updateAttachmentContent,
+  clearAttachments
+} = useAttachmentManager();
 
-const debounceTimer = ref<ReturnType<typeof setTimeout> | null>(null);
-
-// --- Вычисляемые свойства ---
-const currentEditingDraft = computed(() =>
-    attachments.value.find(a => a.id === editingAttachmentId.value)
-);
-
-const canSend = computed(() =>
-    text.value.trim().length > 0 || attachments.value.length > 0
-);
-
-// --- Логика обработки файлов (Helpers) ---
-const processImageFile = (file: File) => {
-  const reader = new FileReader();
-  reader.onload = (event) => {
-    const base64String = (event.target?.result as string).split(',')[1];
-    attachments.value.push({
-      id: crypto.randomUUID(),
-      name: file.name.includes('image') ? `pasted_img_${Date.now()}.png` : file.name,
-      content: base64String,
-      type: 'image',
-      mimeType: file.type,
-      url: URL.createObjectURL(file)
-    });
-  };
-  reader.readAsDataURL(file);
+// --- 2. TEXT & TEXTAREA UI LOGIC ---
+const adjustHeight = () => {
+  if (!textareaRef.value) return;
+  textareaRef.value.style.height = 'auto';
+  textareaRef.value.style.height = Math.min(textareaRef.value.scrollHeight, 200) + 'px';
 };
 
-const addFilesToAttachments = async (files: FileList | File[]) => {
-  for (const file of Array.from(files)) {
-    if (file.type.startsWith('image/')) {
-      processImageFile(file);
-    } else {
-      const content = await file.text();
-      attachments.value.push({
-        id: crypto.randomUUID(),
-        name: file.name,
-        content: content,
-        type: 'text-file'
-      });
-    }
-  }
-};
+// --- 3. DRAFT SYSTEM (Syncs text & attachments with Store) ---
+const { text, clearDraft } = useDraftSystem(attachments, adjustHeight);
 
+// --- 4. GLOBAL EVENT HANDLERS (Paste & Drop) ---
+const { isDragging, handlePaste } = useFileHandlers({
+  onFilesReceived: addFiles,
+  onTextPasted: addTextAsFile,
+  pasteThreshold: 1000
+});
+
+// --- COMPUTED ---
+const canSend = computed(() => text.value.trim().length > 0 || attachments.value.length > 0);
+
+const currentEditingDraft = computed({
+  get: () => attachments.value.find(a => a.id === editingAttachmentId.value),
+  set: (val) => { /* Read-only computed logic handled by updateAttachmentContent */ }
+});
+
+// --- ACTIONS ---
 const triggerFileInput = () => fileInputRef.value?.click();
 
 const handleFileUpload = async (e: Event) => {
   const files = (e.target as HTMLInputElement).files;
-  if (files) await addFilesToAttachments(files);
+  if (files) await addFiles(files);
   if (fileInputRef.value) fileInputRef.value.value = '';
-};
-
-// --- Подключение Composable (Drag & Drop + Paste) ---
-const { isDragging, handlePaste } = useFileHandlers({
-  // Коллбэк при перетаскивании файлов или вставке файлов из буфера
-  onFilesReceived: async (files) => {
-    await addFilesToAttachments(files);
-  },
-  // Коллбэк при вставке длинного текста (автоматическое создание файла)
-  onTextPasted: (pastedText) => {
-    attachments.value.push({
-      id: crypto.randomUUID(),
-      name: `pasted_note_${new Date().getMilliseconds()}.txt`,
-      content: pastedText,
-      type: 'text-file'
-    });
-  },
-  pasteThreshold: 1000 // Текст длиннее 1000 символов превращается в файл
-});
-
-// --- Обработка ввода ---
-const adjustHeight = () => {
-  if (!textareaRef.value) return;
-  requestAnimationFrame(() => {
-    if (!textareaRef.value) return;
-    textareaRef.value.style.height = 'auto';
-    textareaRef.value.style.height = Math.min(textareaRef.value.scrollHeight, 200) + 'px';
-  });
 };
 
 const handleSend = () => {
   if (!canSend.value || chat.isGenerating) return;
 
+  // Отправляем копию массива вложений
   chat.sendMessage(text.value.trim(), [...attachments.value]);
 
-  text.value = '';
-  attachments.value = [];
+  clearDraft();
   nextTick(adjustHeight);
 };
 
-// --- ЖИЗНЕННЫЙ ЦИКЛ (Синхронизация с IndexedDB) ---
-const lastLoadedDraftId = ref<string | null>(null);
-
-watch(() => chat.currentSession, (session) => {
-  if (!session) {
-    text.value = '';
-    attachments.value = [];
-    lastLoadedDraftId.value = null;
-    return;
-  }
-
-  if (lastLoadedDraftId.value !== session.id) {
-    if (lastLoadedDraftId.value) {
-      chat.saveDraft(lastLoadedDraftId.value, text.value, attachments.value);
-    }
-
-    text.value = session.draftText || '';
-    attachments.value = session.draftAttachments ? JSON.parse(JSON.stringify(session.draftAttachments)) : [];
-    lastLoadedDraftId.value = session.id;
-
-    nextTick(adjustHeight);
-    chat.updatePromptTokens(text.value, attachments.value);
-  }
-}, { immediate: true });
-
-watch([text, attachments], () => {
-  nextTick(adjustHeight);
-
-  if (debounceTimer.value) clearTimeout(debounceTimer.value);
-
-  debounceTimer.value = setTimeout(() => {
-    if (chat.currentSessionId && lastLoadedDraftId.value === chat.currentSessionId) {
-      chat.saveDraft(chat.currentSessionId, text.value, attachments.value);
-      chat.updatePromptTokens(text.value, attachments.value);
-    }
-  }, 500);
-}, { deep: true });
-
+// --- KEYBOARD ---
 const onKeydown = (e: KeyboardEvent) => {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
     handleSend();
   }
 };
-
-const handleGlobalKeyDown = (e: KeyboardEvent) => {
-  const ignoreTags = ['INPUT', 'TEXTAREA', 'SELECT'];
-  if (ignoreTags.includes(document.activeElement?.tagName || '')) return;
-  if (e.ctrlKey || e.metaKey || e.altKey || e.key.length > 1) return;
-
-  textareaRef.value?.focus();
-};
-
-onMounted(() => {
-  window.addEventListener('keydown', handleGlobalKeyDown);
-});
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleGlobalKeyDown);
-});
 </script>
 
 <template>
   <div class="input-container">
 
-    <!-- Глобальный оверлей для перетягивания файлов -->
+    <!-- Global Drag Overlay -->
     <Teleport to="body">
       <Transition name="fade-overlay">
         <div v-if="isDragging" class="global-drag-overlay">
@@ -198,27 +106,23 @@ onUnmounted(() => {
       </Transition>
     </Teleport>
 
-    <!-- 1. Сетка вложений (черновики) -->
+    <!-- Attachment Grid -->
     <ChatAttachmentGrid
         :attachments="attachments"
-        @remove="id => attachments = attachments.filter(a => a.id !== id)"
-        @edit="f => {
-          if (f.type === 'image') {
-            editingImageFile = f;
-          } else {
-            editingAttachmentId = f.id;
-          }
-        }"
+        @remove="removeAttachment"
+        @edit="f => f.type === 'image' ? editingImageFile = f : editingAttachmentId = f.id"
         @view="f => fullScreenImage = f"
         @expand="id => {
           const idx = attachments.findIndex(a => a.id === id);
-          text = attachments[idx].content;
-          attachments.splice(idx, 1);
-          textareaRef?.focus();
+          if (idx !== -1) {
+            text += (text ? '\n\n' : '') + attachments[idx].content;
+            removeAttachment(id);
+            textareaRef?.focus();
+          }
         }"
     />
 
-    <!-- 2 & 3. Объединенный блок: область ввода + панель действий -->
+    <!-- Input Area -->
     <div class="chat-input-wrapper">
       <div class="input-box">
         <input
@@ -240,7 +144,6 @@ onUnmounted(() => {
         ></textarea>
       </div>
 
-      <!-- Нижняя панель действий (передаем событие attach) -->
       <ChatInputActions
           :is-generating="chat.isGenerating"
           :attachment-count="attachments.length"
@@ -251,10 +154,11 @@ onUnmounted(() => {
       />
     </div>
 
-    <!-- 4. Модальное окно редактирования вложенного файла -->
+    <!-- Modals -->
     <FileEditorModal
         v-if="currentEditingDraft"
-        v-model="currentEditingDraft.content"
+        :model-value="currentEditingDraft.content"
+        @update:model-value="(val) => updateAttachmentContent(currentEditingDraft!.id, val)"
         :title="currentEditingDraft.name"
         :is-open="!!editingAttachmentId"
         @close="editingAttachmentId = null"
@@ -264,21 +168,16 @@ onUnmounted(() => {
     <MessageMediaViewer
         :viewing-file="null"
         :full-screen-image="fullScreenImage"
-        @close-file="() => {}"
         @close-image="fullScreenImage = null"
     />
 
-    <!-- 5. Модальное окно редактирования ИЗОБРАЖЕНИЙ -->
     <ImageEditorModal
         :is-open="!!editingImageFile"
         :file="editingImageFile"
         @close="editingImageFile = null"
         @save="(updatedFile) => {
-          const idx = attachments.findIndex(a => a.id === updatedFile.id);
-          if (idx !== -1) {
-            attachments[idx].content = updatedFile.content;
-          }
-          editingImageFile = null;
+           updateAttachmentContent(updatedFile.id, updatedFile.content);
+           editingImageFile = null;
         }"
     />
   </div>
@@ -295,7 +194,7 @@ onUnmounted(() => {
   position: relative;
 }
 
-/* --- ОВЕРЛЕЙ DRAG & DROP --- */
+/* --- DRAG & DROP OVERLAY --- */
 .global-drag-overlay {
   position: fixed;
   inset: 12px;
@@ -339,7 +238,7 @@ onUnmounted(() => {
   opacity: 0;
 }
 
-/* --- ОБЪЕДИНЕННЫЙ КОНТЕЙНЕР (ФОН) --- */
+/* --- INPUT WRAPPER --- */
 .chat-input-wrapper {
   display: flex;
   flex-direction: column;
@@ -357,7 +256,6 @@ onUnmounted(() => {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
-/* --- КОНТЕЙНЕР TEXTAREA (Внутренний) --- */
 .input-box {
   display: flex;
   padding-bottom: 12px;
@@ -383,7 +281,6 @@ textarea::placeholder {
   color: #777;
 }
 
-/* Стилизация скроллбара textarea */
 textarea::-webkit-scrollbar {
   width: 5px;
 }
