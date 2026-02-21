@@ -427,4 +427,34 @@ const goToSession = (sessionId: string) => {
 .message-wrapper:hover :deep(.action-buttons) { opacity: 1; }
 
 .attachments-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+
+@media print {
+  .message-wrapper {
+    /* Разрешаем сообщениям свободно разрываться между страницами */
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+
+    padding: 16px 0 !important;
+    border-bottom: 1px solid #333 !important;
+  }
+
+  .message-content {
+    /* Делаем отступ справа (20px) точно таким же, как слева (20px),
+       вместо дефолтных 4px, которые были нужны для скроллбара */
+    padding: 0 20px !important;
+
+    /* Позволяем тексту занимать всю ширину бумажного листа */
+    max-width: 100% !important;
+  }
+
+  .text-block {
+    /* Убираем жесткий отступ в 44px справа, который резервировался под кнопки */
+    padding-right: 0 !important;
+  }
+
+  /* Прячем всплывающие кнопки (Edit, Copy, Branch) и ссылки на другие ветки */
+  .sticky-actions-container, .branch-links-container {
+    display: none !important;
+  }
+}
 </style>

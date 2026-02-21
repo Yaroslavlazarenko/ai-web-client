@@ -15,6 +15,8 @@ export const useUIStore = defineStore('ui', () => {
         return saved === 'true';
     };
 
+    const isPrinting = ref(false);
+
     const isLeftSidebarOpen = ref(getStoredState(LS_LEFT_KEY, true));
     const isRightSidebarOpen = ref(getStoredState(LS_RIGHT_KEY, true));
 
@@ -61,8 +63,9 @@ export const useUIStore = defineStore('ui', () => {
     return {
         isLeftSidebarOpen,
         isRightSidebarOpen,
-        leftSidebarWidth,  // <--- ЭКСПОРТ
-        rightSidebarWidth, // <--- ЭКСПОРТ
+        leftSidebarWidth,
+        rightSidebarWidth,
+        isPrinting, // <--- ЭКСПОРТ
         toggleLeft,
         toggleRight,
         closeAll

@@ -171,4 +171,17 @@ onUnmounted(() => {
     display: none;
   }
 }
+
+@media print {
+  .chat-layout {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    position: static !important;
+  }
+  .chat-main-area {
+    display: block !important;
+    width: 100% !important;
+  }
+}
 </style>
