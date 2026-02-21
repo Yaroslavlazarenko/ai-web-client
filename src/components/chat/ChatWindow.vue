@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { ref, watch, nextTick, computed, onUnmounted } from 'vue';
+import { ref, watch, nextTick, computed, onUnmounted, onMounted } from 'vue'; // Добавили onMounted
 import { useChatStore } from '../../stores/chat';
 import ChatMessage from './message/ChatMessage.vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 
 const chat = useChatStore();
-const containerRef = ref<HTMLDivElement | null>(null);
+const containerRef = ref<HTMLDivElement | null>(null); // Это ссылка на .chat-window (область прокрутки)
+const wrapperRef = ref<HTMLDivElement | null>(null);   // НОВОЕ: Это ссылка на .chat-container-wrapper
 
 const showScrollDownBtn = ref(false);
 const isUserReadingHistory = ref(false);
 const liveTimerMs = ref(0);
 let timerFrame: number;
+const hasUnread = ref(false); // Состояние для подсветки кнопки
 
 const updateTimer = () => {
   if (chat.isGenerating && chat.generationStartTime > 0) {
@@ -56,6 +58,11 @@ const checkScrollBtnState = () => {
   const distanceToBottom = scrollHeight - scrollTop - clientHeight;
   isUserReadingHistory.value = distanceToBottom > 100;
   showScrollDownBtn.value = isUserReadingHistory.value;
+
+  // ДОБАВЛЕНО: Сбрасываем подсветку, если докрутили до самого низа
+  if (!isUserReadingHistory.value) {
+    hasUnread.value = false;
+  }
 };
 
 // 1. НАДЕЖНОЕ СОХРАНЕНИЕ
@@ -98,6 +105,7 @@ const forceScrollToBottom = () => {
 const scrollToBottom = () => {
   forceScrollToBottom();
   showScrollDownBtn.value = false;
+  hasUnread.value = false; // ДОБАВЛЕНО: Сброс при клике на кнопку
 };
 
 // 3. ВОССТАНОВЛЕНИЕ КОНКРЕТНОЙ ПОЗИЦИИ (ХАК ДЛЯ VUE-VIRTUAL)
@@ -153,8 +161,13 @@ watch(() => chat.messages, async (newMsgs, oldMsgs) => {
   } else {
     // Обычное добавление нового сообщения
     const isNewMessage = newMsgs.length > (oldMsgs?.length || 0);
-    if (isNewMessage && !isUserReadingHistory.value) {
-      forceScrollToBottom();
+    if (isNewMessage) { // Изменено: всегда проверяем isNewMessage
+      if (!isUserReadingHistory.value) {
+        forceScrollToBottom();
+      } else {
+        // ДОБАВЛЕНО: Если юзер читает историю - зажигаем подсветку кнопки
+        hasUnread.value = true;
+      }
     }
   }
 }, { flush: 'post' });
@@ -171,15 +184,57 @@ watch(() => chat.isGenerating, async (isGen) => {
   }
 });
 
+// НОВОЕ: Для динамического позиционирования кнопки
+const dynamicRightPosition = ref('24px'); // Дефолтное значение
+
+const updateButtonPosition = () => {
+  if (wrapperRef.value) { // Используем wrapperRef для получения ширины контейнера
+    const wrapperWidth = wrapperRef.value.clientWidth;
+    const contentMaxWidth = 840; // Максимальная ширина контента сообщений
+    const desiredPadding = 24; // Желаемый отступ от края контента
+
+    let newRight = desiredPadding; // По умолчанию: 24px от правого края обертки
+
+    // Если ширина контейнера больше максимальной ширины контента,
+    // это означает, что контент центрирован, и есть пустые отступы по бокам.
+    if (wrapperWidth > contentMaxWidth) {
+      // Вычисляем расстояние от правого края контейнера до правого края центрированного контента
+      const spaceFromWrapperRightToContentRight = (wrapperWidth - contentMaxWidth) / 2;
+      // Позиция кнопки будет: это расстояние + желаемый отступ от края контента
+      newRight = spaceFromWrapperRightToContentRight + desiredPadding;
+    }
+    dynamicRightPosition.value = `${newRight}px`;
+  }
+};
+
+let resizeObserver: ResizeObserver | null = null;
+
+onMounted(() => {
+  // При монтировании устанавливаем ResizeObserver на обертку для отслеживания изменений размера
+  if (wrapperRef.value) {
+    resizeObserver = new ResizeObserver(updateButtonPosition);
+    resizeObserver.observe(wrapperRef.value);
+  }
+  updateButtonPosition(); // Первоначальный расчет позиции
+
+  // ... существующие слушатели, если есть ...
+});
+
 onUnmounted(() => {
   cancelAnimationFrame(timerFrame);
   if (scrollSaveTimer) clearTimeout(scrollSaveTimer);
   if (ignoreScrollTimer) clearTimeout(ignoreScrollTimer);
+
+  // Отключаем ResizeObserver при размонтировании
+  if (resizeObserver) {
+    resizeObserver.disconnect();
+    resizeObserver = null;
+  }
 });
 </script>
 
 <template>
-  <div class="chat-container-wrapper">
+  <div class="chat-container-wrapper" ref="wrapperRef"> <!-- ДОБАВЛЕНО ref="wrapperRef" -->
     <!-- Основной скролл-контейнер -->
     <div
         class="chat-window"
@@ -209,11 +264,11 @@ onUnmounted(() => {
             :ref="measureElement"
             class="virtual-row-item"
             :style="{
-            position: 'absolute',
-            top: `${virtualRow.start}px`,
-            left: 0,
-            width: '100%'
-          }"
+              position: 'absolute',
+              top: `${virtualRow.start}px`,
+              left: 0,
+              width: '100%'
+            }"
         >
           <ChatMessage
               :message="chat.messages[virtualRow.index]"
@@ -241,11 +296,16 @@ onUnmounted(() => {
       <button
           v-if="showScrollDownBtn"
           class="scroll-down-btn"
+          :class="{ 'has-unread': hasUnread }"
           @click="scrollToBottom"
+          :style="{ right: dynamicRightPosition }"
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
           <path d="M7 13l5 5 5-5M7 6l5 5 5-5"/>
         </svg>
+
+        <!-- Красная/акцентная точка при новом сообщении -->
+        <span v-if="hasUnread" class="unread-dot"></span>
       </button>
     </Transition>
   </div>
@@ -285,7 +345,7 @@ onUnmounted(() => {
 .scroll-down-btn {
   position: absolute;
   bottom: 24px;
-  right: 24px;
+  /* УДАЛЕНО: right: 24px; -- теперь задается динамически инлайн-стилем */
   width: 42px;
   height: 42px;
   border-radius: 50%;
@@ -309,6 +369,30 @@ onUnmounted(() => {
 
 .scroll-down-btn:active {
   transform: translateY(0);
+}
+
+/* ДОБАВЛЕНО: Стили активной подсветки */
+.scroll-down-btn.has-unread {
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+  animation: pulse-unread 2s infinite;
+}
+
+.unread-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 12px;
+  height: 12px;
+  background-color: var(--accent-color);
+  border-radius: 50%;
+  border: 2px solid #212121;
+}
+
+@keyframes pulse-unread {
+  0% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.4); }
+  70% { box-shadow: 0 0 0 10px rgba(var(--accent-rgb), 0); }
+  100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0); }
 }
 
 /* Анимация появления кнопки */
