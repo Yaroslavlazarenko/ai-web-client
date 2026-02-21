@@ -4,7 +4,6 @@ import { ref, shallowRef, watch, computed, toRaw } from 'vue';
 import type { ChatSession, Attachment, Message } from '../types/chat';
 import * as db from '../utils/db';
 
-const LEGACY_DB_KEY = 'gemini_chat_sessions';
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 
 export const useSessionStore = defineStore('sessions', () => {
@@ -20,7 +19,7 @@ export const useSessionStore = defineStore('sessions', () => {
     // Хранилище таймеров для независимого дебаунса автосохранения
     const saveTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
 
-    // === ИСПРАВЛЕНИЕ: ПРИНУДИТЕЛЬНОЕ СОХРАНЕНИЕ СЕССИИ ===
+    // === ПРИНУДИТЕЛЬНОЕ СОХРАНЕНИЕ СЕССИИ ===
     function forceSaveCurrentSession() {
         const id = currentSessionId.value;
         if (!id) return;
@@ -44,7 +43,7 @@ export const useSessionStore = defineStore('sessions', () => {
         });
     });
 
-    // --- АСИНХРОННАЯ ИНИЦИАЛИЗАЦИЯ И МИГРАЦИЯ ---
+    // --- АСИНХРОННАЯ ИНИЦИАЛИЗАЦИЯ ---
     async function initDB() {
         await db.requestPersistentStorage();
 
@@ -52,27 +51,14 @@ export const useSessionStore = defineStore('sessions', () => {
         const loadedSessions: ChatSession[] = [];
 
         for (const item of allData) {
+            // Валидируем, что это объект сессии
             if (item && typeof item === 'object' && item.id && item.title) {
-                // Если внутри item есть массив messages — это СТАРЫЙ формат. Делаем миграцию!
-                if (Array.isArray(item.messages)) {
-                    const { messages, ...meta } = item;
-                    loadedSessions.push(meta);
-
-                    // Переносим сообщения поштучно в новое хранилище
-                    for (const msg of messages) {
-                        msg.sessionId = meta.id; // Добавляем связь
-                        await db.putMessage(msg);
-                    }
-
-                    // Обновляем саму сессию без массива сообщений
-                    await db.set(`session_${meta.id}`, meta);
-                    // Удаляем старый массив из базы
-                    await db.remove(`messages_${meta.id}`);
+                // На всякий случай жестко удаляем старый массив messages,
+                // если он чудом остался в кэше старых клиентов, чтобы не засорять RAM
+                if ('messages' in item) {
+                    delete item.messages;
                 }
-                // Иначе это новый формат (просто сессия)
-                else {
-                    loadedSessions.push(item);
-                }
+                loadedSessions.push(item);
             }
         }
 
@@ -124,7 +110,6 @@ export const useSessionStore = defineStore('sessions', () => {
 
     // --- Действия ---
     function createSession(initialModel: string, systemInstruction: string): string {
-        // ИСПРАВЛЕНИЕ: Сохраняем старый чат перед созданием нового
         forceSaveCurrentSession();
 
         const newSession: ChatSession = {
@@ -152,7 +137,6 @@ export const useSessionStore = defineStore('sessions', () => {
     async function switchSession(id: string) {
         if (currentSessionId.value === id) return;
 
-        // ИСПРАВЛЕНИЕ: Жестко сохраняем все сообщения старого чата перед переключением
         forceSaveCurrentSession();
 
         currentSessionId.value = id;
@@ -227,12 +211,15 @@ export const useSessionStore = defineStore('sessions', () => {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session && sessionId === currentSessionId.value) {
             session.messageCount = currentMessages.value.length;
+
+            // Быстрый подсчет размера (длина строк)
             let size = 0;
             currentMessages.value.forEach((m: Message) => {
                 size += (m.text?.length || 0);
                 m.attachments?.forEach((a: Attachment) => size += (a.content?.length || 0));
             });
             session.sizeBytes = size;
+
             db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(console.error);
         }
     }

@@ -29,15 +29,15 @@ const formatBytes = (bytes: number, decimals = 2) => {
 const lsUsage = ref({ used: 0, total: 5 * 1024 * 1024, percent: 0 });
 const dbUsage = ref({ used: 0, total: 0, percent: 0 });
 
-const encoder = new TextEncoder();
-
 const updateStorageStats = async () => {
   let lsBytes = 0;
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
     if (key) {
-      // Быстрый подсчет байтов без создания объектов
-      lsBytes += encoder.encode(key).length + encoder.encode(localStorage.getItem(key) || '').length;
+      const val = localStorage.getItem(key) || '';
+      // Строки в JS (UTF-16) занимают по 2 байта на символ.
+      // Это не создает мусора для Garbage Collector'a
+      lsBytes += (key.length + val.length) * 2;
     }
   }
   lsUsage.value.used = lsBytes;
