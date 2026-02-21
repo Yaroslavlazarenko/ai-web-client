@@ -26,14 +26,19 @@ onMounted(async () => {
 });
 
 const onKeydown = (e: KeyboardEvent) => {
-  if (e.key === 'Escape') emit('cancel');
+  if (e.key === 'Escape'){
+    e.stopPropagation();
+    emit('cancel');
+  }
 
   if (e.key === 'Enter') {
     if (e.altKey) {
       e.preventDefault();
+      e.stopPropagation();
       emit('save'); // Теперь текст передавать не нужно, он уже в родителе
     } else if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
+      e.stopPropagation();
       emit('saveRegenerate');
     }
   }
