@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, nextTick, computed } from 'vue';
+import {ref, watch, nextTick, computed, onUnmounted} from 'vue';
 import { useChatStore } from '../../stores/chat';
 import ChatMessage from './message/ChatMessage.vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
@@ -10,6 +10,19 @@ const containerRef = ref<HTMLDivElement | null>(null);
 // Состояние кнопки скролла
 const showScrollDownBtn = ref(false);
 const isUserReadingHistory = ref(false);
+
+const liveTimerMs = ref(0);
+let timerFrame: number;
+
+const updateTimer = () => {
+  if (chat.isGenerating && chat.generationStartTime > 0) {
+    liveTimerMs.value = Date.now() - chat.generationStartTime;
+    timerFrame = requestAnimationFrame(updateTimer);
+  } else {
+    liveTimerMs.value = 0;
+  }
+};
+
 
 // --- ВИРТУАЛИЗАЦИЯ ---
 const virtualizerOptions = computed(() => ({
@@ -75,9 +88,14 @@ watch(() => chat.messages.length, async (newLen, oldLen) => {
 
 // 2. Автоскролл при генерации
 watch(() => chat.isGenerating, async (isGen) => {
-  if (isGen && !isUserReadingHistory.value) {
-    await nextTick();
-    forceScrollToBottom();
+  if (isGen) {
+    timerFrame = requestAnimationFrame(updateTimer); // Запуск таймера
+    if (!isUserReadingHistory.value) {
+      await nextTick();
+      forceScrollToBottom();
+    }
+  } else {
+    cancelAnimationFrame(timerFrame); // Остановка таймера
   }
 });
 
@@ -85,6 +103,10 @@ watch(() => chat.isGenerating, async (isGen) => {
 watch(() => chat.currentSessionId, async () => {
   await nextTick();
   forceScrollToBottom();
+});
+
+onUnmounted(() => {
+  cancelAnimationFrame(timerFrame);
 });
 </script>
 
@@ -138,7 +160,7 @@ watch(() => chat.currentSessionId, async () => {
         <div class="loading-content">
           <div class="typing-dots"><span></span><span></span><span></span></div>
           <span class="loading-text">Gemini is typing...</span>
-          <span class="live-timer">{{ (chat.generationElapsedTime / 1000).toFixed(1) }}s</span>
+          <span class="live-timer">{{ (liveTimerMs / 1000).toFixed(1) }}s</span>
         </div>
       </div>
 

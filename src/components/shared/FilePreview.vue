@@ -44,20 +44,16 @@ const formattedSize = computed(() => {
 // --- ИСПРАВЛЕНИЕ 1: Оптимизация Base64 ---
 const objectUrl = ref('');
 
-onMounted(() => {
+onMounted(async () => {
   if (props.file.type === 'image') {
     if (props.file.url) {
       objectUrl.value = props.file.url;
     } else if (props.file.content && props.file.mimeType) {
       try {
-        // Конвертируем Base64 в бинарный Blob ОДИН раз
-        const bstr = atob(props.file.content);
-        let n = bstr.length;
-        const u8arr = new Uint8Array(n);
-        while (n--) {
-          u8arr[n] = bstr.charCodeAt(n);
-        }
-        const blob = new Blob([u8arr], { type: props.file.mimeType });
+        // Используем нативный асинхронный fetch браузера для мгновенного декодирования
+        const dataUrl = `data:${props.file.mimeType};base64,${props.file.content}`;
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
         objectUrl.value = URL.createObjectURL(blob);
       } catch (e) {
         console.error("Failed to decode image", e);

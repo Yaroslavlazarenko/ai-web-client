@@ -1,18 +1,17 @@
 import { defineStore } from 'pinia';
-import { ref, computed, watch, toRaw } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useAuthStore } from './auth';
 import { useConfigStore } from './config';
 import { useSessionStore } from './sessions';
 import { generateResponse, countTokens } from '../api/gemini';
 import type { Message, Attachment } from '../types/chat';
 import { renderMarkdown } from "../utils/markdown";
-import * as db from '../utils/db'; // Импортируем IndexedDB для фоновых сохранений
+import * as db from '../utils/db';
 
-// Описываем состояние генерации для конкретного чата
+// Описываем состояние генерации для конкретного чата (ИСПРАВЛЕНО: убрали elapsedTime)
 interface GenerationState {
     runId: string;
     startTime: number;
-    elapsedTime: number;
 }
 
 export const useChatStore = defineStore('chat', () => {
@@ -27,7 +26,6 @@ export const useChatStore = defineStore('chat', () => {
 
     // СЛОВАРЬ АКТИВНЫХ ГЕНЕРАЦИЙ: { [sessionId]: GenerationState }
     const activeGenerations = ref<Record<string, GenerationState>>({});
-    let globalTimer: ReturnType<typeof setInterval> | null = null;
 
     // --- Геттеры ---
     const currentSession = computed(() => sessionStore.currentSession);
@@ -41,38 +39,19 @@ export const useChatStore = defineStore('chat', () => {
         return !!activeGenerations.value[sessionStore.currentSessionId];
     });
 
-    // Время генерации текущего открытого чата
-    const generationElapsedTime = computed(() => {
+    // Время начала генерации (ИСПРАВЛЕНО: теперь отдаем только точку старта)
+    const generationStartTime = computed(() => {
         if (!sessionStore.currentSessionId) return 0;
-        return activeGenerations.value[sessionStore.currentSessionId]?.elapsedTime || 0;
+        return activeGenerations.value[sessionStore.currentSessionId]?.startTime || 0;
     });
 
     function isSessionGenerating(sessionId: string): boolean {
         return !!activeGenerations.value[sessionId];
     }
 
-    // --- Управление таймерами ---
-    function _startGlobalTimer() {
-        if (!globalTimer) {
-            globalTimer = setInterval(() => {
-                const now = Date.now();
-                for (const sessionId in activeGenerations.value) {
-                    activeGenerations.value[sessionId].elapsedTime = now - activeGenerations.value[sessionId].startTime;
-                }
-            }, 100);
-        }
-    }
-
-    function _stopGlobalTimerIfEmpty() {
-        if (Object.keys(activeGenerations.value).length === 0 && globalTimer) {
-            clearInterval(globalTimer);
-            globalTimer = null;
-        }
-    }
-
     // --- Логика токенов ---
 
-    // Обновление токенов ВСЕЙ истории (Оставляем запрос к API, т.к. это происходит редко)
+    // Обновление токенов ВСЕЙ истории
     async function updateSessionTokens(force = false) {
         if (!currentSession.value || !auth.apiKey || !config.selectedModelId) {
             totalSessionTokens.value = 0; return;
@@ -146,7 +125,7 @@ export const useChatStore = defineStore('chat', () => {
         // Создаем сообщение со ссылкой на сессию
         const newMsg: Message = {
             id: crypto.randomUUID(),
-            sessionId: session.id, // <--- ВАЖНО
+            sessionId: session.id,
             role: 'user',
             text,
             attachments: cleanAttachments,
@@ -172,17 +151,16 @@ export const useChatStore = defineStore('chat', () => {
 
         const currentRunId = crypto.randomUUID();
 
+        // ИСПРАВЛЕНО: удален запуск глобального таймера
         activeGenerations.value[targetSessionId] = {
             runId: currentRunId,
-            startTime: Date.now(),
-            elapsedTime: 0
+            startTime: Date.now()
         };
-        _startGlobalTimer();
 
         // Захватываем историю для отправки в API
         const messagesForGeneration = sessionStore.currentSessionId === targetSessionId
             ? [...sessionStore.currentMessages]
-            : await db.getMessagesBySession(targetSessionId); // <--- Берем из нового индекса
+            : await db.getMessagesBySession(targetSessionId);
 
         await new Promise(resolve => setTimeout(resolve, 10));
 
@@ -198,7 +176,7 @@ export const useChatStore = defineStore('chat', () => {
 
             const newMsg: Message = {
                 id: crypto.randomUUID(),
-                sessionId: targetSessionId, // <--- ВАЖНО
+                sessionId: targetSessionId,
                 role: 'model',
                 text: result.text, thought: result.thought, thoughtSignature: result.thoughtSignature,
                 html: renderMarkdown(result.text),
@@ -212,7 +190,7 @@ export const useChatStore = defineStore('chat', () => {
                 sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg];
             }
 
-            // СОХРАНЯЕМ В БД ТОЛЬКО ЭТОТ ОТВЕТ (работает железно даже в фоне)
+            // СОХРАНЯЕМ В БД ТОЛЬКО ЭТОТ ОТВЕТ
             await db.putMessage(newMsg);
 
             sessionStore.touchSession(targetSessionId);
@@ -231,7 +209,7 @@ export const useChatStore = defineStore('chat', () => {
 
             const errMsg: Message = {
                 id: crypto.randomUUID(),
-                sessionId: targetSessionId, // <--- ДОБАВЛЕНО
+                sessionId: targetSessionId,
                 role: 'error',
                 text: `⚠️ Error: ${error.message}`,
                 timestamp: Date.now()
@@ -241,14 +219,12 @@ export const useChatStore = defineStore('chat', () => {
                 sessionStore.currentMessages = [...sessionStore.currentMessages, errMsg];
             }
 
-            // <--- ИСПРАВЛЕНО: Просто сохраняем сообщение об ошибке, как и обычный ответ
             await db.putMessage(errMsg);
 
             sessionStore.touchSession(targetSessionId);
         } finally {
             if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
                 delete activeGenerations.value[targetSessionId];
-                _stopGlobalTimerIfEmpty();
             }
         }
     }
@@ -257,7 +233,6 @@ export const useChatStore = defineStore('chat', () => {
         const targetId = sessionStore.currentSessionId;
         if (targetId && activeGenerations.value[targetId]) {
             delete activeGenerations.value[targetId];
-            _stopGlobalTimerIfEmpty();
         }
     }
 
@@ -347,7 +322,7 @@ export const useChatStore = defineStore('chat', () => {
         }
     }
 
-    async function clearChat() { // <--- ДОБАВЛЕН async
+    async function clearChat() {
         if (currentSession.value) {
             const id = currentSession.value.id;
             sessionStore.currentMessages = [];
@@ -356,11 +331,11 @@ export const useChatStore = defineStore('chat', () => {
             sessionStore.updateSessionTokenCount(id, 0);
             sessionStore.touchSession(id);
 
-            await db.deleteMessagesBySession(id); // <--- ДОБАВЛЕНО: сносим сообщения из БД
+            await db.deleteMessagesBySession(id);
         }
     }
 
-    async function deleteAttachment(messageId: string, attachmentId: string) { // <--- ДОБАВЛЕН async
+    async function deleteAttachment(messageId: string, attachmentId: string) {
         const newMsgs = [...sessionStore.currentMessages];
         const msg = newMsgs.find(m => m.id === messageId);
 
@@ -368,7 +343,7 @@ export const useChatStore = defineStore('chat', () => {
             msg.attachments = msg.attachments.filter(a => a.id !== attachmentId);
             sessionStore.currentMessages = newMsgs;
 
-            await db.putMessage(msg); // <--- ДОБАВЛЕНО: сохраняем изменение в БД
+            await db.putMessage(msg);
 
             sessionStore.touchSession(currentSession.value!.id);
             updateSessionTokens();
@@ -408,13 +383,13 @@ export const useChatStore = defineStore('chat', () => {
             messageId: messageId
         };
 
-        db.getMessagesBySession(oldSessionId).then(oldMessages => { // <--- ИСПРАВЛЕНО
+        db.getMessagesBySession(oldSessionId).then(oldMessages => {
             if (oldMessages) {
                 const oldMsg = oldMessages.find(m => m.id === messageId);
                 if (oldMsg) {
                     if (!oldMsg.branchedTo) oldMsg.branchedTo = [];
                     oldMsg.branchedTo.push(newSessionId);
-                    db.putMessage(oldMsg); // <--- ИСПРАВЛЕНО
+                    db.putMessage(oldMsg);
                 }
             }
         });
@@ -452,7 +427,7 @@ export const useChatStore = defineStore('chat', () => {
         currentSessionId: computed(() => sessionStore.currentSessionId),
 
         promptTokens, messages, currentSession, isGenerating, totalSessionTokens,
-        generationElapsedTime,
+        generationStartTime, // ИСПРАВЛЕНО (Экспортируем startTime вместо elapsedTime)
 
         sendMessage, stopGeneration, retry, retryLastMessage,
         updatePromptTokens, updateSessionTokens,
