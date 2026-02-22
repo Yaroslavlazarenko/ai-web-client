@@ -85,17 +85,17 @@ function getClient(apiKey: string, baseUrl: string): GoogleGenAI {
 }
 
 // Обновляем интерфейс возвращаемого значения
-export async function generateResponse(
+export async function* generateResponseStream(
     apiKey: string,
     baseUrl: string,
     history: Message[],
     modelName: string,
     systemInstruction?: string
-): Promise<{
+): AsyncGenerator<{
     text: string;
     thought?: string;
     thoughtSignature?: string;
-    usage?: { promptTokens: number; responseTokens: number; totalTokens: number } // <-- Новое поле
+    usage?: { promptTokens: number; responseTokens: number; totalTokens: number }
 }> {
     const ai = getClient(apiKey, baseUrl);
 
@@ -126,7 +126,7 @@ export async function generateResponse(
         });
 
     try {
-        const response = await ai.models.generateContent({
+        const responseStream = await ai.models.generateContentStream({
             model: modelName,
             contents: contents,
             config: {
@@ -135,43 +135,45 @@ export async function generateResponse(
             }
         });
 
-        console.log(response);
+        // Итерируемся по чанкам по мере их поступления
+        for await (const chunk of responseStream) {
+            let textOutput = '';
+            let thoughtOutput = '';
+            let signatureOutput = '';
 
-        const candidate = response.candidates?.[0];
-        let textOutput = '';
-        let thoughtOutput = '';
-        let signatureOutput = '';
+            const candidate = chunk.candidates?.[0];
 
-        candidate?.content?.parts?.forEach(part => {
-            if ('thought' in part && part.thought) {
-                thoughtOutput += part.text;
-            }
-            if ('text' in part && !part.thought) {
-                textOutput += part.text;
-            }
-            if ('thoughtSignature' in part) {
-                signatureOutput = part.thoughtSignature as string;
-            }
-        });
+            candidate?.content?.parts?.forEach(part => {
+                if ('thought' in part && part.thought) {
+                    thoughtOutput += part.text;
+                }
+                if ('text' in part && !part.thought) {
+                    textOutput += part.text;
+                }
+                if ('thoughtSignature' in part) {
+                    signatureOutput = part.thoughtSignature as string;
+                }
+            });
 
-        // ИЗВЛЕКАЕМ СТАТИСТИКУ ИЗ ОТВЕТА
-        let usage = undefined;
-        if (response.usageMetadata) {
-            usage = {
-                promptTokens: response.usageMetadata.promptTokenCount || 0,
-                responseTokens: response.usageMetadata.candidatesTokenCount || 0,
-                totalTokens: response.usageMetadata.totalTokenCount || 0
+            // ИЗВЛЕКАЕМ СТАТИСТИКУ ИЗ ОТВЕТА (обычно приходит в последнем чанке)
+            let usage = undefined;
+            if (chunk.usageMetadata) {
+                usage = {
+                    promptTokens: chunk.usageMetadata.promptTokenCount || 0,
+                    responseTokens: chunk.usageMetadata.candidatesTokenCount || 0,
+                    totalTokens: chunk.usageMetadata.totalTokenCount || 0
+                };
+            }
+
+            yield {
+                text: textOutput,
+                thought: thoughtOutput,
+                thoughtSignature: signatureOutput,
+                usage
             };
         }
-
-        return {
-            text: textOutput,
-            thought: thoughtOutput,
-            thoughtSignature: signatureOutput,
-            usage // <-- Возвращаем
-        };
     } catch (error: any) {
-        console.error("Gemini API Error:", error);
+        console.error("Gemini API Stream Error:", error);
         throw error;
     }
 }
