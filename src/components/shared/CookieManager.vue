@@ -273,7 +273,7 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
                 <!-- Internal Error -->
                 <div class="stat-badge internal-error" :class="{ 'is-zero': !cookie.stats?.tech_error }" title="Internal Error (Timeout/Disconnect)">
                     <div class="icon-key">
-                      <CircleX :size="20" :stroke-width="3" />
+                      <CircleX :size="17" :stroke-width="3" />
                     </div>
                   <span>{{ cookie.stats?.tech_error || 0 }}</span>
                 </div>
