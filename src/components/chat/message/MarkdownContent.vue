@@ -9,8 +9,8 @@ const props = defineProps<{
 }>();
 
 /**
- * Обработка кликов внутри отрендеренного HTML.
- * Позволяет копировать блоки кода и LaTeX формулы.
+ * Обработка кликов (через mousedown для мгновенного отклика) внутри отрендеренного HTML.
+ * Позволяет копировать блоки кода и LaTeX формулы без сброса DOM-дерева.
  */
 const handleContentClick = (event: MouseEvent) => {
   const target = event.target as HTMLElement;
@@ -18,6 +18,9 @@ const handleContentClick = (event: MouseEvent) => {
   // 1. Проверка клика по кнопке "Copy" в блоке кода
   const btn = target.closest('.copy-btn') as HTMLElement;
   if (btn) {
+    // Замораживаем чат на 1.5 сек, чтобы Vue не перерисовал кнопку и анимация сработала
+    window.dispatchEvent(new CustomEvent('pause-typewriter', { detail: 1500 }));
+
     const code = btn.getAttribute('data-clipboard-code');
     if (code) copyToClipboard(decodeURIComponent(code), btn);
     return;
@@ -26,6 +29,8 @@ const handleContentClick = (event: MouseEvent) => {
   // 2. Проверка клика по интерактивной LaTeX формуле
   const math = target.closest('.copyable-math') as HTMLElement;
   if (math) {
+    window.dispatchEvent(new CustomEvent('pause-typewriter', { detail: 1000 }));
+
     const code = math.getAttribute('data-clipboard-code');
     if (code) copyToClipboard(decodeURIComponent(code), math, true);
   }
@@ -107,10 +112,10 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 </script>
 
 <template>
-  <div class="content-body" @click="handleContentClick" @copy="handleCopy">
+  <!-- ИСПОЛЬЗУЕМ @mousedown вместо @click для обхода ререндера -->
+  <div class="content-body" @mousedown="handleContentClick" @copy="handleCopy">
     <ThoughtBlock v-if="thoughtHtml" :thought-html="thoughtHtml" />
 
-    <!-- ДОБАВЛЕН КЛАСС :class="{ 'is-typing': !html && role === 'model' }" (или передадим через props) -->
     <div v-if="role === 'model'" class="markdown-body" v-html="html"></div>
     <div v-else class="user-text">{{ text }}</div>
   </div>
@@ -210,7 +215,6 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
   background: transparent !important;
 }
 
-
 /* --- КНОПКА КОПИРОВАНИЯ КОДА И ФОРМУЛ --- */
 :deep(.copy-btn) {
   margin-left: auto; /* Жестко отталкиваем кнопку вправо */
@@ -270,7 +274,6 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 :deep(.copy-btn.copied .copy-success) {
   display: flex;
 }
-
 
 /* --- LATEX (МАТЕМАТИКА) --- */
 /* Блочные формулы ($$ ... $$) */

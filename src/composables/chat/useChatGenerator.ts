@@ -7,10 +7,19 @@ import { renderMarkdown } from '../../utils/markdown';
 import * as db from '../../utils/db';
 import type { Message, Attachment } from '../../types/chat';
 
+// --- УМНАЯ ПАУЗА ДЛЯ КНОПОК КОПИРОВАНИЯ ---
+let pauseUntil = 0;
+if (typeof window !== 'undefined') {
+    window.addEventListener('pause-typewriter', (e: Event) => {
+        const customEvent = e as CustomEvent;
+        pauseUntil = Date.now() + (customEvent.detail || 1500);
+    });
+}
+
 interface GenerationState {
     runId: string;
     startTime: number;
-    generatingMessage: Message; // <--- ДОБАВЛЕНО: Ссылка на печатающееся сообщение
+    generatingMessage: Message;
 }
 
 export function useChatGenerator(
@@ -26,7 +35,7 @@ export function useChatGenerator(
 
     const activeGenerations = ref<Record<string, GenerationState>>({});
 
-    // --- НОВОЕ: Умное восстановление сообщения при возврате в чат ---
+    // Умное восстановление сообщения при возврате в чат
     watch(() => sessionStore.currentMessages, (newMsgs) => {
         const currentId = sessionStore.currentSessionId;
         if (!currentId) return;
@@ -35,9 +44,7 @@ export function useChatGenerator(
         if (genState) {
             const hasMsg = newMsgs.some(m => m.id === genState.generatingMessage.id);
             if (!hasMsg) {
-                // Если мы переключились на чат из БД, а ответ еще генерируется в фоне,
-                // ответа из базы не придет (он еще не сохранен).
-                // Поэтому мы вручную возвращаем реактивное сообщение обратно в UI!
+                // Возвращаем реактивное сообщение обратно в UI
                 sessionStore.currentMessages = [...newMsgs, genState.generatingMessage];
             }
         }
@@ -81,7 +88,7 @@ export function useChatGenerator(
         activeGenerations.value[targetSessionId] = {
             runId: currentRunId,
             startTime: Date.now(),
-            generatingMessage: newMsg // <--- Сохраняем ссылку здесь
+            generatingMessage: newMsg
         };
 
         const messagesForGeneration = sessionStore.currentSessionId === targetSessionId
@@ -102,10 +109,23 @@ export function useChatGenerator(
         let animationFrameId: number = 0;
 
         const typewriterLoop = () => {
+            // --- УМНАЯ ПАУЗА ПРИ ВЫДЕЛЕНИИ ТЕКСТА И КОПИРОВАНИИ ---
+            const selection = window.getSelection();
+            const hasSelection = selection && selection.toString().trim().length > 0;
+            const isForcedPause = Date.now() < pauseUntil;
+
+            // Если юзер выделяет текст или нажал Copy, мы крутим цикл вхолостую.
+            // DOM не обновляется, но targetText в фоне продолжает наполняться.
+            if (hasSelection || isForcedPause) {
+                animationFrameId = requestAnimationFrame(typewriterLoop);
+                return;
+            }
+
             let changed = false;
 
             if (newMsg.text.length < targetText.length) {
                 const diff = targetText.length - newMsg.text.length;
+                // Когда снимаем с паузы, он ускорится и быстро выведет всё накопившееся
                 const charsToAdd = Math.max(1, Math.ceil(diff / 4));
                 newMsg.text += targetText.substring(newMsg.text.length, newMsg.text.length + charsToAdd);
                 newMsg.html = renderMarkdown(newMsg.text);
