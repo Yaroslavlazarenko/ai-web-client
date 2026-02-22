@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { useAuthStore } from '../../stores/auth';
+import { Bot, Clock, KeyRound, CircleX, Circle, Check } from 'lucide-vue-next';
 
 const API_BASE = import.meta.env.VITE_PROXY_API_BASE_URL;
 
@@ -163,7 +164,7 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
       <div class="form-grid">
         <div class="input-group">
           <label>Account Name</label>
-          <input v-model="formName" placeholder="e.g. main-proxy-1" />
+          <input v-model="formName" placeholder="e.g. account@gmail.com" />
         </div>
         <div class="input-group">
           <label>PAPISID</label>
@@ -239,49 +240,42 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
               <div class="stats-grid">
                 <!-- Success -->
                 <div class="stat-badge success" :class="{ 'is-zero': !cookie.stats?.success }" title="Success (200 OK)">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
-                    <polyline points="20 6 9 17 4 12"></polyline>
-                  </svg>
+                  <div class="icon-check">
+                    <Check :size="17" :stroke-width="3" />
+                  </div>
                   <span>{{ cookie.stats?.success || 0 }}</span>
                 </div>
 
                 <!-- Rate Limit -->
                 <div class="stat-badge rate-limit" :class="{ 'is-zero': !cookie.stats?.rate_limit }" title="Rate Limit (429) - Waiting">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <polyline points="12 6 12 12 16 14"></polyline>
-                  </svg>
+                  <div class="icon-clock">
+                    <Clock :size="17" :stroke-width="3" />
+                  </div>
                   <span>{{ cookie.stats?.rate_limit || 0 }}</span>
                 </div>
 
                 <!-- Gemini Error -->
                 <div class="stat-badge gemini-error" :class="{ 'is-zero': !cookie.stats?.gemini_error }" title="Gemini Error (500/503) - Server-side">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
-                    <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
-                    <line x1="6" y1="6" x2="6.01" y2="6"></line>
-                    <line x1="6" y1="18" x2="6.01" y2="18"></line>
-                  </svg>
+                    <div class="icon-bot">
+                      <Bot :size="17" :stroke-width="3" />
+                    </div>
                   <span>{{ cookie.stats?.gemini_error || 0 }}</span>
                 </div>
 
                 <!-- Auth Error -->
                 <div class="stat-badge auth-error" :class="{ 'is-zero': !cookie.stats?.auth_error }" title="Auth Error (401/403) - Action Required!">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                  </svg>
+                    <div class="icon-key">
+                      <KeyRound :size="17" :stroke-width="3" />
+                    </div>
                   <span>{{ cookie.stats?.auth_error || 0 }}</span>
                 </div>
 
                 <!-- Internal Error -->
-                <div class="stat-badge internal-error" :class="{ 'is-zero': !cookie.stats?.error }" title="Internal Error (Timeout/Disconnect)">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <line x1="15" y1="9" x2="9" y2="15"></line>
-                    <line x1="9" y1="9" x2="15" y2="15"></line>
-                  </svg>
-                  <span>{{ cookie.stats?.error || 0 }}</span>
+                <div class="stat-badge internal-error" :class="{ 'is-zero': !cookie.stats?.tech_error }" title="Internal Error (Timeout/Disconnect)">
+                    <div class="icon-key">
+                      <CircleX :size="17" :stroke-width="3" />
+                    </div>
+                  <span>{{ cookie.stats?.tech_error || 0 }}</span>
                 </div>
               </div>
             </td>
@@ -614,9 +608,9 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   cursor: help;
 }
 
-.stat-badge svg {
-  width: 12px;
-  height: 12px;
+svg.lucide {
+  display: block;
+  flex-shrink: 0;
 }
 
 /* Success (Отлично) */

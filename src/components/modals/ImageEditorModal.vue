@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, watch, nextTick } from 'vue';
+import { ref, watch, nextTick, onUnmounted } from 'vue';
 import type { Attachment } from '../../types/chat';
 
 const props = defineProps<{
@@ -53,19 +53,37 @@ const initCanvas = () => {
   img.src = `data:${props.file.mimeType};base64,${props.file.content}`;
 };
 
+// --- ОБРАБОТЧИК КЛАВИШИ ESCAPE ---
+const handleKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && props.isOpen) {
+    e.preventDefault();
+    e.stopPropagation(); // Блокируем передачу события в App.vue
+    emit('close');
+  }
+};
+
 watch(() => props.isOpen, async (open) => {
   if (open) {
     history.value = [];
     mode.value = 'draw';
     cropStart.value = { x: 0, y: 0 };
     cropEnd.value = { x: 0, y: 0 };
+
+    // Подписываемся на события клавиатуры с перехватом
+    window.addEventListener('keydown', handleKeydown, { capture: true });
+
     await nextTick();
     initCanvas();
+  } else {
+    window.removeEventListener('keydown', handleKeydown, { capture: true });
   }
 });
 
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown, { capture: true });
+});
+
 // --- ВСПОМОГАТЕЛЬНАЯ ФУНКЦИЯ ДЛЯ КООРДИНАТ ---
-// Переводит координаты мыши/пальца экрана в реальные координаты внутри Canvas
 const getCoordinates = (e: MouseEvent | TouchEvent) => {
   if (!canvasRef.value) return { x: 0, y: 0 };
   const rect = canvasRef.value.getBoundingClientRect();
@@ -123,7 +141,6 @@ const endAction = () => {
     saveHistoryState();
   } else if (mode.value === 'crop' && isCropping.value) {
     isCropping.value = false;
-    // Оставляем рамку на экране до подтверждения
   }
 };
 
@@ -132,7 +149,6 @@ const applyCrop = () => {
   if (!canvasRef.value || !ctx) return;
   const canvas = canvasRef.value;
 
-  // Вычисляем реальные координаты (учитываем, что могли тянуть справа-налево)
   const startX = Math.min(cropStart.value.x, cropEnd.value.x);
   const startY = Math.min(cropStart.value.y, cropEnd.value.y);
   const width = Math.abs(cropEnd.value.x - cropStart.value.x);
@@ -140,10 +156,9 @@ const applyCrop = () => {
 
   if (width < 10 || height < 10) {
     clearCrop();
-    return; // Защита от случайных микро-кликов
+    return;
   }
 
-  // Создаем временный холст для вырезанного куска
   const tempCanvas = document.createElement('canvas');
   const tempCtx = tempCanvas.getContext('2d');
   tempCanvas.width = width;
@@ -151,7 +166,6 @@ const applyCrop = () => {
 
   tempCtx?.drawImage(canvas, startX, startY, width, height, 0, 0, width, height);
 
-  // Изменяем размер основного холста и вставляем обрезанный кусок
   canvas.width = width;
   canvas.height = height;
   ctx.drawImage(tempCanvas, 0, 0);
@@ -174,8 +188,8 @@ const saveHistoryState = () => {
 
 const undo = () => {
   if (history.value.length > 1) {
-    history.value.pop(); // Удаляем текущее
-    const prevData = history.value[history.value.length - 1]; // Берем предыдущее
+    history.value.pop();
+    const prevData = history.value[history.value.length - 1];
     const img = new Image();
     img.onload = () => {
       const canvas = canvasRef.value!;
@@ -191,7 +205,6 @@ const undo = () => {
 const handleSave = () => {
   if (!canvasRef.value || !props.file) return;
 
-  // Получаем DataURL и отрезаем заголовок 'data:image/png;base64,'
   const dataUrl = canvasRef.value.toDataURL(props.file.mimeType);
   const base64Content = dataUrl.split(',')[1];
 
@@ -262,7 +275,7 @@ const handleSave = () => {
                   @touchend="endAction"
               ></canvas>
 
-              <!-- ВИЗУАЛЬНАЯ РАМКА ОБРЕЗКИ (Поверх Canvas, отрисовывается через CSS) -->
+              <!-- ВИЗУАЛЬНАЯ РАМКА ОБРЕЗКИ -->
               <div
                   v-if="mode === 'crop' && cropStart.x !== cropEnd.x"
                   class="crop-overlay"
@@ -402,7 +415,6 @@ const handleSave = () => {
 }
 .close-btn:hover { color: #fff; }
 
-/* КОНТЕЙНЕР ХОЛСТА */
 .canvas-container {
   flex: 1;
   background: #111;
@@ -416,7 +428,6 @@ const handleSave = () => {
 
 .canvas-wrapper {
   position: relative;
-  /* Изображение масштабируется под экран, но сохраняет свои пропорции */
   max-width: 100%;
   max-height: 100%;
   box-shadow: 0 0 20px rgba(0,0,0,0.5);
@@ -425,18 +436,17 @@ const handleSave = () => {
 .main-canvas {
   display: block;
   max-width: 100%;
-  max-height: 80vh; /* Ограничиваем высоту */
-  touch-action: none; /* Запрещаем скролл экрана при рисовании на мобильных */
+  max-height: 80vh;
+  touch-action: none;
   cursor: crosshair;
 }
 
-/* Рамка обрезки */
 .crop-overlay {
   position: absolute;
   border: 2px dashed #fff;
   background: rgba(255, 255, 255, 0.1);
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6); /* Затемняем всё вокруг */
-  pointer-events: none; /* Чтобы мышь проходила сквозь нее на canvas */
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
 }
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }
