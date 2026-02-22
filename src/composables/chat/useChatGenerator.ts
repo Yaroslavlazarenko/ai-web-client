@@ -1,8 +1,8 @@
-import { ref, computed } from 'vue';
+import {ref, computed, reactive} from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
-import { generateResponse } from '../../api/gemini';
+import { generateResponseStream } from '../../api/gemini';
 import { renderMarkdown } from '../../utils/markdown';
 import * as db from '../../utils/db';
 import type { Message, Attachment } from '../../types/chat';
@@ -53,11 +53,65 @@ export function useChatGenerator(
             ? [...sessionStore.currentMessages]
             : await db.getMessagesBySession(targetSessionId);
 
-        // UI hack для плавности
         await new Promise(resolve => setTimeout(resolve, 10));
 
+        const newMsg = reactive<Message>({
+            id: crypto.randomUUID(),
+            sessionId: targetSessionId,
+            role: 'model',
+            text: '',
+            thought: '',
+            thoughtSignature: '',
+            html: '',
+            thoughtHtml: '',
+            timestamp: Date.now(),
+            generationTime: 0
+        });
+
+        if (sessionStore.currentSessionId === targetSessionId) {
+            sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg as Message];
+        }
+
+        // === ПЕРЕМЕННЫЕ ДЛЯ ЭФФЕКТА ПЕЧАТНОЙ МАШИНКИ ===
+        let targetText = '';
+        let targetThought = '';
+        let isAnimating = false;
+        let animationFrameId: number = 0;
+
+        // Функция плавной анимации (вызывается 60 раз в секунду)
+        const typewriterLoop = () => {
+            let changed = false;
+
+            // Анимация основного текста
+            if (newMsg.text.length < targetText.length) {
+                const diff = targetText.length - newMsg.text.length;
+                // Динамическая скорость: чем больше отстаем, тем быстрее печатаем (эффект резинки)
+                const charsToAdd = Math.max(1, Math.ceil(diff / 4));
+                newMsg.text += targetText.substring(newMsg.text.length, newMsg.text.length + charsToAdd);
+                newMsg.html = renderMarkdown(newMsg.text);
+                changed = true;
+            }
+
+            // Анимация блока размышлений (если есть)
+            const currentThoughtLen = newMsg.thought?.length || 0;
+            if (currentThoughtLen < targetThought.length) {
+                const diff = targetThought.length - currentThoughtLen;
+                const charsToAdd = Math.max(1, Math.ceil(diff / 4));
+                newMsg.thought = (newMsg.thought || '') + targetThought.substring(currentThoughtLen, currentThoughtLen + charsToAdd);
+                newMsg.thoughtHtml = renderMarkdown(newMsg.thought);
+                changed = true;
+            }
+
+            // Если есть что еще печатать — запрашиваем следующий кадр
+            if (newMsg.text.length < targetText.length || currentThoughtLen < targetThought.length) {
+                animationFrameId = requestAnimationFrame(typewriterLoop);
+            } else {
+                isAnimating = false;
+            }
+        };
+
         try {
-            const result = await generateResponse(
+            const stream = generateResponseStream(
                 auth.apiKey,
                 auth.baseUrl,
                 messagesForGeneration,
@@ -65,41 +119,65 @@ export function useChatGenerator(
                 session.systemInstruction || ''
             );
 
-            // Проверка на отмену
-            if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) return;
+            let finalUsage: any = undefined;
 
-            const generationDuration = Date.now() - activeGenerations.value[targetSessionId].startTime;
+            // Читаем поток из сети
+            for await (const chunk of stream) {
+                if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
+                    break;
+                }
 
-            const newMsg: Message = {
-                id: crypto.randomUUID(),
-                sessionId: targetSessionId,
-                role: 'model',
-                text: result.text,
-                thought: result.thought,
-                thoughtSignature: result.thoughtSignature,
-                html: renderMarkdown(result.text),
-                thoughtHtml: result.thought ? renderMarkdown(result.thought) : undefined,
-                timestamp: Date.now(),
-                generationTime: generationDuration
-            };
+                // Складываем пришедшие данные в целевой буфер
+                if (chunk.text) targetText += chunk.text;
+                if (chunk.thought) targetThought += chunk.thought;
+                if (chunk.thoughtSignature) newMsg.thoughtSignature = chunk.thoughtSignature;
+                if (chunk.usage) finalUsage = chunk.usage;
 
-            if (sessionStore.currentSessionId === targetSessionId) {
-                sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg];
-            }
-
-            await db.putMessage(newMsg);
-            sessionStore.touchSession(targetSessionId);
-
-            if (result.usage) {
-                const pureTokens = result.usage.promptTokens + result.usage.responseTokens + 1;
-                callbacks.onTokensUpdate(targetSessionId, pureTokens);
-            } else {
-                if (sessionStore.currentSessionId === targetSessionId) {
-                    callbacks.onTokensRefresh();
+                // Запускаем печатную машинку, если она спит
+                if (!isAnimating) {
+                    isAnimating = true;
+                    typewriterLoop();
                 }
             }
 
+            // Ожидаем завершения анимации, чтобы весь текст успел допечататься перед сохранением
+            while (isAnimating && activeGenerations.value[targetSessionId]?.runId === currentRunId) {
+                await new Promise(resolve => setTimeout(resolve, 50));
+            }
+
+            // === ФИНАЛИЗАЦИЯ (Когда стрим и анимация закончены) ===
+            cancelAnimationFrame(animationFrameId);
+
+            // На всякий случай выравниваем текст с буфером (если была прервана генерация)
+            newMsg.text = targetText;
+            newMsg.html = renderMarkdown(targetText);
+            if (targetThought) {
+                newMsg.thought = targetThought;
+                newMsg.thoughtHtml = renderMarkdown(targetThought);
+            }
+
+            if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
+                const generationDuration = Date.now() - activeGenerations.value[targetSessionId].startTime;
+                newMsg.generationTime = generationDuration;
+
+                await db.putMessage(newMsg);
+                sessionStore.touchSession(targetSessionId);
+
+                if (finalUsage) {
+                    const pureTokens = finalUsage.promptTokens + finalUsage.responseTokens + 1;
+                    callbacks.onTokensUpdate(targetSessionId, pureTokens);
+                } else {
+                    if (sessionStore.currentSessionId === targetSessionId) {
+                        callbacks.onTokensRefresh();
+                    }
+                }
+            } else {
+                await db.putMessage(newMsg);
+                sessionStore.touchSession(targetSessionId);
+            }
+
         } catch (error: any) {
+            cancelAnimationFrame(animationFrameId);
             if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) return;
 
             const errMsg: Message = {

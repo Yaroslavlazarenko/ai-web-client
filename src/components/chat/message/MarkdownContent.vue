@@ -107,12 +107,10 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 </script>
 
 <template>
-  <!-- Добавлен слушатель @copy -->
   <div class="content-body" @click="handleContentClick" @copy="handleCopy">
-    <!-- Блок размышлений модели -->
     <ThoughtBlock v-if="thoughtHtml" :thought-html="thoughtHtml" />
 
-    <!-- Основной ответ (Markdown) или текст пользователя -->
+    <!-- ДОБАВЛЕН КЛАСС :class="{ 'is-typing': !html && role === 'model' }" (или передадим через props) -->
     <div v-if="role === 'model'" class="markdown-body" v-html="html"></div>
     <div v-else class="user-text">{{ text }}</div>
   </div>

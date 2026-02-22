@@ -428,6 +428,20 @@ const goToSession = (sessionId: string) => {
 
 .attachments-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 
+.message-wrapper:last-child:not(:has(.generation-time)) :deep(.markdown-body > *:last-child::after) {
+  content: '▋';
+  display: inline-block;
+  margin-left: 4px;
+  color: var(--accent-color);
+  animation: blink 1s step-end infinite;
+  vertical-align: baseline;
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
 @media print {
   .message-wrapper {
     /* Разрешаем сообщениям свободно разрываться между страницами */
