@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, nextTick, computed, onUnmounted, onMounted } from 'vue';
+import { ref, watch, nextTick, computed, onUnmounted, onMounted, onBeforeUnmount } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import ChatMessage from './message/ChatMessage.vue';
 import { useUIStore } from '../../stores/ui';
@@ -15,6 +15,7 @@ const isUserReadingHistory = ref(false);
 const liveTimerMs = ref(0);
 let timerFrame: number;
 const hasUnread = ref(false);
+const unreadMessageIndex = ref<number | null>(null);
 
 // === УМНАЯ СИСТЕМА ФИКСАЦИИ ===
 const isAutoScrolling = ref(false);
@@ -24,10 +25,9 @@ const isPinningAvatar = ref(false);
 const handleUserInteraction = (e: Event) => {
   if (!e.isTrusted) return; // Игнорируем программные скроллы браузера
 
-  if (chat.isGenerating) {
-    isAutoScrolling.value = false;
-    isPinningAvatar.value = false;
-  }
+  // Жестко отключаем слежение при любом ручном вмешательстве
+  isAutoScrolling.value = false;
+  isPinningAvatar.value = false;
 };
 
 const loopDuringGeneration = () => {
@@ -117,10 +117,22 @@ const handleScroll = () => {
   const { scrollTop, scrollHeight, clientHeight } = containerRef.value;
   const distanceToBottom = scrollHeight - scrollTop - clientHeight;
 
-  // Визуально показываем кнопку, если мы не на самом дне
-  isUserReadingHistory.value = distanceToBottom > 50;
+  // Считаем "низом" нижние 10% экрана (но не менее 50px)
+  const threshold = Math.max(50, clientHeight * 0.1);
+
+  isUserReadingHistory.value = distanceToBottom > threshold;
   showScrollDownBtn.value = isUserReadingHistory.value;
-  if (!isUserReadingHistory.value) hasUnread.value = false;
+
+  if (!isUserReadingHistory.value) {
+    hasUnread.value = false;
+    unreadMessageIndex.value = null; // <--- Очищаем индекс
+  } else {
+    // Если мы читаем историю, железно отключаем автоскролл!
+    // ИСКЛЮЧЕНИЕ: когда мы фиксируем аватарку (сообщение растет вниз)
+    if (!isPinningAvatar.value) {
+      isAutoScrolling.value = false;
+    }
+  }
 
   if (isRestoring.value) return;
 
@@ -150,10 +162,50 @@ const forceScrollToBottom = async () => {
   });
 };
 
-const scrollToBottom = () => {
-  forceScrollToBottom();
+const scrollToBottom = async () => {
+  if (!containerRef.value) return;
+  lockScrollSaving();
+
+  // СЦЕНАРИЙ 1: Идет генерация ответа
+  // Если нейронка печатает, кнопка ВСЕГДА должна везти нас к ней и включать слежение!
+  if (chat.isGenerating) {
+    isAutoScrolling.value = true;
+    isPinningAvatar.value = true; // Включаем умный захват аватарки
+
+    await nextTick();
+    const activeEl = document.querySelector('.active-generation-item') as HTMLElement;
+    if (activeEl) {
+      containerRef.value.scrollTo({
+        top: activeEl.offsetTop - 20, // 20px отступ сверху
+        behavior: 'smooth'
+      });
+    } else {
+      containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
+    }
+  }
+  // СЦЕНАРИЙ 2: Генерации нет, но есть старое непрочитанное сообщение в истории
+  else if (hasUnread.value && unreadMessageIndex.value !== null) {
+    const idx = unreadMessageIndex.value;
+    isAutoScrolling.value = false;
+    isPinningAvatar.value = false;
+    virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'smooth' });
+  }
+  // СЦЕНАРИЙ 3: Просто падаем в самый низ (нет ни генерации, ни непрочитанных)
+  else {
+    isAutoScrolling.value = true;
+    isPinningAvatar.value = false;
+
+    await nextTick();
+    containerRef.value.scrollTo({
+      top: containerRef.value.scrollHeight,
+      behavior: 'smooth'
+    });
+  }
+
+  // В любом случае сбрасываем бейджи и скрываем кнопку
   showScrollDownBtn.value = false;
   hasUnread.value = false;
+  unreadMessageIndex.value = null;
 };
 
 // Вызывается ТОЛЬКО когда появляется новое сообщение (от вас или от ИИ)
@@ -216,8 +268,29 @@ watch(() => chat.messages, async (newMsgs) => {
 
     if (lastMessageId.value !== lastMsg.id) {
       lastMessageId.value = lastMsg.id;
-      // Пришло новое сообщение - запускаем умный захват аватарки
-      startNewMessageScroll();
+
+      if (!isUserReadingHistory.value) {
+        // Мы внизу - скроллим к новому сообщению
+        startNewMessageScroll();
+      } else {
+        // МЫ ЧИТАЕМ ИСТОРИЮ
+        if (!hasUnread.value) {
+          // Если это ПЕРВОЕ непрочитанное сообщение, запоминаем его индекс
+          unreadMessageIndex.value = newMsgs.length - 1;
+        }
+        hasUnread.value = true;
+
+        // 1. Запоминаем точную позицию скролла ДО рендера
+        const savedScroll = containerRef.value ? containerRef.value.scrollTop : 0;
+
+        // 2. Ждем, пока Vue добавит ваше сообщение
+        await nextTick();
+
+        // 3. Жестко возвращаем скролл на место
+        if (containerRef.value) {
+          containerRef.value.scrollTop = savedScroll;
+        }
+      }
     }
   }
 }, { flush: 'post' });
@@ -229,6 +302,9 @@ watch(() => chat.isGenerating, (isGen) => {
     timerFrame = requestAnimationFrame(loopDuringGeneration);
   } else {
     if (timerFrame) cancelAnimationFrame(timerFrame);
+    // Сбрасываем флаги принудительного скролла по завершению генерации
+    isAutoScrolling.value = false;
+    isPinningAvatar.value = false;
   }
 }, { immediate: true });
 
@@ -259,12 +335,32 @@ const updateButtonPosition = () => {
 
 let resizeObserver: ResizeObserver | null = null;
 
-onMounted(() => {
+onMounted(async () => {
   if (wrapperRef.value) {
     resizeObserver = new ResizeObserver(updateButtonPosition);
     resizeObserver.observe(wrapperRef.value);
   }
   updateButtonPosition();
+
+  // === ДОБАВЛЕНО: Восстановление скролла при возврате со страницы куки ===
+  await nextTick();
+  const currentId = chat.currentSessionId;
+
+  if (currentId) {
+    // Синхронизируем локальные переменные, чтобы избежать ложных срабатываний watcher'а
+    lastRenderedSessionId.value = currentId;
+    if (chat.messages.length > 0) {
+      lastMessageId.value = chat.messages[chat.messages.length - 1].id;
+    }
+
+    // Ищем сохраненную позицию в БД сессий
+    const session = chat.sessions.find(s => s.id === currentId);
+    if (session && session.lastScrollTop !== undefined && session.lastScrollTop > 0) {
+      restoreScrollPosition(session.lastScrollTop);
+    } else {
+      forceScrollToBottom();
+    }
+  }
 });
 
 onUnmounted(() => {
@@ -274,6 +370,13 @@ onUnmounted(() => {
   if (resizeObserver) {
     resizeObserver.disconnect();
     resizeObserver = null;
+  }
+});
+
+onBeforeUnmount(() => {
+  // Жестко сохраняем скролл перед переходом на другую страницу (например, в куки)
+  if (chat.currentSessionId && containerRef.value && !isRestoring.value) {
+    chat.saveSessionScroll(chat.currentSessionId, containerRef.value.scrollTop);
   }
 });
 </script>

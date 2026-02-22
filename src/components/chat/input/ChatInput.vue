@@ -77,6 +77,12 @@ const handleSend = () => {
   chat.sendMessage(text.value.trim(), [...attachments.value]);
 
   clearDraft();
+
+  // Убираем фокус с textarea, чтобы браузер не пытался прокрутить к нему страницу
+  if (textareaRef.value) {
+    textareaRef.value.blur();
+  }
+
   nextTick(adjustHeight);
 };
 
