@@ -51,7 +51,7 @@ export function useFileHandlers(options: FileHandlersOptions) {
         // 1. Проверяем, есть ли файлы (картинки) в буфере
         const files: File[] = [];
         for (const item of Array.from(items || [])) {
-            if (item.type.startsWith('image/')) {
+            if (item.kind === 'file') {
                 const file = item.getAsFile();
                 if (file) files.push(file);
             }
