@@ -51,23 +51,26 @@ jobs:
           script: |
             cd ~/gemini_proxy_cluster
             
-            sudo podman login docker.io -u ${{ secrets.DOCKERHUB_USERNAME }} -p ${{ secrets.DOCKERHUB_TOKEN }}
+            docker login -u ${{ secrets.DOCKERHUB_USERNAME }} -p ${{ secrets.DOCKERHUB_TOKEN }}
             
             echo "Pulling the latest frontend-chat image..."
-            sudo podman pull docker.io/${{ secrets.DOCKERHUB_USERNAME }}/gemini-cluster:frontend-prod
+            docker pull ${{ secrets.DOCKERHUB_USERNAME }}/gemini-cluster:frontend-prod
             
-            IS_RUNNING=$(sudo podman ps -q -f name=frontend-chat)
+            # Проверяем запущен ли контейнер (фильтр по имени)
+            IS_RUNNING=$(docker ps -q -f name=frontend-chat)
             
             if [ -n "$IS_RUNNING" ]; then
                 echo "Контейнер работает. Пересоздаем с новым образом..."
-                sudo podman compose up -d frontend-chat
-                sudo podman compose restart nginx
+                
+                docker compose up -d frontend-chat
+                docker compose restart nginx
             else
                 echo "Контейнер frontend-chat сейчас остановлен."
                 echo "Новый образ скачан, но контейнер НЕ будет запущен автоматически."
             fi
             
-            sudo podman image prune -f
+            # Чистим старые неиспользуемые образы (dangling)
+            docker image prune -f
 
   notify:
     needs: [build-and-push, deploy-to-server]
