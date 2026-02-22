@@ -8,9 +8,13 @@ if (!API_BASE) {
   console.error("Критическая ошибка: VITE_PROXY_API_BASE_URL не определена!");
 }
 
+// ОБНОВЛЕННЫЙ КОНТРАКТ
 interface WorkerStats {
   success: number;
-  error: number;
+  tech_error: number;
+  rate_limit: number;
+  auth_error: number;
+  gemini_error: number;
 }
 
 interface CookieItem {
@@ -204,7 +208,7 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
           <tr>
             <th class="col-name">Account Details</th>
             <th class="col-activity">Activity</th>
-            <th class="col-stats">Requests (S/E)</th>
+            <th class="col-stats">Statistics</th>
             <th class="col-actions">Actions</th>
           </tr>
           </thead>
@@ -230,12 +234,55 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
               </button>
             </td>
 
-            <!-- Статистика (В один ряд) -->
-            <td class="col-stats" data-label="Requests (S/E)">
-              <div class="stats-row">
-                <span class="stat-success">{{ cookie.stats?.success || 0 }}</span>
-                <span class="stat-divider">/</span>
-                <span class="stat-error">{{ cookie.stats?.error || 0 }}</span>
+            <!-- ОБНОВЛЕННАЯ Статистика (Бейджики) -->
+            <td class="col-stats" data-label="Statistics">
+              <div class="stats-grid">
+                <!-- Success -->
+                <div class="stat-badge success" :class="{ 'is-zero': !cookie.stats?.success }" title="Success (200 OK)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                  <span>{{ cookie.stats?.success || 0 }}</span>
+                </div>
+
+                <!-- Rate Limit -->
+                <div class="stat-badge rate-limit" :class="{ 'is-zero': !cookie.stats?.rate_limit }" title="Rate Limit (429) - Waiting">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                  </svg>
+                  <span>{{ cookie.stats?.rate_limit || 0 }}</span>
+                </div>
+
+                <!-- Gemini Error -->
+                <div class="stat-badge gemini-error" :class="{ 'is-zero': !cookie.stats?.gemini_error }" title="Gemini Error (500/503) - Server-side">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+                    <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+                    <line x1="6" y1="6" x2="6.01" y2="6"></line>
+                    <line x1="6" y1="18" x2="6.01" y2="18"></line>
+                  </svg>
+                  <span>{{ cookie.stats?.gemini_error || 0 }}</span>
+                </div>
+
+                <!-- Auth Error -->
+                <div class="stat-badge auth-error" :class="{ 'is-zero': !cookie.stats?.auth_error }" title="Auth Error (401/403) - Action Required!">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                  </svg>
+                  <span>{{ cookie.stats?.auth_error || 0 }}</span>
+                </div>
+
+                <!-- Internal Error -->
+                <div class="stat-badge internal-error" :class="{ 'is-zero': !cookie.stats?.error }" title="Internal Error (Timeout/Disconnect)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="15" y1="9" x2="9" y2="15"></line>
+                    <line x1="9" y1="9" x2="15" y2="15"></line>
+                  </svg>
+                  <span>{{ cookie.stats?.error || 0 }}</span>
+                </div>
               </div>
             </td>
 
@@ -376,14 +423,12 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 44px; /* Align with inputs */
+  height: 44px;
   color: #aaa;
   font-size: 0.9rem;
   cursor: pointer;
   user-select: none;
   margin: 0;
-  text-transform: none !important;
-  letter-spacing: normal !important;
 }
 
 .checkbox-label input[type="checkbox"] {
@@ -393,7 +438,6 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   cursor: pointer;
 }
 
-/* Кнопка сохранения */
 .save-btn {
   width: 100%;
   height: 44px;
@@ -491,8 +535,11 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   font-size: 0.9rem;
 }
 
-/* Ячейка: Имя и Статус */
-.col-name { width: 45%; }
+/* Измененная ширина колонок под статистику */
+.col-name { width: 35%; }
+.col-activity { width: 15%; }
+.col-stats { width: 35%; }
+.col-actions { width: 15%; text-align: right; }
 
 .status-dot {
   width: 10px;
@@ -500,7 +547,7 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   border-radius: 50%;
   background: #444;
   flex-shrink: 0;
-  margin-top: 5px; /* Идеальное центрирование относительно первой строки текста */
+  margin-top: 5px;
   transition: all 0.3s;
 }
 
@@ -513,21 +560,18 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  width: 100%; /* Заставляем обертку занять всю ширину ячейки */
+  width: 100%;
 }
 
 .account-name {
-  flex: 1; /* Заставляет текст занять всё место справа от зеленой точки */
-  min-width: 0; /* Обязательный хак CSS, чтобы длинный текст не распирал флекс-контейнер */
+  flex: 1;
+  min-width: 0;
   color: #fff;
   font-weight: 500;
   font-size: 0.95rem;
   line-height: 1.4;
-  word-break: break-all; /* Разрешаем рубить длинный email по буквам */
+  word-break: break-all;
 }
-
-/* Ячейка: Переключатель активности */
-.col-activity { width: 20%; }
 
 .toggle-btn {
   background: #252525;
@@ -547,25 +591,88 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   border-color: rgba(var(--accent-rgb), 0.3);
 }
 
-/* Ячейка: Статистика */
-.col-stats { width: 20%; }
-
-.stats-row {
+/* =========================================
+   НОВЫЙ БЛОК: СТАТИСТИКА (БЕЙДЖИ)
+========================================= */
+.stats-grid {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
-  font-family: 'Fira Code', 'Consolas', monospace;
-  font-size: 0.9rem;
-  font-weight: 600;
 }
 
-.stat-success { color: #81c784; }
-.stat-error { color: #ff8a80; }
-.stat-divider { color: #555; font-weight: normal; }
+.stat-badge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.75rem;
+  font-family: 'Fira Code', 'Cascadia Code', monospace;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  transition: all 0.2s ease;
+  cursor: help;
+}
 
-/* Ячейка: Действия (Кнопка удаления) */
-.col-actions { width: 15%; text-align: right; }
+.stat-badge svg {
+  width: 12px;
+  height: 12px;
+}
 
+/* Success (Отлично) */
+.stat-badge.success {
+  color: #81c784;
+  background: rgba(129, 199, 132, 0.1);
+  border-color: rgba(129, 199, 132, 0.2);
+}
+
+/* Rate Limit (Не страшно, ожидание) */
+.stat-badge.rate-limit {
+  color: #ffd54f;
+  background: rgba(255, 213, 79, 0.1);
+  border-color: rgba(255, 213, 79, 0.2);
+}
+
+/* Gemini Error (Норма, но отличие от Rate limit) */
+.stat-badge.gemini-error {
+  color: #ba68c8;
+  background: rgba(186, 104, 200, 0.1);
+  border-color: rgba(186, 104, 200, 0.2);
+}
+
+/* Auth Error (Важно! Требует внимания) */
+.stat-badge.auth-error {
+  color: #ff5252;
+  background: rgba(255, 82, 82, 0.15);
+  border-color: rgba(255, 82, 82, 0.4);
+  box-shadow: 0 0 10px rgba(255, 82, 82, 0.2);
+}
+
+/* Internal Error (Разрывы и таймауты) */
+.stat-badge.internal-error {
+  color: #e57373;
+  background: rgba(229, 115, 115, 0.1);
+  border-color: rgba(229, 115, 115, 0.2);
+}
+
+/* Приглушаем нулевые показатели, чтобы не шумели */
+.stat-badge.is-zero {
+  opacity: 0.4;
+  filter: grayscale(1);
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.03);
+  color: #777;
+}
+
+.stat-badge.is-zero:hover {
+  opacity: 1;
+  filter: none;
+}
+
+
+/* =========================================
+   ДЕЙСТВИЯ
+========================================= */
 .delete-btn {
   display: inline-flex;
   align-items: center;
@@ -598,32 +705,16 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
    АДАПТИВНОСТЬ (MOBILE GRID LAYOUT)
 ========================================= */
 @media (max-width: 768px) {
-  .manager-container {
-    gap: 16px;
-  }
+  .manager-container { gap: 16px; }
+  .card { padding: 16px; }
+  .form-grid { grid-template-columns: 1fr; gap: 16px; }
+  .input-group.align-bottom { margin-top: 8px; }
 
-  .card {
-    padding: 16px;
-  }
-
-  .form-grid {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
-
-  .input-group.align-bottom {
-    margin-top: 8px;
-  }
-
-  /* Превращаем таблицу в карточки с помощью Grid Areas */
   .data-table, .data-table tbody {
     display: block;
     width: 100%;
   }
-
-  .data-table thead {
-    display: none; /* Прячем десктопную шапку */
-  }
+  .data-table thead { display: none; }
 
   .data-table tr {
     display: grid;
@@ -647,10 +738,9 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
     padding: 0;
     border: none;
     text-align: left;
-    width: 100% !important; /* ВАЖНО: убиваем 45% из ПК версии */
+    width: 100% !important;
   }
 
-  /* Добавляем мобильные лейблы перед значениями */
   .data-table td[data-label]::before {
     content: attr(data-label);
     font-size: 0.65rem;
@@ -661,49 +751,25 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
     margin-bottom: 8px;
   }
 
-  /* Распределение по областям Grid */
-  .col-name {
-    grid-area: name;
-    border-bottom: 1px solid #333;
-    padding-bottom: 16px !important;
-  }
+  .col-name { grid-area: name; border-bottom: 1px solid #333; padding-bottom: 16px !important; }
+  .col-name::before { display: none; }
 
-  .col-name::before {
-    display: none; /* Лейбл для имени не нужен */
-  }
-
-  .account-name {
-    color: #fff;
-    font-weight: 500;
-    font-size: 0.95rem;
-    line-height: 1.4;
-    word-break: break-all; /* Жесткий перенос символов для длинных email */
-  }
-
-  .col-activity {
-    grid-area: activity;
-  }
-
-  .col-stats {
-    grid-area: stats;
-  }
+  .col-activity { grid-area: activity; }
+  .col-stats { grid-area: stats; }
 
   .col-actions {
     grid-area: actions;
     margin-top: 8px;
-    align-items: stretch !important; /* ВАЖНО: растягивает кнопку на все 100% ширины */
+    align-items: stretch !important;
   }
-
-  .col-actions::before {
-    display: none;
-  }
+  .col-actions::before { display: none; }
 
   .delete-btn {
     width: 100%;
     padding: 12px;
     border: 1px solid #333;
     background: #1e1e1e;
-    box-sizing: border-box; /* Чтобы паддинги не ломали ширину */
+    box-sizing: border-box;
   }
 }
 </style>
