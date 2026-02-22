@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { Attachment } from '../../types/chat';
-import { ref } from 'vue';
+import { ref, watch, onUnmounted } from 'vue';
 
-defineProps<{
+const props = defineProps<{
   viewingFile: Attachment | null;
   fullScreenImage: Attachment | null;
 }>();
@@ -21,6 +21,33 @@ const copyFileContent = async (content: string) => {
     console.error('Failed to copy file content:', err);
   }
 };
+
+// --- ПЕРЕХВАТЧИК КЛАВИШИ ESCAPE ---
+const handleKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape') {
+    if (props.fullScreenImage) {
+      e.preventDefault();
+      e.stopPropagation(); // Блокируем передачу события в App.vue
+      emit('closeImage');
+    } else if (props.viewingFile) {
+      e.preventDefault();
+      e.stopPropagation(); // Блокируем передачу события в App.vue
+      emit('closeFile');
+    }
+  }
+};
+
+watch(() => props.viewingFile || props.fullScreenImage, (isOpen) => {
+  if (isOpen) {
+    window.addEventListener('keydown', handleKeydown, { capture: true });
+  } else {
+    window.removeEventListener('keydown', handleKeydown, { capture: true });
+  }
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown, { capture: true });
+});
 </script>
 
 <template>
@@ -78,7 +105,7 @@ const copyFileContent = async (content: string) => {
       <div v-if="fullScreenImage" class="image-lightbox" @click="emit('closeImage')">
         <button class="lightbox-close" @click="emit('closeImage')">✕</button>
         <img
-            :src="`data:${fullScreenImage.mimeType};base64,${fullScreenImage.content}`"
+            :src="`data:${fullScreenImage.mimeType || 'image/jpeg'};base64,${fullScreenImage.content}`"
             :alt="fullScreenImage.name"
             @click.stop
         />
@@ -89,7 +116,6 @@ const copyFileContent = async (content: string) => {
 </template>
 
 <style scoped>
-/* --- ОБЩИЕ СТИЛИ МОДАЛОК --- */
 .file-modal-overlay {
   position: fixed;
   inset: 0;
@@ -115,7 +141,6 @@ const copyFileContent = async (content: string) => {
   box-shadow: 0 30px 60px rgba(0, 0, 0, 0.6);
 }
 
-/* --- ШАПКА --- */
 .modal-header {
   padding: 16px 24px;
   background: #252525;
@@ -151,7 +176,6 @@ const copyFileContent = async (content: string) => {
   gap: 12px;
 }
 
-/* --- КНОПКИ --- */
 .copy-file-btn {
   background: transparent;
   border: 1px solid #444;
@@ -190,7 +214,6 @@ const copyFileContent = async (content: string) => {
 
 .close-btn:hover { color: #fff; }
 
-/* --- ТЕЛО МОДАЛКИ --- */
 .modal-body {
   padding: 32px;
   overflow-y: auto;
@@ -208,11 +231,9 @@ const copyFileContent = async (content: string) => {
   word-break: break-all;
 }
 
-/* Скроллбар для тела */
 .modal-body::-webkit-scrollbar { width: 8px; }
 .modal-body::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
 
-/* --- ЛАЙТБОКС --- */
 .image-lightbox {
   position: fixed;
   inset: 0;
@@ -255,7 +276,6 @@ const copyFileContent = async (content: string) => {
   font-size: 0.9rem;
 }
 
-/* --- АНИМАЦИИ --- */
 .fade-enter-active, .fade-leave-active {
   transition: opacity 0.25s ease;
 }

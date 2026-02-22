@@ -17,9 +17,6 @@ const emit = defineEmits<{
 const localContent = ref(props.modelValue);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
-/**
- * Логика сохранения
- */
 const handleSave = () => {
   emit('update:modelValue', localContent.value);
   emit('save');
@@ -32,66 +29,52 @@ const handleSaveRegenerate = () => {
   emit('close');
 };
 
-/**
- * ГЛОБАЛЬНЫЙ обработчик клавиш
- */
 const onGlobalKeydown = (e: KeyboardEvent) => {
   if (!props.isOpen) return;
 
   if (e.key === 'Enter') {
     if (e.altKey) {
-      // Alt + Enter -> Сохранить
       e.preventDefault();
+      e.stopPropagation();
       handleSave();
     } else if (e.ctrlKey || e.metaKey) {
-      // Ctrl + Enter -> Сохранить и запустить
       e.preventDefault();
+      e.stopPropagation();
       handleSaveRegenerate();
     }
   } else if (e.key === 'Escape') {
-    // Esc -> Закрыть
     e.preventDefault();
+    e.stopPropagation(); // <-- ПЕРЕХВАТ СИГНАЛА!
     emit('close');
   }
 };
 
-const isCopied = ref(false); // Состояние для визуального подтверждения
+const isCopied = ref(false);
 
 const handleCopy = async () => {
   try {
     await navigator.clipboard.writeText(localContent.value);
     isCopied.value = true;
-
-    // Возвращаем иконку через 2 секунды
-    setTimeout(() => {
-      isCopied.value = false;
-    }, 2000);
+    setTimeout(() => { isCopied.value = false; }, 2000);
   } catch (err) {
     console.error('Failed to copy: ', err);
   }
 };
 
-/**
- * Управление слушателем событий
- */
 watch(() => props.isOpen, async (open) => {
   if (open) {
     localContent.value = props.modelValue;
-    // Добавляем слушатель на всё окно
-    window.addEventListener('keydown', onGlobalKeydown);
-
-    // Автофокус для удобства ввода
+    // Вешаем слушатель на capture-фазу
+    window.addEventListener('keydown', onGlobalKeydown, { capture: true });
     await nextTick();
     textareaRef.value?.focus();
   } else {
-    // Удаляем слушатель, когда модалка закрыта
-    window.removeEventListener('keydown', onGlobalKeydown);
+    window.removeEventListener('keydown', onGlobalKeydown, { capture: true });
   }
 }, { immediate: true });
 
-// Чистим память при уничтожении компонента
 onUnmounted(() => {
-  window.removeEventListener('keydown', onGlobalKeydown);
+  window.removeEventListener('keydown', onGlobalKeydown, { capture: true });
 });
 </script>
 
@@ -110,8 +93,6 @@ onUnmounted(() => {
             </div>
 
             <div class="header-actions">
-
-              <!-- КНОПКА КОПИРОВАНИЯ -->
               <button
                   class="copy-btn-modal"
                   :class="{ 'copied': isCopied }"
@@ -128,7 +109,7 @@ onUnmounted(() => {
                 <span class="btn-text">{{ isCopied ? 'Copied' : 'Copy' }}</span>
               </button>
 
-              <div class="separator"></div> <!-- Разделитель для красоты -->
+              <div class="separator"></div>
 
               <button class="save-btn" @click="handleSave" title="Alt + Enter">
                 Save
@@ -190,7 +171,6 @@ onUnmounted(() => {
   margin: 0 4px;
 }
 
-/* Кнопка копирования */
 .copy-btn-modal {
   background: transparent;
   border: 1px solid #333;
@@ -221,7 +201,6 @@ onUnmounted(() => {
   font-weight: 500;
 }
 
-/* Адаптив: на мобильных скрываем текст "Copy", оставляем только иконку */
 @media (max-width: 600px) {
   .btn-text {
     display: none;
