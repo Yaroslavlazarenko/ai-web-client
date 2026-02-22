@@ -224,11 +224,13 @@ watch(() => chat.messages, async (newMsgs) => {
 
 watch(() => chat.isGenerating, (isGen) => {
   if (isGen) {
+    // На всякий случай очищаем предыдущий кадр, чтобы не плодить дубликаты
+    if (timerFrame) cancelAnimationFrame(timerFrame);
     timerFrame = requestAnimationFrame(loopDuringGeneration);
   } else {
-    cancelAnimationFrame(timerFrame);
+    if (timerFrame) cancelAnimationFrame(timerFrame);
   }
-});
+}, { immediate: true });
 
 watch(() => chat.currentSessionId, (newId, oldId) => {
   if (oldId && containerRef.value && !isRestoring.value) {
