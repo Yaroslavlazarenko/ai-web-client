@@ -426,7 +426,10 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- 2. ГЕНЕРИРУЕМОЕ СООБЩЕНИЕ (Нативный рендер, ВНЕ виртуализатора) -->
-        <div v-if="chat.isGenerating && chat.messages.length > 0" class="active-generation-item">
+        <div
+            v-if="chat.isGenerating && chat.messages.length > 0 && chat.messages[chat.messages.length - 1].role === 'model'"
+            class="active-generation-item"
+        >
           <ChatMessage
               :message="chat.messages[chat.messages.length - 1]"
               :data-message-id="chat.messages[chat.messages.length - 1].id"
