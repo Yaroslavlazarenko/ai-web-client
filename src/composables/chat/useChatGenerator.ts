@@ -1,4 +1,4 @@
-import {ref, computed, reactive} from 'vue';
+import { ref, computed, reactive, watch } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
@@ -10,6 +10,7 @@ import type { Message, Attachment } from '../../types/chat';
 interface GenerationState {
     runId: string;
     startTime: number;
+    generatingMessage: Message; // <--- ДОБАВЛЕНО: Ссылка на печатающееся сообщение
 }
 
 export function useChatGenerator(
@@ -24,6 +25,23 @@ export function useChatGenerator(
     const sessionStore = useSessionStore();
 
     const activeGenerations = ref<Record<string, GenerationState>>({});
+
+    // --- НОВОЕ: Умное восстановление сообщения при возврате в чат ---
+    watch(() => sessionStore.currentMessages, (newMsgs) => {
+        const currentId = sessionStore.currentSessionId;
+        if (!currentId) return;
+
+        const genState = activeGenerations.value[currentId];
+        if (genState) {
+            const hasMsg = newMsgs.some(m => m.id === genState.generatingMessage.id);
+            if (!hasMsg) {
+                // Если мы переключились на чат из БД, а ответ еще генерируется в фоне,
+                // ответа из базы не придет (он еще не сохранен).
+                // Поэтому мы вручную возвращаем реактивное сообщение обратно в UI!
+                sessionStore.currentMessages = [...newMsgs, genState.generatingMessage];
+            }
+        }
+    });
 
     const isGenerating = computed(() => {
         if (!sessionStore.currentSessionId) return false;
@@ -44,17 +62,8 @@ export function useChatGenerator(
         if (!session) return;
 
         const currentRunId = crypto.randomUUID();
-        activeGenerations.value[targetSessionId] = {
-            runId: currentRunId,
-            startTime: Date.now()
-        };
 
-        const messagesForGeneration = sessionStore.currentSessionId === targetSessionId
-            ? [...sessionStore.currentMessages]
-            : await db.getMessagesBySession(targetSessionId);
-
-        await new Promise(resolve => setTimeout(resolve, 10));
-
+        // Создаем сообщение заранее
         const newMsg = reactive<Message>({
             id: crypto.randomUUID(),
             sessionId: targetSessionId,
@@ -68,6 +77,20 @@ export function useChatGenerator(
             generationTime: 0
         });
 
+        // Сохраняем состояние И ссылку на сообщение
+        activeGenerations.value[targetSessionId] = {
+            runId: currentRunId,
+            startTime: Date.now(),
+            generatingMessage: newMsg // <--- Сохраняем ссылку здесь
+        };
+
+        const messagesForGeneration = sessionStore.currentSessionId === targetSessionId
+            ? [...sessionStore.currentMessages]
+            : await db.getMessagesBySession(targetSessionId);
+
+        await new Promise(resolve => setTimeout(resolve, 10));
+
+        // Добавляем сообщение в UI, если мы находимся в этом чате
         if (sessionStore.currentSessionId === targetSessionId) {
             sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg as Message];
         }
@@ -78,21 +101,17 @@ export function useChatGenerator(
         let isAnimating = false;
         let animationFrameId: number = 0;
 
-        // Функция плавной анимации (вызывается 60 раз в секунду)
         const typewriterLoop = () => {
             let changed = false;
 
-            // Анимация основного текста
             if (newMsg.text.length < targetText.length) {
                 const diff = targetText.length - newMsg.text.length;
-                // Динамическая скорость: чем больше отстаем, тем быстрее печатаем (эффект резинки)
                 const charsToAdd = Math.max(1, Math.ceil(diff / 4));
                 newMsg.text += targetText.substring(newMsg.text.length, newMsg.text.length + charsToAdd);
                 newMsg.html = renderMarkdown(newMsg.text);
                 changed = true;
             }
 
-            // Анимация блока размышлений (если есть)
             const currentThoughtLen = newMsg.thought?.length || 0;
             if (currentThoughtLen < targetThought.length) {
                 const diff = targetThought.length - currentThoughtLen;
@@ -102,7 +121,6 @@ export function useChatGenerator(
                 changed = true;
             }
 
-            // Если есть что еще печатать — запрашиваем следующий кадр
             if (newMsg.text.length < targetText.length || currentThoughtLen < targetThought.length) {
                 animationFrameId = requestAnimationFrame(typewriterLoop);
             } else {
@@ -121,34 +139,28 @@ export function useChatGenerator(
 
             let finalUsage: any = undefined;
 
-            // Читаем поток из сети
             for await (const chunk of stream) {
                 if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
                     break;
                 }
 
-                // Складываем пришедшие данные в целевой буфер
                 if (chunk.text) targetText += chunk.text;
                 if (chunk.thought) targetThought += chunk.thought;
                 if (chunk.thoughtSignature) newMsg.thoughtSignature = chunk.thoughtSignature;
                 if (chunk.usage) finalUsage = chunk.usage;
 
-                // Запускаем печатную машинку, если она спит
                 if (!isAnimating) {
                     isAnimating = true;
                     typewriterLoop();
                 }
             }
 
-            // Ожидаем завершения анимации, чтобы весь текст успел допечататься перед сохранением
             while (isAnimating && activeGenerations.value[targetSessionId]?.runId === currentRunId) {
                 await new Promise(resolve => setTimeout(resolve, 50));
             }
 
-            // === ФИНАЛИЗАЦИЯ (Когда стрим и анимация закончены) ===
             cancelAnimationFrame(animationFrameId);
 
-            // На всякий случай выравниваем текст с буфером (если была прервана генерация)
             newMsg.text = targetText;
             newMsg.html = renderMarkdown(targetText);
             if (targetThought) {
@@ -204,7 +216,6 @@ export function useChatGenerator(
     async function sendMessage(text: string, attachments?: Attachment[]) {
         let targetSessionId = sessionStore.currentSessionId;
 
-        // Блокируем двойную отправку
         if (targetSessionId && activeGenerations.value[targetSessionId]) return;
         if ((!text.trim() && (!attachments || attachments.length === 0))) return;
 
