@@ -3,11 +3,8 @@ import { useRouter } from 'vue-router';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useUIStore } from '../../stores/ui';
-import ModelSelector from '../shared/ModelSelector.vue';
 
 const router = useRouter();
-
-// Подключаем сторы
 const auth = useAuthStore();
 const config = useConfigStore();
 const ui = useUIStore();
@@ -15,14 +12,6 @@ const ui = useUIStore();
 function goToCookies() {
   router.push({ name: 'cookies' });
 }
-
-/**
- * Ручное обновление списка моделей
- */
-const handleRefreshModels = async () => {
-  await config.refreshModels(true);
-};
-
 </script>
 
 <template>
@@ -30,7 +19,6 @@ const handleRefreshModels = async () => {
     <div class="sidebar-header-row">
       <div class="panel-header">Configuration</div>
 
-      <!-- 3. КНОПКА ЗАКРЫТИЯ -->
       <button class="mobile-close-btn" @click="ui.toggleRight">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -39,46 +27,19 @@ const handleRefreshModels = async () => {
       </button>
     </div>
 
-    <!-- 1. Выбор модели и обновление -->
-    <div class="settings-group">
-      <div class="group-title">
-        <label>Selected Model</label>
-        <div class="actions">
-          <button
-              class="icon-refresh-btn"
-              @click="handleRefreshModels"
-              :disabled="config.isLoading || !auth.apiKey"
-              title="Refresh models list"
-          >
-            <svg :class="{ 'spinning': config.isLoading }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
-            </svg>
-          </button>
-          <span class="count-badge">{{ config.models.length }}</span>
-        </div>
-      </div>
-
-      <ModelSelector
-          v-model="config.selectedModelId"
-          :models="config.sortedModels"
-          :is-loading="config.isLoading"
-      />
-    </div>
-
-    <!-- 2. Системные инструкции (Контекст) -->
-    <!-- Примечание: предполагается, что вы добавили свойство systemPrompt в configStore или chatStore -->
+    <!-- 1. Системные инструкции (Контекст) -->
     <div class="settings-group">
       <label>System Instructions</label>
       <textarea
           v-model="config.systemPrompt"
           class="system-input"
           placeholder="e.g. You are a helpful assistant that speaks only in JSON..."
-          rows="4"
+          rows="5"
       ></textarea>
       <p class="field-hint">Defines how the model should behave.</p>
     </div>
 
-    <!-- 3. Настройки прокси -->
+    <!-- 2. Настройки прокси -->
     <div class="settings-group">
       <label>Proxy Settings</label>
       <button class="nav-btn" @click="goToCookies">
@@ -89,7 +50,7 @@ const handleRefreshModels = async () => {
       </button>
     </div>
 
-    <!-- 4. Инфо об окружении -->
+    <!-- 3. Инфо об окружении -->
     <div class="settings-group bottom-group">
       <label>Environment</label>
       <div class="env-card">
@@ -134,7 +95,7 @@ const handleRefreshModels = async () => {
 }
 
 .sidebar-right {
-  width: 100%; /* БЫЛО: 320px */
+  width: 100%;
   height: 100%;
   background: #171717;
   border-left: 1px solid #2a2a2a;
@@ -155,7 +116,7 @@ const handleRefreshModels = async () => {
 }
 
 .mobile-close-btn {
-  display: none; /* Скрыто на ПК */
+  display: none;
   background: transparent;
   border: none;
   color: #888;
@@ -164,27 +125,12 @@ const handleRefreshModels = async () => {
 }
 
 @media (max-width: 768px) {
-  .mobile-close-btn {
-    display: block; /* Показываем на мобильном */
-  }
+  .mobile-close-btn { display: block; }
 }
 
 .settings-group {
   display: flex;
   flex-direction: column;
-}
-
-.group-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .settings-group label {
@@ -202,20 +148,23 @@ const handleRefreshModels = async () => {
   color: #ddd;
   padding: 12px;
   font-size: 0.85rem;
-  resize: none;
+  resize: vertical;
+  min-height: 80px;
   font-family: inherit;
-  line-height: 1.4;
+  line-height: 1.5;
   outline: none;
   transition: border-color 0.2s;
 }
 
 .system-input:focus {
   border-color: var(--accent-color);
+  background: #1a1a1a;
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
 }
 
 .field-hint {
   font-size: 0.7rem;
-  color: #444;
+  color: #555;
   margin: 6px 0 0 0;
 }
 
@@ -237,37 +186,8 @@ const handleRefreshModels = async () => {
 
 .nav-btn:hover {
   background: #2a2a2a;
-  border-color: #444;
+  border-color: #555;
   color: #fff;
-}
-
-.icon-refresh-btn {
-  background: none;
-  border: none;
-  color: #444;
-  cursor: pointer;
-  padding: 0;
-  display: flex;
-  transition: color 0.2s;
-}
-
-.icon-refresh-btn:hover:not(:disabled) {
-  color: var(--accent-color);
-}
-
-.spinning {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin { to { transform: rotate(360deg); } }
-
-.count-badge {
-  background: #252525;
-  color: #666;
-  font-size: 0.7rem;
-  padding: 2px 8px;
-  border-radius: 12px;
-  border: 1px solid #333;
 }
 
 /* Карточка окружения */
@@ -287,18 +207,11 @@ const handleRefreshModels = async () => {
 }
 
 .env-row:last-child { border-bottom: none; }
-
 .env-row .label { color: #555; }
 .val-text { color: #aaa; }
 
-.status-badge {
-  color: #ff6b6b;
-  font-weight: 700;
-}
-
-.status-badge.active {
-  color: #4caf50;
-}
+.status-badge { color: #ff6b6b; font-weight: 700; }
+.status-badge.active { color: #4caf50; }
 
 .url-text {
   color: #444;
@@ -308,7 +221,6 @@ const handleRefreshModels = async () => {
   white-space: nowrap;
 }
 
-/* Кнопка сброса */
 .logout-row {
   padding-top: 14px;
   justify-content: center;
@@ -329,12 +241,12 @@ const handleRefreshModels = async () => {
 }
 
 .reset-btn:hover {
-  border-color: rgba(255, 107, 107, 0.2);
+  border-color: rgba(255, 107, 107, 0.3);
   color: #ff6b6b;
-  background: rgba(255, 107, 107, 0.05);
+  background: rgba(255, 107, 107, 0.1);
 }
 
 .bottom-group {
-  margin-top: auto; /* Прижимает блок окружения к низу, если контента мало */
+  margin-top: auto;
 }
 </style>

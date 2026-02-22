@@ -1,82 +1,259 @@
 <script setup lang="ts">
+import { ref, nextTick, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../stores/chat';
-import { useConfigStore } from '../../stores/config';
-import { useUIStore } from '../../stores/ui'; // <--- Импорт
+import { useUIStore } from '../../stores/ui';
+import { useSessionStore } from '../../stores/sessions';
 import ChatWindow from '../chat/ChatWindow.vue';
 import ChatInput from '../chat/input/ChatInput.vue';
 
 const chat = useChatStore();
-const config = useConfigStore();
-const ui = useUIStore(); // <--- Инит
+const ui = useUIStore();
+const sessionStore = useSessionStore();
 
-// Функция для форматирования токенов (разделение тысяч пробелами)
-const formatTokens = (num: number) => num.toLocaleString('en-US')
+// Форматирование токенов
+const formatTokens = (num: number) => num.toLocaleString('en-US');
+
+// --- ЛОГИКА РЕДАКТИРОВАНИЯ НАЗВАНИЯ ---
+const isEditingTitle = ref(false);
+const editTitleText = ref('');
+const titleInputRef = ref<HTMLInputElement | null>(null);
+
+const startEditTitle = async () => {
+  if (!chat.currentSession) return;
+  editTitleText.value = chat.currentSession.title;
+  isEditingTitle.value = true;
+  await nextTick();
+  titleInputRef.value?.focus();
+  titleInputRef.value?.select();
+};
+
+const saveTitle = () => {
+  if (!isEditingTitle.value || !chat.currentSession) return;
+  const newTitle = editTitleText.value.trim();
+  if (newTitle) {
+    chat.currentSession.title = newTitle.substring(0, 50);
+    sessionStore.triggerSave(chat.currentSession.id);
+  }
+  isEditingTitle.value = false;
+};
+
+const cancelEditTitle = () => {
+  isEditingTitle.value = false;
+};
+
+// --- ЛОГИКА ЭКСПОРТА (MD, TXT, PDF) ---
+const showExportMenu = ref(false);
+const exportMenuRef = ref<HTMLElement | null>(null);
+
+// Закрытие меню при клике вне его
+const handleClickOutside = (event: MouseEvent) => {
+  if (exportMenuRef.value && !exportMenuRef.value.contains(event.target as Node)) {
+    showExportMenu.value = false;
+  }
+};
+
+onMounted(() => document.addEventListener('click', handleClickOutside));
+onUnmounted(() => document.removeEventListener('click', handleClickOutside));
+
+// Утилита очистки Markdown для TXT формата
+const stripMarkdown = (text: string): string => {
+  return text
+      .replace(/^#+\s+/gm, '')           // Заголовки
+      .replace(/(\*\*|__)(.*?)\1/g, '$2') // Жирный
+      .replace(/(\*|_)(.*?)\1/g, '$2')    // Курсив
+      .replace(/`([^`]+)`/g, '$1')        // Инлайн код
+      .replace(/```[\s\S]*?```/g, '<code block>') // Блоки кода (заменяем на плейсхолдер или оставляем текст внутри)
+      .replace(/\[([^\]]+)\]\([^\)]+\)/g, '$1') // Ссылки
+      .replace(/^>\s+/gm, '')             // Цитаты
+      .replace(/^\s*[-*+]\s+/gm, '• ')    // Списки
+      .trim();
+};
+
+const triggerDownload = (content: string, filename: string, mime: string) => {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
+const handleExport = (format: 'md' | 'txt' | 'pdf') => {
+  showExportMenu.value = false; // Закрываем меню
+
+  if (!chat.currentSession || chat.messages.length === 0) return;
+
+  const rawTitle = chat.currentSession.title || 'Chat Export';
+  const safeTitle = rawTitle.replace(/[/\\?%*:|"<>]/g, '-').trim(); // Безопасное имя файла
+
+  // 1. PDF (Используем логику печати)
+  if (format === 'pdf') {
+    ui.isPrinting = true;
+    setTimeout(() => {
+      window.print();
+    }, 500); // Ждем рендера полного списка
+    return;
+  }
+
+  // Сборка текста
+  let content = '';
+
+  // Заголовок
+  if (format === 'md') content += `# ${rawTitle}\n\n`;
+  if (format === 'txt') content += `${rawTitle.toUpperCase()}\n${'='.repeat(rawTitle.length)}\n\n`;
+
+  chat.messages.forEach(m => {
+    if (m.role === 'error') return;
+
+    const roleName = m.role === 'user' ? 'You' : 'Gemini';
+    const time = new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    // Обработка текста
+    let msgText = m.text;
+    if (format === 'txt') msgText = stripMarkdown(msgText);
+
+    // Формирование блока сообщения
+    if (format === 'md') {
+      content += `### ${roleName} (${time}):\n${msgText}\n`;
+    } else {
+      content += `[${time}] ${roleName.toUpperCase()}:\n${msgText}\n`;
+    }
+
+    // Вложения
+    if (m.attachments?.length) {
+      m.attachments.forEach(att => {
+        if (format === 'md') content += `> 📎 Attached: *${att.name}*\n`;
+        else content += `[Attachment: ${att.name}]\n`;
+      });
+      content += '\n';
+    }
+
+    // Разделитель
+    content += format === 'md' ? `\n---\n\n` : `\n${'-'.repeat(40)}\n\n`;
+  });
+
+  // Скачивание
+  if (format === 'md') triggerDownload(content, `${safeTitle}.md`, 'text/markdown');
+  if (format === 'txt') triggerDownload(content, `${safeTitle}.txt`, 'text/plain');
+};
 </script>
 
 <template>
   <section class="chat-interface">
     <header class="chat-header">
-      <div class="header-left">
 
-        <!-- КНОПКА ЛЕВОГО САЙДБАРА -->
+      <!-- ЛЕВАЯ ЧАСТЬ (без изменений) -->
+      <div class="header-left">
         <button class="toggle-sidebar-btn" @click="ui.toggleLeft" title="Toggle Sidebar">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <!-- Иконка меняется в зависимости от состояния -->
             <path v-if="ui.isLeftSidebarOpen" d="M19 12H5M12 19l-7-7 7-7"/>
             <path v-else d="M3 12h18M3 6h18M3 18h18"/>
           </svg>
         </button>
 
-        <div class="model-badge" :title="config.selectedModelId">
-          <span class="status-dot" :class="{ 'is-active': chat.isGenerating }"></span>
-          <span class="model-name">
-            {{ config.selectedModelId.replace('models/', '') || 'Select a model' }}
-          </span>
+        <div v-if="!isEditingTitle" class="chat-title-container" @click="startEditTitle" title="Click to rename">
+          <span class="chat-title">{{ chat.currentSession?.title || 'New Chat' }}</span>
+          <svg class="edit-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+          </svg>
         </div>
 
-        <!-- Токены (скрываем на совсем маленьких экранах, если мешает) -->
-        <div
-            class="token-counter"
-            title="Click to recalculate tokens"
-            @click="chat.updateSessionTokens(true)"
-        >
-          <!-- КРУТИЛКА (показывается во время запроса) -->
+        <div v-else class="chat-title-edit">
+          <input
+              ref="titleInputRef"
+              v-model="editTitleText"
+              type="text"
+              maxlength="50"
+              placeholder="Enter chat name..."
+              @blur="saveTitle"
+              @keydown.enter="saveTitle"
+              @keydown.esc="cancelEditTitle"
+          />
+        </div>
+
+        <div class="token-counter mobile-hide" @click="chat.updateSessionTokens(true)">
           <svg v-if="chat.isCountingTokens" class="spinner-mini token-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
           </svg>
-
-          <!-- ОБЫЧНАЯ ИКОНКА (показывается в покое) -->
           <svg v-else class="token-icon static-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
             <path d="M21 3v5h-5"/>
           </svg>
-
           <span class="token-label">Tokens:</span>
           <span class="token-value">{{ formatTokens(chat.totalSessionTokens) }}</span>
-
-          <!-- Если в инпуте что-то есть, можно показать "будущие" токены (+N) -->
-          <span v-if="chat.promptTokens > 0" class="token-plus">
-            +{{ formatTokens(chat.promptTokens) }}
-          </span>
+          <span v-if="chat.promptTokens > 0" class="token-plus">+{{ formatTokens(chat.promptTokens) }}</span>
         </div>
       </div>
 
+      <!-- ПРАВАЯ ЧАСТЬ (ИЗМЕНЕНО) -->
       <div class="header-right">
-        <div v-if="chat.isGenerating" class="typing-indicator">
+        <div v-if="chat.isGenerating" class="typing-indicator mobile-hide">
           Thinking...
         </div>
 
-        <!-- КНОПКА ПРАВОГО САЙДБАРА -->
+        <!-- КНОПКА ЭКСПОРТА С МЕНЮ -->
+        <div class="export-dropdown-wrapper" ref="exportMenuRef">
+          <button
+              class="toggle-sidebar-btn"
+              :class="{ 'active': showExportMenu }"
+              @click="showExportMenu = !showExportMenu"
+              title="Share / Export"
+              :disabled="chat.messages.length === 0"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>
+              <polyline points="16 6 12 2 8 6"/>
+              <line x1="12" y1="2" x2="12" y2="15"/>
+            </svg>
+          </button>
+
+          <!-- Выпадающее меню -->
+          <Transition name="fade-scale">
+            <div v-if="showExportMenu" class="export-menu">
+              <div class="menu-header">Export Chat</div>
+
+              <button class="menu-item" @click="handleExport('md')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                <div class="item-text">
+                  <span>Markdown</span>
+                  <small>.md file</small>
+                </div>
+              </button>
+
+              <button class="menu-item" @click="handleExport('txt')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+                <div class="item-text">
+                  <span>Plain Text</span>
+                  <small>.txt file</small>
+                </div>
+              </button>
+
+              <div class="menu-divider"></div>
+
+              <button class="menu-item" @click="handleExport('pdf')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                <div class="item-text">
+                  <span>Print / PDF</span>
+                  <small>Save as PDF</small>
+                </div>
+              </button>
+            </div>
+          </Transition>
+        </div>
+
         <button class="toggle-sidebar-btn" @click="ui.toggleRight" title="Toggle Settings">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path v-if="ui.isRightSidebarOpen" d="M5 12h14M12 5l7 7-7 7"/>
-            <path v-else d="M19 12H5M12 19l-7-7 7-7"/> <!-- Или иконка настроек -->
+            <path v-else d="M19 12H5M12 19l-7-7 7-7"/>
           </svg>
         </button>
       </div>
+
     </header>
 
-    <!-- ... остальной код (ChatWindow, Footer) ... -->
     <div class="messages-viewport">
       <ChatWindow />
     </div>
@@ -89,13 +266,7 @@ const formatTokens = (num: number) => num.toLocaleString('en-US')
   </section>
 </template>
 
-
 <style scoped>
-/**
- * ГЛАВНЫЙ КОНТЕЙНЕР
- * Занимает всю доступную область справа от сайдбара
- */
-
 .chat-interface {
   display: flex;
   flex-direction: column;
@@ -105,26 +276,158 @@ const formatTokens = (num: number) => num.toLocaleString('en-US')
   overflow: hidden;
 }
 
+/* --- ВЕРХНЯЯ ПАНЕЛЬ --- */
 .chat-header {
   height: 60px;
   min-height: 60px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16px; /* Чуть меньше паддинг, чтобы кнопки влезали */
+  padding: 0 16px;
   background-color: rgba(33, 33, 33, 0.8);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid #333;
   z-index: 10;
 }
 
-.header-left, .header-right {
+.header-left {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex: 1;
+  min-width: 0;
+  padding-right: 16px;
 }
 
-/* Стили для кнопок переключения */
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+/* --- НАЗВАНИЕ ЧАТА --- */
+.chat-title-container {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.2s;
+
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 350px;
+}
+
+.chat-title-container:hover { background: rgba(255, 255, 255, 0.05); }
+.chat-title-container:hover .edit-icon { opacity: 1; }
+
+.chat-title {
+  font-size: 0.95rem;
+  font-weight: 400;
+  color: #ddd;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+
+.edit-icon {
+  color: #888;
+  opacity: 0;
+  transition: opacity 0.2s;
+  flex-shrink: 0;
+}
+
+/* Поле редактирования названия */
+.chat-title-edit {
+  flex-shrink: 0;
+  width: 250px;
+}
+
+.chat-title-edit input {
+  width: 100%;
+  background: #252525;
+  border: 1px solid var(--accent-color);
+  color: #fff;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 0.95rem;
+  font-weight: 400;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+}
+
+/* --- ТОКЕНЫ --- */
+.token-counter {
+  display: flex;
+  align-items: center;
+  padding: 4px 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  font-size: 0.75rem;
+  color: #888;
+  transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0; /* Чтобы блок токенов не сжимался */
+}
+
+.token-counter:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #ddd;
+}
+
+.token-counter:active { transform: scale(0.96); }
+
+.share-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.share-btn:hover:not(:disabled) {
+  color: var(--accent-color);
+  background: rgba(var(--accent-rgb), 0.1);
+}
+
+.token-value {
+  color: var(--accent-color);
+  font-weight: 700;
+  margin-left: 4px;
+  font-family: 'Fira Code', 'Cascadia Code', monospace;
+}
+
+.token-plus {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 5px;
+  background: rgba(16, 185, 129, 0.1);
+  color: #10b981;
+  border-radius: 4px;
+  font-weight: 600;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.7rem;
+  animation: tokenPop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+@keyframes tokenPop {
+  0% { opacity: 0; transform: scale(0.8) translateX(-5px); }
+  100% { opacity: 1; transform: scale(1) translateX(0); }
+}
+
+.token-icon { margin-right: 6px; color: var(--accent-color); }
+.static-icon { opacity: 0.6; transition: opacity 0.2s; }
+.token-counter:hover .static-icon { opacity: 1; }
+.spinner-mini { animation: spin 1s linear infinite; transform-origin: center; }
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.token-label { font-weight: 500; transition: color 0.2s; }
+
+/* --- КНОПКИ САЙДБАРОВ --- */
 .toggle-sidebar-btn {
   background: transparent;
   border: none;
@@ -136,220 +439,120 @@ const formatTokens = (num: number) => num.toLocaleString('en-US')
   align-items: center;
   justify-content: center;
   transition: all 0.2s;
+  flex-shrink: 0;
 }
 
-.toggle-sidebar-btn:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: #fff;
-}
+.toggle-sidebar-btn:hover { background: rgba(255, 255, 255, 0.05); color: #fff; }
+.typing-indicator { font-size: 0.8rem; color: #888; font-style: italic; white-space: nowrap; }
 
-/* Адаптив: скрываем счетчик токенов, если места мало */
-@media (max-width: 600px) {
-  .token-counter.mobile-hide {
-    display: none;
-  }
-}
-
-.model-badge {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 12px;
-  background: #2f2f2f;
-  border: 1px solid #444;
-  border-radius: 20px;
-  font-size: 0.85rem;
-  color: #ececec;
-}
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  background-color: #4caf50;
-  border-radius: 50%;
-  transition: all 0.3s ease;
-}
-
-.status-dot.is-active {
-  background-color: #fb1;
-  box-shadow: 0 0 8px #fb1;
-  animation: pulse 1.5s infinite;
-}
-
-@keyframes pulse {
-  0% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.2); opacity: 0.5; }
-  100% { transform: scale(1); opacity: 1; }
-}
-
-.typing-indicator {
-  font-size: 0.8rem;
-  color: #888;
-  font-style: italic;
-}
-
-/**
- * ОБЛАСТЬ СООБЩЕНИЙ
- */
-.messages-viewport {
-  flex-grow: 1;
-  position: relative;
-  overflow: hidden; /* Скролл управляется внутри ChatWindow */
-}
-
-/**
- * ОБЛАСТЬ ВВОДА (ФУТЕР)
- */
+/* --- ОБЛАСТЬ СООБЩЕНИЙ И ВВОДА --- */
+.messages-viewport { flex-grow: 1; position: relative; overflow: hidden; }
 .input-area {
   padding: 0 24px 6px 24px;
   display: flex;
   justify-content: center;
   background: linear-gradient(to top, #212121 80%, transparent);
 }
+.input-wrapper { width: 100%; max-width: 800px; display: flex; flex-direction: column; gap: 12px; }
 
-.input-wrapper {
-  width: 100%;
-  max-width: 800px; /* Ограничиваем ширину для удобства чтения */
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.disclaimer {
-  font-size: 0.7rem;
-  color: #666;
-  text-align: center;
-  margin: 0;
-}
-.token-counter {
-  display: flex;
-  align-items: center;
-  padding: 4px 10px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  font-size: 0.75rem;
-  color: #888;
-  transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
-  cursor: pointer; /* Делает курсор как у кнопки */
-  user-select: none; /* Запрещает выделение текста при двойном клике */
-}
-
-.token-value {
-  color: var(--accent-color); /* Голубой */
-  font-weight: 700;
-  margin-left: 4px;
-  font-family: 'Fira Code', 'Cascadia Code', monospace;
-}
-
-.token-plus {
-  display: inline-flex;
-  align-items: center;
-  margin-left: 6px;
-  padding: 1px 5px;
-  background: rgba(16, 185, 129, 0.1); /* Очень слабый зеленый фон */
-  color: #10b981; /* Мягкий изумрудный цвет */
-  border-radius: 4px;
-  font-weight: 600;
-  font-family: 'Fira Code', monospace;
-  font-size: 0.7rem;
-
-  /* Анимация появления */
-  animation: tokenPop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-}
-
-.token-plus::before {
-  content: '';
-  /* Можно добавить микро-иконку или оставить только текст */
-}
-
-@keyframes tokenPop {
-  0% {
-    opacity: 0;
-    transform: scale(0.8) translateX(-5px);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1) translateX(0);
-  }
-}
-
-.token-counter:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.3);
-  color: #ddd; /* Делает текст чуть ярче */
-}
-
-.token-counter:active {
-  transform: scale(0.96);
-}
-
-.token-icon {
-  margin-right: 6px;
-  color: var(--accent-color);
-}
-
-.static-icon {
-  opacity: 0.6;
-  transition: opacity 0.2s;
-}
-
-.token-counter:hover .static-icon {
-  opacity: 1;
-}
-
-/* Анимация крутилки */
-.spinner-mini {
-  animation: spin 1s linear infinite;
-  transform-origin: center;
-}
-
-@keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-.token-label {
-  color: inherit;
-  font-weight: 500;
-  transition: color 0.2s;
-}
-
-.token-separator {
-  color: #444;
-}
-.token-value.total {
-  color: #81c784; /* Зеленый цвет для общего количества */
-  font-weight: 700;
-}
-/* Стили для мобильных устройств (если нужно) */
+/* --- АДАПТИВНОСТЬ --- */
 @media (max-width: 768px) {
-  .chat-header {
-    padding: 0 16px;
-  }
-  .input-area {
-    padding: 12px;
-  }
+  .chat-header { padding: 0 16px; }
+  .input-area { padding: 12px; }
+  .chat-title-container { max-width: 200px; }
 }
 
 @media (max-width: 600px) {
-  .token-counter {
-    display: none; /* Скрываем токены, места мало */
-  }
+  .mobile-hide { display: none !important; }
+  .chat-header { padding: 0 10px; }
+  .chat-title { font-size: 0.9rem; }
+  .header-left { padding-right: 8px; }
+  .input-area { padding: 0 10px 10px; }
+  .chat-title-container { max-width: 150px; }
+}
 
-  .chat-header {
-    padding: 0 10px; /* Чуть компактнее отступы */
-  }
+.export-dropdown-wrapper {
+  position: relative;
+}
 
-  .model-name {
-    max-width: 120px; /* Обрезаем длинные названия моделей */
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+.toggle-sidebar-btn.active {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
 
-  .input-area {
-    padding: 0 10px 10px; /* Меньше отступов внизу */
+.export-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 180px;
+  background: #1e1e1e;
+  border: 1px solid #333;
+  border-radius: 12px;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  z-index: 100;
+}
+
+.menu-header {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  color: #666;
+  font-weight: 700;
+  padding: 6px 10px;
+  letter-spacing: 0.5px;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: #ccc;
+  text-align: left;
+  transition: all 0.2s;
+}
+
+.menu-item:hover {
+  background: #2a2a2a;
+  color: #fff;
+}
+
+.item-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.item-text span { font-size: 0.85rem; font-weight: 500; }
+.item-text small { font-size: 0.7rem; color: #666; }
+
+.menu-divider {
+  height: 1px;
+  background: #333;
+  margin: 4px 0;
+}
+
+/* Анимация появления меню */
+.fade-scale-enter-active, .fade-scale-leave-active { transition: all 0.2s ease; }
+.fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: scale(0.95) translateY(-5px); }
+
+/* --- ПЕЧАТЬ (Обязательно сохраните этот блок в конце) --- */
+@media print {
+  .chat-interface, .messages-viewport {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    position: static !important;
+    background-color: transparent !important;
+  }
+  .chat-header, .input-area {
+    display: none !important;
   }
 }
 </style>

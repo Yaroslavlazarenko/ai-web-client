@@ -1,0 +1,355 @@
+import { ref, computed, reactive, watch } from 'vue';
+import { useAuthStore } from '../../stores/auth';
+import { useConfigStore } from '../../stores/config';
+import { useSessionStore } from '../../stores/sessions';
+import { generateResponseStream } from '../../api/gemini';
+import { renderMarkdown } from '../../utils/markdown';
+import * as db from '../../utils/db';
+import type { Message, Attachment } from '../../types/chat';
+
+// Глобальная переменная для паузы рендера (для кнопок Copy)
+let pauseUntil = 0;
+if (typeof window !== 'undefined') {
+    window.addEventListener('pause-typewriter', (e: Event) => {
+        const customEvent = e as CustomEvent;
+        pauseUntil = Date.now() + (customEvent.detail || 1500);
+    });
+}
+
+interface GenerationState {
+    runId: string;
+    startTime: number;
+    generatingMessage: Message;
+}
+
+export function useChatGenerator(
+    callbacks: {
+        onTokensUpdate: (sessionId: string, tokens: number) => void;
+        onPromptReset: () => void;
+        onTokensRefresh: () => void;
+    }
+) {
+    const auth = useAuthStore();
+    const config = useConfigStore();
+    const sessionStore = useSessionStore();
+
+    const activeGenerations = ref<Record<string, GenerationState>>({});
+
+    // Восстановление сообщения при навигации
+    watch(() => sessionStore.currentMessages, (newMsgs) => {
+        const currentId = sessionStore.currentSessionId;
+        if (!currentId) return;
+
+        const genState = activeGenerations.value[currentId];
+        if (genState) {
+            const hasMsg = newMsgs.some(m => m.id === genState.generatingMessage.id);
+            if (!hasMsg) {
+                // Если генерация активна, но сообщения нет в списке (например, после смены чата)
+                // Возвращаем его обратно, ТОЛЬКО если оно не пустое
+                const msg = genState.generatingMessage;
+                if (msg.text.trim() || msg.thought?.trim()) {
+                    sessionStore.currentMessages = [...newMsgs, msg];
+                }
+            }
+        }
+    });
+
+    const isGenerating = computed(() => {
+        if (!sessionStore.currentSessionId) return false;
+        return !!activeGenerations.value[sessionStore.currentSessionId];
+    });
+
+    const generationStartTime = computed(() => {
+        if (!sessionStore.currentSessionId) return 0;
+        return activeGenerations.value[sessionStore.currentSessionId]?.startTime || 0;
+    });
+
+    function isSessionGenerating(sessionId: string): boolean {
+        return !!activeGenerations.value[sessionId];
+    }
+
+    // --- МГНОВЕННАЯ ОСТАНОВКА И ОЧИСТКА ---
+    function stopGeneration() {
+        const targetId = sessionStore.currentSessionId;
+        if (!targetId) return;
+
+        const genState = activeGenerations.value[targetId];
+        if (genState) {
+            // Проверяем, успела ли нейронка написать хоть слово
+            const msg = genState.generatingMessage;
+            const isEmpty = !msg.text.trim() && (!msg.thought || !msg.thought.trim());
+
+            // Если сообщение пустое — УДАЛЯЕМ ЕГО НЕМЕДЛЕННО из интерфейса
+            if (isEmpty) {
+                sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== msg.id);
+            }
+
+            // Удаляем статус генерации, чтобы прервать цикл в _executeAI
+            delete activeGenerations.value[targetId];
+        }
+    }
+
+    async function _executeAI(targetSessionId: string) {
+        const session = sessionStore.sessions.find(s => s.id === targetSessionId);
+        if (!session) return;
+
+        const currentRunId = crypto.randomUUID();
+        const startTime = Date.now();
+
+        // Создаем реактивное сообщение
+        const newMsg = reactive<Message>({
+            id: crypto.randomUUID(),
+            sessionId: targetSessionId,
+            role: 'model',
+            text: '',
+            thought: '',
+            thoughtSignature: '',
+            html: '',
+            thoughtHtml: '',
+            timestamp: startTime,
+            generationTime: 0
+        });
+
+        activeGenerations.value[targetSessionId] = {
+            runId: currentRunId,
+            startTime: startTime,
+            generatingMessage: newMsg
+        };
+
+        const messagesForGeneration = sessionStore.currentSessionId === targetSessionId
+            ? [...sessionStore.currentMessages]
+            : await db.getMessagesBySession(targetSessionId);
+
+        await new Promise(resolve => setTimeout(resolve, 10));
+
+        // Добавляем пустой пузырь в чат
+        if (sessionStore.currentSessionId === targetSessionId) {
+            sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg as Message];
+        }
+
+        let targetText = '';
+        let targetThought = '';
+        let isAnimating = false;
+        let animationFrameId: number = 0;
+        let finalUsage: any = undefined;
+        let hasError = false;
+
+        const typewriterLoop = () => {
+            // Если генерацию отменили (ключ удален из activeGenerations), останавливаем анимацию
+            if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
+                return;
+            }
+
+            const selection = window.getSelection();
+            const hasSelection = selection && selection.toString().trim().length > 0;
+            const isForcedPause = Date.now() < pauseUntil;
+
+            if (hasSelection || isForcedPause) {
+                animationFrameId = requestAnimationFrame(typewriterLoop);
+                return;
+            }
+
+            let changed = false;
+
+            if (newMsg.text.length < targetText.length) {
+                const diff = targetText.length - newMsg.text.length;
+                const charsToAdd = Math.max(1, Math.ceil(diff / 4));
+                newMsg.text += targetText.substring(newMsg.text.length, newMsg.text.length + charsToAdd);
+                newMsg.html = renderMarkdown(newMsg.text);
+                changed = true;
+            }
+
+            const currentThoughtLen = newMsg.thought?.length || 0;
+            if (currentThoughtLen < targetThought.length) {
+                const diff = targetThought.length - currentThoughtLen;
+                const charsToAdd = Math.max(1, Math.ceil(diff / 4));
+                newMsg.thought = (newMsg.thought || '') + targetThought.substring(currentThoughtLen, currentThoughtLen + charsToAdd);
+                newMsg.thoughtHtml = renderMarkdown(newMsg.thought);
+                changed = true;
+            }
+
+            if (newMsg.text.length < targetText.length || currentThoughtLen < targetThought.length) {
+                animationFrameId = requestAnimationFrame(typewriterLoop);
+            } else {
+                isAnimating = false;
+            }
+        };
+
+        try {
+            const stream = generateResponseStream(
+                auth.apiKey,
+                auth.baseUrl,
+                messagesForGeneration,
+                session.model || config.selectedModelId,
+                session.systemInstruction || ''
+            );
+
+            for await (const chunk of stream) {
+                // Если runId не совпадает (значит вызван stopGeneration), выходим из цикла
+                if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
+                    break;
+                }
+
+                if (chunk.text) targetText += chunk.text;
+                if (chunk.thought) targetThought += chunk.thought;
+                if (chunk.thoughtSignature) newMsg.thoughtSignature = chunk.thoughtSignature;
+                if (chunk.usage) finalUsage = chunk.usage;
+
+                if (!isAnimating) {
+                    isAnimating = true;
+                    typewriterLoop();
+                }
+            }
+
+            // Дожидаемся окончания анимации печати
+            while (isAnimating && activeGenerations.value[targetSessionId]?.runId === currentRunId) {
+                await new Promise(resolve => setTimeout(resolve, 50));
+            }
+
+        } catch (error: any) {
+            cancelAnimationFrame(animationFrameId);
+
+            // Показываем ошибку, только если это не ручная остановка
+            if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
+                hasError = true;
+                const errMsg: Message = {
+                    id: crypto.randomUUID(),
+                    sessionId: targetSessionId,
+                    role: 'error',
+                    text: `⚠️ Error: ${error.message}`,
+                    timestamp: Date.now()
+                };
+
+                if (sessionStore.currentSessionId === targetSessionId) {
+                    sessionStore.currentMessages = [...sessionStore.currentMessages, errMsg];
+                }
+
+                await db.putMessage(errMsg);
+                sessionStore.touchSession(targetSessionId);
+            }
+        } finally {
+            cancelAnimationFrame(animationFrameId);
+
+            // Проверяем статус: была ли отмена?
+            const isAborted = activeGenerations.value[targetSessionId]?.runId !== currentRunId;
+            const isEmpty = !targetText.trim() && !targetThought.trim();
+
+            // Применяем финальный текст (чтобы не потерять последние символы)
+            newMsg.text = targetText;
+            newMsg.html = renderMarkdown(targetText);
+            if (targetThought) {
+                newMsg.thought = targetThought;
+                newMsg.thoughtHtml = renderMarkdown(targetThought);
+            }
+
+            // ЛОГИКА СОХРАНЕНИЯ:
+            if (isEmpty && (isAborted || hasError)) {
+                // 1. Пустое + Отмена = Убеждаемся, что удалено из UI (дублируем логику stopGeneration для надежности)
+                if (sessionStore.currentSessionId === targetSessionId) {
+                    sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== newMsg.id);
+                }
+                // В базу НЕ пишем!
+            } else {
+                // 2. Есть текст или успешное завершение = Сохраняем
+                newMsg.generationTime = Date.now() - startTime;
+
+                await db.putMessage(newMsg);
+                sessionStore.touchSession(targetSessionId);
+
+                if (!isAborted && !hasError) {
+                    if (finalUsage) {
+                        const pureTokens = finalUsage.promptTokens + finalUsage.responseTokens + 1;
+                        callbacks.onTokensUpdate(targetSessionId, pureTokens);
+                    } else {
+                        if (sessionStore.currentSessionId === targetSessionId) {
+                            callbacks.onTokensRefresh();
+                        }
+                    }
+                }
+            }
+
+            // Очищаем статус, если он еще не очищен
+            if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
+                delete activeGenerations.value[targetSessionId];
+            }
+        }
+    }
+
+    async function sendMessage(text: string, attachments?: Attachment[]) {
+        let targetSessionId = sessionStore.currentSessionId;
+
+        if (targetSessionId && activeGenerations.value[targetSessionId]) return;
+        if ((!text.trim() && (!attachments || attachments.length === 0))) return;
+
+        if (!targetSessionId) {
+            targetSessionId = sessionStore.createSession(config.selectedModelId, config.systemPrompt);
+        }
+
+        const session = sessionStore.sessions.find(s => s.id === targetSessionId);
+        if (!session) return;
+
+        if (sessionStore.currentMessages.length === 0) {
+            const titleText = text || (attachments ? attachments[0].name : 'New Chat');
+            session.title = titleText.length > 30 ? titleText.substring(0, 30) + '...' : titleText;
+        }
+
+        const cleanAttachments = attachments ? JSON.parse(JSON.stringify(attachments)) : undefined;
+
+        const newMsg: Message = {
+            id: crypto.randomUUID(),
+            sessionId: session.id,
+            role: 'user',
+            text,
+            attachments: cleanAttachments,
+            timestamp: Date.now()
+        };
+
+        sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg];
+        await db.putMessage(newMsg);
+
+        config.recordModelUsage(session.model || config.selectedModelId);
+        sessionStore.touchSession(session.id);
+
+        callbacks.onPromptReset();
+
+        _executeAI(session.id);
+    }
+
+    async function retry(messageId: string) {
+        if (!sessionStore.currentSession || activeGenerations.value[sessionStore.currentSession.id]) return;
+
+        const idx = sessionStore.currentMessages.findIndex(m => m.id === messageId);
+        if (idx === -1) return;
+
+        const message = sessionStore.currentMessages[idx];
+        const messagesToDelete = sessionStore.currentMessages.slice(message.role === 'user' ? idx + 1 : idx);
+
+        const newMsgs = [...sessionStore.currentMessages];
+        newMsgs.splice(message.role === 'user' ? idx + 1 : idx);
+        sessionStore.currentMessages = newMsgs;
+
+        const idsToDelete = messagesToDelete.map(m => m.id);
+        await db.deleteMessagesBulk(idsToDelete);
+
+        config.recordModelUsage(sessionStore.currentSession.model || config.selectedModelId);
+        sessionStore.touchSession(sessionStore.currentSession.id);
+
+        _executeAI(sessionStore.currentSession.id);
+    }
+
+    function retryLastMessage() {
+        if (!sessionStore.currentSession || isGenerating.value || sessionStore.currentMessages.length === 0) return;
+        const lastMsg = sessionStore.currentMessages[sessionStore.currentMessages.length - 1];
+        retry(lastMsg.id);
+    }
+
+    return {
+        isGenerating,
+        generationStartTime,
+        isSessionGenerating,
+        sendMessage,
+        retry,
+        retryLastMessage,
+        stopGeneration
+    };
+}

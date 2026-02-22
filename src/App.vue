@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue';
+import { onMounted, onUnmounted } from 'vue';
 import { useAuthStore } from './stores/auth';
 import { useConfigStore } from './stores/config';
 import { useUIStore } from './stores/ui';
@@ -10,6 +10,10 @@ import { useSessionStore } from './stores/sessions';
 import SidebarLeft from './components/layout/SidebarLeft.vue';
 import ApiKeyModal from './components/modals/ApiKeyModal.vue';
 
+// --- НОВЫЕ ИМПОРТЫ (РЕФАКТОРИНГ) ---
+import { printChat } from './utils/printService';
+import { useResizable } from './composables/useResizable';
+
 const sessionStore = useSessionStore();
 const auth = useAuthStore();
 const config = useConfigStore();
@@ -17,48 +21,32 @@ const ui = useUIStore();
 const chat = useChatStore();
 const router = useRouter();
 
-// --- ЛОГИКА РЕСАЙЗА ЛЕВОЙ ПАНЕЛИ ---
-const isDraggingLeft = ref(false);
-
-const startDragLeft = (e: MouseEvent) => {
-  if (window.innerWidth < 768) return; // Отключаем на мобилках
-  isDraggingLeft.value = true;
-  document.body.style.cursor = 'col-resize';
-  document.body.style.userSelect = 'none'; // Запрещаем выделение текста при свайпе
-  window.addEventListener('mousemove', onDragLeft);
-  window.addEventListener('mouseup', stopDragLeft);
-};
-
-const onDragLeft = (e: MouseEvent) => {
-  if (!isDraggingLeft.value) return;
-
-  // Координата X мыши и есть ширина левой панели
-  let newWidth = e.clientX;
-
-  // Ограничения (минимум 200px, максимум 500px или половина экрана)
-  if (newWidth < 200) newWidth = 200;
-  const maxWidth = Math.min(500, window.innerWidth / 2);
-  if (newWidth > maxWidth) newWidth = maxWidth;
-
-  ui.leftSidebarWidth = newWidth;
-};
-
-const stopDragLeft = () => {
-  isDraggingLeft.value = false;
-  document.body.style.cursor = '';
-  document.body.style.userSelect = '';
-  window.removeEventListener('mousemove', onDragLeft);
-  window.removeEventListener('mouseup', stopDragLeft);
-};
+// --- ЛОГИКА РЕСАЙЗА ЛЕВОЙ ПАНЕЛИ (через Composable) ---
+// Мы переименовываем isDragging в isDraggingLeft для совместимости с шаблоном
+const { isDragging: isDraggingLeft, startDrag: startDragLeft } = useResizable(
+    'left',
+    (newWidth) => { ui.leftSidebarWidth = newWidth; },
+    200, // Мин. ширина
+    500  // Макс. ширина
+);
 
 // --- ШОРТКАТЫ ---
 const handleShortcuts = (e: KeyboardEvent) => {
   const code = e.code;
 
+  // Escape - остановить генерацию
   if (e.key === 'Escape') {
     if (chat.isGenerating) chat.stopGeneration();
   }
 
+  // Ctrl+P / Cmd+P - Перехват печати (ИСПОЛЬЗУЕМ НОВЫЙ СЕРВИС)
+  if ((e.ctrlKey || e.metaKey) && code === 'KeyP' && !e.altKey && !e.shiftKey) {
+    e.preventDefault();
+    printChat(chat.messages, chat.currentSession?.title);
+    return;
+  }
+
+  // Ctrl+Alt+N - Новый чат
   if ((e.ctrlKey || e.metaKey) && e.altKey && code === 'KeyN') {
     e.preventDefault();
     chat.createNewChat();
@@ -66,6 +54,7 @@ const handleShortcuts = (e: KeyboardEvent) => {
     return;
   }
 
+  // Навигация Alt + W/S/R
   if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
     if (code === 'KeyW') {
       e.preventDefault();
@@ -89,11 +78,17 @@ onMounted(async () => {
   await sessionStore.initDB();
   if (auth.apiKey) config.refreshModels();
   window.addEventListener('keydown', handleShortcuts);
+
+  // Отключаем режим печати в сторе UI, когда системный диалог закроется
+  window.addEventListener('afterprint', () => {
+    ui.isPrinting = false;
+  });
 });
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleShortcuts);
-  stopDragLeft(); // Очистка эвентов
+  window.removeEventListener('afterprint', () => ui.isPrinting = false);
+  // stopDragLeft() теперь вызывается автоматически внутри useResizable при unmounted
 });
 </script>
 
@@ -117,9 +112,9 @@ onUnmounted(() => {
     <div
         class="sidebar-left-wrapper"
         :class="{
-        'collapsed': !ui.isLeftSidebarOpen,
-        'no-transition': isDraggingLeft
-      }"
+          'collapsed': !ui.isLeftSidebarOpen,
+          'no-transition': isDraggingLeft
+        }"
     >
       <SidebarLeft />
 
@@ -136,8 +131,7 @@ onUnmounted(() => {
 <style scoped>
 .app-container {
   display: flex;
-  /* ЖЕСТКАЯ ФИКСАЦИЯ: приложение всегда будет занимать только видимую область,
-     никогда не залезая под прячущуюся адресную строку */
+  /* ЖЕСТКАЯ ФИКСАЦИЯ: приложение всегда будет занимать только видимую область */
   position: fixed;
   top: 0;
   left: 0;
@@ -234,6 +228,11 @@ onUnmounted(() => {
   pointer-events: none;
 }
 
+.sidebar-left-wrapper.collapsed .sidebar-resizer {
+  display: none;
+  pointer-events: none;
+}
+
 /* --- МОБИЛЬНЫЕ СТИЛИ --- */
 @media (max-width: 768px) {
   .mobile-backdrop { display: block; }
@@ -253,10 +252,43 @@ onUnmounted(() => {
     transform: translateX(-100%);
     border-right: 1px solid #2a2a2a;
   }
-
   /* Скрываем ползунок на мобилках */
   .sidebar-resizer {
     display: none;
+  }
+}
+
+@media print {
+  /* Сбрасываем жесткую фиксацию у корневых элементов страницы */
+  :global(html), :global(body), :global(#app) {
+    height: auto !important;
+    overflow: visible !important;
+    position: static !important;
+    background: #121212 !important;
+  }
+
+  /* Разрешаем главному контейнеру расти бесконечно вниз */
+  :global(.app-container), :global(.main-content) {
+    position: static !important;
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  /* Прячем всё лишнее */
+  :global(.sidebar-left-wrapper),
+  :global(.sidebar-right-wrapper),
+  :global(.sidebar-resizer),
+  :global(.mobile-backdrop),
+  :global(.ApiKeyModal),
+  :global(.db-loading-screen) {
+    display: none !important;
+  }
+
+  /* Форсируем темную тему на бумаге/в PDF */
+  :global(*) {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 }
 </style>

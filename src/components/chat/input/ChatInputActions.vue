@@ -1,65 +1,79 @@
 <script setup lang="ts">
 /**
  * Компонент панели действий для ChatInput.
- * Содержит счетчик файлов, дисклеймер и кнопку отправки/остановки.
+ * Содержит кнопку вложений, счетчик файлов, выбор модели и кнопку отправки.
  */
+import { useConfigStore } from '../../../stores/config';
+import ModelSelector from '../../shared/ModelSelector.vue';
 
 const props = defineProps<{
-  /** Флаг процесса генерации ответа моделью */
   isGenerating: boolean;
-  /** Количество текущих вложений (черновиков) */
   attachmentCount: number;
-  /** Разрешена ли отправка (есть ли текст или файлы) */
   canSend: boolean;
 }>();
 
 const emit = defineEmits<{
-  /** Событие отправки сообщения */
   (e: 'send'): void;
-  /** Событие принудительной остановки генерации */
   (e: 'stop'): void;
+  (e: 'attach'): void;
 }>();
+
+const config = useConfigStore();
 </script>
 
 <template>
   <div class="controls-row">
-    <!-- Счетчик вложений слева -->
-    <p class="info-text">
-      {{ attachmentCount > 0 ? `${attachmentCount} files attached` : '' }}
-    </p>
 
-    <!-- Центральный дисклеймер -->
-    <p class="disclaimer-text">
-      Gemini provides information "as is". Critical data should be verified.
-    </p>
+    <!-- ЛЕВАЯ ЧАСТЬ: Скрепка + Инфо о файлах -->
+    <div class="actions-left">
+      <button type="button" class="attach-btn" @click="emit('attach')" title="Attach file or image">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+        </svg>
+      </button>
 
-    <!-- Динамическая кнопка Run / Stop справа -->
-    <button
-        type="button"
-        class="send-btn"
-        :class="{ 'generating': isGenerating }"
-        :disabled="!canSend && !isGenerating"
-        @click="isGenerating ? emit('stop') : emit('send')"
-    >
-      <!-- Состояние: Идет генерация (кнопка Stop) -->
-      <div v-if="isGenerating" class="btn-content">
-        <span class="run-text">Stop</span>
-        <div class="loader-wrapper">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-            <rect x="6" y="6" width="12" height="12" rx="2"/>
-          </svg>
-        </div>
+      <p v-if="attachmentCount > 0" class="info-text mobile-hide">
+        {{ attachmentCount }} file{{ attachmentCount > 1 ? 's' : '' }} attached
+      </p>
+    </div>
+
+    <!-- ПРАВАЯ ЧАСТЬ: Выбор модели + Кнопка -->
+    <div class="actions-right">
+      <div class="model-select-wrapper mobile-hide">
+        <ModelSelector
+            v-model="config.selectedModelId"
+            :models="config.sortedModels"
+            :is-loading="config.isLoading"
+            @refresh="config.refreshModels(true)"
+        />
       </div>
 
-      <!-- Состояние: Ожидание (кнопка Run) -->
-      <div v-else class="btn-content">
-        <span class="run-text">Run</span>
-        <div class="shortcut-keys">
-          <span class="key">Ctrl</span>
-          <span class="key icon">↵</span>
+      <!-- Динамическая кнопка Run / Stop -->
+      <button
+          type="button"
+          class="send-btn"
+          :class="{ 'generating': isGenerating }"
+          :disabled="!canSend && !isGenerating"
+          @click="isGenerating ? emit('stop') : emit('send')"
+      >
+        <div v-if="isGenerating" class="btn-content">
+          <span class="run-text">Stop</span>
+          <div class="loader-wrapper">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="6" width="12" height="12" rx="2"/>
+            </svg>
+          </div>
         </div>
-      </div>
-    </button>
+
+        <div v-else class="btn-content">
+          <span class="run-text">Run</span>
+          <div class="shortcut-keys">
+            <span class="key">Ctrl</span>
+            <span class="key icon">↵</span>
+          </div>
+        </div>
+      </button>
+    </div>
   </div>
 </template>
 
@@ -68,29 +82,82 @@ const emit = defineEmits<{
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 4px 2px;
-  position: relative; /* Необходимо для абсолютного позиционирования дисклеймера */
+  padding: 0; /* Обертка chat-input-wrapper уже задает отступы */
   min-height: 40px;
+  gap: 12px;
+}
+
+/* --- БЛОК СЛЕВА (Скрепка + Файлы) --- */
+.actions-left {
+  display: flex;
+  align-items: center;
+  gap: 8px; /* Расстояние между скрепкой и текстом */
+}
+
+/* Кнопка прикрепления файла */
+.attach-btn {
+  background: transparent;
+  border: none;
+  color: #888;
+  cursor: pointer;
+  padding: 8px; /* Удобная зона для клика */
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.attach-btn:hover {
+  color: #ececec;
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .info-text {
   font-size: 0.75rem;
-  color: #555;
+  color: #666;
   font-weight: 500;
   margin: 0;
-  flex: 1; /* Занимает место слева */
+  white-space: nowrap;
 }
 
-.disclaimer-text {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 0.75rem;
-  color: #666;
+/* --- БЛОК СПРАВА --- */
+.actions-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;
+}
+
+/* Селектор моделей (Вложенный) */
+.model-select-wrapper {
+  width: 220px;
+}
+
+.model-select-wrapper :deep(.dropdown-menu) {
+  top: auto;
+  bottom: calc(100% + 8px);
+  box-shadow: 0 -10px 25px rgba(0, 0, 0, 0.4);
+}
+
+.model-select-wrapper :deep(.selector-trigger) {
+  height: 38px;
+  padding: 0 12px;
+  background: transparent;
+  border: 1px solid #444;
+  border-radius: 10px;
+}
+
+.model-select-wrapper :deep(.selector-trigger:hover) {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: #666;
+}
+
+.model-select-wrapper :deep(.model-label) {
   white-space: nowrap;
-  pointer-events: none;
-  margin: 0;
-  opacity: 0.8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
 }
 
 /* --- КНОПКА ОТПРАВКИ --- */
@@ -106,11 +173,10 @@ const emit = defineEmits<{
   border: 1px solid #444;
   background: #2a2a2a;
   color: #888;
-  margin-left: auto; /* Прижимает кнопку к правому краю */
   z-index: 1;
+  flex-shrink: 0;
 }
 
-/* Активное состояние кнопки (когда можно нажать Run) */
 .send-btn:not(:disabled):not(.generating) {
   background: #ececec;
   border-color: #fff;
@@ -123,19 +189,16 @@ const emit = defineEmits<{
   transform: translateY(-1px);
 }
 
-/* Состояние генерации (Stop) */
 .send-btn.generating {
   background: rgba(255, 107, 107, 0.1) !important;
   border-color: #ff6b6b !important;
   color: #ff6b6b !important;
-  cursor: pointer;
 }
 
 .send-btn.generating:hover {
   background: rgba(255, 107, 107, 0.2) !important;
 }
 
-/* Отключенная кнопка */
 .send-btn:disabled:not(.generating) {
   background: #1e1e1e;
   border-color: #333;
@@ -143,30 +206,10 @@ const emit = defineEmits<{
   cursor: not-allowed;
 }
 
-.btn-content {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.run-text {
-  font-weight: 700;
-  font-size: 0.85rem;
-  letter-spacing: 0.2px;
-}
-
-.loader-wrapper {
-  display: flex;
-  margin-left: 8px;
-}
-
-/* Шорткаты */
-.shortcut-keys {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  opacity: 0.5;
-}
+.btn-content { display: flex; align-items: center; gap: 10px; }
+.run-text { font-weight: 700; font-size: 0.85rem; letter-spacing: 0.2px; }
+.loader-wrapper { display: flex; margin-left: 8px; }
+.shortcut-keys { display: flex; align-items: center; gap: 4px; opacity: 0.5; }
 
 .key {
   font-size: 0.65rem;
@@ -177,15 +220,11 @@ const emit = defineEmits<{
   background: rgba(0, 0, 0, 0.1);
   border: 1px solid rgba(0, 0, 0, 0.1);
 }
+.key.icon { font-size: 0.85rem; }
 
-.key.icon {
-  font-size: 0.85rem;
-}
-
-/* Адаптивность */
+/* --- АДАПТИВНОСТЬ ДЛЯ МОБИЛЬНЫХ ЭКРАНОВ --- */
 @media (max-width: 600px) {
-  .disclaimer-text {
-    display: none; /* Скрываем дисклеймер на маленьких экранах, чтобы не мешал */
-  }
+  .mobile-hide { display: none !important; }
+  .controls-row { justify-content: flex-end; }
 }
 </style>

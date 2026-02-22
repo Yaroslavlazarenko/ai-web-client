@@ -1,14 +1,14 @@
 <script setup lang="ts">
-/**
- * Основной компонент ввода чата.
- * Управляет состоянием текста, вложениями, высотой поля и интеграцией со стором.
- * Поддерживает Drag & Drop файлов на всю страницу.
- */
-import { ref, watch, nextTick, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import type { Attachment } from '../../../types/chat';
 
-// Дочерние компоненты
+// Composables
+import { useFileHandlers } from '../../../composables/useFileHandlers';
+import { useAttachmentManager } from '../../../composables/input/useAttachmentManager';
+import { useDraftSystem } from '../../../composables/input/useDraftSystem';
+
+// Components
 import FileEditorModal from '../../modals/FileEditorModal.vue';
 import ChatAttachmentGrid from './ChatAttachmentGrid.vue';
 import ChatInputActions from './ChatInputActions.vue';
@@ -17,227 +17,122 @@ import MessageMediaViewer from '../../modals/MessageMediaViewer.vue';
 
 const chat = useChatStore();
 
-// --- Состояние ---
-const text = ref('');
-const attachments = ref<Attachment[]>([]);
+// --- UI REFS ---
+const fileInputRef = ref<HTMLInputElement | null>(null);
+const textareaRef = ref<HTMLTextAreaElement | null>(null);
+
+// --- MODAL STATES ---
 const editingAttachmentId = ref<string | null>(null);
 const fullScreenImage = ref<Attachment | null>(null);
 const editingImageFile = ref<Attachment | null>(null);
 
-// Drag & Drop состояние
-const isDragging = ref(false);
-let dragCounter = 0;
+// --- 1. ATTACHMENT LOGIC ---
+const {
+  attachments,
+  addFiles,
+  addTextAsFile,
+  removeAttachment,
+  updateAttachmentContent,
+  clearAttachments
+} = useAttachmentManager();
 
-// Ссылки на DOM-элементы
-const fileInputRef = ref<HTMLInputElement | null>(null);
-const textareaRef = ref<HTMLTextAreaElement | null>(null);
-
-// Настройки
-const THRESHOLD = 1000; // Порог символов, после которого вставленный текст превращается в файл
-const debounceTimer = ref<ReturnType<typeof setTimeout> | null>(null);
-
-// --- Вычисляемые свойства ---
-const currentEditingDraft = computed(() =>
-    attachments.value.find(a => a.id === editingAttachmentId.value)
-);
-
-const canSend = computed(() =>
-    text.value.trim().length > 0 || attachments.value.length > 0
-);
-
-// --- Логика вложений (Файлы и Изображения) ---
-const triggerFileInput = () => fileInputRef.value?.click();
-
-const processImageFile = (file: File) => {
-  const reader = new FileReader();
-  reader.onload = (event) => {
-    const base64String = (event.target?.result as string).split(',')[1];
-    attachments.value.push({
-      id: crypto.randomUUID(),
-      name: file.name.includes('image') ? `pasted_img_${Date.now()}.png` : file.name,
-      content: base64String,
-      type: 'image',
-      mimeType: file.type,
-      url: URL.createObjectURL(file)
-    });
-  };
-  reader.readAsDataURL(file);
-};
-
-// Общая функция для добавления массива файлов (используется и для кнопки, и для Drag&Drop)
-const addFilesToAttachments = async (files: FileList | File[]) => {
-  for (const file of Array.from(files)) {
-    if (file.type.startsWith('image/')) {
-      processImageFile(file);
-    } else {
-      const content = await file.text();
-      attachments.value.push({
-        id: crypto.randomUUID(),
-        name: file.name,
-        content: content,
-        type: 'text-file'
-      });
-    }
-  }
-};
-
-const handleFileUpload = async (e: Event) => {
-  const files = (e.target as HTMLInputElement).files;
-  if (files) await addFilesToAttachments(files);
-  if (fileInputRef.value) fileInputRef.value.value = '';
-};
-
-// --- Drag & Drop логика ---
-const onDragEnter = (e: DragEvent) => {
-  e.preventDefault();
-  // Проверяем, что тянут именно файл, а не просто выделенный текст
-  if (e.dataTransfer?.types.includes('Files')) {
-    dragCounter++;
-    isDragging.value = true;
-  }
-};
-
-const onDragLeave = (e: DragEvent) => {
-  e.preventDefault();
-  dragCounter--;
-  if (dragCounter === 0) {
-    isDragging.value = false;
-  }
-};
-
-const onDragOver = (e: DragEvent) => {
-  e.preventDefault(); // Обязательно для разрешения drop
-};
-
-const onDrop = async (e: DragEvent) => {
-  e.preventDefault();
-  dragCounter = 0;
-  isDragging.value = false;
-
-  const files = e.dataTransfer?.files;
-  if (files && files.length > 0) {
-    await addFilesToAttachments(files);
-  }
-};
-
-// --- Обработка ввода и системные события ---
+// --- 2. TEXT & TEXTAREA UI LOGIC ---
 const adjustHeight = () => {
   if (!textareaRef.value) return;
   textareaRef.value.style.height = 'auto';
   textareaRef.value.style.height = Math.min(textareaRef.value.scrollHeight, 200) + 'px';
 };
 
-const handlePaste = (e: ClipboardEvent) => {
-  const pastedText = e.clipboardData?.getData('text');
-  const items = e.clipboardData?.items;
+// --- 3. DRAFT SYSTEM (Syncs text & attachments with Store) ---
+const { text, clearDraft } = useDraftSystem(attachments, adjustHeight);
 
-  if (pastedText && pastedText.length > THRESHOLD) {
-    e.preventDefault();
-    attachments.value.push({
-      id: crypto.randomUUID(),
-      name: `pasted_note_${new Date().getMilliseconds()}.txt`,
-      content: pastedText,
-      type: 'text-file'
-    });
-    return;
-  }
+// --- 4. GLOBAL EVENT HANDLERS (Paste & Drop) ---
+const { isDragging, handlePaste } = useFileHandlers({
+  onFilesReceived: addFiles,
+  onTextPasted: addTextAsFile,
+  pasteThreshold: 1000
+});
 
-  for (const item of Array.from(items || [])) {
-    if (item.type.startsWith('image/')) {
-      const file = item.getAsFile();
-      if (file) {
-        e.preventDefault();
-        processImageFile(file);
-      }
-    }
-  }
+// --- COMPUTED ---
+const canSend = computed(() => text.value.trim().length > 0 || attachments.value.length > 0);
+
+const currentEditingDraft = computed({
+  get: () => attachments.value.find(a => a.id === editingAttachmentId.value),
+  set: (val) => { /* Read-only computed logic handled by updateAttachmentContent */ }
+});
+
+// --- ACTIONS ---
+const triggerFileInput = () => fileInputRef.value?.click();
+
+const handleFileUpload = async (e: Event) => {
+  const files = (e.target as HTMLInputElement).files;
+  if (files) await addFiles(files);
+  if (fileInputRef.value) fileInputRef.value.value = '';
 };
 
 const handleSend = () => {
   if (!canSend.value || chat.isGenerating) return;
 
+  // Отправляем копию массива вложений
   chat.sendMessage(text.value.trim(), [...attachments.value]);
 
-  text.value = '';
-  attachments.value = [];
+  clearDraft();
+
+  // Убираем фокус с textarea, чтобы браузер не пытался прокрутить к нему страницу
+  if (textareaRef.value) {
+    textareaRef.value.blur();
+  }
+
   nextTick(adjustHeight);
 };
 
-// --- Жизненный цикл и Watchers ---
+const isFocusInOtherInput = () => {
+  const active = document.activeElement;
+  return active && 
+    ['INPUT', 'TEXTAREA'].includes(active.tagName) && 
+    active !== textareaRef.value;
+};
 
-// 1. Загрузка черновика при входе в чат
-watch(() => chat.currentSessionId, (newId, oldId) => {
-  // Сохраняем черновик старого чата перед переключением
-  if (oldId) {
-    chat.saveDraft(oldId, text.value, attachments.value);
-  }
-
-  if (newId) {
-    const session = chat.sessions.find(s => s.id === newId);
-    if (session) {
-      text.value = session.draftText || '';
-      attachments.value = session.draftAttachments ? JSON.parse(JSON.stringify(session.draftAttachments)) : [];
-    }
-  } else {
-    text.value = '';
-    attachments.value = [];
-  }
-  nextTick(adjustHeight);
-}, { immediate: true });
-
-// 2. Сохранение черновика и подсчет токенов с ЗАДЕРЖКОЙ (Debounce)
-watch([text, attachments], () => {
-  nextTick(adjustHeight);
-
-  if (debounceTimer.value) clearTimeout(debounceTimer.value);
-
-  debounceTimer.value = setTimeout(() => {
-    // Сохраняем черновик в стор только когда пользователь перестал печатать (1 сек)
-    if (chat.currentSessionId) {
-      chat.saveDraft(chat.currentSessionId, text.value, attachments.value);
-    }
-    chat.updatePromptTokens(text.value, attachments.value);
-  }, 1000);
-}, { deep: true });
-
-const onKeydown = (e: KeyboardEvent) => {
+const handleGlobalKeydown = (e: KeyboardEvent) => {
+  if (isFocusInOtherInput()) return;
+  
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
     handleSend();
+    return;
+  }
+
+  if ((e.key.length === 1 || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (document.activeElement !== textareaRef.value) {
+      textareaRef.value?.focus();
+    }
   }
 };
 
-const handleGlobalKeyDown = (e: KeyboardEvent) => {
-  const ignoreTags = ['INPUT', 'TEXTAREA', 'SELECT'];
-  if (ignoreTags.includes(document.activeElement?.tagName || '')) return;
-  if (e.ctrlKey || e.metaKey || e.altKey || e.key.length > 1) return;
-
-  textareaRef.value?.focus();
+const handleGlobalPaste = (e: ClipboardEvent) => {
+  if (isFocusInOtherInput()) return;
+  
+  handlePaste(e);
+  
+  nextTick(() => textareaRef.value?.focus()); 
 };
 
 onMounted(() => {
-  window.addEventListener('keydown', handleGlobalKeyDown);
-  // Глобальные слушатели Drag & Drop
-  window.addEventListener('dragenter', onDragEnter);
-  window.addEventListener('dragleave', onDragLeave);
-  window.addEventListener('dragover', onDragOver);
-  window.addEventListener('drop', onDrop);
+  window.addEventListener('keydown', handleGlobalKeydown);
+  window.addEventListener('paste', handleGlobalPaste);
 });
 
 onUnmounted(() => {
-  window.removeEventListener('keydown', handleGlobalKeyDown);
-  // Удаляем слушатели Drag & Drop
-  window.removeEventListener('dragenter', onDragEnter);
-  window.removeEventListener('dragleave', onDragLeave);
-  window.removeEventListener('dragover', onDragOver);
-  window.removeEventListener('drop', onDrop);
+  window.removeEventListener('keydown', handleGlobalKeydown);
+  window.removeEventListener('paste', handleGlobalPaste);
 });
+
 </script>
 
 <template>
   <div class="input-container">
 
-    <!-- Глобальный оверлей для перетягивания файлов -->
+    <!-- Global Drag Overlay -->
     <Teleport to="body">
       <Transition name="fade-overlay">
         <div v-if="isDragging" class="global-drag-overlay">
@@ -251,66 +146,57 @@ onUnmounted(() => {
       </Transition>
     </Teleport>
 
-    <!-- 1. Сетка вложений (черновики) -->
+    <!-- Attachment Grid -->
     <ChatAttachmentGrid
         :attachments="attachments"
-        @remove="id => attachments = attachments.filter(a => a.id !== id)"
-        @edit="f => {
-          if (f.type === 'image') {
-            editingImageFile = f; // Открываем редактор картинок
-          } else {
-            editingAttachmentId = f.id; // Открываем текстовый редактор
-          }
-        }"
+        @remove="removeAttachment"
+        @edit="f => f.type === 'image' ? editingImageFile = f : editingAttachmentId = f.id"
         @view="f => fullScreenImage = f"
         @expand="id => {
           const idx = attachments.findIndex(a => a.id === id);
-          text = attachments[idx].content;
-          attachments.splice(idx, 1);
-          textareaRef?.focus();
+          if (idx !== -1) {
+            text += (text ? '\n\n' : '') + attachments[idx].content;
+            removeAttachment(id);
+            textareaRef?.focus();
+          }
         }"
     />
 
-    <!-- 2. Основная область ввода -->
-    <div class="input-box">
-      <button class="attach-btn" @click="triggerFileInput" title="Attach file or image">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
-        </svg>
-      </button>
+    <!-- Input Area -->
+    <div class="chat-input-wrapper">
+      <div class="input-box">
+        <input
+            type="file"
+            ref="fileInputRef"
+            style="display: none"
+            multiple
+            accept="image/*,text/plain,.ts,.js,.vue,.py,.md"
+            @change="handleFileUpload"
+        />
 
-      <input
-          type="file"
-          ref="fileInputRef"
-          style="display: none"
-          multiple
-          accept="image/*,text/plain,.ts,.js,.vue,.py,.md"
-          @change="handleFileUpload"
+        <textarea
+            ref="textareaRef"
+            v-model="text"
+            placeholder="Message Gemini..."
+            rows="1"
+        ></textarea>
+      </div>
+
+      <ChatInputActions
+          :is-generating="chat.isGenerating"
+          :attachment-count="attachments.length"
+          :can-send="canSend"
+          @send="handleSend"
+          @stop="chat.stopGeneration"
+          @attach="triggerFileInput"
       />
-
-      <textarea
-          ref="textareaRef"
-          v-model="text"
-          placeholder="Message Gemini..."
-          rows="1"
-          @keydown="onKeydown"
-          @paste="handlePaste"
-      ></textarea>
     </div>
 
-    <!-- 3. Нижняя панель действий -->
-    <ChatInputActions
-        :is-generating="chat.isGenerating"
-        :attachment-count="attachments.length"
-        :can-send="canSend"
-        @send="handleSend"
-        @stop="chat.stopGeneration"
-    />
-
-    <!-- 4. Модальное окно редактирования вложенного файла -->
+    <!-- Modals -->
     <FileEditorModal
         v-if="currentEditingDraft"
-        v-model="currentEditingDraft.content"
+        :model-value="currentEditingDraft.content"
+        @update:model-value="(val) => updateAttachmentContent(currentEditingDraft!.id, val)"
         :title="currentEditingDraft.name"
         :is-open="!!editingAttachmentId"
         @close="editingAttachmentId = null"
@@ -320,22 +206,16 @@ onUnmounted(() => {
     <MessageMediaViewer
         :viewing-file="null"
         :full-screen-image="fullScreenImage"
-        @close-file="() => {}"
         @close-image="fullScreenImage = null"
     />
 
-    <!-- 5. Модальное окно редактирования ИЗОБРАЖЕНИЙ -->
     <ImageEditorModal
         :is-open="!!editingImageFile"
         :file="editingImageFile"
         @close="editingImageFile = null"
         @save="(updatedFile) => {
-          // Ищем картинку в черновиках и заменяем content на новый base64
-          const idx = attachments.findIndex(a => a.id === updatedFile.id);
-          if (idx !== -1) {
-            attachments[idx].content = updatedFile.content;
-          }
-          editingImageFile = null;
+           updateAttachmentContent(updatedFile.id, updatedFile.content);
+           editingImageFile = null;
         }"
     />
   </div>
@@ -352,7 +232,7 @@ onUnmounted(() => {
   position: relative;
 }
 
-/* --- ОВЕРЛЕЙ DRAG & DROP --- */
+/* --- DRAG & DROP OVERLAY --- */
 .global-drag-overlay {
   position: fixed;
   inset: 12px;
@@ -364,7 +244,7 @@ onUnmounted(() => {
   justify-content: center;
   border: 3px dashed var(--accent-color);
   border-radius: 20px;
-  pointer-events: none; /* Чтобы события мыши не ломались на внутренних элементах */
+  pointer-events: none;
 }
 
 .drag-content {
@@ -396,36 +276,27 @@ onUnmounted(() => {
   opacity: 0;
 }
 
-/* --- КОНТЕЙНЕР TEXTAREA --- */
-.input-box {
+/* --- INPUT WRAPPER --- */
+.chat-input-wrapper {
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
   background: #2f2f2f;
   border: 1px solid #424242;
   border-radius: 16px;
-  padding: 12px 14px;
+  padding: 12px 14px 8px 14px;
   transition: all 0.2s ease;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
-.input-box:focus-within {
+.chat-input-wrapper:focus-within {
   border-color: #555;
   background: #353535;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
-.attach-btn {
-  background: transparent;
-  border: none;
-  color: #888;
-  cursor: pointer;
-  padding: 0 12px 4px 0;
+.input-box {
   display: flex;
-  transition: color 0.2s;
-}
-
-.attach-btn:hover {
-  color: var(--accent-color);
+  padding-bottom: 12px;
 }
 
 textarea {
@@ -448,7 +319,6 @@ textarea::placeholder {
   color: #777;
 }
 
-/* Стилизация скроллбара textarea */
 textarea::-webkit-scrollbar {
   width: 5px;
 }
@@ -456,7 +326,7 @@ textarea::-webkit-scrollbar-track {
   background: transparent;
 }
 textarea::-webkit-scrollbar-thumb {
-  background: #444;
+  background: #555;
   border-radius: 10px;
 }
 </style>

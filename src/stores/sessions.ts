@@ -1,9 +1,9 @@
+// src/stores/sessions.ts
 import { defineStore } from 'pinia';
 import { ref, shallowRef, watch, computed, toRaw } from 'vue';
 import type { ChatSession, Attachment, Message } from '../types/chat';
 import * as db from '../utils/db';
 
-const LEGACY_DB_KEY = 'gemini_chat_sessions';
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 
 export const useSessionStore = defineStore('sessions', () => {
@@ -19,56 +19,53 @@ export const useSessionStore = defineStore('sessions', () => {
     // Хранилище таймеров для независимого дебаунса автосохранения
     const saveTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
 
-    // --- АСИНХРОННАЯ ИНИЦИАЛИЗАЦИЯ И МИГРАЦИЯ ---
+    // === ПРИНУДИТЕЛЬНОЕ СОХРАНЕНИЕ СЕССИИ ===
+    function forceSaveCurrentSession() {
+        const id = currentSessionId.value;
+        if (!id) return;
+
+        if (saveTimeouts.has(id)) {
+            clearTimeout(saveTimeouts.get(id)!);
+            saveTimeouts.delete(id);
+        }
+        updateSessionMeta(id);
+    }
+
+    // Страховка: принудительно сохраняем всё при закрытии вкладки браузера
+    window.addEventListener('beforeunload', () => {
+        forceSaveCurrentSession();
+        // Сохраняем черновики других чатов, если у них висят таймеры
+        saveTimeouts.forEach((_, id) => {
+            const session = sessions.value.find(s => s.id === id);
+            if (session) {
+                db.set(`session_${id}`, toRaw(session)).catch(() => {});
+            }
+        });
+    });
+
+    // --- АСИНХРОННАЯ ИНИЦИАЛИЗАЦИЯ ---
     async function initDB() {
         await db.requestPersistentStorage();
 
-        // 1. Очистка самого старого формата (если остался)
-        const legacyData = await db.get<any>(LEGACY_DB_KEY);
-        if (legacyData) {
-            await db.remove(LEGACY_DB_KEY);
-        }
-
-        // 2. Загружаем все значения из IndexedDB
         const allData = await db.getAll<any>();
         const loadedSessions: ChatSession[] = [];
 
         for (const item of allData) {
-            if (item && typeof item === 'object' && item.id) {
-                // МИГРАЦИЯ: Если в объекте есть массив messages, значит это старый формат
-                if (Array.isArray(item.messages)) {
-                    const { messages, ...meta } = item;
-
-                    meta.messageCount = messages.length;
-
-                    // Считаем примерный вес чата вручную с явным указанием типов
-                    let size = 0;
-                    messages.forEach((m: Message) => {
-                        size += (m.text?.length || 0);
-                        m.attachments?.forEach((a: Attachment) => size += (a.content?.length || 0));
-                    });
-                    meta.sizeBytes = size;
-
-                    loadedSessions.push(meta);
-
-                    // Разделяем в БД: отдельно метадату, отдельно сообщения
-                    await db.set(`session_${meta.id}`, meta);
-                    await db.set(`messages_${meta.id}`, messages);
+            // Валидируем, что это объект сессии
+            if (item && typeof item === 'object' && item.id && item.title) {
+                // На всякий случай жестко удаляем старый массив messages,
+                // если он чудом остался в кэше старых клиентов, чтобы не засорять RAM
+                if ('messages' in item) {
+                    delete item.messages;
                 }
-                // НОВЫЙ ФОРМАТ: это просто объект метаданных (без messages, но с title)
-                else if (item.title && !Array.isArray(item.messages)) {
-                    loadedSessions.push(item);
-                }
+                loadedSessions.push(item);
             }
         }
 
-        // Сортируем: свежие чаты сверху
         sessions.value = loadedSessions.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
         isLoaded.value = true;
 
-        // 3. Восстанавливаем сообщения для последнего открытого чата
         if (currentSessionId.value) {
-            // Проверяем, существует ли этот чат вообще
             const exists = sessions.value.find(s => s.id === currentSessionId.value);
             if (exists) {
                 await loadMessagesForSession(currentSessionId.value);
@@ -78,10 +75,10 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
-    // Загрузка сообщений конкретного чата из IndexedDB
     async function loadMessagesForSession(id: string) {
-        currentMessages.value = []; // Сначала очищаем RAM
-        const msgs = await db.get<Message[]>(`messages_${id}`);
+        currentMessages.value = [];
+        // Берем поштучно из нового хранилища по индексу
+        const msgs = await db.getMessagesBySession(id);
         currentMessages.value = msgs || [];
     }
 
@@ -89,46 +86,32 @@ export const useSessionStore = defineStore('sessions', () => {
     function triggerSave(sessionId: string) {
         if (!isLoaded.value) return;
 
-        // Отменяем предыдущий таймер именно для этого чата
         if (saveTimeouts.has(sessionId)) {
             clearTimeout(saveTimeouts.get(sessionId)!);
         }
 
-        // Ждем 1 секунду после последнего изменения (Debounce)
         saveTimeouts.set(sessionId, setTimeout(() => {
             const session = sessions.value.find(s => s.id === sessionId);
             if (session) {
-                // Если мы сохраняем ТЕКУЩИЙ активный чат
                 if (sessionId === currentSessionId.value) {
-                    session.messageCount = currentMessages.value.length;
-
-                    // Считаем примерный вес чата вручную с явным указанием типов
-                    let size = 0;
-                    currentMessages.value.forEach((m: Message) => {
-                        size += (m.text?.length || 0);
-                        m.attachments?.forEach((a: Attachment) => size += (a.content?.length || 0));
-                    });
-                    session.sizeBytes = size;
-
-                    // Сохраняем массив сообщений в свой ключ (toRaw отвязывает Vue Proxy для скорости)
-                    db.set(`messages_${sessionId}`, toRaw(currentMessages.value)).catch(console.error);
+                    updateSessionMeta(sessionId);
+                } else {
+                    db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(console.error);
                 }
-
-                // В любом случае сохраняем метадату чата
-                db.set(`session_${sessionId}`, toRaw(session)).catch(console.error);
-                sessions.value = [...sessions.value]; // Обновляем shallowRef для UI
+                sessions.value = [...sessions.value];
             }
             saveTimeouts.delete(sessionId);
         }, 1000));
     }
 
-    // --- Геттеры ---
     const currentSession = computed(() =>
         sessions.value.find(s => s.id === currentSessionId.value) || null
     );
 
     // --- Действия ---
     function createSession(initialModel: string, systemInstruction: string): string {
+        forceSaveCurrentSession();
+
         const newSession: ChatSession = {
             id: crypto.randomUUID(),
             title: 'New Chat',
@@ -144,7 +127,6 @@ export const useSessionStore = defineStore('sessions', () => {
         sessions.value.unshift(newSession);
         sessions.value = [...sessions.value];
 
-        // Синхронно меняем ID, загрузка сообщений не нужна, так как чат пуст
         currentSessionId.value = newSession.id;
         currentMessages.value = [];
 
@@ -155,15 +137,10 @@ export const useSessionStore = defineStore('sessions', () => {
     async function switchSession(id: string) {
         if (currentSessionId.value === id) return;
 
-        // Перед переключением сбросим таймер сохранения старого чата,
-        // чтобы он сохранился немедленно, если были правки
-        if (currentSessionId.value && saveTimeouts.has(currentSessionId.value)) {
-            clearTimeout(saveTimeouts.get(currentSessionId.value)!);
-            triggerSave(currentSessionId.value);
-        }
+        forceSaveCurrentSession();
 
         currentSessionId.value = id;
-        await loadMessagesForSession(id); // Загружаем тяжелые данные только сейчас
+        await loadMessagesForSession(id);
     }
 
     function deleteSession(id: string) {
@@ -173,20 +150,24 @@ export const useSessionStore = defineStore('sessions', () => {
             sessions.value = [...sessions.value];
 
             if (currentSessionId.value === id) {
+                if (saveTimeouts.has(id)) {
+                    clearTimeout(saveTimeouts.get(id)!);
+                    saveTimeouts.delete(id);
+                }
+
                 const nextId = sessions.value[0]?.id || null;
                 currentSessionId.value = nextId;
                 if (nextId) loadMessagesForSession(nextId);
                 else currentMessages.value = [];
+            } else {
+                if (saveTimeouts.has(id)) {
+                    clearTimeout(saveTimeouts.get(id)!);
+                    saveTimeouts.delete(id);
+                }
             }
 
-            if (saveTimeouts.has(id)) {
-                clearTimeout(saveTimeouts.get(id)!);
-                saveTimeouts.delete(id);
-            }
-
-            // Физически удаляем оба ключа из базы
             db.remove(`session_${id}`);
-            db.remove(`messages_${id}`);
+            db.deleteMessagesBySession(id);
         }
     }
 
@@ -226,6 +207,24 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
+    function updateSessionMeta(sessionId: string) {
+        const session = sessions.value.find(s => s.id === sessionId);
+        if (session && sessionId === currentSessionId.value) {
+            session.messageCount = currentMessages.value.length;
+
+            // Быстрый подсчет размера (длина строк)
+            let size = 0;
+            currentMessages.value.forEach((m: Message) => {
+                size += (m.text?.length || 0);
+                m.attachments?.forEach((a: Attachment) => size += (a.content?.length || 0));
+            });
+            session.sizeBytes = size;
+
+            db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(console.error);
+        }
+    }
+
+
     function nextSession() {
         if (!currentSessionId.value || sessions.value.length <= 1) return;
         const currentIndex = sessions.value.findIndex(s => s.id === currentSessionId.value);
@@ -242,7 +241,6 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
-    // Сохраняем ID текущего чата в LocalStorage, чтобы восстанавливать при F5
     watch(currentSessionId, (newId) => {
         if (newId) localStorage.setItem(LS_CURRENT_ID_KEY, newId);
         else localStorage.removeItem(LS_CURRENT_ID_KEY);

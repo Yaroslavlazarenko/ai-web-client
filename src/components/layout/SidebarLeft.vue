@@ -34,7 +34,10 @@ const updateStorageStats = async () => {
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
     if (key) {
-      lsBytes += new Blob([key]).size + new Blob([localStorage.getItem(key) || '']).size;
+      const val = localStorage.getItem(key) || '';
+      // Строки в JS (UTF-16) занимают по 2 байта на символ.
+      // Это не создает мусора для Garbage Collector'a
+      lsBytes += (key.length + val.length) * 2;
     }
   }
   lsUsage.value.used = lsBytes;

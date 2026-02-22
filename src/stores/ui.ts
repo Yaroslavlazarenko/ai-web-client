@@ -15,6 +15,8 @@ export const useUIStore = defineStore('ui', () => {
         return saved === 'true';
     };
 
+    const isPrinting = ref(false);
+
     const isLeftSidebarOpen = ref(getStoredState(LS_LEFT_KEY, true));
     const isRightSidebarOpen = ref(getStoredState(LS_RIGHT_KEY, true));
 
@@ -25,9 +27,17 @@ export const useUIStore = defineStore('ui', () => {
     watch(isLeftSidebarOpen, (val) => localStorage.setItem(LS_LEFT_KEY, String(val)));
     watch(isRightSidebarOpen, (val) => localStorage.setItem(LS_RIGHT_KEY, String(val)));
 
-    // Автосохранение ширины
-    watch(leftSidebarWidth, (val) => localStorage.setItem(LS_LEFT_WIDTH, String(val)));
-    watch(rightSidebarWidth, (val) => localStorage.setItem(LS_RIGHT_WIDTH, String(val)));
+    let leftTimeout: ReturnType<typeof setTimeout>;
+    watch(leftSidebarWidth, (val) => {
+        clearTimeout(leftTimeout);
+        leftTimeout = setTimeout(() => localStorage.setItem(LS_LEFT_WIDTH, String(val)), 300);
+    });
+
+    let rightTimeout: ReturnType<typeof setTimeout>;
+    watch(rightSidebarWidth, (val) => {
+        clearTimeout(rightTimeout);
+        rightTimeout = setTimeout(() => localStorage.setItem(LS_RIGHT_WIDTH, String(val)), 300);
+    });
 
     function toggleLeft() {
         isLeftSidebarOpen.value = !isLeftSidebarOpen.value;
@@ -53,8 +63,9 @@ export const useUIStore = defineStore('ui', () => {
     return {
         isLeftSidebarOpen,
         isRightSidebarOpen,
-        leftSidebarWidth,  // <--- ЭКСПОРТ
-        rightSidebarWidth, // <--- ЭКСПОРТ
+        leftSidebarWidth,
+        rightSidebarWidth,
+        isPrinting, // <--- ЭКСПОРТ
         toggleLeft,
         toggleRight,
         closeAll

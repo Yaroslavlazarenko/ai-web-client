@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import type { Attachment } from '../../types/chat';
 
 const props = withDefaults(defineProps<{
   file: Attachment;
-  mode?: 'draft' | 'message'; // Режим отображения
+  mode?: 'draft' | 'message';
 }>(), {
   mode: 'message'
 });
@@ -12,11 +12,10 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   (e: 'remove', id: string): void;
   (e: 'edit', file: Attachment): void;
-  (e: 'view', file: Attachment): void;     // Для открытия лайтбокса/модалки
-  (e: 'expand', id: string): void;         // Только для draft (развернуть в текст)
+  (e: 'view', file: Attachment): void;
+  (e: 'expand', id: string): void;
 }>();
 
-// --- Логика подтверждения удаления (только для mode='message') ---
 const showConfirm = ref(false);
 let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -25,7 +24,6 @@ const handleDeleteClick = () => {
     emit('remove', props.file.id);
     return;
   }
-
   if (showConfirm.value) {
     if (deleteTimeout) clearTimeout(deleteTimeout);
     emit('remove', props.file.id);
@@ -33,27 +31,67 @@ const handleDeleteClick = () => {
   } else {
     showConfirm.value = true;
     if (deleteTimeout) clearTimeout(deleteTimeout);
-    deleteTimeout = setTimeout(() => {
-      showConfirm.value = false;
-    }, 3000);
+    deleteTimeout = setTimeout(() => showConfirm.value = false, 3000);
   }
 };
 
 const formattedSize = computed(() => {
+  if (!props.file.content) return '0.0 KB';
   const len = props.file.content.length;
   const size = props.file.type === 'image' ? len * 0.75 : len;
   return (size / 1024).toFixed(1) + ' KB';
 });
 
-// --- ИСПРАВЛЕНИЕ: Источник изображения ---
-const imageSrc = computed(() => {
-  // Временный blob url (file.url) умирает после перезагрузки страницы.
-  // Поэтому для картинок мы ВСЕГДА собираем url из надежного base64 кода (file.content),
-  // который восстанавливается из базы данных.
-  if (props.file.type === 'image' && props.file.content && props.file.mimeType) {
-    return `data:${props.file.mimeType};base64,${props.file.content}`;
+// --- СВЕЖИЙ BLOB URL ---
+const objectUrl = ref('');
+
+// Функция генерирует новую валидную ссылку из Base64
+const loadPreview = async () => {
+  if (props.file.type !== 'image' || !props.file.content) return;
+
+  try {
+    const mime = props.file.mimeType || 'image/jpeg';
+    // Нативный быстрый конвертер из Base64 в Blob
+    const res = await fetch(`data:${mime};base64,${props.file.content}`);
+    const blob = await res.blob();
+
+    // Очищаем старую ссылку, чтобы не было утечек памяти
+    if (objectUrl.value) {
+      URL.revokeObjectURL(objectUrl.value);
+    }
+
+    objectUrl.value = URL.createObjectURL(blob);
+  } catch (e) {
+    console.warn("Failed to decode image preview", e);
   }
-  return props.file.url || '';
+};
+
+onMounted(() => {
+  loadPreview();
+});
+
+// Если картинку обрезали в редакторе (content изменился) -> генерируем превью заново
+watch(() => props.file.content, () => {
+  loadPreview();
+});
+
+onUnmounted(() => {
+  if (objectUrl.value) {
+    URL.revokeObjectURL(objectUrl.value);
+  }
+});
+
+// Надежный источник картинки
+const imageSrc = computed(() => {
+  // 1. Идеальный вариант: свежий оптимизированный Blob URL
+  if (objectUrl.value) return objectUrl.value;
+
+  // 2. Страховка: пока Blob создается (или если произошла ошибка), отдаем сырой Base64
+  if (props.file.type === 'image' && props.file.content) {
+    return `data:${props.file.mimeType || 'image/jpeg'};base64,${props.file.content}`;
+  }
+
+  return '';
 });
 </script>
 
@@ -81,10 +119,10 @@ const imageSrc = computed(() => {
       </span>
     </div>
 
-    <!-- Кнопки действий (Появляются при наведении) -->
+    <!-- Кнопки действий -->
     <div class="actions-group">
 
-      <!-- VIEW (Message mode only) -->
+      <!-- VIEW (Только в чате) -->
       <button
           v-if="mode === 'message'"
           class="action-btn"
@@ -96,7 +134,7 @@ const imageSrc = computed(() => {
         </svg>
       </button>
 
-      <!-- EDIT (Text only) -->
+      <!-- EDIT (Текст и Картинки) -->
       <button
           v-if="file.type === 'text-file' || file.type === 'image'"
           class="action-btn"
@@ -109,7 +147,7 @@ const imageSrc = computed(() => {
         </svg>
       </button>
 
-      <!-- EXPAND (Draft mode + Text only) -->
+      <!-- EXPAND (Только черновик текста) -->
       <button
           v-if="mode === 'draft' && file.type === 'text-file'"
           class="action-btn"
@@ -137,7 +175,6 @@ const imageSrc = computed(() => {
           </svg>
         </button>
 
-        <!-- Всплывашка Confirm (только для message mode) -->
         <Transition name="slide-in">
           <div v-if="showConfirm && mode === 'message'" class="confirm-badge">Confirm?</div>
         </Transition>
@@ -162,7 +199,6 @@ const imageSrc = computed(() => {
   max-width: 100%;
 }
 
-/* В режиме draft карточки чуть компактнее */
 .file-card.draft {
   height: 48px;
   max-width: 300px;
@@ -217,7 +253,7 @@ const imageSrc = computed(() => {
   display: flex;
   align-items: center;
   gap: 4px;
-  opacity: 0; /* Скрыты по умолчанию */
+  opacity: 0;
   transform: translateX(10px);
   transition: all 0.2s ease;
 }
@@ -225,11 +261,6 @@ const imageSrc = computed(() => {
 .file-card:hover .actions-group {
   opacity: 1;
   transform: translateX(0);
-}
-
-/* Для мобильных или если нужно всегда показывать */
-.file-card.draft .actions-group {
-  /* В инпуте можно показывать действия сразу, если нужно, но hover чище */
 }
 
 .action-btn {
@@ -253,7 +284,7 @@ const imageSrc = computed(() => {
   color: #ff6b6b;
 }
 
-/* Confirm badge logic */
+/* Confirm badge */
 .delete-wrapper { position: relative; display: flex; align-items: center; }
 
 .confirm-badge {
