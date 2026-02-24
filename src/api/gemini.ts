@@ -139,22 +139,43 @@ export async function* generateResponseStream(
     };
 
     if (supportsThinking) {
-        const thinkingConfig: any = { includeThoughts: true };
+        const thinkingConfig: any = {};
 
         if (thinkingType === 'level' && thinkingLevel) {
-            thinkingConfig.thinkingLevel = thinkingLevel;
+            // ПРЕДОХРАНИТЕЛЬ 1: Gemini 3 Pro не поддерживает уровни 'minimal' и 'medium'
+            let safeLevel = thinkingLevel;
+            if (modelName.includes('-pro') && (thinkingLevel === 'minimal' || thinkingLevel === 'medium')) {
+                safeLevel = 'high'; // Спасательный дефолт
+            }
+
+            // ПРЕДОХРАНИТЕЛЬ 2: Баг регистра на стороне Google API
+            // API часто падает с 400 INVALID_ARGUMENT, если отправлять значения в нижнем регистре
+            thinkingConfig.thinkingLevel = safeLevel.toUpperCase();
+            thinkingConfig.includeThoughts = true;
+
         } else if (thinkingType === 'budget' && thinkingBudget !== undefined) {
-            thinkingConfig.thinkingBudget = thinkingBudget;
+            // Если бюджет -1 (Dynamic), параметр в API не передаем
+            if (thinkingBudget >= 0) {
+                thinkingConfig.thinkingBudget = thinkingBudget;
+            }
+
+            // Запрашиваем сводку мыслей только если мышление не выключено
+            if (thinkingBudget !== 0) {
+                thinkingConfig.includeThoughts = true;
+            }
         }
 
-        requestConfig.thinkingConfig = thinkingConfig;
+        // Если конфиг не пустой, добавляем его к запросу
+        if (Object.keys(thinkingConfig).length > 0) {
+            requestConfig.thinkingConfig = thinkingConfig;
+        }
     }
 
     try {
         const responseStream = await ai.models.generateContentStream({
             model: modelName,
             contents: contents,
-            config: requestConfig // <--- Передаем наш умный конфиг
+            config: requestConfig
         });
 
         for await (const chunk of responseStream) {

@@ -1,22 +1,31 @@
 <script setup lang="ts">
-import {computed, onMounted, onUnmounted, ref} from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useUIStore } from '../../stores/ui';
-import {getModelCapabilities} from "../../utils/modelUtils";
+// ИМПОРТИРУЕМ НОВУЮ ФУНКЦИЮ
+import { getModelCapabilities, getAllowedThinkingLevels } from "../../utils/modelUtils";
 
 const router = useRouter();
 const auth = useAuthStore();
 const config = useConfigStore();
 const ui = useUIStore();
 
-const thinkingLevels = [
-  { value: 'minimal', label: 'Minimal (Fastest)' },
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High (Dynamic, Default)' }
-];
+// --- ИСПОЛЬЗУЕМ ВЫНЕСЕННУЮ ЛОГИКУ ---
+const availableThinkingLevels = computed(() => {
+  return getAllowedThinkingLevels(config.selectedModelId);
+});
+
+// АВТО-СБРОС: Если выбранный уровень недоступен для текущей модели -> сбрасываем на High
+watch(() => config.selectedModelId, () => {
+  const validValues = availableThinkingLevels.value.map(l => l.value);
+  // @ts-ignore
+  if (!validValues.includes(config.thinkingLevel)) {
+    config.thinkingLevel = 'high';
+  }
+});
+// -------------------------------------
 
 const isLevelMenuOpen = ref(false);
 const levelMenuRef = ref<HTMLElement | null>(null);
@@ -30,7 +39,6 @@ const selectLevel = (val: string) => {
   isLevelMenuOpen.value = false;
 };
 
-// Закрытие при клике вне меню
 const handleOutsideClick = (e: MouseEvent) => {
   if (levelMenuRef.value && !levelMenuRef.value.contains(e.target as Node)) {
     isLevelMenuOpen.value = false;
@@ -42,30 +50,22 @@ onUnmounted(() => document.removeEventListener('click', handleOutsideClick));
 
 const modelCaps = computed(() => getModelCapabilities(config.selectedModelId));
 
-// Вспомогательная логика для слайдера бюджета (для моделей типа budget)
-
 function goToCookies() {
   router.push({ name: 'cookies' });
 }
-
-// Проверяем поколение модели для отображения правильных настроек мышления
-const isGemini3 = computed(() => config.selectedModelId?.includes('gemini-3'));
-const isGemini25 = computed(() => config.selectedModelId?.includes('gemini-2.5'));
-const supportsThinking = computed(() => isGemini3.value || isGemini25.value);
 
 // Вспомогательная логика для слайдера бюджета (Gemini 2.5)
 const isDynamicBudget = computed({
   get: () => config.thinkingBudget === -1,
   set: (val) => { if (val) config.thinkingBudget = -1; else config.thinkingBudget = 1024; }
 });
-
 </script>
 
 <template>
   <aside class="sidebar-right">
+    <!-- ... (Верхняя часть без изменений) ... -->
     <div class="sidebar-header-row">
       <div class="panel-header">Configuration</div>
-
       <button class="mobile-close-btn" @click="ui.toggleRight">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -74,32 +74,35 @@ const isDynamicBudget = computed({
       </button>
     </div>
 
-    <!-- 1. Системные инструкции (Контекст) -->
+    <!-- 1. System Prompt -->
     <div class="settings-group">
       <label>System Instructions</label>
       <textarea
           v-model="config.systemPrompt"
           class="system-input"
-          placeholder="e.g. You are a helpful assistant that speaks only in JSON..."
+          placeholder="e.g. You are a helpful assistant..."
           rows="5"
       ></textarea>
       <p class="field-hint">Defines how the model should behave.</p>
     </div>
 
-    <!-- НОВОЕ: 2. Настройки мышления (Reasoning) -->
+    <!-- 2. Thinking settings -->
     <div class="settings-group" v-if="modelCaps.supportsThinking">
       <label>Reasoning (Thinking Process)</label>
 
       <div class="tool-card reasoning-card">
 
-        <!-- UI для моделей v3+ (Уровни) -->
+        <!-- UI для моделей v3+ (Levels) -->
         <div v-if="modelCaps.thinkingType === 'level'" class="reasoning-controls">
-          <p class="tool-desc mb-2">Controls the depth of thought for next-gen models.</p>
+          <p class="tool-desc mb-2">
+            Controls depth of thought for <b>{{ config.selectedModelId.split('/').pop() }}</b>.
+          </p>
 
-          <!-- КАСТОМНЫЙ DROPDOWN -->
           <div class="custom-dropdown" ref="levelMenuRef">
             <button class="dropdown-trigger" :class="{'is-active': isLevelMenuOpen}" @click="toggleLevelMenu">
-              <span>{{ thinkingLevels.find(l => l.value === config.thinkingLevel)?.label || 'Select Level' }}</span>
+              <span>
+                {{ availableThinkingLevels.find(l => l.value === config.thinkingLevel)?.label || 'High (Default)' }}
+              </span>
               <svg class="chevron" :class="{'is-rotated': isLevelMenuOpen}" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="6 9 12 15 18 9"></polyline>
               </svg>
@@ -108,7 +111,7 @@ const isDynamicBudget = computed({
             <Transition name="dropdown-fade">
               <div v-if="isLevelMenuOpen" class="dropdown-list">
                 <button
-                    v-for="lvl in thinkingLevels"
+                    v-for="lvl in availableThinkingLevels"
                     :key="lvl.value"
                     class="dropdown-item"
                     :class="{ 'is-selected': config.thinkingLevel === lvl.value }"
@@ -119,19 +122,15 @@ const isDynamicBudget = computed({
               </div>
             </Transition>
           </div>
-
         </div>
 
-
-        <!-- UI для моделей v2.5 (Бюджет токенов) -->
+        <!-- UI для моделей v2.5 (Budget) -->
         <div v-else-if="modelCaps.thinkingType === 'budget'" class="reasoning-controls">
           <p class="tool-desc mb-2">Token budget for internal reasoning.</p>
-
           <label class="checkbox-label mb-2">
             <input type="checkbox" v-model="isDynamicBudget" class="custom-checkbox">
             Dynamic (Auto budget)
           </label>
-
           <div class="range-wrapper" :class="{ 'is-disabled': isDynamicBudget }">
             <input
                 type="range"
@@ -152,7 +151,8 @@ const isDynamicBudget = computed({
       </div>
     </div>
 
-    <!-- 3. Tools (Google Search) -->
+    <!-- ... (Остальной код без изменений) ... -->
+
     <div class="settings-group">
       <label>Tools</label>
       <div class="tool-card">
@@ -172,7 +172,6 @@ const isDynamicBudget = computed({
       </div>
     </div>
 
-    <!-- 4. Настройки прокси -->
     <div class="settings-group">
       <label>Proxy Settings</label>
       <button class="nav-btn" @click="goToCookies">
@@ -183,7 +182,6 @@ const isDynamicBudget = computed({
       </button>
     </div>
 
-    <!-- 5. Инфо об окружении -->
     <div class="settings-group bottom-group">
       <label>Environment</label>
       <div class="env-card">
@@ -193,19 +191,16 @@ const isDynamicBudget = computed({
                {{ auth.apiKey ? 'Authorized' : 'Missing' }}
           </span>
         </div>
-
         <div class="env-row">
           <span class="label">Provider</span>
           <span class="val-text">Google AI Studio</span>
         </div>
-
         <div class="env-row">
           <span class="label">Endpoint</span>
           <span class="url-text" :title="auth.baseUrl">
             {{ auth.baseUrl.replace('https://', '') }}
           </span>
         </div>
-
         <div class="env-row logout-row" v-if="auth.apiKey">
           <button class="reset-btn" @click="auth.logout">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
