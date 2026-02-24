@@ -39,16 +39,43 @@ export const useChatStore = defineStore('chat', () => {
         if (newId && sessionStore.currentSession) {
             config.selectedModelId = sessionStore.currentSession.model || '';
             config.systemPrompt = sessionStore.currentSession.systemInstruction || '';
+            config.useGoogleSearch = sessionStore.currentSession.useGoogleSearch ?? false;
+
+            // НОВОЕ: Читаем настройки мышления
+            config.thinkingLevel = sessionStore.currentSession.thinkingLevel || 'high';
+            config.thinkingBudget = sessionStore.currentSession.thinkingBudget ?? -1;
+
             tokenCounter.totalSessionTokens.value = sessionStore.currentSession.tokenCount || 0;
         } else {
             tokenCounter.totalSessionTokens.value = 0;
         }
     }, { immediate: true });
 
+    watch(() => config.thinkingLevel, (newVal) => {
+        if (sessionStore.currentSession && sessionStore.currentSession.thinkingLevel !== newVal) {
+            sessionStore.currentSession.thinkingLevel = newVal;
+            sessionStore.triggerSave(sessionStore.currentSession.id);
+        }
+    });
+
+    watch(() => config.thinkingBudget, (newVal) => {
+        if (sessionStore.currentSession && sessionStore.currentSession.thinkingBudget !== newVal) {
+            sessionStore.currentSession.thinkingBudget = newVal;
+            sessionStore.triggerSave(sessionStore.currentSession.id);
+        }
+    });
+
     // Автосохранение модели
     watch(() => config.selectedModelId, (newModel) => {
         if (sessionStore.currentSession && newModel && sessionStore.currentSession.model !== newModel) {
             sessionStore.currentSession.model = newModel;
+            sessionStore.triggerSave(sessionStore.currentSession.id);
+        }
+    });
+
+    watch(() => config.useGoogleSearch, (newVal) => {
+        if (sessionStore.currentSession && sessionStore.currentSession.useGoogleSearch !== newVal) {
+            sessionStore.currentSession.useGoogleSearch = newVal;
             sessionStore.triggerSave(sessionStore.currentSession.id);
         }
     });
@@ -67,7 +94,13 @@ export const useChatStore = defineStore('chat', () => {
         currentSessionId: computed(() => sessionStore.currentSessionId),
         currentSession: computed(() => sessionStore.currentSession),
         messages: computed(() => sessionStore.currentMessages),
-        createNewChat: () => sessionStore.createSession(config.selectedModelId, config.systemPrompt),
+        createNewChat: () => sessionStore.createSession(
+            config.selectedModelId,
+            config.systemPrompt,
+            config.useGoogleSearch,
+            config.thinkingLevel,
+            config.thinkingBudget
+        ),
         switchSession: sessionStore.switchSession,
         deleteSession: sessionStore.deleteSession,
         nextSession: sessionStore.nextSession,

@@ -107,7 +107,8 @@ export function useChatGenerator(
             html: '',
             thoughtHtml: '',
             timestamp: startTime,
-            generationTime: 0
+            generationTime: 0,
+            attachments: [] // <--- ДОБАВИТЬ ЭТУ СТРОКУ (чтобы Vue сразу следил за изменениями)
         });
 
         activeGenerations.value[targetSessionId] = {
@@ -181,11 +182,13 @@ export function useChatGenerator(
                 auth.baseUrl,
                 messagesForGeneration,
                 session.model || config.selectedModelId,
-                session.systemInstruction || ''
+                session.systemInstruction || '',
+                session.useGoogleSearch ?? config.useGoogleSearch,
+                session.thinkingLevel ?? config.thinkingLevel,
+                session.thinkingBudget ?? config.thinkingBudget
             );
 
             for await (const chunk of stream) {
-                // Если runId не совпадает (значит вызван stopGeneration), выходим из цикла
                 if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
                     break;
                 }
@@ -194,6 +197,16 @@ export function useChatGenerator(
                 if (chunk.thought) targetThought += chunk.thought;
                 if (chunk.thoughtSignature) newMsg.thoughtSignature = chunk.thoughtSignature;
                 if (chunk.usage) finalUsage = chunk.usage;
+
+                if (chunk.sources && chunk.sources.length > 0) {
+                    newMsg.sources = chunk.sources;
+                }
+
+                // === НОВЫЙ БЛОК: ДОБАВЛЯЕМ КАРТИНКИ В СООБЩЕНИЕ ===
+                if (chunk.attachments && chunk.attachments.length > 0) {
+                    if (!newMsg.attachments) newMsg.attachments = [];
+                    newMsg.attachments.push(...chunk.attachments);
+                }
 
                 if (!isAnimating) {
                     isAnimating = true;

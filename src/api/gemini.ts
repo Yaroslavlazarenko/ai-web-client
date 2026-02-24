@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import type {Attachment, GeminiModel, Message} from '../types/chat';
+import {getModelCapabilities} from "../utils/modelUtils";
 
 // Кэш для инстанса
 let genAIInstance: GoogleGenAI | null = null;
@@ -90,12 +91,17 @@ export async function* generateResponseStream(
     baseUrl: string,
     history: Message[],
     modelName: string,
-    systemInstruction?: string
+    systemInstruction?: string,
+    useGoogleSearch?: boolean,
+    thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high', // <--- НОВОЕ
+    thinkingBudget?: number // <--- НОВОЕ
 ): AsyncGenerator<{
     text: string;
     thought?: string;
     thoughtSignature?: string;
-    usage?: { promptTokens: number; responseTokens: number; totalTokens: number }
+    usage?: { promptTokens: number; responseTokens: number; totalTokens: number };
+    sources?: { uri: string; title: string }[];
+    attachments?: Attachment[]; // <--- 1. ДОБАВЛЯЕМ МАССИВ ВЛОЖЕНИЙ В ВОЗВРАЩАЕМЫЙ ТИП
 }> {
     const ai = getClient(apiKey, baseUrl);
 
@@ -125,37 +131,78 @@ export async function* generateResponseStream(
             return { role: m.role === 'user' ? 'user' : 'model', parts };
         });
 
+    const { supportsThinking, thinkingType } = getModelCapabilities(modelName);
+
+    const requestConfig: any = {
+        systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
+        tools: useGoogleSearch ? [{ googleSearch: {} }] : undefined
+    };
+
+    if (supportsThinking) {
+        const thinkingConfig: any = { includeThoughts: true };
+
+        if (thinkingType === 'level' && thinkingLevel) {
+            thinkingConfig.thinkingLevel = thinkingLevel;
+        } else if (thinkingType === 'budget' && thinkingBudget !== undefined) {
+            thinkingConfig.thinkingBudget = thinkingBudget;
+        }
+
+        requestConfig.thinkingConfig = thinkingConfig;
+    }
+
     try {
         const responseStream = await ai.models.generateContentStream({
             model: modelName,
             contents: contents,
-            config: {
-                systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
-                thinkingConfig: { includeThoughts: true }
-            }
+            config: requestConfig // <--- Передаем наш умный конфиг
         });
 
-        // Итерируемся по чанкам по мере их поступления
         for await (const chunk of responseStream) {
             let textOutput = '';
             let thoughtOutput = '';
             let signatureOutput = '';
+            let chunkSources: {uri: string, title: string}[] | undefined = undefined;
+            let chunkAttachments: Attachment[] | undefined = undefined; // <--- 2. ПЕРЕМЕННАЯ ДЛЯ КАРТИНОК
 
             const candidate = chunk.candidates?.[0];
 
-            candidate?.content?.parts?.forEach(part => {
+            candidate?.content?.parts?.forEach((part: any) => {
                 if ('thought' in part && part.thought) {
                     thoughtOutput += part.text;
-                }
-                if ('text' in part && !part.thought) {
+                } else if ('text' in part && part.text) {
                     textOutput += part.text;
                 }
                 if ('thoughtSignature' in part) {
                     signatureOutput = part.thoughtSignature as string;
                 }
+
+                // === 3. НОВЫЙ БЛОК: ИЗВЛЕЧЕНИЕ СГЕНЕРИРОВАННЫХ ИЗОБРАЖЕНИЙ ===
+                if ('inlineData' in part && part.inlineData) {
+                    if (!chunkAttachments) chunkAttachments = [];
+                    chunkAttachments.push({
+                        id: crypto.randomUUID(),
+                        name: `generated_image_${Date.now()}.png`,
+                        content: part.inlineData.data, // Base64
+                        type: 'image',
+                        mimeType: part.inlineData.mimeType || 'image/png'
+                    });
+                }
             });
 
-            // ИЗВЛЕКАЕМ СТАТИСТИКУ ИЗ ОТВЕТА (обычно приходит в последнем чанке)
+            // ИЗВЛЕКАЕМ ИСТОЧНИКИ
+            const groundingChunks = candidate?.groundingMetadata?.groundingChunks;
+            if (groundingChunks && groundingChunks.length > 0) {
+                const webs = groundingChunks
+                    .map((c: any) => c.web)
+                    .filter((web: any) => !!web?.uri && !!web?.title);
+
+                if (webs.length > 0) {
+                    // Дедупликация (как в вашем React примере)
+                    const unique = Array.from(new Map(webs.map((s: any) => [s.uri, s])).values());
+                    chunkSources = unique as {uri: string, title: string}[];
+                }
+            }
+
             let usage = undefined;
             if (chunk.usageMetadata) {
                 usage = {
@@ -169,7 +216,9 @@ export async function* generateResponseStream(
                 text: textOutput,
                 thought: thoughtOutput,
                 thoughtSignature: signatureOutput,
-                usage
+                usage,
+                sources: chunkSources,
+                attachments: chunkAttachments // <--- 4. ОТДАЕМ КАРТИНКИ В ГЕНЕРАТОР
             };
         }
     } catch (error: any) {

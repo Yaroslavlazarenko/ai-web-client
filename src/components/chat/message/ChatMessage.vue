@@ -247,6 +247,25 @@ const goToSession = (sessionId: string) => {
               :thought-html="message.thoughtHtml"
           />
 
+          <div v-if="message.sources && message.sources.length > 0" class="sources-container">
+            <a
+                v-for="(source, sIdx) in message.sources"
+                :key="sIdx"
+                :href="source.uri"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="source-pill"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>
+              </svg>
+              <span class="source-title">{{ source.title }}</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
+              </svg>
+            </a>
+          </div>
+
           <div v-if="message.attachments?.length" class="attachments-list">
             <FilePreview
                 v-for="file in message.attachments" :key="file.id" :file="file" mode="message"
@@ -358,6 +377,49 @@ const goToSession = (sessionId: string) => {
   margin-left: 8px;
   font-weight: 500;
   font-family: 'Fira Code', monospace; /* Моноширинный шрифт для красивых цифр */
+}
+
+.sources-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.05);
+}
+
+.source-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 20px;
+  text-decoration: none;
+  color: #aaa;
+  font-size: 0.75rem;
+  font-weight: 500;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+}
+
+.source-pill:hover {
+  background: rgba(var(--accent-rgb), 0.1);
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+  transform: translateY(-1px);
+}
+
+.source-title {
+  max-width: 180px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media print {
+  .sources-container { display: none !important; }
 }
 
 /* Декоративная точка перед временем */
