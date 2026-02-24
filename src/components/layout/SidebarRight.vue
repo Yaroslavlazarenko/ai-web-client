@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import {computed, onMounted, onUnmounted, ref} from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
@@ -11,6 +11,34 @@ const auth = useAuthStore();
 const config = useConfigStore();
 const ui = useUIStore();
 
+const thinkingLevels = [
+  { value: 'minimal', label: 'Minimal (Fastest)' },
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High (Dynamic, Default)' }
+];
+
+const isLevelMenuOpen = ref(false);
+const levelMenuRef = ref<HTMLElement | null>(null);
+
+const toggleLevelMenu = () => {
+  isLevelMenuOpen.value = !isLevelMenuOpen.value;
+};
+
+const selectLevel = (val: string) => {
+  config.thinkingLevel = val as any;
+  isLevelMenuOpen.value = false;
+};
+
+// Закрытие при клике вне меню
+const handleOutsideClick = (e: MouseEvent) => {
+  if (levelMenuRef.value && !levelMenuRef.value.contains(e.target as Node)) {
+    isLevelMenuOpen.value = false;
+  }
+};
+
+onMounted(() => document.addEventListener('click', handleOutsideClick));
+onUnmounted(() => document.removeEventListener('click', handleOutsideClick));
 
 const modelCaps = computed(() => getModelCapabilities(config.selectedModelId));
 
@@ -67,13 +95,33 @@ const isDynamicBudget = computed({
         <!-- UI для моделей v3+ (Уровни) -->
         <div v-if="modelCaps.thinkingType === 'level'" class="reasoning-controls">
           <p class="tool-desc mb-2">Controls the depth of thought for next-gen models.</p>
-          <select v-model="config.thinkingLevel" class="styled-select">
-            <option value="minimal">Minimal (Fastest)</option>
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High (Dynamic, Default)</option>
-          </select>
+
+          <!-- КАСТОМНЫЙ DROPDOWN -->
+          <div class="custom-dropdown" ref="levelMenuRef">
+            <button class="dropdown-trigger" :class="{'is-active': isLevelMenuOpen}" @click="toggleLevelMenu">
+              <span>{{ thinkingLevels.find(l => l.value === config.thinkingLevel)?.label || 'Select Level' }}</span>
+              <svg class="chevron" :class="{'is-rotated': isLevelMenuOpen}" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </button>
+
+            <Transition name="dropdown-fade">
+              <div v-if="isLevelMenuOpen" class="dropdown-list">
+                <button
+                    v-for="lvl in thinkingLevels"
+                    :key="lvl.value"
+                    class="dropdown-item"
+                    :class="{ 'is-selected': config.thinkingLevel === lvl.value }"
+                    @click="selectLevel(lvl.value)"
+                >
+                  {{ lvl.label }}
+                </button>
+              </div>
+            </Transition>
+          </div>
+
         </div>
+
 
         <!-- UI для моделей v2.5 (Бюджет токенов) -->
         <div v-else-if="modelCaps.thinkingType === 'budget'" class="reasoning-controls">
@@ -226,6 +274,100 @@ const isDynamicBudget = computed({
   margin-bottom: 8px;
 }
 
+.custom-dropdown {
+  position: relative;
+  width: 100%;
+}
+
+.dropdown-trigger {
+  width: 100%;
+  background: #252525;
+  border: 1px solid #333;
+  color: #ddd;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  text-align: left;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.dropdown-trigger:hover {
+  background: #2a2a2a;
+  border-color: #555;
+}
+
+.dropdown-trigger.is-active {
+  background: #1a1a1a;
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15);
+}
+
+.chevron {
+  transition: transform 0.3s ease;
+  color: #888;
+}
+
+.chevron.is-rotated {
+  transform: rotate(180deg);
+}
+
+.dropdown-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: #1e1e1e;
+  border: 1px solid #333;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+  z-index: 100;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+
+.dropdown-item {
+  background: transparent;
+  border: none;
+  color: #ccc;
+  padding: 10px 12px;
+  text-align: left;
+  font-size: 0.85rem;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  margin-bottom: 2px;
+}
+
+.dropdown-item:last-child {
+  margin-bottom: 0;
+}
+
+.dropdown-item:hover {
+  background: #2a2a2a;
+  color: #fff;
+}
+
+.dropdown-item.is-selected {
+  background: rgba(var(--accent-rgb), 0.15);
+  color: var(--accent-color);
+  font-weight: 500;
+}
+
+/* Анимация появления списка */
+.dropdown-fade-enter-active, .dropdown-fade-leave-active {
+  transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+.dropdown-fade-enter-from, .dropdown-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
 .system-input {
   background: #252525;
   border: 1px solid #333;
@@ -268,23 +410,39 @@ const isDynamicBudget = computed({
 
 .styled-select {
   width: 100%;
-  background: #1a1a1a;
-  border: 1px solid #444;
-  color: #ececec;
-  padding: 8px 12px;
-  border-radius: 8px;
+  background-color: #252525;
+  border: 1px solid #333;
+  color: #ddd;
+  padding: 10px 14px;
+  border-radius: 10px;
   font-size: 0.85rem;
+  font-family: inherit;
   outline: none;
   cursor: pointer;
-  appearance: none; /* Убираем стандартную стрелочку */
-  background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%23888888%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E");
+  appearance: none;
+  /* Красивая кастомная иконка стрелочки (Lucide Chevron) */
+  background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23aaaaaa%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C%2Fpolyline%3E%3C%2Fsvg%3E");
   background-repeat: no-repeat;
-  background-position: right 12px top 50%;
-  background-size: 10px auto;
+  background-position: right 10px center;
+  background-size: 16px;
+  transition: all 0.2s ease;
 }
 
 .styled-select:focus {
   border-color: var(--accent-color);
+  background-color: #1a1a1a;
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15);
+}
+
+.styled-select:hover {
+  border-color: #555;
+  background-color: #2a2a2a;
+}
+
+.styled-select option {
+  background-color: #1e1e1e;
+  color: #ececec;
+  padding: 8px;
 }
 
 .checkbox-label {
@@ -306,9 +464,10 @@ const isDynamicBudget = computed({
 .range-wrapper {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
   opacity: 1;
   transition: opacity 0.2s;
+  width: 100%;
 }
 
 .range-wrapper.is-disabled {
@@ -316,10 +475,87 @@ const isDynamicBudget = computed({
   pointer-events: none;
 }
 
+
 .range-wrapper input[type=range] {
+  -webkit-appearance: none;
   width: 100%;
-  accent-color: var(--accent-color);
+  background: transparent;
+  margin: 6px 0; /* Отступы для тени ползунка */
+}
+
+.range-wrapper input[type=range]:focus {
+  outline: none;
+}
+
+.range-wrapper input[type=range]::-webkit-slider-runnable-track {
+  width: 100%;
+  height: 6px;
   cursor: pointer;
+  background: #333;
+  border-radius: 4px;
+  transition: background 0.2s ease;
+}
+
+.range-wrapper:hover input[type=range]::-webkit-slider-runnable-track {
+  background: #444; /* Подсветка при наведении */
+}
+
+.range-wrapper input[type=range]::-webkit-slider-thumb {
+  height: 16px;
+  width: 16px;
+  border-radius: 50%;
+  background: var(--accent-color);
+  cursor: pointer;
+  -webkit-appearance: none;
+  margin-top: -5px; /* Выравнивание: (Высота_полосы 6px - Высота_кружка 16px) / 2 */
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.range-wrapper input[type=range]::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+  box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.6);
+}
+
+.range-wrapper input[type=range]:active::-webkit-slider-thumb {
+  transform: scale(1.1);
+  background: #fff;
+}
+
+/* 3. Полоса (Track) для Firefox */
+.range-wrapper input[type=range]::-moz-range-track {
+  width: 100%;
+  height: 6px;
+  cursor: pointer;
+  background: #333;
+  border-radius: 4px;
+  transition: background 0.2s ease;
+}
+
+.range-wrapper:hover input[type=range]::-moz-range-track {
+  background: #444;
+}
+
+/* 4. Кружок (Thumb) для Firefox */
+.range-wrapper input[type=range]::-moz-range-thumb {
+  height: 16px;
+  width: 16px;
+  border-radius: 50%;
+  background: var(--accent-color);
+  cursor: pointer;
+  border: none; /* Убираем рамку FF по умолчанию */
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.range-wrapper input[type=range]::-moz-range-thumb:hover {
+  transform: scale(1.2);
+  box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.6);
+}
+
+.range-wrapper input[type=range]:active::-moz-range-thumb {
+  transform: scale(1.1);
+  background: #fff;
 }
 
 .range-labels {
@@ -328,6 +564,7 @@ const isDynamicBudget = computed({
   font-size: 0.7rem;
   color: #666;
   font-family: 'Fira Code', monospace;
+  padding: 0 2px;
 }
 
 /* --- ОСТАЛЬНЫЕ СТИЛИ --- */
