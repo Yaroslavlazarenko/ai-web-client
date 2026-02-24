@@ -107,7 +107,8 @@ export function useChatGenerator(
             html: '',
             thoughtHtml: '',
             timestamp: startTime,
-            generationTime: 0
+            generationTime: 0,
+            attachments: [] // <--- ДОБАВИТЬ ЭТУ СТРОКУ (чтобы Vue сразу следил за изменениями)
         });
 
         activeGenerations.value[targetSessionId] = {
@@ -197,9 +198,14 @@ export function useChatGenerator(
                 if (chunk.thoughtSignature) newMsg.thoughtSignature = chunk.thoughtSignature;
                 if (chunk.usage) finalUsage = chunk.usage;
 
-                // СОХРАНЯЕМ ИСТОЧНИКИ
                 if (chunk.sources && chunk.sources.length > 0) {
                     newMsg.sources = chunk.sources;
+                }
+
+                // === НОВЫЙ БЛОК: ДОБАВЛЯЕМ КАРТИНКИ В СООБЩЕНИЕ ===
+                if (chunk.attachments && chunk.attachments.length > 0) {
+                    if (!newMsg.attachments) newMsg.attachments = [];
+                    newMsg.attachments.push(...chunk.attachments);
                 }
 
                 if (!isAnimating) {

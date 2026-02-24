@@ -100,7 +100,8 @@ export async function* generateResponseStream(
     thought?: string;
     thoughtSignature?: string;
     usage?: { promptTokens: number; responseTokens: number; totalTokens: number };
-    sources?: { uri: string; title: string }[]; // <--- НОВЫЙ ВОЗВРАЩАЕМЫЙ ТИП
+    sources?: { uri: string; title: string }[];
+    attachments?: Attachment[]; // <--- 1. ДОБАВЛЯЕМ МАССИВ ВЛОЖЕНИЙ В ВОЗВРАЩАЕМЫЙ ТИП
 }> {
     const ai = getClient(apiKey, baseUrl);
 
@@ -160,19 +161,31 @@ export async function* generateResponseStream(
             let textOutput = '';
             let thoughtOutput = '';
             let signatureOutput = '';
-            let chunkSources: {uri: string, title: string}[] | undefined = undefined; // <--- ДЛЯ ИСТОЧНИКОВ
+            let chunkSources: {uri: string, title: string}[] | undefined = undefined;
+            let chunkAttachments: Attachment[] | undefined = undefined; // <--- 2. ПЕРЕМЕННАЯ ДЛЯ КАРТИНОК
 
             const candidate = chunk.candidates?.[0];
 
-            candidate?.content?.parts?.forEach(part => {
+            candidate?.content?.parts?.forEach((part: any) => {
                 if ('thought' in part && part.thought) {
                     thoughtOutput += part.text;
-                }
-                if ('text' in part && !part.thought) {
+                } else if ('text' in part && part.text) {
                     textOutput += part.text;
                 }
                 if ('thoughtSignature' in part) {
                     signatureOutput = part.thoughtSignature as string;
+                }
+
+                // === 3. НОВЫЙ БЛОК: ИЗВЛЕЧЕНИЕ СГЕНЕРИРОВАННЫХ ИЗОБРАЖЕНИЙ ===
+                if ('inlineData' in part && part.inlineData) {
+                    if (!chunkAttachments) chunkAttachments = [];
+                    chunkAttachments.push({
+                        id: crypto.randomUUID(),
+                        name: `generated_image_${Date.now()}.png`,
+                        content: part.inlineData.data, // Base64
+                        type: 'image',
+                        mimeType: part.inlineData.mimeType || 'image/png'
+                    });
                 }
             });
 
@@ -204,7 +217,8 @@ export async function* generateResponseStream(
                 thought: thoughtOutput,
                 thoughtSignature: signatureOutput,
                 usage,
-                sources: chunkSources // <--- ОТДАЕМ ИСТОЧНИКИ В ГЕНЕРАТОР
+                sources: chunkSources,
+                attachments: chunkAttachments // <--- 4. ОТДАЕМ КАРТИНКИ В ГЕНЕРАТОР
             };
         }
     } catch (error: any) {
