@@ -90,12 +90,14 @@ export async function* generateResponseStream(
     baseUrl: string,
     history: Message[],
     modelName: string,
-    systemInstruction?: string
+    systemInstruction?: string,
+    useGoogleSearch?: boolean // <--- НОВЫЙ ПАРАМЕТР
 ): AsyncGenerator<{
     text: string;
     thought?: string;
     thoughtSignature?: string;
-    usage?: { promptTokens: number; responseTokens: number; totalTokens: number }
+    usage?: { promptTokens: number; responseTokens: number; totalTokens: number };
+    sources?: { uri: string; title: string }[]; // <--- НОВЫЙ ВОЗВРАЩАЕМЫЙ ТИП
 }> {
     const ai = getClient(apiKey, baseUrl);
 
@@ -131,15 +133,16 @@ export async function* generateResponseStream(
             contents: contents,
             config: {
                 systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
-                thinkingConfig: { includeThoughts: true }
+                thinkingConfig: { includeThoughts: true },
+                tools: useGoogleSearch ? [{ googleSearch: {} }] : undefined // <--- ПЕРЕДАЕМ ИНСТРУМЕНТ
             }
         });
 
-        // Итерируемся по чанкам по мере их поступления
         for await (const chunk of responseStream) {
             let textOutput = '';
             let thoughtOutput = '';
             let signatureOutput = '';
+            let chunkSources: {uri: string, title: string}[] | undefined = undefined; // <--- ДЛЯ ИСТОЧНИКОВ
 
             const candidate = chunk.candidates?.[0];
 
@@ -155,7 +158,20 @@ export async function* generateResponseStream(
                 }
             });
 
-            // ИЗВЛЕКАЕМ СТАТИСТИКУ ИЗ ОТВЕТА (обычно приходит в последнем чанке)
+            // ИЗВЛЕКАЕМ ИСТОЧНИКИ
+            const groundingChunks = candidate?.groundingMetadata?.groundingChunks;
+            if (groundingChunks && groundingChunks.length > 0) {
+                const webs = groundingChunks
+                    .map((c: any) => c.web)
+                    .filter((web: any) => !!web?.uri && !!web?.title);
+
+                if (webs.length > 0) {
+                    // Дедупликация (как в вашем React примере)
+                    const unique = Array.from(new Map(webs.map((s: any) => [s.uri, s])).values());
+                    chunkSources = unique as {uri: string, title: string}[];
+                }
+            }
+
             let usage = undefined;
             if (chunk.usageMetadata) {
                 usage = {
@@ -169,7 +185,8 @@ export async function* generateResponseStream(
                 text: textOutput,
                 thought: thoughtOutput,
                 thoughtSignature: signatureOutput,
-                usage
+                usage,
+                sources: chunkSources // <--- ОТДАЕМ ИСТОЧНИКИ В ГЕНЕРАТОР
             };
         }
     } catch (error: any) {

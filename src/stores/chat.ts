@@ -53,6 +53,13 @@ export const useChatStore = defineStore('chat', () => {
         }
     });
 
+    watch(() => config.useGoogleSearch, (newVal) => {
+        if (sessionStore.currentSession && sessionStore.currentSession.useGoogleSearch !== newVal) {
+            sessionStore.currentSession.useGoogleSearch = newVal;
+            sessionStore.triggerSave(sessionStore.currentSession.id);
+        }
+    });
+
     // Автосохранение системного промпта
     watch(() => config.systemPrompt, (newPrompt) => {
         if (sessionStore.currentSession && sessionStore.currentSession.systemInstruction !== newPrompt) {
@@ -67,7 +74,7 @@ export const useChatStore = defineStore('chat', () => {
         currentSessionId: computed(() => sessionStore.currentSessionId),
         currentSession: computed(() => sessionStore.currentSession),
         messages: computed(() => sessionStore.currentMessages),
-        createNewChat: () => sessionStore.createSession(config.selectedModelId, config.systemPrompt),
+        createNewChat: () => sessionStore.createSession(config.selectedModelId, config.systemPrompt, config.useGoogleSearch),
         switchSession: sessionStore.switchSession,
         deleteSession: sessionStore.deleteSession,
         nextSession: sessionStore.nextSession,

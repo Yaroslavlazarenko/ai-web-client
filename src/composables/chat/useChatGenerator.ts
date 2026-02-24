@@ -181,11 +181,11 @@ export function useChatGenerator(
                 auth.baseUrl,
                 messagesForGeneration,
                 session.model || config.selectedModelId,
-                session.systemInstruction || ''
+                session.systemInstruction || '',
+                session.useGoogleSearch ?? config.useGoogleSearch // <--- ПЕРЕДАЕМ ФЛАГ ПОИСКА
             );
 
             for await (const chunk of stream) {
-                // Если runId не совпадает (значит вызван stopGeneration), выходим из цикла
                 if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
                     break;
                 }
@@ -194,6 +194,11 @@ export function useChatGenerator(
                 if (chunk.thought) targetThought += chunk.thought;
                 if (chunk.thoughtSignature) newMsg.thoughtSignature = chunk.thoughtSignature;
                 if (chunk.usage) finalUsage = chunk.usage;
+
+                // СОХРАНЯЕМ ИСТОЧНИКИ
+                if (chunk.sources && chunk.sources.length > 0) {
+                    newMsg.sources = chunk.sources;
+                }
 
                 if (!isAnimating) {
                     isAnimating = true;

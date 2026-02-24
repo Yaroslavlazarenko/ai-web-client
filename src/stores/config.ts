@@ -10,6 +10,7 @@ const LS_SELECTED_MODEL = 'gemini_selected_model';
 const LS_LAST_FETCH = 'gemini_models_last_fetch';
 const LS_SYSTEM_PROMPT = 'gemini_system_prompt';
 const LS_MODEL_USAGE = 'gemini_model_usage_stats';
+const LS_USE_GOOGLE_SEARCH = 'gemini_use_google_search';
 
 export const useConfigStore = defineStore('config', () => {
     const auth = useAuthStore();
@@ -22,11 +23,16 @@ export const useConfigStore = defineStore('config', () => {
     // Загрузка базовых настроек из LS
     const selectedModelId = ref(localStorage.getItem(LS_SELECTED_MODEL) || '');
     const systemPrompt = ref(localStorage.getItem(LS_SYSTEM_PROMPT) || '');
+    const useGoogleSearch = ref(localStorage.getItem(LS_USE_GOOGLE_SEARCH) === 'true');
 
     // Статистика использования моделей: { 'models/gemini-1.5-flash': 12, ... }
     const modelUsageStats = ref<Record<string, number>>(
         JSON.parse(localStorage.getItem(LS_MODEL_USAGE) || '{}')
     );
+
+    watch(useGoogleSearch, (val) => {
+        localStorage.setItem(LS_USE_GOOGLE_SEARCH, String(val));
+    });
 
     // Инициализация списка моделей из кэша
     const cachedModels = localStorage.getItem(LS_MODELS);
@@ -127,6 +133,7 @@ export const useConfigStore = defineStore('config', () => {
         systemPrompt,
         isLoading,
         modelUsageStats,
+        useGoogleSearch,
 
         // Getters
         sortedModels,

@@ -2,6 +2,11 @@
 export type Role = 'user' | 'model' | 'error';
 export type AttachmentType = 'text-file' | 'image';
 
+export interface Source {
+    uri: string;
+    title: string;
+}
+
 export interface Attachment {
     id: string;
     name: string;
@@ -13,7 +18,7 @@ export interface Attachment {
 
 export interface Message {
     id: string;
-    sessionId: string; // <--- ДОБАВЛЕНО: Связь с сессией
+    sessionId: string;
     role: Role;
     text: string;
     thought?: string;
@@ -24,6 +29,7 @@ export interface Message {
     attachments?: Attachment[];
     branchedTo?: string[];
     generationTime?: number;
+    sources?: Source[]; // <--- ДОБАВЛЕНО
 }
 
 export interface ChatSession {
@@ -31,6 +37,7 @@ export interface ChatSession {
     title: string;
     model: string;
     systemInstruction?: string;
+    useGoogleSearch?: boolean; // <--- ДОБАВЛЕНО
     createdAt: number;
     lastMessageAt: number;
     lastScrollTop?: number;
@@ -41,11 +48,10 @@ export interface ChatSession {
     };
     draftText?: string;
     draftAttachments?: Attachment[];
-
-    // Новые поля для разделенного стейта:
     messageCount?: number;
     sizeBytes?: number;
 }
+
 
 
 export interface GeminiModel {

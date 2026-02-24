@@ -109,7 +109,7 @@ export const useSessionStore = defineStore('sessions', () => {
     );
 
     // --- Действия ---
-    function createSession(initialModel: string, systemInstruction: string): string {
+    function createSession(initialModel: string, systemInstruction: string, useGoogleSearch: boolean = false): string {
         forceSaveCurrentSession();
 
         const newSession: ChatSession = {
@@ -117,6 +117,7 @@ export const useSessionStore = defineStore('sessions', () => {
             title: 'New Chat',
             model: initialModel,
             systemInstruction,
+            useGoogleSearch,
             createdAt: Date.now(),
             lastMessageAt: Date.now(),
             tokenCount: 0,

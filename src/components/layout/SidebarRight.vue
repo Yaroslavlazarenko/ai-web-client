@@ -50,6 +50,26 @@ function goToCookies() {
       </button>
     </div>
 
+    <!-- Новое: Tools (Google Search) -->
+    <div class="settings-group">
+      <label>Tools</label>
+      <div class="tool-card">
+        <div class="tool-info">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="tool-icon">
+            <circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>
+          </svg>
+          <div class="tool-text">
+            <span class="tool-title">Google Search Grounding</span>
+            <span class="tool-desc">Allow AI to search the web</span>
+          </div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" v-model="config.useGoogleSearch">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+
     <!-- 3. Инфо об окружении -->
     <div class="settings-group bottom-group">
       <label>Environment</label>
@@ -249,4 +269,42 @@ function goToCookies() {
 .bottom-group {
   margin-top: auto;
 }
+
+.tool-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #252525;
+  border: 1px solid #333;
+  padding: 12px;
+  border-radius: 10px;
+  transition: border-color 0.2s;
+}
+.tool-card:hover { border-color: #555; }
+.tool-info { display: flex; align-items: center; gap: 12px; }
+.tool-icon { color: var(--accent-color); flex-shrink: 0; }
+.tool-text { display: flex; flex-direction: column; }
+.tool-title { font-size: 0.85rem; color: #fff; font-weight: 500; }
+.tool-desc { font-size: 0.7rem; color: #888; }
+
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 36px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.switch input { opacity: 0; width: 0; height: 0; }
+.slider {
+  position: absolute; cursor: pointer;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background-color: #444; transition: .3s; border-radius: 20px;
+}
+.slider:before {
+  position: absolute; content: "";
+  height: 14px; width: 14px; left: 3px; bottom: 3px;
+  background-color: white; transition: .3s; border-radius: 50%;
+}
+input:checked + .slider { background-color: var(--accent-color); }
+input:checked + .slider:before { transform: translateX(16px); }
 </style>
