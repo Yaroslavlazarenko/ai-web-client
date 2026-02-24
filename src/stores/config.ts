@@ -11,6 +11,9 @@ const LS_LAST_FETCH = 'gemini_models_last_fetch';
 const LS_SYSTEM_PROMPT = 'gemini_system_prompt';
 const LS_MODEL_USAGE = 'gemini_model_usage_stats';
 const LS_USE_GOOGLE_SEARCH = 'gemini_use_google_search';
+const LS_THINKING_LEVEL = 'gemini_thinking_level';
+const LS_THINKING_BUDGET = 'gemini_thinking_budget';
+
 
 export const useConfigStore = defineStore('config', () => {
     const auth = useAuthStore();
@@ -32,6 +35,18 @@ export const useConfigStore = defineStore('config', () => {
 
     watch(useGoogleSearch, (val) => {
         localStorage.setItem(LS_USE_GOOGLE_SEARCH, String(val));
+    });
+
+    const thinkingLevel = ref<'minimal'|'low'|'medium'|'high'>((localStorage.getItem(LS_THINKING_LEVEL) as any) || 'high');
+    const thinkingBudget = ref<number>(Number(localStorage.getItem(LS_THINKING_BUDGET) || '-1'));
+
+    // 3. Добавьте watchers для автосохранения:
+    watch(thinkingLevel, (val) => {
+        localStorage.setItem(LS_THINKING_LEVEL, val);
+    });
+
+    watch(thinkingBudget, (val) => {
+        localStorage.setItem(LS_THINKING_BUDGET, String(val));
     });
 
     // Инициализация списка моделей из кэша
@@ -134,6 +149,8 @@ export const useConfigStore = defineStore('config', () => {
         isLoading,
         modelUsageStats,
         useGoogleSearch,
+        thinkingLevel,     // <--- ДОБАВИТЬ
+        thinkingBudget,
 
         // Getters
         sortedModels,

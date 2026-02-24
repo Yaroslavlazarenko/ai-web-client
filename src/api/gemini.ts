@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import type {Attachment, GeminiModel, Message} from '../types/chat';
+import {getModelCapabilities} from "../utils/modelUtils";
 
 // Кэш для инстанса
 let genAIInstance: GoogleGenAI | null = null;
@@ -91,7 +92,9 @@ export async function* generateResponseStream(
     history: Message[],
     modelName: string,
     systemInstruction?: string,
-    useGoogleSearch?: boolean // <--- НОВЫЙ ПАРАМЕТР
+    useGoogleSearch?: boolean,
+    thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high', // <--- НОВОЕ
+    thinkingBudget?: number // <--- НОВОЕ
 ): AsyncGenerator<{
     text: string;
     thought?: string;
@@ -127,15 +130,30 @@ export async function* generateResponseStream(
             return { role: m.role === 'user' ? 'user' : 'model', parts };
         });
 
+    const { supportsThinking, thinkingType } = getModelCapabilities(modelName);
+
+    const requestConfig: any = {
+        systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
+        tools: useGoogleSearch ? [{ googleSearch: {} }] : undefined
+    };
+
+    if (supportsThinking) {
+        const thinkingConfig: any = { includeThoughts: true };
+
+        if (thinkingType === 'level' && thinkingLevel) {
+            thinkingConfig.thinkingLevel = thinkingLevel;
+        } else if (thinkingType === 'budget' && thinkingBudget !== undefined) {
+            thinkingConfig.thinkingBudget = thinkingBudget;
+        }
+
+        requestConfig.thinkingConfig = thinkingConfig;
+    }
+
     try {
         const responseStream = await ai.models.generateContentStream({
             model: modelName,
             contents: contents,
-            config: {
-                systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
-                thinkingConfig: { includeThoughts: true },
-                tools: useGoogleSearch ? [{ googleSearch: {} }] : undefined // <--- ПЕРЕДАЕМ ИНСТРУМЕНТ
-            }
+            config: requestConfig // <--- Передаем наш умный конфиг
         });
 
         for await (const chunk of responseStream) {

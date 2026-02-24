@@ -37,7 +37,9 @@ export interface ChatSession {
     title: string;
     model: string;
     systemInstruction?: string;
-    useGoogleSearch?: boolean; // <--- ДОБАВЛЕНО
+    useGoogleSearch?: boolean;
+    thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high'; // <--- ДОБАВЛЕНО
+    thinkingBudget?: number; // <--- ДОБАВЛЕНО
     createdAt: number;
     lastMessageAt: number;
     lastScrollTop?: number;

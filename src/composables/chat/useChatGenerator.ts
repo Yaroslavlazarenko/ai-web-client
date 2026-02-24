@@ -182,7 +182,9 @@ export function useChatGenerator(
                 messagesForGeneration,
                 session.model || config.selectedModelId,
                 session.systemInstruction || '',
-                session.useGoogleSearch ?? config.useGoogleSearch // <--- ПЕРЕДАЕМ ФЛАГ ПОИСКА
+                session.useGoogleSearch ?? config.useGoogleSearch,
+                session.thinkingLevel ?? config.thinkingLevel,
+                session.thinkingBudget ?? config.thinkingBudget
             );
 
             for await (const chunk of stream) {
