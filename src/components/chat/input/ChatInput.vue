@@ -284,6 +284,7 @@ onUnmounted(() => {
   border: 1px solid #424242;
   border-radius: 16px;
   padding: 12px 14px 8px 14px;
+  margin-bottom: 10px;
   transition: all 0.2s ease;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
