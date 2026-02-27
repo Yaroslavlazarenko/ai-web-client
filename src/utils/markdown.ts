@@ -10,6 +10,15 @@ const mdForTyping = new MarkdownIt();
 type Token = ReturnType<typeof mdForTyping.parse>[number];
 type Renderer = typeof mdForTyping.renderer;
 
+function safeEncodeURIComponent(str: string): string {
+    try {
+        return encodeURIComponent(str);
+    } catch (e) {
+        // Если попадается неполный юникод-символ, удаляем все суррогатные пары из строки
+        return encodeURIComponent(str.replace(/[\uD800-\uDFFF]/g, ''));
+    }
+}
+
 /**
  * Инициализация MarkdownIt
  */
@@ -70,10 +79,8 @@ md.renderer.rules.fence = (
     const token = tokens[idx];
     const code = token.content.trim();
     const info = token.info ? token.info.trim() : '';
-    // Берем первое слово как язык (js, python и т.д.)
     const langName = info.split(/\s+/g)[0] || 'text';
 
-    // Вызываем стандартный рендер, который теперь использует нашу функцию highlight выше
     const rendered = defaultFenceRender
         ? defaultFenceRender(tokens, idx, options, env, self)
         : md.utils.escapeHtml(code);
@@ -82,7 +89,8 @@ md.renderer.rules.fence = (
         <div class="code-wrapper">
             <div class="code-header">
                 <span class="code-lang">${langName}</span>
-                <button class="copy-btn" data-clipboard-code="${encodeURIComponent(code)}">
+                <!-- ЗАМЕНА ЗДЕСЬ -->
+                <button class="copy-btn" data-clipboard-code="${safeEncodeURIComponent(code)}">
                     <span class="copy-default">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
@@ -124,7 +132,8 @@ md.renderer.rules.math_block = (tokens: Token[], idx: number): string => {
         <div class="code-wrapper math-block-wrapper">
             <div class="code-header">
                 <span class="code-lang">LaTeX</span>
-                <button class="copy-btn" data-clipboard-code="${encodeURIComponent(content)}">
+                <!-- ЗАМЕНА ЗДЕСЬ -->
+                <button class="copy-btn" data-clipboard-code="${safeEncodeURIComponent(content)}">
                     <span class="copy-default">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
@@ -140,7 +149,8 @@ md.renderer.rules.math_block = (tokens: Token[], idx: number): string => {
                     </span>
                 </button>
             </div>
-            <div class="math-content copyable-math-block" data-clipboard-code="${encodeURIComponent(content)}">
+            <!-- И ЗАМЕНА ЗДЕСЬ -->
+            <div class="math-content copyable-math-block" data-clipboard-code="${safeEncodeURIComponent(content)}">
                 ${renderedMath}
             </div>
         </div>
@@ -154,7 +164,6 @@ md.renderer.rules.math_inline = (tokens: Token[], idx: number): string => {
     const token = tokens[idx];
     const content = token.content.trim();
 
-    // Если в строчной формуле есть переносы или матрицы, делаем её крупной (displayMode: true)
     const isMultiline = content.includes('\n') || content.includes('\\begin');
 
     let renderedMath = '';
@@ -167,7 +176,8 @@ md.renderer.rules.math_inline = (tokens: Token[], idx: number): string => {
         renderedMath = md.utils.escapeHtml(content);
     }
 
-    return `<span class="copyable-math" data-clipboard-code="${encodeURIComponent(content)}" title="Click to copy formula">${renderedMath}</span>`;
+    // ЗАМЕНА ЗДЕСЬ
+    return `<span class="copyable-math" data-clipboard-code="${safeEncodeURIComponent(content)}" title="Click to copy formula">${renderedMath}</span>`;
 };
 
 /**
