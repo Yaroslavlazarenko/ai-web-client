@@ -73,7 +73,20 @@ export async function countTokens(
     }
 }
 
-function getClient(apiKey: string, baseUrl: string): GoogleGenAI {
+function getClient(apiKey: string, baseUrl: string, signal?: AbortSignal): GoogleGenAI {
+    // Если передан сигнал отмены, создаем инстанс с перехватом встроенного fetch
+    if (signal) {
+        return new GoogleGenAI({
+            apiKey: apiKey,
+            httpOptions: {
+                baseUrl: baseUrl ? baseUrl : undefined,
+                // Явно указываем типы (any), чтобы исправить TS7006
+                fetch: (url: any, init: any) => fetch(url, { ...init, signal })
+            } as any // <--- Обходим строгую типизацию SDK (исправляет TS2353)
+        });
+    }
+
+    // Для обычных запросов (без отмены) используем глобальный кэшированный клиент
     if (!genAIInstance || currentApiKey !== apiKey || currentBaseUrl !== baseUrl) {
         genAIInstance = new GoogleGenAI({
             apiKey: apiKey,
@@ -93,15 +106,16 @@ export async function* generateResponseStream(
     modelName: string,
     systemInstruction?: string,
     useGoogleSearch?: boolean,
-    thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high', // <--- НОВОЕ
-    thinkingBudget?: number // <--- НОВОЕ
+    thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high',
+    thinkingBudget?: number,
+    signal?: AbortSignal
 ): AsyncGenerator<{
     text: string;
     thought?: string;
     thoughtSignature?: string;
     usage?: { promptTokens: number; responseTokens: number; totalTokens: number };
     sources?: { uri: string; title: string }[];
-    attachments?: Attachment[]; // <--- 1. ДОБАВЛЯЕМ МАССИВ ВЛОЖЕНИЙ В ВОЗВРАЩАЕМЫЙ ТИП
+    attachments?: Attachment[];
 }> {
     const ai = getClient(apiKey, baseUrl);
 

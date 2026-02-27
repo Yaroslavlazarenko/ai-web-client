@@ -20,6 +20,7 @@ interface GenerationState {
     runId: string;
     startTime: number;
     generatingMessage: Message;
+    abortController: AbortController;
 }
 
 export function useChatGenerator(
@@ -75,6 +76,9 @@ export function useChatGenerator(
 
         const genState = activeGenerations.value[targetId];
         if (genState) {
+            // 1. УБИВАЕМ СЕТЕВОЙ ЗАПРОС НЕМЕДЛЕННО
+            genState.abortController.abort();
+
             // Проверяем, успела ли нейронка написать хоть слово
             const msg = genState.generatingMessage;
             const isEmpty = !msg.text.trim() && (!msg.thought || !msg.thought.trim());
@@ -84,7 +88,7 @@ export function useChatGenerator(
                 sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== msg.id);
             }
 
-            // Удаляем статус генерации, чтобы прервать цикл в _executeAI
+            // Удаляем статус генерации
             delete activeGenerations.value[targetId];
         }
     }
@@ -95,6 +99,7 @@ export function useChatGenerator(
 
         const currentRunId = crypto.randomUUID();
         const startTime = Date.now();
+        const abortController = new AbortController();
 
         // Создаем реактивное сообщение
         const newMsg = reactive<Message>({
@@ -114,7 +119,8 @@ export function useChatGenerator(
         activeGenerations.value[targetSessionId] = {
             runId: currentRunId,
             startTime: startTime,
-            generatingMessage: newMsg
+            generatingMessage: newMsg,
+            abortController: abortController
         };
 
         const messagesForGeneration = sessionStore.currentSessionId === targetSessionId
@@ -185,7 +191,8 @@ export function useChatGenerator(
                 session.systemInstruction || '',
                 session.useGoogleSearch ?? config.useGoogleSearch,
                 session.thinkingLevel ?? config.thinkingLevel,
-                session.thinkingBudget ?? config.thinkingBudget
+                session.thinkingBudget ?? config.thinkingBudget,
+                abortController.signal
             );
 
             for await (const chunk of stream) {
@@ -221,6 +228,11 @@ export function useChatGenerator(
 
         } catch (error: any) {
             cancelAnimationFrame(animationFrameId);
+
+            if (error.name === 'AbortError' || error.message?.includes('aborted')) {
+                console.log('Stream aborted by user');
+                return; // Просто выходим, не показывая красную ошибку в чате
+            }
 
             // Показываем ошибку, только если это не ручная остановка
             if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
