@@ -38,7 +38,8 @@ const handleDeleteClick = () => {
 const formattedSize = computed(() => {
   if (!props.file.content) return '0.0 KB';
   const len = props.file.content.length;
-  const size = props.file.type === 'image' ? len * 0.75 : len;
+  // Считаем размер правильно и для картинок, и для PDF
+  const size = (props.file.type === 'image' || props.file.type === 'pdf') ? len * 0.75 : len;
   return (size / 1024).toFixed(1) + ' KB';
 });
 
@@ -115,7 +116,7 @@ const imageSrc = computed(() => {
     <div class="file-info">
       <span class="file-name" :title="file.name">{{ file.name }}</span>
       <span class="file-meta">
-        {{ file.type === 'image' ? 'Image' : 'File' }} • {{ formattedSize }}
+        {{ file.type === 'image' ? 'Image' : file.type === 'pdf' ? 'PDF Document' : 'File' }} • {{ formattedSize }}
       </span>
     </div>
 

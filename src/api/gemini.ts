@@ -28,8 +28,8 @@ export async function countTokens(
             const parts: any[] = [{ text: m.text }];
             if (m.attachments) {
                 m.attachments.forEach(att => {
-                    if (att.type === 'image') {
-                        parts.push({ inlineData: { mimeType: att.mimeType, data: att.content } });
+                    if (att.type === 'image' || att.type === 'pdf') {
+                        parts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });
                     } else {
                         parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                     }
@@ -44,8 +44,8 @@ export async function countTokens(
         const userParts: any[] = [{ text: currentUserText || '' }];
         if (currentUserAttachments) {
             currentUserAttachments.forEach(att => {
-                if (att.type === 'image') {
-                    userParts.push({ inlineData: { mimeType: att.mimeType, data: att.content } });
+                if (att.type === 'image' || att.type === 'pdf') {
+                    userParts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });
                 } else {
                     userParts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                 }
@@ -134,8 +134,8 @@ export async function* generateResponseStream(
 
             if (m.attachments) {
                 m.attachments.forEach(att => {
-                    if (att.type === 'image') {
-                        parts.push({ inlineData: { mimeType: att.mimeType, data: att.content } });
+                    if (att.type === 'image' || att.type === 'pdf') {
+                        parts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });
                     } else {
                         parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                     }

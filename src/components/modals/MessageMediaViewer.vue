@@ -90,8 +90,14 @@ onUnmounted(() => {
             </div>
           </header>
 
-          <div class="modal-body">
-            <pre><code>{{ viewingFile.content }}</code></pre>
+          <div class="modal-body" :class="{ 'no-padding': viewingFile.type === 'pdf' }">
+            <iframe
+                v-if="viewingFile.type === 'pdf'"
+                :src="`data:application/pdf;base64,${viewingFile.content}`"
+                width="100%" height="100%"
+                style="border: none; background: #fff;">
+            </iframe>
+            <pre v-else><code>{{ viewingFile.content }}</code></pre>
           </div>
 
         </div>
@@ -219,6 +225,22 @@ onUnmounted(() => {
   overflow-y: auto;
   background: #171717;
   flex: 1;
+}
+
+.modal-body.no-padding {
+  padding: 0 !important;
+  overflow: hidden;
+  /* Задаем жесткую высоту, чтобы iframe знал, от чего считать 100% */
+  min-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-body.no-padding iframe {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  border: none;
 }
 
 .modal-body pre {
