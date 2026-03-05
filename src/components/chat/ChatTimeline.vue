@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { computed } from 'vue';
 import { useChatStore } from '../../stores/chat';
 
 const props = defineProps<{
@@ -8,8 +8,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'scrollTo', index: number): void;
-  (e: 'preview', index: number): void;    // <--- НОВОЕ СОБЫТИЕ
-  (e: 'previewEnd'): void;                // <--- НОВОЕ СОБЫТИЕ
+  (e: 'preview', index: number): void;
+  (e: 'previewEnd'): void;
   (e: 'prev'): void;
   (e: 'next'): void;
 }>();
@@ -31,41 +31,17 @@ const timelineSegments = computed(() => {
         if (h > maxH) h = maxH;
         if (h < minH) h = minH;
 
-        let preview = msg.text || '';
-        if (!preview && msg.attachments?.length) preview = `📎 [${msg.attachments.length} attachment(s)]`;
-        if (preview.length > 100) preview = preview.substring(0, 100) + '...';
-
-        return { id: msg.id, index, role: msg.role, height: h, preview };
+        return { id: msg.id, index, role: msg.role, height: h };
       });
 });
 
-// --- ЛОГИКА ТУЛТИПА И ПРЕДПРОСМОТРА ---
-const tlTooltip = ref<{ text: string, top: number } | null>(null);
-
-const handleSegmentEnter = (e: MouseEvent, seg: any) => {
-  const target = (e.currentTarget || e.target) as HTMLElement;
-  const rect = target.getBoundingClientRect();
-  const wrapperRect = target.closest('.timeline-wrapper')?.getBoundingClientRect();
-
-  if (wrapperRect) {
-    tlTooltip.value = {
-      text: seg.preview,
-      top: rect.top - wrapperRect.top + (rect.height / 2)
-    };
-  }
-  // Передаем сигнал для предпросмотра
-  emit('preview', seg.index);
-};
-
-// При наведении на стрелочки скрываем тултип и сбрасываем предпросмотр
+// При наведении на стрелочки сбрасываем предпросмотр
 const handleArrowEnter = () => {
-  tlTooltip.value = null;
   emit('previewEnd');
 };
 
 // Когда мышка полностью уходит со шкалы
 const handleTimelineLeave = () => {
-  tlTooltip.value = null;
   emit('previewEnd');
 };
 </script>
@@ -87,7 +63,7 @@ const handleTimelineLeave = () => {
             :key="seg.id"
             class="tl-hitbox"
             :style="{ height: seg.height + 'px' }"
-            @mouseenter="e => handleSegmentEnter(e, seg)"
+            @mouseenter="emit('preview', seg.index)"
             @click="emit('scrollTo', seg.index)"
         >
           <div
@@ -102,12 +78,6 @@ const handleTimelineLeave = () => {
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
     </div>
-
-    <Transition name="fade-fast">
-      <div v-if="tlTooltip" class="tl-tooltip" :style="{ top: tlTooltip.top + 'px' }">
-        {{ tlTooltip.text }}
-      </div>
-    </Transition>
   </div>
 </template>
 
@@ -192,43 +162,6 @@ const handleTimelineLeave = () => {
   width: 4px;
   opacity: 0.9;
 }
-
-.tl-tooltip {
-  position: absolute;
-  left: 32px;
-  transform: translateY(-50%);
-  background: #252525;
-  color: #d1d1d1;
-  padding: 8px 12px;
-  border-radius: 6px;
-  font-size: 0.75rem;
-  max-width: 300px;
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  word-break: normal;
-  display: -webkit-box;
-  -webkit-line-clamp: 5;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  box-shadow: 0 4px 15px rgba(0,0,0,0.3);
-  border: 1px solid #333;
-  z-index: 100;
-  pointer-events: none;
-}
-
-.tl-tooltip::before {
-  content: '';
-  position: absolute;
-  left: -4px;
-  top: 50%;
-  transform: translateY(-50%);
-  border-top: 4px solid transparent;
-  border-bottom: 4px solid transparent;
-  border-right: 4px solid #333;
-}
-
-.fade-fast-enter-active, .fade-fast-leave-active { transition: opacity 0.15s; }
-.fade-fast-enter-from, .fade-fast-leave-to { opacity: 0; }
 
 @media (max-width: 600px) {
   .timeline-wrapper { display: none; }

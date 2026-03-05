@@ -164,14 +164,17 @@ const forceScrollToBottom = async () => {
   isPinningAvatar.value = false;
 
   await nextTick();
-  containerRef.value.scrollTo({
-    top: containerRef.value.scrollHeight,
-    behavior: 'smooth'
-  });
+
+  // Берем индекс последнего виртуализированного элемента
+  const targetIndex = virtualItemCount.value - 1;
+  if (targetIndex >= 0) {
+    // Отдаем команду виртуализатору докрутить до этого элемента
+    virtualizer.value.scrollToIndex(targetIndex, { align: 'end' });
+  }
 };
 
 const scrollToBottom = async () => {
-  if (!containerRef.value) return;
+  if (!containerRef.value || chat.messages.length === 0) return;
   lockScrollSaving();
 
   if (chat.isGenerating) {
@@ -183,7 +186,10 @@ const scrollToBottom = async () => {
     if (activeEl) {
       containerRef.value.scrollTo({ top: activeEl.offsetTop - 20, behavior: 'smooth' });
     } else {
-      containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
+      const targetIndex = virtualItemCount.value - 1;
+      if (targetIndex >= 0) {
+        virtualizer.value.scrollToIndex(targetIndex, { align: 'end', behavior: 'smooth' });
+      }
     }
   }
   else if (hasUnread.value && unreadMessageIndex.value !== null) {
@@ -197,7 +203,12 @@ const scrollToBottom = async () => {
     isPinningAvatar.value = false;
 
     await nextTick();
-    containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
+
+    // Вместо containerRef.value.scrollHeight используем virtualizer
+    const targetIndex = virtualItemCount.value - 1;
+    if (targetIndex >= 0) {
+      virtualizer.value.scrollToIndex(targetIndex, { align: 'end', behavior: 'smooth' });
+    }
   }
 
   showScrollDownBtn.value = false;
@@ -210,8 +221,12 @@ const startNewMessageScroll = async () => {
   lockScrollSaving();
   isAutoScrolling.value = true;
   isPinningAvatar.value = true;
+
   await nextTick();
-  containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
+  const targetIndex = virtualItemCount.value - 1;
+  if (targetIndex >= 0) {
+    virtualizer.value.scrollToIndex(targetIndex, { align: 'end', behavior: 'smooth' });
+  }
 };
 
 const restoreScrollPosition = (targetPos: number) => {

@@ -461,6 +461,20 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
 ========================================= */
 .list-header {
   justify-content: space-between;
+
+  /* --- ФИКСАЦИЯ ШАПКИ ПРИ СКРОЛЛЕ --- */
+  position: sticky;
+  top: -40px;
+  /* Цвет фона с эффектом матового стекла (blur) */
+  background: rgba(30, 30, 30, 0.95);
+  backdrop-filter: blur(10px);
+  z-index: 20;
+
+  /* Расширяем шапку, чтобы она перекрывала отступы родительской карточки */
+  margin: -24px -24px 24px -24px;
+  padding: 24px 24px 16px 24px;
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 10px 20px -10px rgba(0, 0, 0, 0.5);
 }
 
 .refresh-btn {
@@ -701,6 +715,14 @@ svg.lucide {
 @media (max-width: 768px) {
   .manager-container { gap: 16px; }
   .card { padding: 16px; }
+
+  /* --- ДОБАВИТЬ ЭТОТ БЛОК --- */
+  .list-header {
+    margin: -16px -16px 16px -16px;
+    padding: 16px;
+  }
+  /* ------------------------- */
+
   .form-grid { grid-template-columns: 1fr; gap: 16px; }
   .input-group.align-bottom { margin-top: 8px; }
 
