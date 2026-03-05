@@ -7,6 +7,7 @@ import ChatWindow from '../chat/ChatWindow.vue';
 import ChatInput from '../chat/input/ChatInput.vue';
 import { useAuthStore } from '../../stores/auth';
 import { shareDriveFile } from '../../utils/drive';
+import { printChat } from '../../utils/printService';
 
 const chat = useChatStore();
 const ui = useUIStore();
@@ -152,10 +153,7 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
 
   // 1. PDF (Используем логику печати)
   if (format === 'pdf') {
-    ui.isPrinting = true;
-    setTimeout(() => {
-      window.print();
-    }, 500); // Ждем рендера полного списка
+    printChat(chat.messages, chat.currentSession?.title);
     return;
   }
 
