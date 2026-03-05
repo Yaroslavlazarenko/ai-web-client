@@ -35,13 +35,39 @@ const timelineSegments = computed(() => {
       });
 });
 
+// --- ТАЙМЕР ЗАДЕРЖКИ (INTENT DELAY) ---
+let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+const HOVER_DELAY = 150; // 150 мс нужно подержать мышку, чтобы сработал предпросмотр
+
+const handleSegmentEnter = (index: number) => {
+  if (hoverTimer) clearTimeout(hoverTimer);
+
+  // Запускаем таймер. Если мышка не уйдет через 150мс - показываем
+  hoverTimer = setTimeout(() => {
+    emit('preview', index);
+  }, HOVER_DELAY);
+};
+
+const handleSegmentLeave = () => {
+  // Если мышка ушла с сегмента быстрее, чем сработал таймер — отменяем показ
+  if (hoverTimer) clearTimeout(hoverTimer);
+};
+
+const handleSegmentClick = (index: number) => {
+  // При реальном клике отменяем предпросмотр и сразу скроллим насовсем
+  if (hoverTimer) clearTimeout(hoverTimer);
+  emit('scrollTo', index);
+};
+
 // При наведении на стрелочки сбрасываем предпросмотр
 const handleArrowEnter = () => {
+  if (hoverTimer) clearTimeout(hoverTimer);
   emit('previewEnd');
 };
 
-// Когда мышка полностью уходит со шкалы
+// Когда мышка полностью уходит со шкалы в чат
 const handleTimelineLeave = () => {
+  if (hoverTimer) clearTimeout(hoverTimer);
   emit('previewEnd');
 };
 </script>
@@ -63,8 +89,9 @@ const handleTimelineLeave = () => {
             :key="seg.id"
             class="tl-hitbox"
             :style="{ height: seg.height + 'px' }"
-            @mouseenter="emit('preview', seg.index)"
-            @click="emit('scrollTo', seg.index)"
+            @mouseenter="handleSegmentEnter(seg.index)"
+            @mouseleave="handleSegmentLeave"
+            @click="handleSegmentClick(seg.index)"
         >
           <div
               class="tl-line"
