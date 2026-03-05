@@ -83,7 +83,8 @@ export function useTimeline(
         activeMessageIndex.value = idx;
         isTimelineScrolling.value = true;
 
-        virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'smooth' });
+        // ИСПРАВЛЕНО: Меняем smooth на auto
+        virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'auto' });
 
         if (timelineScrollTimer) clearTimeout(timelineScrollTimer);
         timelineScrollTimer = setTimeout(() => {

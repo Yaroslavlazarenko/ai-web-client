@@ -2,6 +2,17 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import type { Attachment } from '../../types/chat';
 
+import {
+  FileText,   // Для обычного текста (.txt, .md)
+  FileCode,   // Для кода (.js, .py, .ts)
+  FileSpreadsheet, // Для таблиц (.csv, .xlsx)
+  FileCheck,  // Для Word (.docx)
+  Presentation, // Для презентаций (.pptx)
+  BookOpen,   // Для книг (.epub)
+  FileBox,    // Для PDF
+  File        // Резервная
+} from 'lucide-vue-next';
+
 const props = withDefaults(defineProps<{
   file: Attachment;
   mode?: 'draft' | 'message';
@@ -18,6 +29,33 @@ const emit = defineEmits<{
 
 const showConfirm = ref(false);
 let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
+
+const fileLabel = computed(() => {
+  if (props.file.type === 'image') return 'Image';
+  if (props.file.type === 'pdf') return 'PDF Document';
+
+  const name = props.file.name.toLowerCase();
+  if (name.endsWith('.csv')) return 'CSV Table';
+  if (name.endsWith('.xlsx')) return 'Excel Table';
+  if (name.endsWith('.pptx')) return 'Presentation';
+  if (name.endsWith('.epub')) return 'E-Book';
+  if (name.endsWith('.docx')) return 'Word Document';
+
+  return 'Text File';
+});
+
+const fileIconComponent = computed(() => {
+  const name = props.file.name.toLowerCase();
+
+  if (props.file.type === 'pdf' || name.endsWith('.pdf')) return FileBox;
+  if (name.endsWith('.xlsx') || name.endsWith('.csv')) return FileSpreadsheet;
+  if (name.endsWith('.docx')) return FileCheck;
+  if (name.endsWith('.pptx')) return Presentation;
+  if (name.endsWith('.epub')) return BookOpen;
+  if (/\.(js|ts|vue|py|json|html|css|cpp|c|java)$/.test(name)) return FileCode;
+
+  return FileText; // Дефолт для всех остальных (txt, md и т.д.)
+});
 
 const handleDeleteClick = () => {
   if (props.mode === 'draft') {
@@ -36,10 +74,25 @@ const handleDeleteClick = () => {
 };
 
 const formattedSize = computed(() => {
-  if (!props.file.content) return '0.0 KB';
+  if (!props.file.content) return '0 B';
+
+  // 1. Вычисляем размер в байтах
   const len = props.file.content.length;
-  const size = props.file.type === 'image' ? len * 0.75 : len;
-  return (size / 1024).toFixed(1) + ' KB';
+
+  // Для бинарных файлов (картинки, PDF), которые мы перевели в Base64,
+  // реальный размер файла был на ~25% меньше, чем длина строки Base64.
+  const bytes = (props.file.type === 'image' || props.file.type === 'pdf')
+      ? len * 0.75
+      : len; // Текст считаем символ за байт
+
+  // 2. Умное форматирование в KB, MB, GB
+  if (bytes < 1024) return bytes.toFixed(0) + ' B';
+
+  const k = 1024;
+  const sizes = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+
+  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 });
 
 // --- СВЕЖИЙ BLOB URL ---
@@ -100,31 +153,32 @@ const imageSrc = computed(() => {
 
     <!-- Иконка / Превью -->
     <div
-        class="icon-box"
-        :class="{ 'clickable': file.type === 'image' }"
-        @click="file.type === 'image' && emit('view', file)"
+        class="icon-box clickable"
+        @click="emit('view', file)"
     >
       <img v-if="file.type === 'image'" :src="imageSrc" class="preview-img" alt="preview" />
-      <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-        <polyline points="14 2 14 8 20 8"/>
-      </svg>
+
+      <!-- ДИНАМИЧЕСКАЯ ИКОНКА ВМЕСТО СТАРОГО SVG -->
+      <component
+          v-else
+          :is="fileIconComponent"
+          :size="20"
+          :stroke-width="1.5"
+      />
     </div>
 
     <!-- Информация -->
     <div class="file-info">
       <span class="file-name" :title="file.name">{{ file.name }}</span>
       <span class="file-meta">
-        {{ file.type === 'image' ? 'Image' : 'File' }} • {{ formattedSize }}
+        {{ fileLabel }} • {{ formattedSize }}
       </span>
     </div>
 
     <!-- Кнопки действий -->
     <div class="actions-group">
-
       <!-- VIEW (Только в чате) -->
       <button
-          v-if="mode === 'message'"
           class="action-btn"
           @click="emit('view', file)"
           title="View"

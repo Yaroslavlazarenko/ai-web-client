@@ -3,6 +3,8 @@ import { defineStore } from 'pinia';
 import { ref, shallowRef, watch, computed, toRaw } from 'vue';
 import type { ChatSession, Attachment, Message } from '../types/chat';
 import * as db from '../utils/db';
+import { useAuthStore } from './auth';
+import { getOrCreateAppFolder, saveChatToDrive, loadChatFromDrive, deleteDriveFile } from '../utils/drive';
 
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 
@@ -18,6 +20,50 @@ export const useSessionStore = defineStore('sessions', () => {
 
     // Хранилище таймеров для независимого дебаунса автосохранения
     const saveTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+
+    // Кэш ID папки, чтобы не искать её при каждом сообщении
+    let driveFolderIdCache: string | null = null;
+
+    // Фоновая синхронизация с Google Диском
+    async function forceSyncToDrive(sessionId: string) {
+        const auth = useAuthStore();
+        if (!auth.googleToken) return;
+
+        const session = sessions.value.find(s => s.id === sessionId);
+        // Добавил проверку на длину сообщений
+        if (!session) return;
+
+        try {
+            // 1. Узнаем ID нашей папки (создаст, если её нет)
+            if (!driveFolderIdCache) {
+                driveFolderIdCache = await getOrCreateAppFolder(auth.googleToken);
+            }
+
+            // 2. Собираем весь чат в один JSON
+            const messages = await db.getMessagesBySession(sessionId);
+            const exportData = { session, messages };
+
+            // 3. Отправляем в облако
+            const fileId = await saveChatToDrive(
+                auth.googleToken,
+                driveFolderIdCache,
+                session.driveFileId,
+                session.title || 'Untitled Chat',
+                exportData
+            );
+
+            // 4. Если файл создался впервые — запоминаем его ID локально
+            if (!session.driveFileId) {
+                session.driveFileId = fileId;
+                session.isCloudSynced = true;
+                db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
+            }
+        } catch (e: any) {
+            console.error('Google Drive Sync Error:', e);
+            // Если токен протух (ошибка 401), отключаем гугл
+            if (e.message?.includes('401')) auth.logoutGoogle();
+        }
+    }
 
     // === ПРИНУДИТЕЛЬНОЕ СОХРАНЕНИЕ СЕССИИ ===
     function forceSaveCurrentSession() {
@@ -42,6 +88,62 @@ export const useSessionStore = defineStore('sessions', () => {
             }
         });
     });
+
+    async function importSharedChat(fileId: string) {
+        const auth = useAuthStore();
+        if (!auth.googleToken) return;
+
+        try {
+            const { chatData, canEdit } = await loadChatFromDrive(auth.googleToken, fileId);
+            const { session, messages } = chatData;
+
+            // Проверяем, нет ли уже этого чата у нас локально
+            const existingIndex = sessions.value.findIndex(s => s.id === session.id);
+
+            if (existingIndex !== -1) {
+                // Чат уже есть. Просто обновляем сообщения (если кто-то другой туда написал)
+                await db.deleteMessagesBySession(session.id);
+                await db.putMessagesBulk(messages);
+                await switchSession(session.id);
+                return;
+            }
+
+            // Если это НОВЫЙ для нас чат:
+            if (!canEdit) {
+                // РЕЖИМ ЧТЕНИЯ: Делаем локальный ФОРК (копию)
+                const oldSessionId = session.id;
+                session.id = crypto.randomUUID(); // Генерируем новый ID
+                session.driveFileId = undefined;  // Отвязываем от чужого Гугл Диска
+                session.title = `${session.title} (Shared)`;
+                session.createdAt = Date.now();
+
+                // Меняем ID у всех сообщений, чтобы они привязались к новой сессии
+                messages.forEach((m: any) => {
+                    m.id = crypto.randomUUID();
+                    m.sessionId = session.id;
+                });
+            } else {
+                // РЕЖИМ СОВМЕСТНОЙ РАБОТЫ: Оставляем всё как есть
+                // Изменения будут синхронизироваться обратно в этот же файл
+                session.driveFileId = fileId;
+            }
+
+            // Сохраняем в локальную БД
+            await db.set(`session_${session.id}`, session);
+            await db.putMessagesBulk(messages);
+
+            // Обновляем UI
+            sessions.value.unshift(session);
+            sessions.value = [...sessions.value];
+            await switchSession(session.id);
+
+        } catch (e) {
+            console.error("Import failed:", e);
+            alert("Failed to load shared chat. It might be deleted or you don't have access.");
+        }
+
+
+    }
 
     // --- АСИНХРОННАЯ ИНИЦИАЛИЗАЦИЯ ---
     async function initDB() {
@@ -99,6 +201,9 @@ export const useSessionStore = defineStore('sessions', () => {
                     db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(console.error);
                 }
                 sessions.value = [...sessions.value];
+
+                // НОВАЯ СТРОКА: Запускаем фоновую синхронизацию
+                forceSyncToDrive(sessionId);
             }
             saveTimeouts.delete(sessionId);
         }, 1000));
@@ -155,6 +260,9 @@ export const useSessionStore = defineStore('sessions', () => {
     function deleteSession(id: string) {
         const index = sessions.value.findIndex(s => String(s.id) === String(id));
         if (index !== -1) {
+            // Запоминаем ID файла в гугл диске ПЕРЕД тем, как удалить сессию из массива
+            const fileIdToDelete = sessions.value[index].driveFileId;
+
             sessions.value.splice(index, 1);
             sessions.value = [...sessions.value];
 
@@ -177,6 +285,15 @@ export const useSessionStore = defineStore('sessions', () => {
 
             db.remove(`session_${id}`);
             db.deleteMessagesBySession(id);
+
+            // --- УДАЛЕНИЕ ИЗ GOOGLE DRIVE ---
+            const auth = useAuthStore();
+            if (auth.googleToken && fileIdToDelete) {
+                // Вызываем удаление асинхронно в фоне, не блокируя UI
+                deleteDriveFile(auth.googleToken, fileIdToDelete).catch(err => {
+                    console.error("Failed to delete chat from Google Drive:", err);
+                });
+            }
         }
     }
 
@@ -259,6 +376,6 @@ export const useSessionStore = defineStore('sessions', () => {
         sessions, currentSessionId, currentSession, currentMessages, isLoaded,
         initDB, createSession, switchSession, deleteSession, touchSession,
         saveSessionScroll, nextSession, prevSession,
-        updateSessionTokenCount, saveDraft, triggerSave
+        updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive
     };
 });

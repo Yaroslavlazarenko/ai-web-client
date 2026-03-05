@@ -307,4 +307,38 @@ onUnmounted(() => {
 
 .menu-scroll-area::-webkit-scrollbar { width: 4px; }
 .menu-scroll-area::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+
+@media (max-width: 600px) {
+  .selector-trigger {
+    padding: 8px 10px;
+  }
+
+  .current-info {
+    gap: 6px;
+    font-size: 0.8rem;
+  }
+
+  .model-label {
+    max-width: 110px; /* Чтобы текст не толкал кнопку отправки */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Меню выравнивается по правому краю, чтобы не вылезти за пределы экрана слева,
+     а его фиксированная ширина гарантирует, что названия моделей не обрежутся */
+  .dropdown-menu {
+    min-width: 250px;
+    right: 0;
+    left: auto;
+  }
+
+  .models-count {
+    font-size: 0.65rem;
+  }
+
+  .option-name {
+    font-size: 0.8rem;
+  }
+}
 </style>

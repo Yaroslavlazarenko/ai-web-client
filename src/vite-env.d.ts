@@ -8,7 +8,7 @@
 interface ImportMetaEnv {
     readonly VITE_GEMINI_API_BASE_URL: string
     readonly VITE_PROXY_API_BASE_URL: string
-    // Добавьте здесь другие переменные окружения, если они появятся
+    readonly VITE_GOOGLE_CLIENT_ID: string // <--- добавили
 }
 
 interface ImportMeta {

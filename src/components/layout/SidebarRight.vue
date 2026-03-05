@@ -182,6 +182,33 @@ const isDynamicBudget = computed({
       </button>
     </div>
 
+    <div class="settings-group">
+      <label>Cloud Sync & Share</label>
+      <div class="env-card" style="padding: 12px;">
+        <div v-if="!auth.googleToken" style="display: flex; flex-direction: column; gap: 8px;">
+          <p class="tool-desc" style="margin: 0;">Connect Google Drive to backup chats and create shareable links.</p>
+          <button class="nav-btn" @click="auth.loginWithGoogle()" :disabled="auth.isGoogleSyncing" style="justify-content: center; background: var(--accent-color); color: #fff; border: none;">
+            <span v-if="auth.isGoogleSyncing">Connecting...</span>
+            <span v-else style="display: flex; align-items: center; gap: 8px;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.54 20.28L12 3.66a2 2 0 0 0-3.46 0L2.5 13.9c-.83 1.45.22 3.3 1.89 3.3h15.11c1.67 0 2.72-1.85 1.89-3.3v0z"/><path d="M12 10v4"/><path d="M12 18h.01"/></svg>
+              Connect Google Drive
+            </span>
+          </button>
+        </div>
+
+        <div v-else style="display: flex; flex-direction: column; gap: 8px;">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 0.85rem; color: #4caf50; font-weight: bold; display: flex; align-items: center; gap: 6px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              Drive Connected
+            </span>
+            <button @click="auth.logoutGoogle()" style="background: transparent; border: none; color: #ff6b6b; cursor: pointer; font-size: 0.75rem;">Disconnect</button>
+          </div>
+          <p class="tool-desc" style="margin: 0; font-size: 0.7rem;">Your chats will be safely backed up.</p>
+        </div>
+      </div>
+    </div>
+
     <div class="settings-group bottom-group">
       <label>Environment</label>
       <div class="env-card">

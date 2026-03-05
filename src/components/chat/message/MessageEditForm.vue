@@ -9,7 +9,7 @@ const props = defineProps<{
   initialAttachments?: Attachment[]
 }>();
 
-const emit = defineEmits(['save', 'saveRegenerate', 'cancel']);
+const emit = defineEmits(['save', 'saveRegenerate', 'cancel', 'view']);
 
 const text = ref(props.initialText);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
@@ -134,7 +134,7 @@ const handleLocalPaste = (e: ClipboardEvent) => {
         ref="fileInputRef"
         style="display: none"
         multiple
-        accept="image/*,text/plain,.ts,.js,.vue,.py,.md"
+        accept="image/*,text/plain,.ts,.js,.vue,.py,.md,.pdf,application/pdf,.doc,.docx,.csv,.xlsx,.epub,.pptx"
         @change="handleFileUpload"
     />
 
@@ -143,15 +143,16 @@ const handleLocalPaste = (e: ClipboardEvent) => {
       <ChatAttachmentGrid
           :attachments="attachments"
           @remove="removeAttachment"
+          @view="file => emit('view', file)"
           @expand="id => {
-            const idx = attachments.findIndex(a => a.id === id);
-            if (idx !== -1) {
-              text += (text ? '\n\n' : '') + attachments[idx].content;
-              removeAttachment(id);
-              adjustHeight();
-              textareaRef?.focus();
-            }
-          }"
+              const idx = attachments.findIndex(a => a.id === id);
+              if (idx !== -1) {
+                text += (text ? '\n\n' : '') + attachments[idx].content;
+                removeAttachment(id);
+                adjustHeight();
+                textareaRef?.focus();
+              }
+            }"
       />
     </div>
 

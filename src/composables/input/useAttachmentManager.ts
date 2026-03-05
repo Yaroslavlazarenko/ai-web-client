@@ -1,5 +1,7 @@
 import { ref } from 'vue';
 import type { Attachment } from '../../types/chat';
+import JSZip from 'jszip';
+import { read, utils } from 'xlsx'; // <--- НОВАЯ БИБЛИОТЕКА
 
 export function useAttachmentManager() {
     const attachments = ref<Attachment[]>([]);
@@ -22,6 +24,24 @@ export function useAttachmentManager() {
         });
     };
 
+    const processPdfFile = (file: File): Promise<Attachment> => {
+        return new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const base64String = (event.target?.result as string).split(',')[1];
+                resolve({
+                    id: crypto.randomUUID(),
+                    name: file.name,
+                    content: base64String,
+                    type: 'pdf',
+                    mimeType: 'application/pdf'
+                });
+            };
+            reader.readAsDataURL(file);
+        });
+    };
+
+    // Обычный текст и CSV (он тоже текстовый)
     const processTextFile = async (file: File): Promise<Attachment> => {
         const content = await file.text();
         return {
@@ -32,19 +52,218 @@ export function useAttachmentManager() {
         };
     };
 
+    // --- ПАРСЕР EXCEL (.xlsx) ---
+    const processXlsxFile = async (file: File): Promise<Attachment> => {
+        try {
+            const arrayBuffer = await file.arrayBuffer();
+            const workbook = read(arrayBuffer);
+            let extractedText = '';
+
+            // Проходим по всем листам и превращаем их в CSV формат (идеально для LLM)
+            workbook.SheetNames.forEach(sheetName => {
+                const worksheet = workbook.Sheets[sheetName];
+                const csvData = utils.sheet_to_csv(worksheet);
+                if (csvData.trim()) {
+                    extractedText += `\n\n--- Sheet: ${sheetName} ---\n\n${csvData}`;
+                }
+            });
+
+            return {
+                id: crypto.randomUUID(),
+                name: file.name,
+                content: extractedText.trim(),
+                type: 'text-file'
+            };
+        } catch (e) {
+            console.error("Excel parse error:", e);
+            throw new Error(`Failed to parse Excel file ${file.name}`);
+        }
+    };
+
+    // --- ПАРСЕР КНИГ (.epub) ---
+    const processEpubFile = async (file: File): Promise<Attachment> => {
+        try {
+            const zip = new JSZip();
+            const loadedZip = await zip.loadAsync(file);
+            let extractedText = '';
+
+            // В EPUB текст лежит в HTML/XHTML файлах
+            for (const [path, fileData] of Object.entries(loadedZip.files)) {
+                if (!fileData.dir && (path.endsWith('.html') || path.endsWith('.xhtml') || path.endsWith('.htm'))) {
+                    const htmlContent = await fileData.async('string');
+                    // Вырезаем стили, скрипты и html теги
+                    const cleanText = htmlContent
+                        .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+                        .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+                        .replace(/<[^>]+>/g, ' ')
+                        .replace(/&nbsp;/g, ' ')
+                        .replace(/\s{2,}/g, ' ') // Убираем лишние пробелы
+                        .trim();
+
+                    if (cleanText) {
+                        extractedText += `\n\n--- Chapter: ${path.split('/').pop()} ---\n\n${cleanText}`;
+                    }
+                }
+            }
+
+            return {
+                id: crypto.randomUUID(),
+                name: file.name,
+                content: extractedText.trim(),
+                type: 'text-file'
+            };
+        } catch (e) {
+            console.error("EPUB parse error:", e);
+            throw new Error(`Failed to read E-Book ${file.name}`);
+        }
+    };
+
+    // --- ПАРСЕР ПРЕЗЕНТАЦИЙ (.pptx) Текст + Картинки ---
+    const processPptxFile = async (file: File): Promise<Attachment[]> => {
+        try {
+            const zip = new JSZip();
+            const loadedZip = await zip.loadAsync(file);
+            const extractedAttachments: Attachment[] = [];
+            let extractedText = '';
+
+            for (const [path, fileData] of Object.entries(loadedZip.files)) {
+                // 1. Текст со слайдов
+                if (path.startsWith('ppt/slides/slide') && path.endsWith('.xml')) {
+                    const xml = await fileData.async('string');
+                    // Извлекаем текст, заменяя теги на пробелы
+                    const text = xml.replace(/<[^>]+>/g, ' ').replace(/\s{2,}/g, ' ').trim();
+                    if (text) {
+                        extractedText += `\n\n--- ${path.split('/').pop()?.replace('.xml', '')} ---\n${text}`;
+                    }
+                }
+                // 2. Картинки (графики, фото)
+                else if (path.startsWith('ppt/media/') && !fileData.dir) {
+                    const ext = path.split('.').pop()?.toLowerCase();
+                    if (ext && ['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) {
+                        const base64Content = await fileData.async('base64');
+                        let mimeType = 'image/jpeg';
+                        if (ext === 'png') mimeType = 'image/png';
+                        if (ext === 'gif') mimeType = 'image/gif';
+                        if (ext === 'webp') mimeType = 'image/webp';
+
+                        extractedAttachments.push({
+                            id: crypto.randomUUID(),
+                            name: `[${file.name}] ${path.split('/').pop()}`,
+                            content: base64Content,
+                            type: 'image',
+                            mimeType: mimeType
+                        });
+                    }
+                }
+            }
+
+            // Добавляем текст презентации как текстовый файл
+            if (extractedText.trim()) {
+                extractedAttachments.unshift({
+                    id: crypto.randomUUID(),
+                    name: file.name,
+                    content: extractedText.trim(),
+                    type: 'text-file'
+                });
+            }
+
+            return extractedAttachments;
+        } catch (e) {
+            console.error("PPTX parse error:", e);
+            throw new Error(`Failed to parse presentation ${file.name}`);
+        }
+    };
+
+    // --- ПАРСЕР WORD (.docx) ---
+    const processDocxFile = async (file: File): Promise<Attachment[]> => {
+        try {
+            const zip = new JSZip();
+            const loadedZip = await zip.loadAsync(file);
+            const extractedAttachments: Attachment[] = [];
+
+            const docXml = await loadedZip.file("word/document.xml")?.async("string");
+            if (docXml) {
+                let extractedText = docXml
+                    .replace(/<w:p[^>]*>/g, '\n\n')
+                    .replace(/<[^>]+>/g, '')
+                    .replace(/&lt;/g, '<')
+                    .replace(/&gt;/g, '>')
+                    .replace(/&amp;/g, '&')
+                    .trim();
+
+                extractedAttachments.push({
+                    id: crypto.randomUUID(),
+                    name: file.name,
+                    content: extractedText,
+                    type: 'text-file'
+                });
+            }
+
+            for (const [filename, fileData] of Object.entries(loadedZip.files)) {
+                if (filename.startsWith('word/media/') && !fileData.dir) {
+                    const ext = filename.split('.').pop()?.toLowerCase();
+                    if (ext && ['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) {
+                        const base64Content = await fileData.async('base64');
+                        let mimeType = 'image/jpeg';
+                        if (ext === 'png') mimeType = 'image/png';
+                        if (ext === 'gif') mimeType = 'image/gif';
+                        if (ext === 'webp') mimeType = 'image/webp';
+
+                        extractedAttachments.push({
+                            id: crypto.randomUUID(),
+                            name: `[${file.name}] ${filename.split('/').pop()}`,
+                            content: base64Content,
+                            type: 'image',
+                            mimeType: mimeType
+                        });
+                    }
+                }
+            }
+
+            return extractedAttachments;
+        } catch (e) {
+            console.error("Failed to parse DOCX:", e);
+            throw new Error(`Failed to read document ${file.name}`);
+        }
+    };
+
+    // ГЛАВНЫЙ РОУТЕР ФАЙЛОВ
     const addFiles = async (files: FileList | File[]) => {
-        const promises: Promise<Attachment>[] = [];
+        const promises: Promise<Attachment | Attachment[]>[] = [];
 
         for (const file of Array.from(files)) {
+            const name = file.name.toLowerCase();
+
+            if (name.endsWith('.doc') || file.type === 'application/msword') {
+                alert(`The older .doc format is not supported. Please save "${file.name}" as .docx`);
+                continue;
+            }
+
             if (file.type.startsWith('image/')) {
                 promises.push(processImageFile(file));
+            } else if (file.type === 'application/pdf' || name.endsWith('.pdf')) {
+                promises.push(processPdfFile(file));
+            } else if (name.endsWith('.docx')) {
+                promises.push(processDocxFile(file));
+            } else if (name.endsWith('.pptx')) {
+                promises.push(processPptxFile(file)); // PPTX
+            } else if (name.endsWith('.xlsx')) {
+                promises.push(processXlsxFile(file)); // EXCEL
+            } else if (name.endsWith('.epub')) {
+                promises.push(processEpubFile(file)); // EPUB
             } else {
+                // Все остальное (txt, md, js, vue, CSV) читаем как текст
                 promises.push(processTextFile(file));
             }
         }
 
-        const newAttachments = await Promise.all(promises);
-        attachments.value = [...attachments.value, ...newAttachments];
+        try {
+            const results = await Promise.all(promises);
+            const newAttachments = results.flat();
+            attachments.value = [...attachments.value, ...newAttachments];
+        } catch (e: any) {
+            alert(e.message);
+        }
     };
 
     const addTextAsFile = (content: string, filenamePrefix = 'pasted_note') => {

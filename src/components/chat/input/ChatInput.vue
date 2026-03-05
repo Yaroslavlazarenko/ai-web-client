@@ -25,6 +25,7 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const editingAttachmentId = ref<string | null>(null);
 const fullScreenImage = ref<Attachment | null>(null);
 const editingImageFile = ref<Attachment | null>(null);
+const viewingFile = ref<Attachment | null>(null);
 
 // --- 1. ATTACHMENT LOGIC ---
 const {
@@ -151,15 +152,15 @@ onUnmounted(() => {
         :attachments="attachments"
         @remove="removeAttachment"
         @edit="f => f.type === 'image' ? editingImageFile = f : editingAttachmentId = f.id"
-        @view="f => fullScreenImage = f"
+        @view="f => f.type === 'image' ? fullScreenImage = f : viewingFile = f"
         @expand="id => {
-          const idx = attachments.findIndex(a => a.id === id);
-          if (idx !== -1) {
-            text += (text ? '\n\n' : '') + attachments[idx].content;
-            removeAttachment(id);
-            textareaRef?.focus();
-          }
-        }"
+            const idx = attachments.findIndex(a => a.id === id);
+            if (idx !== -1) {
+              text += (text ? '\n\n' : '') + attachments[idx].content;
+              removeAttachment(id);
+              textareaRef?.focus();
+            }
+          }"
     />
 
     <!-- Input Area -->
@@ -170,7 +171,7 @@ onUnmounted(() => {
             ref="fileInputRef"
             style="display: none"
             multiple
-            accept="image/*,text/plain,.ts,.js,.vue,.py,.md"
+            accept="image/*,text/plain,.ts,.js,.vue,.py,.md,.pdf,application/pdf,.doc,.docx,.csv,.xlsx,.epub,.pptx"
             @change="handleFileUpload"
         />
 
@@ -204,8 +205,9 @@ onUnmounted(() => {
     />
 
     <MessageMediaViewer
-        :viewing-file="null"
+        :viewing-file="viewingFile"
         :full-screen-image="fullScreenImage"
+        @close-file="viewingFile = null"
         @close-image="fullScreenImage = null"
     />
 

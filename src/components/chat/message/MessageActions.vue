@@ -217,6 +217,28 @@ const handleDelete = () => {
   animation: shake 0.3s ease-in-out;
 }
 
+@media (max-width: 768px) {
+  /* Переопределяем логику "столбика" и скрытия */
+  .action-buttons,
+  .action-buttons.is-vertical {
+    position: static;
+    opacity: 1 !important; /* Кнопки всегда видны */
+    transform: none !important;
+    flex-direction: row !important; /* Всегда в ряд */
+    justify-content: flex-start;
+    flex-wrap: wrap; /* Если не влезут, перенесутся на новую строку */
+    gap: 8px;
+    padding: 0;
+  }
+
+  .action-btn {
+    min-width: 34px;
+    height: 34px;
+    background: #252525; /* Чуть темнее для контраста */
+    border-color: #333;
+  }
+}
+
 /* --- АНИМАЦИИ --- */
 @keyframes popIn {
   from { transform: scale(0.6); opacity: 0; }

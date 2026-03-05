@@ -1,6 +1,6 @@
 // src/types/chat.ts
 export type Role = 'user' | 'model' | 'error';
-export type AttachmentType = 'text-file' | 'image';
+export type AttachmentType = 'text-file' | 'image' | 'pdf';
 
 export interface Source {
     uri: string;
@@ -48,6 +48,8 @@ export interface ChatSession {
         sessionId: string;
         messageId: string;
     };
+    driveFileId?: string; // ID файла в Google Drive
+    isCloudSynced?: boolean; // Флаг, что сессия синхронизирована
     draftText?: string;
     draftAttachments?: Attachment[];
     messageCount?: number;
