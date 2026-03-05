@@ -7,11 +7,15 @@ RUN npm install
 
 COPY . .
 
+# Объявляем аргументы сборки
 ARG VITE_GEMINI_API_BASE_URL
 ARG VITE_PROXY_API_BASE_URL
+ARG VITE_GOOGLE_CLIENT_ID
 
+# Прокидываем их в окружение, чтобы Vite смог их подхватить
 ENV VITE_GEMINI_API_BASE_URL=$VITE_GEMINI_API_BASE_URL
 ENV VITE_PROXY_API_BASE_URL=$VITE_PROXY_API_BASE_URL
+ENV VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID
 
 RUN npm run build
 
@@ -19,6 +23,7 @@ FROM nginx:stable-alpine
 
 COPY --from=build-stage /app/dist /usr/share/nginx/html
 
+# Настройка Nginx для правильной работы Vue Router (try_files)
 RUN echo 'server { \
     listen 9000; \
     location / { \
