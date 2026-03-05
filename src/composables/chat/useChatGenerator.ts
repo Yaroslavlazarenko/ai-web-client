@@ -1,4 +1,4 @@
-import { ref, computed, reactive, watch } from 'vue';
+import { ref, computed, reactive, watch, nextTick } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
@@ -142,7 +142,7 @@ export function useChatGenerator(
         let hasError = false;
 
         const typewriterLoop = () => {
-            // Если генерацию отменили (ключ удален из activeGenerations), останавливаем анимацию
+            // Если генерацию отменили, останавливаем анимацию
             if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
                 return;
             }
@@ -156,14 +156,13 @@ export function useChatGenerator(
                 return;
             }
 
-            let changed = false;
-
             if (newMsg.text.length < targetText.length) {
                 const diff = targetText.length - newMsg.text.length;
                 const charsToAdd = Math.max(1, Math.ceil(diff / 4));
                 newMsg.text += targetText.substring(newMsg.text.length, newMsg.text.length + charsToAdd);
-                newMsg.html = renderMarkdown(newMsg.text);
-                changed = true;
+
+                // ЗАЩИТА: Если Markdown временно сломан (незакрытый тег), не убиваем цикл
+                try { newMsg.html = renderMarkdown(newMsg.text); } catch (e) {}
             }
 
             const currentThoughtLen = newMsg.thought?.length || 0;
@@ -171,8 +170,9 @@ export function useChatGenerator(
                 const diff = targetThought.length - currentThoughtLen;
                 const charsToAdd = Math.max(1, Math.ceil(diff / 4));
                 newMsg.thought = (newMsg.thought || '') + targetThought.substring(currentThoughtLen, currentThoughtLen + charsToAdd);
-                newMsg.thoughtHtml = renderMarkdown(newMsg.thought);
-                changed = true;
+
+                // ЗАЩИТА: Аналогично для мыслей
+                try { newMsg.thoughtHtml = renderMarkdown(newMsg.thought); } catch (e) {}
             }
 
             if (newMsg.text.length < targetText.length || currentThoughtLen < targetThought.length) {
@@ -222,8 +222,18 @@ export function useChatGenerator(
             }
 
             // Дожидаемся окончания анимации печати
+            let safetyTimeout = 0;
             while (isAnimating && activeGenerations.value[targetSessionId]?.runId === currentRunId) {
                 await new Promise(resolve => setTimeout(resolve, 50));
+                safetyTimeout += 50;
+
+                // ПРЕДОХРАНИТЕЛЬ: Если сеть всё скачала, а UI не может допечатать текст
+                // уже больше 3 секунд (например, юзер зажал выделение текста и ушел пить чай),
+                // форсируем завершение, чтобы сохранить данные в БД!
+                if (safetyTimeout > 3000) {
+                    isAnimating = false;
+                    break;
+                }
             }
 
         } catch (error: any) {
@@ -259,7 +269,7 @@ export function useChatGenerator(
             const isAborted = activeGenerations.value[targetSessionId]?.runId !== currentRunId;
             const isEmpty = !targetText.trim() && !targetThought.trim();
 
-            // Применяем финальный текст (чтобы не потерять последние символы)
+            // Применяем финальный текст
             newMsg.text = targetText;
             newMsg.html = renderMarkdown(targetText);
             if (targetThought) {
@@ -269,15 +279,13 @@ export function useChatGenerator(
 
             // ЛОГИКА СОХРАНЕНИЯ:
             if (isEmpty && (isAborted || hasError)) {
-                // 1. Пустое + Отмена = Убеждаемся, что удалено из UI (дублируем логику stopGeneration для надежности)
                 if (sessionStore.currentSessionId === targetSessionId) {
                     sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== newMsg.id);
                 }
-                // В базу НЕ пишем!
             } else {
-                // 2. Есть текст или успешное завершение = Сохраняем
                 newMsg.generationTime = Date.now() - startTime;
 
+                // 1. Сохраняем финальную версию в базу
                 await db.putMessage(newMsg);
                 sessionStore.touchSession(targetSessionId);
 
@@ -293,13 +301,21 @@ export function useChatGenerator(
                 }
             }
 
-            // Очищаем статус, если он еще не очищен
+            // 2. СНИМАЕМ ФЛАГ ГЕНЕРАЦИИ
+            // Это заставит UI убрать отдельный блок "печатающего" сообщения
             if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
                 delete activeGenerations.value[targetSessionId];
             }
 
+            // 3. Ждем одну микрозадачу, чтобы DOM успел удалить старый узел
+            await nextTick();
+
+            // 4. ЖЕЛЕЗОБЕТОННОЕ ОБНОВЛЕНИЕ ИНТЕРФЕЙСА
+            // Загружаем кристально чистые объекты из базы данных.
+            // Это решает проблему "мелькания" и пропажи сообщений в виртуальном скролле.
             if (sessionStore.currentSessionId === targetSessionId) {
-                sessionStore.currentMessages = [...sessionStore.currentMessages];
+                const freshMessages = await db.getMessagesBySession(targetSessionId);
+                sessionStore.currentMessages = freshMessages || [];
             }
         }
     }
