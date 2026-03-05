@@ -3,11 +3,13 @@ import { ref, computed } from 'vue';
 import { useChatStore } from '../../stores/chat';
 
 const props = defineProps<{
-  activeIndex: number; // <--- НОВЫЙ ПРОП
+  activeIndex: number;
 }>();
 
 const emit = defineEmits<{
   (e: 'scrollTo', index: number): void;
+  (e: 'preview', index: number): void;    // <--- НОВОЕ СОБЫТИЕ
+  (e: 'previewEnd'): void;                // <--- НОВОЕ СОБЫТИЕ
   (e: 'prev'): void;
   (e: 'next'): void;
 }>();
@@ -23,7 +25,7 @@ const timelineSegments = computed(() => {
         const attLen = (msg.attachments?.length || 0) * 300;
         const weight = textLen + attLen;
 
-        const minH = 6;
+        const minH = 16;
         const maxH = 60;
         let h = minH + (weight / 2000) * (maxH - minH);
         if (h > maxH) h = maxH;
@@ -37,32 +39,44 @@ const timelineSegments = computed(() => {
       });
 });
 
-// --- ЛОГИКА ТУЛТИПА ---
+// --- ЛОГИКА ТУЛТИПА И ПРЕДПРОСМОТРА ---
 const tlTooltip = ref<{ text: string, top: number } | null>(null);
 
-const showTooltip = (e: MouseEvent, text: string) => {
-  const target = e.target as HTMLElement;
+const handleSegmentEnter = (e: MouseEvent, seg: any) => {
+  const target = (e.currentTarget || e.target) as HTMLElement;
   const rect = target.getBoundingClientRect();
   const wrapperRect = target.closest('.timeline-wrapper')?.getBoundingClientRect();
 
   if (wrapperRect) {
     tlTooltip.value = {
-      text,
+      text: seg.preview,
       top: rect.top - wrapperRect.top + (rect.height / 2)
     };
   }
+  // Передаем сигнал для предпросмотра
+  emit('preview', seg.index);
 };
 
-const hideTooltip = () => {
+// При наведении на стрелочки скрываем тултип и сбрасываем предпросмотр
+const handleArrowEnter = () => {
   tlTooltip.value = null;
+  emit('previewEnd');
+};
+
+// Когда мышка полностью уходит со шкалы
+const handleTimelineLeave = () => {
+  tlTooltip.value = null;
+  emit('previewEnd');
 };
 </script>
 
 <template>
-  <div class="timeline-wrapper">
+  <!-- Отслеживаем уход со всего блока -->
+  <div class="timeline-wrapper" @mouseleave="handleTimelineLeave">
     <div class="timeline-sidebar">
+
       <!-- Кнопка ВВЕРХ -->
-      <button class="tl-arrow" @click="emit('prev')" title="Previous user message">
+      <button class="tl-arrow" @click="emit('prev')" @mouseenter="handleArrowEnter" title="Previous user message">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="18 15 12 9 6 15"/></svg>
       </button>
 
@@ -71,17 +85,20 @@ const hideTooltip = () => {
         <div
             v-for="seg in timelineSegments"
             :key="seg.id"
-            class="tl-segment"
-            :class="[seg.role, { 'is-active': seg.index === activeIndex }]"
+            class="tl-hitbox"
             :style="{ height: seg.height + 'px' }"
-            @mouseenter="e => showTooltip(e, seg.preview)"
-            @mouseleave="hideTooltip"
+            @mouseenter="e => handleSegmentEnter(e, seg)"
             @click="emit('scrollTo', seg.index)"
-        ></div>
+        >
+          <div
+              class="tl-line"
+              :class="[seg.role, { 'is-active': seg.index === activeIndex }]"
+          ></div>
+        </div>
       </div>
 
       <!-- Кнопка ВНИЗ -->
-      <button class="tl-arrow" @click="emit('next')" title="Next user message">
+      <button class="tl-arrow" @click="emit('next')" @mouseenter="handleArrowEnter" title="Next user message">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
     </div>
@@ -104,13 +121,12 @@ const hideTooltip = () => {
 }
 
 .timeline-sidebar {
-  width: 32px;
-  background: #1a1a1a;
-  border-right: 1px solid #2a2a2a;
+  width: 24px;
+  background: transparent;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 8px 0;
+  padding: 12px 0;
   height: 100%;
 }
 
@@ -119,17 +135,19 @@ const hideTooltip = () => {
   border: none;
   color: #555;
   cursor: pointer;
-  padding: 6px;
+  padding: 4px;
   border-radius: 4px;
   transition: all 0.2s;
   display: flex;
   align-items: center;
   justify-content: center;
+  opacity: 0.5;
 }
 
 .tl-arrow:hover {
-  color: #fff;
-  background: rgba(255,255,255,0.1);
+  color: #aaa;
+  background: rgba(255, 255, 255, 0.05);
+  opacity: 1;
 }
 
 .tl-track {
@@ -140,54 +158,51 @@ const hideTooltip = () => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   padding: 8px 0;
 }
 .tl-track::-webkit-scrollbar { display: none; }
 
-.tl-segment {
-  width: 6px;
-  border-radius: 3px;
+.tl-hitbox {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
   cursor: pointer;
-  transition: transform 0.2s, background-color 0.2s, filter 0.2s, box-shadow 0.2s;
   flex-shrink: 0;
 }
 
-.tl-segment.user {
-  background-color: #ff4d4f;
-  opacity: 0.85;
+.tl-line {
+  width: 2px;
+  height: 100%;
+  border-radius: 2px;
+  transition: all 0.2s ease-out;
+  opacity: 0.3;
 }
 
-.tl-segment.model {
-  background-color: var(--accent-color);
-  opacity: 0.6;
+.tl-line.user { background-color: #ff4d4f; }
+.tl-line.model { background-color: var(--accent-color); }
+
+.tl-hitbox:hover .tl-line {
+  width: 6px;
+  opacity: 0.8;
 }
 
-.tl-segment:hover {
-  transform: scaleX(2.5);
-  opacity: 1;
-  filter: brightness(1.2);
-}
-
-/* --- СТИЛЬ АКТИВНОГО (ТЕКУЩЕГО) ЭЛЕМЕНТА --- */
-.tl-segment.is-active {
-  transform: scaleX(2.5);
-  opacity: 1;
-  filter: brightness(1.4);
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.8);
+.tl-line.is-active {
+  width: 4px;
+  opacity: 0.9;
 }
 
 .tl-tooltip {
   position: absolute;
-  left: 42px;
+  left: 32px;
   transform: translateY(-50%);
-  background: #2f2f2f;
-  color: #ececec;
+  background: #252525;
+  color: #d1d1d1;
   padding: 8px 12px;
-  border-radius: 8px;
-  font-size: 0.8rem;
-  max-width: 350px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  max-width: 300px;
   white-space: pre-wrap;
   word-wrap: break-word;
   word-break: normal;
@@ -195,8 +210,8 @@ const hideTooltip = () => {
   -webkit-line-clamp: 5;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  box-shadow: 0 4px 15px rgba(0,0,0,0.5);
-  border: 1px solid #444;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+  border: 1px solid #333;
   z-index: 100;
   pointer-events: none;
 }
@@ -204,20 +219,18 @@ const hideTooltip = () => {
 .tl-tooltip::before {
   content: '';
   position: absolute;
-  left: -5px;
+  left: -4px;
   top: 50%;
   transform: translateY(-50%);
-  border-top: 5px solid transparent;
-  border-bottom: 5px solid transparent;
-  border-right: 5px solid #444;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-right: 4px solid #333;
 }
 
 .fade-fast-enter-active, .fade-fast-leave-active { transition: opacity 0.15s; }
 .fade-fast-enter-from, .fade-fast-leave-to { opacity: 0; }
 
 @media (max-width: 600px) {
-  .timeline-wrapper {
-    display: none;
-  }
+  .timeline-wrapper { display: none; }
 }
 </style>

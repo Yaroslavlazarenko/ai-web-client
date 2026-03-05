@@ -5,6 +5,7 @@ import ChatMessage from './message/ChatMessage.vue';
 import { useUIStore } from '../../stores/ui';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import ChatTimeline from './ChatTimeline.vue';
+import { useTimeline } from '../../composables/chat/useTimeline';
 
 const chat = useChatStore();
 const ui = useUIStore();
@@ -18,7 +19,6 @@ let timerFrame: number;
 const hasUnread = ref(false);
 const unreadMessageIndex = ref<number | null>(null);
 
-// === УМНАЯ СИСТЕМА ФИКСАЦИИ ===
 const isAutoScrolling = ref(false);
 const isPinningAvatar = ref(false);
 
@@ -91,57 +91,19 @@ const measureElement = (el: Element | unknown | null) => {
 };
 
 // ==========================================
-// ЛОГИКА ТАЙМЛАЙНА (ШКАЛЫ)
+// ПОДКЛЮЧАЕМ КОМПОУЗЛ ТАЙМЛАЙНА
 // ==========================================
-const activeMessageIndex = ref(0);
-
-// Вычисляет, какое сообщение находится в зоне "активного чтения" (верхняя треть экрана)
-const updateActiveMessageIndex = () => {
-  if (!containerRef.value) return;
-  const scrollTop = containerRef.value.scrollTop;
-  const clientHeight = containerRef.value.clientHeight;
-  const items = virtualizer.value.getVirtualItems();
-  if (!items.length) return;
-
-  // Берем координату на 30% ниже верха экрана
-  const targetY = scrollTop + (clientHeight * 0.3);
-  let activeIdx = items[0].index;
-
-  for (const item of items) {
-    if (item.start <= targetY && item.end > targetY) {
-      activeIdx = item.index;
-      break;
-    }
-  }
-  activeMessageIndex.value = activeIdx;
-};
-
-// Скролл к конкретному индексу
-const handleTimelineScroll = (idx: number) => {
-  isAutoScrolling.value = false;
-  isPinningAvatar.value = false;
-  virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'smooth' });
-};
-
-// Скролл к предыдущему запросу пользователя
-const handleScrollToPrev = () => {
-  for (let i = activeMessageIndex.value - 1; i >= 0; i--) {
-    if (chat.messages[i].role === 'user') {
-      handleTimelineScroll(i);
-      return;
-    }
-  }
-};
-
-// Скролл к следующему запросу пользователя
-const handleScrollToNext = () => {
-  for (let i = activeMessageIndex.value + 1; i < chat.messages.length; i++) {
-    if (chat.messages[i].role === 'user') {
-      handleTimelineScroll(i);
-      return;
-    }
-  }
-};
+const {
+  activeMessageIndex,
+  isTimelineScrolling,
+  isTimelinePreviewing,
+  updateActiveMessageIndex,
+  handleTimelinePreview,
+  handleTimelinePreviewEnd,
+  handleTimelineScroll,
+  handleScrollToPrev,
+  handleScrollToNext
+} = useTimeline(containerRef, virtualizer, chat, isAutoScrolling, isPinningAvatar);
 // ==========================================
 
 // --- ЛОГИКА СОХРАНЕНИЯ СКРОЛЛА ---
@@ -160,8 +122,11 @@ const lockScrollSaving = () => {
 const handleScroll = () => {
   if (!containerRef.value || chat.messages.length === 0) return;
 
-  // 1. Обновляем активный индекс для шкалы
-  updateActiveMessageIndex();
+  if (isTimelinePreviewing.value) return;
+
+  if (!isTimelineScrolling.value) {
+    updateActiveMessageIndex();
+  }
 
   const { scrollTop, scrollHeight, clientHeight } = containerRef.value;
   const distanceToBottom = scrollHeight - scrollTop - clientHeight;
@@ -256,7 +221,6 @@ const restoreScrollPosition = (targetPos: number) => {
     if (containerRef.value) {
       virtualizer.value.scrollToOffset(targetPos);
       containerRef.value.scrollTop = targetPos;
-      // Принудительно вычисляем индекс после рестора
       updateActiveMessageIndex();
     }
     attempts++;
@@ -287,7 +251,6 @@ watch(() => chat.messages, async (newMsgs) => {
       restoreScrollPosition(session.lastScrollTop);
     } else {
       forceScrollToBottom();
-      // Обновляем шкалу после того, как упали на дно
       setTimeout(updateActiveMessageIndex, 100);
     }
   } else {
@@ -417,6 +380,8 @@ onBeforeUnmount(() => {
         v-if="chat.messages.length > 0 && !ui.isPrinting"
         :active-index="activeMessageIndex"
         @scroll-to="handleTimelineScroll"
+        @preview="handleTimelinePreview"
+        @preview-end="handleTimelinePreviewEnd"
         @prev="handleScrollToPrev"
         @next="handleScrollToNext"
     />
