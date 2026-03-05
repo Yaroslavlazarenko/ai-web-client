@@ -2,10 +2,12 @@
 import { ref } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { stripMarkdown } from '../../../utils/textUtils';
+import { printSingleMessageAsPdf } from '../../../utils/printService';
 
 const props = defineProps<{
   messageId: string;
   text: string;
+  html?: string; // Добавили новый проп
   isEditing: boolean;
   isGenerating: boolean;
   isVertical?: boolean;
@@ -14,20 +16,34 @@ const props = defineProps<{
 const emit = defineEmits(['edit', 'branch']);
 const chat = useChatStore();
 
-const copyState = ref<0 | 1 | 2>(0);
+const copyState = ref<0 | 1 | 2 | 3>(0);
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 const showDeleteConfirm = ref(false);
 let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
 
 const handleSmartCopy = async () => {
   if (copyResetTimer) clearTimeout(copyResetTimer);
+
   try {
-    const textToCopy = (copyState.value === 0 || copyState.value === 2)
-        ? stripMarkdown(props.text)
-        : props.text;
+    // 3-Й КЛИК: Генерируем PDF и сбрасываем состояние
+    if (copyState.value === 2) {
+      copyState.value = 3;
+      // Отправляем отрендеренный HTML (или обычный текст как фолбэк)
+      printSingleMessageAsPdf(props.html || `<p>${props.text}</p>`);
+
+      copyResetTimer = setTimeout(() => { copyState.value = 0; }, 3000);
+      return;
+    }
+
+    // 1-Й И 2-Й КЛИК: Копирование в буфер обмена
+    const textToCopy = (copyState.value === 0 || copyState.value === 3)
+        ? stripMarkdown(props.text) // 1 клик: Чистый текст
+        : props.text;               // 2 клик: Сырой Markdown
 
     await navigator.clipboard.writeText(textToCopy);
-    copyState.value = copyState.value === 1 ? 2 : 1;
+
+    // Переключаем состояния: 0 -> 1 -> 2
+    copyState.value = copyState.value === 0 || copyState.value === 3 ? 1 : 2;
     copyResetTimer = setTimeout(() => { copyState.value = 0; }, 3000);
   } catch (err) {
     console.error('Copy failed:', err);
@@ -50,16 +66,22 @@ const handleDelete = () => {
 <template>
   <div v-if="!isEditing" class="action-buttons" :class="{ 'is-vertical': isVertical }">
     <!-- Умное копирование -->
-    <button class="action-btn copy-smart-btn" :class="{ 'copied-clean': copyState === 1, 'copied-raw': copyState === 2 }" @click="handleSmartCopy">
+    <button class="action-btn copy-smart-btn" :class="{ 'copied-clean': copyState === 1, 'copied-raw': copyState === 2, 'copied-pdf': copyState === 3 }" @click="handleSmartCopy">
       <svg v-if="copyState === 0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
         <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
       </svg>
       <div v-else class="state-icon">
-        <span class="txt-label">{{ copyState === 1 ? 'TXT' : 'MD' }}</span>
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+        <span class="txt-label" v-if="copyState === 1">TXT</span>
+        <span class="txt-label" v-else-if="copyState === 2">MD</span>
+        <span class="txt-label" v-else-if="copyState === 3">PDF</span>
+
+        <svg v-if="copyState === 1 || copyState === 2" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
           <polyline v-if="copyState === 1" points="20 6 9 17 4 12"></polyline>
           <path v-else d="M18 6L7 17l-5-5M22 10l-7.5 7.5L13 16"></path>
+        </svg>
+        <svg v-if="copyState === 3" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/>
         </svg>
       </div>
     </button>

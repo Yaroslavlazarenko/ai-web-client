@@ -203,6 +203,7 @@ const goToSession = (sessionId: string) => {
           <MessageActions
               :message-id="message.id"
               :text="message.text || ''"
+              :html="message.html || ''"
               :is-editing="isEditing"
               :is-generating="chat.isGenerating"
               :is-vertical="isActionsStuck"
