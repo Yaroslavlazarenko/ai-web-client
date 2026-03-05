@@ -48,7 +48,6 @@ const handleDelete = () => {
 </script>
 
 <template>
-  <!-- ВЕСЬ БЛОК КНОПОК СКРЫВАЕТСЯ ВО ВРЕМЯ РЕДАКТИРОВАНИЯ (v-if="!isEditing") -->
   <div v-if="!isEditing" class="action-buttons" :class="{ 'is-vertical': isVertical }">
     <!-- Умное копирование -->
     <button class="action-btn copy-smart-btn" :class="{ 'copied-clean': copyState === 1, 'copied-raw': copyState === 2 }" @click="handleSmartCopy">
@@ -72,8 +71,8 @@ const handleDelete = () => {
       </svg>
     </button>
 
-    <!-- Ветка (Branch) -->
-    <button class="action-btn" @click="emit('branch')" :disabled="isGenerating" title="Branch from here">
+    <!-- Ветка (Branch) - УБРАЛИ :disabled="isGenerating" -->
+    <button class="action-btn" @click="emit('branch')" title="Branch from here">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M6 3v12"></path>
         <circle cx="18" cy="6" r="3"></circle>
