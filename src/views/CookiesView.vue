@@ -71,18 +71,19 @@ const auth = useAuthStore();
   flex-direction: column;
   height: 100%;
   width: 100%;
-  background-color: #121212; /* Глубокий черный для контента */
+  background-color: #121212;
   color: #fff;
-  overflow: hidden; /* Скролл будет только в .page-content */
+  overflow: hidden;
 }
 
 /**
- * HEADER
+ * HEADER (Теперь горизонтальный)
  */
 .page-header {
   background-color: #171717;
   border-bottom: 1px solid #2a2a2a;
-  padding: 24px 0;
+  /* Уменьшили вертикальные отступы */
+  padding: 16px 0;
   flex-shrink: 0;
 }
 
@@ -90,9 +91,11 @@ const auth = useAuthStore();
   max-width: 1000px;
   margin: 0 auto;
   padding: 0 32px;
+  /* Выстраиваем элементы в ряд */
   display: flex;
-  flex-direction: column;
-  gap: 16px;
+  flex-direction: row;
+  align-items: center;
+  gap: 24px;
 }
 
 .back-link {
@@ -102,25 +105,41 @@ const auth = useAuthStore();
   color: #888;
   text-decoration: none;
   font-size: 0.9rem;
-  transition: color 0.2s;
-  width: fit-content;
+  font-weight: 500;
+  transition: all 0.2s;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 8px 16px 8px 12px;
+  border-radius: 8px;
+  white-space: nowrap;
 }
 
 .back-link:hover {
-  color: var(--accent-color);
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.title-section {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap; /* Если экран узкий, текст перенесется */
 }
 
 .title-section h1 {
   margin: 0;
-  font-size: 1.6rem;
+  font-size: 1.25rem;
   font-weight: 700;
   color: #fff;
+  white-space: nowrap;
 }
 
 .subtitle {
-  margin: 4px 0 0;
-  color: #555;
-  font-size: 0.9rem;
+  margin: 0;
+  color: #666;
+  font-size: 0.85rem;
+  /* Вертикальная линия-разделитель между заголовком и описанием */
+  border-left: 1px solid #333;
+  padding-left: 16px;
 }
 
 /**
@@ -129,7 +148,7 @@ const auth = useAuthStore();
 .page-content {
   flex: 1;
   overflow-y: auto;
-  padding: 40px 0;
+  padding: 32px 0;
 }
 
 .content-container {
@@ -138,7 +157,6 @@ const auth = useAuthStore();
   padding: 0 32px;
 }
 
-/* Информационная плашка */
 .info-alert {
   display: flex;
   align-items: center;
@@ -147,7 +165,7 @@ const auth = useAuthStore();
   border: 1px solid rgba(var(--accent-rgb), 0.2);
   padding: 14px 20px;
   border-radius: 12px;
-  margin-bottom: 32px;
+  margin-bottom: 24px;
   color: var(--accent-color);
   font-size: 0.85rem;
 }
@@ -157,7 +175,7 @@ const auth = useAuthStore();
 }
 
 /**
- * EMPTY STATE (Если нет API ключа)
+ * EMPTY STATE
  */
 .empty-state {
   display: flex;
@@ -204,20 +222,32 @@ const auth = useAuthStore();
 /**
  * CUSTOM SCROLLBAR
  */
-.page-content::-webkit-scrollbar {
-  width: 8px;
-}
+.page-content::-webkit-scrollbar { width: 8px; }
+.page-content::-webkit-scrollbar-track { background: transparent; }
+.page-content::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
+.page-content::-webkit-scrollbar-thumb:hover { background: #444; }
 
-.page-content::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.page-content::-webkit-scrollbar-thumb {
-  background: #333;
-  border-radius: 10px;
-}
-
-.page-content::-webkit-scrollbar-thumb:hover {
-  background: #444;
+/**
+ * MOBILE АДАПТИВНОСТЬ
+ */
+@media (max-width: 768px) {
+  .header-container {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 0 20px;
+  }
+  .title-section {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .subtitle {
+    border-left: none;
+    padding-left: 0;
+  }
+  .content-container {
+    padding: 0 20px;
+  }
 }
 </style>
