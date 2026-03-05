@@ -12,6 +12,7 @@
     "@google/genai": "^1.41.0",
     "@tanstack/vue-virtual": "^3.13.18",
     "highlight.js": "^11.11.1",
+    "jszip": "^3.10.1",
     "katex": "^0.16.28",
     "lucide-vue-next": "^0.575.0",
     "markdown-it": "^14.1.1",

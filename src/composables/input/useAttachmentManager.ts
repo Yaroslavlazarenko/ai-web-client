@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import type { Attachment } from '../../types/chat';
+import JSZip from 'jszip'; // <--- ИМПОРТ JSZIP
 
 export function useAttachmentManager() {
     const attachments = ref<Attachment[]>([]);
@@ -49,22 +50,68 @@ export function useAttachmentManager() {
         };
     };
 
+    // --- НОВАЯ ФУНКЦИЯ ДЛЯ DOCX ---
+    const processDocxFile = async (file: File): Promise<Attachment> => {
+        try {
+            const zip = new JSZip();
+            const loadedZip = await zip.loadAsync(file);
+
+            // Внутри DOCX весь текст хранится в файле word/document.xml
+            const docXml = await loadedZip.file("word/document.xml")?.async("string");
+
+            if (!docXml) {
+                throw new Error("Invalid DOCX format");
+            }
+
+            // Извлекаем текст из XML-тегов, сохраняя абзацы
+            let extractedText = docXml
+                .replace(/<w:p[^>]*>/g, '\n\n') // Заменяем теги абзацев на двойной перенос строки
+                .replace(/<[^>]+>/g, '')        // Вырезаем все остальные XML теги
+                .replace(/&lt;/g, '<')          // Возвращаем спецсимволы
+                .replace(/&gt;/g, '>')
+                .replace(/&amp;/g, '&')
+                .trim();
+
+            return {
+                id: crypto.randomUUID(),
+                name: file.name,
+                content: extractedText, // Отправляем как готовый чистый текст
+                type: 'text-file'
+            };
+        } catch (e) {
+            console.error("Failed to parse DOCX:", e);
+            throw new Error(`Failed to read document ${file.name}`);
+        }
+    };
+
     const addFiles = async (files: FileList | File[]) => {
         const promises: Promise<Attachment>[] = [];
 
         for (const file of Array.from(files)) {
+            if (file.name.endsWith('.doc') || file.type === 'application/msword') {
+                // Старый бинарный формат браузеры читать не умеют
+                alert(`The older .doc format is not supported. Please open "${file.name}" in Word and save it as a modern .docx file.`);
+                continue;
+            }
+
             if (file.type.startsWith('image/')) {
                 promises.push(processImageFile(file));
             } else if (file.type === 'application/pdf' || file.name.endsWith('.pdf')) {
-                // ПДФ отправляем в энкодер
                 promises.push(processPdfFile(file));
+            } else if (file.name.endsWith('.docx') || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+                // Обрабатываем DOCX
+                promises.push(processDocxFile(file));
             } else {
                 promises.push(processTextFile(file));
             }
         }
 
-        const newAttachments = await Promise.all(promises);
-        attachments.value = [...attachments.value, ...newAttachments];
+        try {
+            const newAttachments = await Promise.all(promises);
+            attachments.value = [...attachments.value, ...newAttachments];
+        } catch (e: any) {
+            alert(e.message);
+        }
     };
 
     const addTextAsFile = (content: string, filenamePrefix = 'pasted_note') => {

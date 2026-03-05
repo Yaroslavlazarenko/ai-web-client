@@ -170,7 +170,7 @@ onUnmounted(() => {
             ref="fileInputRef"
             style="display: none"
             multiple
-            accept="image/*,text/plain,.ts,.js,.vue,.py,.md,.pdf,application/pdf"
+            accept="image/*,text/plain,.ts,.js,.vue,.py,.md,.pdf,application/pdf,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             @change="handleFileUpload"
         />
 
