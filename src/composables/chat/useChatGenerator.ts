@@ -297,6 +297,10 @@ export function useChatGenerator(
             if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
                 delete activeGenerations.value[targetSessionId];
             }
+
+            if (sessionStore.currentSessionId === targetSessionId) {
+                sessionStore.currentMessages = [...sessionStore.currentMessages];
+            }
         }
     }
 
