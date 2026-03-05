@@ -2,7 +2,7 @@ import { useSessionStore } from '../../stores/sessions';
 import { useConfigStore } from '../../stores/config';
 import * as db from '../../utils/db';
 import { renderMarkdown } from '../../utils/markdown'; // <--- ВАЖНО
-import type { Message } from '../../types/chat';
+import type {Attachment, Message} from '../../types/chat';
 
 export function useMessageManager(
     updateSessionTokens: () => void
@@ -10,7 +10,7 @@ export function useMessageManager(
     const sessionStore = useSessionStore();
     const config = useConfigStore();
 
-    async function editMessage(messageId: string, newText: string, clearAttachments = false) {
+    async function editMessage(messageId: string, newText: string, newAttachments?: Attachment[]) {
         if (!sessionStore.currentSession) return;
 
         const newMsgs = [...sessionStore.currentMessages];
@@ -18,7 +18,12 @@ export function useMessageManager(
 
         if (msg) {
             msg.text = newText;
-            if (clearAttachments) msg.attachments = [];
+
+            // Если при редактировании передали новый массив вложений, обновляем
+            if (newAttachments !== undefined) {
+                msg.attachments = JSON.parse(JSON.stringify(newAttachments));
+            }
+
             // При редактировании ответа модели нужно перерендерить HTML
             if (msg.role === 'model') msg.html = renderMarkdown(newText);
 

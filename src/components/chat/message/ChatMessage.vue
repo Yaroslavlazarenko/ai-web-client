@@ -7,10 +7,8 @@
 // WeakMap связывает конкретный HTML-элемент с функцией внутри конкретного сообщения.
 // Когда сообщение удаляется из DOM, сборщик мусора автоматически очищает память.
 const resizeCallbacks = new WeakMap<Element, () => void>();
-const intersectionCallbacks = new WeakMap<Element, (isOut: boolean) => void>();
 
 let sharedResObserver: ResizeObserver | null = null;
-let sharedIntObserver: IntersectionObserver | null = null;
 
 function observeResize(el: Element, callback: () => void) {
   if (!sharedResObserver) {
@@ -25,35 +23,10 @@ function observeResize(el: Element, callback: () => void) {
   sharedResObserver.observe(el);
 }
 
-function observeIntersection(el: Element, scrollRoot: Element, callback: (isOut: boolean) => void) {
-  if (!sharedIntObserver) {
-    sharedIntObserver = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        const cb = intersectionCallbacks.get(entry.target);
-        if (cb) {
-          const rootTop = entry.rootBounds?.top || scrollRoot.getBoundingClientRect().top;
-          // Если верх шапки выше верхней границы контейнера — значит она уехала
-          cb(entry.boundingClientRect.top < rootTop + 1);
-        }
-      });
-    }, {
-      root: scrollRoot,
-      rootMargin: '0px',
-      threshold: [0, 0.25, 0.5, 0.75, 1]
-    });
-  }
-  intersectionCallbacks.set(el, callback);
-  sharedIntObserver.observe(el);
-}
-
-function unobserveAll(wrapperEl: Element | null, headerEl: Element | null) {
+function unobserveAll(wrapperEl: Element | null) {
   if (wrapperEl && sharedResObserver) {
     sharedResObserver.unobserve(wrapperEl);
     resizeCallbacks.delete(wrapperEl);
-  }
-  if (headerEl && sharedIntObserver) {
-    sharedIntObserver.unobserve(headerEl);
-    intersectionCallbacks.delete(headerEl);
   }
 }
 </script>
@@ -84,19 +57,18 @@ const viewingFile = ref<Attachment | null>(null);
 const fullScreenImage = ref<Attachment | null>(null);
 const editingFileId = ref<string | null>(null);
 const currentEditText = ref('');
+const currentEditAttachments = ref<Attachment[]>([]);
 const editingImageFile = ref<Attachment | null>(null);
 
 const wrapperRef = ref<HTMLElement | null>(null);
-const headerRef = ref<HTMLElement | null>(null);
 
 const currentEditingFile = computed(() => props.message.attachments?.find(a => a.id === editingFileId.value));
 
 // --- ЛОГИКА СТИКЕРОВ (КНОПОК) ---
-const isHeaderOut = ref(false);
 const isTallEnough = ref(false);
 
-// Кнопки становятся вертикальными только если шапка уехала И сообщение достаточно высокое
-const isActionsStuck = computed(() => isHeaderOut.value && isTallEnough.value);
+// Кнопки становятся вертикальными (справа) если сообщение достаточно высокое, чтобы вместить их
+const isActionsStuck = computed(() => isTallEnough.value);
 
 let checkTimeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -119,44 +91,31 @@ const validBranchesForward = computed(() => {
   return props.message.branchedTo.filter(id => chat.sessions.some(s => s.id === id));
 });
 
-
-
 onMounted(() => {
-  const scrollRoot = document.querySelector('.chat-window') as HTMLElement;
-  if (!scrollRoot) return;
+  const checkHeight = () => {
+    // Если виртуализатор уже уничтожил компонент, прерываем функцию!
+    if (!wrapperRef.value) return;
+
+    // 140px — это примерная высота колонки из 5 кнопок.
+    // Если сообщение выше этого значения, кнопки безопасно становятся вертикальными справа.
+    isTallEnough.value = wrapperRef.value.offsetHeight > 140;
+  };
 
   // 1. Подписываемся на глобальный Resize Observer
   if (wrapperRef.value) {
-    observeResize(wrapperRef.value, () => {
-      // ---> ДОБАВИТЬ ЭТУ СТРОКУ <---
-      // Если виртуализатор уже уничтожил компонент, прерываем функцию!
-      if (!wrapperRef.value || !scrollRoot) return;
-
-      isTallEnough.value = wrapperRef.value.offsetHeight > (scrollRoot.clientHeight * 0.4);
-    });
+    observeResize(wrapperRef.value, checkHeight);
   }
 
-  // 2. Подписываемся на глобальный Intersection Observer
-  if (headerRef.value) {
-    observeIntersection(headerRef.value, scrollRoot, (isOut) => {
-      isHeaderOut.value = isOut;
-    });
-  }
+  // 2. Первоначальная проверка
+  checkHeight();
 
-  // 3. Страховочный таймаут
-  checkTimeout = setTimeout(() => {
-    if (!headerRef.value || !wrapperRef.value || !scrollRoot) return;
-    const rootTop = scrollRoot.getBoundingClientRect().top;
-    const headerTop = headerRef.value.getBoundingClientRect().top;
-
-    isHeaderOut.value = headerTop < rootTop + 1;
-    isTallEnough.value = wrapperRef.value.offsetHeight > (scrollRoot.clientHeight * 0.4);
-  }, 300);
+  // 3. Страховочный таймаут на случай рендера картинок или тяжелого markdown
+  checkTimeout = setTimeout(checkHeight, 300);
 });
 
 onUnmounted(() => {
-  // Аккуратно отписываем именно ЭТО сообщение от глобальных обзерверов при его удалении
-  unobserveAll(wrapperRef.value, headerRef.value);
+  // Аккуратно отписываем именно ЭТО сообщение от глобального обзервера при его удалении
+  unobserveAll(wrapperRef.value);
   if (checkTimeout) clearTimeout(checkTimeout);
 });
 // --- КОНЕЦ ЛОГИКИ СТИКЕРОВ ---
@@ -166,21 +125,39 @@ onUnmounted(() => {
 const handleStartEdit = async () => {
   if (chat.isGenerating) return;
 
-  currentEditText.value = props.message.text;
+  // БЕЗОПАСНЫЙ ФОЛБЕК: если текст undefined, превращаем в пустую строку
+  currentEditText.value = props.message.text || '';
+
+  // Создаем глубокую копию существующих вложений для безопасного редактирования
+  currentEditAttachments.value = props.message.attachments
+      ? JSON.parse(JSON.stringify(props.message.attachments))
+      : [];
+
   isEditing.value = true;
 
-  await nextTick();
-  const el = document.querySelector(`[data-message-id="${props.message.id}"]`);
-  el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // Ждем, пока Vue вставит компонент в DOM и форма растянется под размер текста
+  setTimeout(() => {
+    // Ищем конкретно контейнер формы редактирования внутри текущего сообщения
+    const editContainer = document.querySelector(`[data-message-id="${props.message.id}"] .edit-container`);
+
+    if (editContainer) {
+      // Скроллим так, чтобы форма оказалась по центру видимой области
+      editContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else {
+      // Запасной фолбек, если форма не найдена
+      const msgEl = document.querySelector(`[data-message-id="${props.message.id}"]`);
+      msgEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, 50); // 50мс достаточно, чтобы textarea успела пересчитать высоту
 };
 
-const handleSaveMessage = () => {
-  chat.editMessage(props.message.id, currentEditText.value);
+const handleSaveMessage = (newText: string, newAttachments: Attachment[]) => {
+  chat.editMessage(props.message.id, newText, newAttachments);
   isEditing.value = false;
 };
 
-const handleSaveAndRegenerate = () => {
-  chat.editMessage(props.message.id, currentEditText.value);
+const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) => {
+  chat.editMessage(props.message.id, newText, newAttachments);
   chat.retry(props.message.id);
   isEditing.value = false;
 };
@@ -194,7 +171,6 @@ const handleSaveAndRegenerateFile = () => {
   chat.retry(props.message.id);
 };
 
-
 const getSessionTitle = (id: string) => {
   const s = chat.sessions.find(session => session.id === id);
   return s ? s.title : 'Unknown Chat';
@@ -205,44 +181,46 @@ const goToSession = (sessionId: string) => {
 };
 </script>
 
-
-
 <template>
   <div class="message-wrapper" ref="wrapperRef" :class="[message.role, { 'is-editing': isEditing }]" :data-message-id="dataMessageId">
     <div class="message-content">
       <MessageAvatar :role="message.role" />
 
       <div class="text-block">
-        <div class="header-row" ref="headerRef">
+        <div class="header-row">
           <span class="role-name">{{ message.role === 'user' ? 'You' : 'Gemini' }}</span>
           <span v-if="message.role === 'model' && message.generationTime" class="generation-time">
                 {{ (message.generationTime / 1000).toFixed(1) }}s
             </span>
         </div>
+
         <div class="sticky-actions-container">
+          <!-- БЕЗОПАСНЫЙ ФОЛБЕК ЗДЕСЬ: :text="message.text || ''" -->
           <MessageActions
-              :message-id="message.id" :text="message.text"
-              :is-editing="isEditing" :is-generating="chat.isGenerating"
+              :message-id="message.id"
+              :text="message.text || ''"
+              :is-editing="isEditing"
+              :is-generating="chat.isGenerating"
               :is-vertical="isActionsStuck"
               @edit="handleStartEdit"
-              @simple-save="handleSaveMessage"
               @branch="chat.branchChat(message.id)"
           />
         </div>
 
-
         <MessageEditForm
             v-if="isEditing"
-            v-model="currentEditText"
+            :initial-text="currentEditText"
+            :initial-attachments="currentEditAttachments"
             @save="handleSaveMessage"
             @save-regenerate="handleSaveAndRegenerate"
             @cancel="isEditing = false"
         />
 
-        <div v-else v-memo="[message.text, isEditing]">
+        <div v-else>
+          <!-- БЕЗОПАСНЫЙ ФОЛБЕК ЗДЕСЬ: :text="message.text || ''" -->
           <MarkdownContent
               :role="message.role"
-              :text="message.text"
+              :text="message.text || ''"
               :html="message.html"
               :thought-html="message.thoughtHtml"
           />
@@ -341,7 +319,6 @@ const goToSession = (sessionId: string) => {
 </template>
 
 <style scoped>
-
 .branch-links-container {
   display: flex;
   flex-direction: column;
