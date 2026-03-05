@@ -39,7 +39,7 @@ const config = useConfigStore();
 
     <!-- ПРАВАЯ ЧАСТЬ: Выбор модели + Кнопка -->
     <div class="actions-right">
-      <div class="model-select-wrapper mobile-hide">
+      <div class="model-select-wrapper">
         <ModelSelector
             v-model="config.selectedModelId"
             :models="config.sortedModels"
@@ -225,6 +225,34 @@ const config = useConfigStore();
 /* --- АДАПТИВНОСТЬ ДЛЯ МОБИЛЬНЫХ ЭКРАНОВ --- */
 @media (max-width: 600px) {
   .mobile-hide { display: none !important; }
-  .controls-row { justify-content: flex-end; }
+
+  .controls-row {
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* Делаем правую часть гибкой, чтобы она заняла всё свободное место */
+  .actions-right {
+    flex: 1;
+    gap: 8px;
+    justify-content: flex-end;
+  }
+
+  /* Селектор моделей ужимается, но не пропадает */
+  .model-select-wrapper {
+    flex: 1;
+    width: auto;
+    min-width: 120px;
+    max-width: 220px;
+  }
+
+  /* Прячем горячие клавиши (Ctrl+Enter) в кнопке отправки для экономии места */
+  .shortcut-keys {
+    display: none !important;
+  }
+
+  .send-btn {
+    padding: 0 12px;
+  }
 }
 </style>

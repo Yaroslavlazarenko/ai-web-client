@@ -184,10 +184,14 @@ const goToSession = (sessionId: string) => {
 <template>
   <div class="message-wrapper" ref="wrapperRef" :class="[message.role, { 'is-editing': isEditing }]" :data-message-id="dataMessageId">
     <div class="message-content">
-      <MessageAvatar :role="message.role" />
+
+      <!-- ДЕСКТОПНЫЙ АВАТАР (скрывается на мобилках) -->
+      <MessageAvatar :role="message.role" class="desktop-avatar" />
 
       <div class="text-block">
         <div class="header-row">
+          <!-- МОБИЛЬНЫЙ АВАТАР (показывается только на мобилках над текстом) -->
+          <MessageAvatar :role="message.role" class="mobile-avatar" />
           <span class="role-name">{{ message.role === 'user' ? 'You' : 'Gemini' }}</span>
           <span v-if="message.role === 'model' && message.generationTime" class="generation-time">
                 {{ (message.generationTime / 1000).toFixed(1) }}s
@@ -195,7 +199,6 @@ const goToSession = (sessionId: string) => {
         </div>
 
         <div class="sticky-actions-container">
-          <!-- БЕЗОПАСНЫЙ ФОЛБЕК ЗДЕСЬ: :text="message.text || ''" -->
           <MessageActions
               :message-id="message.id"
               :text="message.text || ''"
@@ -216,8 +219,8 @@ const goToSession = (sessionId: string) => {
             @cancel="isEditing = false"
         />
 
-        <div v-else>
-          <!-- БЕЗОПАСНЫЙ ФОЛБЕК ЗДЕСЬ: :text="message.text || ''" -->
+        <!-- ОБЕРТКА ДЛЯ ТЕКСТА (ОБЛАЧКО) -->
+        <div v-else class="bubble-content">
           <MarkdownContent
               :role="message.role"
               :text="message.text || ''"
@@ -260,25 +263,12 @@ const goToSession = (sessionId: string) => {
           </div>
 
           <div v-if="validBranchBack || validBranchesForward.length > 0" class="branch-links-container">
-
-            <!-- Ссылка НАЗАД (в старый чат) -->
-            <button
-                v-if="validBranchBack"
-                class="branch-link link-back"
-                @click="goToSession(validBranchBack)"
-            >
+            <button v-if="validBranchBack" class="branch-link link-back" @click="goToSession(validBranchBack)">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
               Branched from: {{ getSessionTitle(validBranchBack) }}
             </button>
-
-            <!-- Ссылки ВПЕРЕД (в новые чаты) -->
             <template v-if="validBranchesForward.length > 0">
-              <button
-                  v-for="branchId in validBranchesForward"
-                  :key="branchId"
-                  class="branch-link link-forward"
-                  @click="goToSession(branchId)"
-              >
+              <button v-for="branchId in validBranchesForward" :key="branchId" class="branch-link link-forward" @click="goToSession(branchId)">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
                 View branch: {{ getSessionTitle(branchId) }}
               </button>
@@ -319,6 +309,10 @@ const goToSession = (sessionId: string) => {
 </template>
 
 <style scoped>
+.mobile-avatar {
+  display: none;
+}
+
 .branch-links-container {
   display: flex;
   flex-direction: column;
@@ -480,6 +474,92 @@ const goToSession = (sessionId: string) => {
   0%, 100% { opacity: 1; }
   50% { opacity: 0; }
 }
+
+@media (max-width: 768px) {
+  /* Убираем рамки и фон на всю ширину */
+  .message-wrapper {
+    padding: 8px 0;
+    background: transparent !important;
+    border-bottom: none;
+  }
+
+  .message-content {
+    padding: 0 12px;
+    gap: 0;
+    flex-direction: column;
+  }
+
+  /* Разводим сообщения по сторонам экрана */
+  .message-wrapper.user .message-content { align-items: flex-end; }
+  .message-wrapper.model .message-content { align-items: flex-start; }
+
+  .text-block {
+    padding-right: 0; /* Убираем резерв под боковые кнопки */
+    display: flex;
+    flex-direction: column;
+    max-width: 95%;
+    width: 100%;
+  }
+
+  /* Выравниваем элементы внутри блока */
+  .message-wrapper.user .text-block { align-items: flex-end; }
+  .message-wrapper.model .text-block { align-items: flex-start; }
+
+  /* Переключаем аватарки */
+  .desktop-avatar { display: none; }
+  .mobile-avatar {
+    display: flex;
+    width: 22px;
+    height: 22px;
+    position: static;
+  }
+
+  /* Строка с именем */
+  .header-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  /* Имя пользователя ставим слева от аватарки */
+  .message-wrapper.user .header-row {
+    flex-direction: row-reverse;
+  }
+
+  /* Контейнер с кнопками (теперь над текстом) */
+  .sticky-actions-container {
+    position: relative;
+    height: auto;
+    pointer-events: auto;
+    margin-bottom: 6px;
+  }
+
+  /* ДИЗАЙН ОБЛАЧКОВ */
+  .bubble-content {
+    padding: 12px 16px;
+    border-radius: 18px;
+    width: fit-content;
+    max-width: 100%;
+    overflow-x: auto; /* Чтобы длинный код не ломал верстку */
+  }
+
+  /* Облачко пользователя (цветное справа) */
+  .message-wrapper.user .bubble-content {
+    background: rgba(var(--accent-rgb), 0.15);
+    border: 1px solid rgba(var(--accent-rgb), 0.3);
+    border-top-right-radius: 4px; /* Острый уголок сверху справа */
+  }
+
+  /* Облачко модели (темное слева) */
+  .message-wrapper.model .bubble-content {
+    background: #1e1e1e;
+    border: 1px solid #2a2a2a;
+    border-top-left-radius: 4px; /* Острый уголок сверху слева */
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  }
+}
+
 
 @media print {
   .message-wrapper {

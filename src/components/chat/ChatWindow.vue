@@ -119,7 +119,19 @@ const lockScrollSaving = () => {
   }, 500);
 };
 
+let scrollTicking = false;
+
 const handleScroll = () => {
+  if (!scrollTicking) {
+    window.requestAnimationFrame(() => {
+      performScrollLogic();
+      scrollTicking = false;
+    });
+    scrollTicking = true;
+  }
+};
+
+const performScrollLogic = () => {
   if (!containerRef.value || chat.messages.length === 0) return;
 
   if (isTimelinePreviewing.value) return;
@@ -184,11 +196,13 @@ const scrollToBottom = async () => {
     await nextTick();
     const activeEl = document.querySelector('.active-generation-item') as HTMLElement;
     if (activeEl) {
+      // Здесь оставляем smooth, так как это нативный скролл браузера, а не виртуализатор
       containerRef.value.scrollTo({ top: activeEl.offsetTop - 20, behavior: 'smooth' });
     } else {
       const targetIndex = virtualItemCount.value - 1;
       if (targetIndex >= 0) {
-        virtualizer.value.scrollToIndex(targetIndex, { align: 'end', behavior: 'smooth' });
+        // ЗАМЕНА ЗДЕСЬ
+        virtualizer.value.scrollToIndex(targetIndex, { align: 'end', behavior: 'auto' });
       }
     }
   }
@@ -196,18 +210,18 @@ const scrollToBottom = async () => {
     const idx = unreadMessageIndex.value;
     isAutoScrolling.value = false;
     isPinningAvatar.value = false;
-    virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'smooth' });
+    // ЗАМЕНА ЗДЕСЬ
+    virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'auto' });
   }
   else {
     isAutoScrolling.value = true;
     isPinningAvatar.value = false;
 
     await nextTick();
-
-    // Вместо containerRef.value.scrollHeight используем virtualizer
     const targetIndex = virtualItemCount.value - 1;
     if (targetIndex >= 0) {
-      virtualizer.value.scrollToIndex(targetIndex, { align: 'end', behavior: 'smooth' });
+      // ЗАМЕНА ЗДЕСЬ
+      virtualizer.value.scrollToIndex(targetIndex, { align: 'end', behavior: 'auto' });
     }
   }
 
@@ -215,6 +229,7 @@ const scrollToBottom = async () => {
   hasUnread.value = false;
   unreadMessageIndex.value = null;
 };
+
 
 const startNewMessageScroll = async () => {
   if (!containerRef.value || chat.messages.length === 0) return;
@@ -225,7 +240,8 @@ const startNewMessageScroll = async () => {
   await nextTick();
   const targetIndex = virtualItemCount.value - 1;
   if (targetIndex >= 0) {
-    virtualizer.value.scrollToIndex(targetIndex, { align: 'end', behavior: 'smooth' });
+    // ЗАМЕНА ЗДЕСЬ
+    virtualizer.value.scrollToIndex(targetIndex, { align: 'end', behavior: 'auto' });
   }
 };
 
@@ -405,7 +421,7 @@ onBeforeUnmount(() => {
     <div
         class="chat-window"
         ref="containerRef"
-        @scroll="handleScroll"
+        @scroll.passive="handleScroll"
         @wheel.passive="handleUserInteraction"
         @touchmove.passive="handleUserInteraction"
         @mousedown.passive="handleUserInteraction"
