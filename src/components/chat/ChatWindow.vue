@@ -295,16 +295,41 @@ watch(() => chat.messages, async (newMsgs) => {
   }
 }, { flush: 'post' });
 
-watch(() => chat.isGenerating, (isGen) => {
+watch(() => chat.isGenerating, async (isGen) => {
   if (isGen) {
     // На всякий случай очищаем предыдущий кадр, чтобы не плодить дубликаты
     if (timerFrame) cancelAnimationFrame(timerFrame);
     timerFrame = requestAnimationFrame(loopDuringGeneration);
   } else {
     if (timerFrame) cancelAnimationFrame(timerFrame);
+
+    // === ФИКС ПРЫЖКА СКРОЛЛА ПРИ ЗАВЕРШЕНИИ ГЕНЕРАЦИИ ===
+    let savedScroll = 0;
+    let shouldRestore = false;
+
+    // Если пользователь читает историю (скроллил вверх), запоминаем точную позицию
+    if (containerRef.value && isUserReadingHistory.value) {
+      savedScroll = containerRef.value.scrollTop;
+      shouldRestore = true;
+    }
+
     // Сбрасываем флаги принудительного скролла по завершению генерации
     isAutoScrolling.value = false;
     isPinningAvatar.value = false;
+
+    if (shouldRestore) {
+      // Ждем перестроения DOM (исчезновение лоадера и перенос сообщения в виртуальный список)
+      await nextTick();
+      if (containerRef.value) containerRef.value.scrollTop = savedScroll;
+
+      // Даем виртуализатору 2 кадра на рендер и измерение реальной высоты нового блока
+      requestAnimationFrame(() => {
+        if (containerRef.value) containerRef.value.scrollTop = savedScroll;
+        requestAnimationFrame(() => {
+          if (containerRef.value) containerRef.value.scrollTop = savedScroll;
+        });
+      });
+    }
   }
 }, { immediate: true });
 
@@ -390,6 +415,8 @@ onBeforeUnmount(() => {
         @scroll="handleScroll"
         @wheel.passive="handleUserInteraction"
         @touchmove.passive="handleUserInteraction"
+        @mousedown.passive="handleUserInteraction"
+        @keydown.passive="handleUserInteraction"
     >
 
       <!-- Пустое состояние -->
