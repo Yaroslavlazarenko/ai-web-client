@@ -74,11 +74,25 @@ const handleDeleteClick = () => {
 };
 
 const formattedSize = computed(() => {
-  if (!props.file.content) return '0.0 KB';
+  if (!props.file.content) return '0 B';
+
+  // 1. Вычисляем размер в байтах
   const len = props.file.content.length;
-  // Считаем размер правильно и для картинок, и для PDF
-  const size = (props.file.type === 'image' || props.file.type === 'pdf') ? len * 0.75 : len;
-  return (size / 1024).toFixed(1) + ' KB';
+
+  // Для бинарных файлов (картинки, PDF), которые мы перевели в Base64,
+  // реальный размер файла был на ~25% меньше, чем длина строки Base64.
+  const bytes = (props.file.type === 'image' || props.file.type === 'pdf')
+      ? len * 0.75
+      : len; // Текст считаем символ за байт
+
+  // 2. Умное форматирование в KB, MB, GB
+  if (bytes < 1024) return bytes.toFixed(0) + ' B';
+
+  const k = 1024;
+  const sizes = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+
+  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 });
 
 // --- СВЕЖИЙ BLOB URL ---
