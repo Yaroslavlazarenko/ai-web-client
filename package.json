@@ -21,7 +21,8 @@
     "marked-highlight": "^2.2.3",
     "pinia": "^3.0.4",
     "vue": "^3.5.27",
-    "vue-router": "^5.0.2"
+    "vue-router": "^5.0.2",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/katex": "^0.16.8",

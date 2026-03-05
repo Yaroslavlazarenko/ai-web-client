@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Attachment } from '../../types/chat';
-import { ref, watch, onUnmounted } from 'vue';
+import { ref, watch, onUnmounted, computed } from 'vue';
 
 const props = defineProps<{
   viewingFile: Attachment | null;
@@ -27,11 +27,11 @@ const handleKeydown = (e: KeyboardEvent) => {
   if (e.key === 'Escape') {
     if (props.fullScreenImage) {
       e.preventDefault();
-      e.stopPropagation(); // Блокируем передачу события в App.vue
+      e.stopPropagation();
       emit('closeImage');
     } else if (props.viewingFile) {
       e.preventDefault();
-      e.stopPropagation(); // Блокируем передачу события в App.vue
+      e.stopPropagation();
       emit('closeFile');
     }
   }
@@ -48,10 +48,84 @@ watch(() => props.viewingFile || props.fullScreenImage, (isOpen) => {
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown, { capture: true });
 });
+
+// --- ЛОГИКА ДЛЯ ТАБЛИЦ (Excel/CSV) ---
+// Проверяем, является ли файл таблицей (по расширению в имени)
+const isTableFile = computed(() => {
+  if (!props.viewingFile) return false;
+  const name = props.viewingFile.name.toLowerCase();
+  return name.endsWith('.csv') || name.endsWith('.xlsx');
+});
+
+// Парсим CSV-подобный текст (созданный нами из Excel) в структуру листов и строк
+const parsedTables = computed(() => {
+  if (!props.viewingFile || !isTableFile.value) return [];
+
+  const content = props.viewingFile.content || '';
+  const result: { sheetName: string, rows: string[][] }[] = [];
+
+  // Если это Excel, наш парсер разбивает его на куски "--- Sheet: Name ---"
+  const sheets = content.split(/--- Sheet: (.*?) ---/).filter(Boolean);
+
+  if (sheets.length === 1 && !content.includes('--- Sheet:')) {
+    // Это просто CSV файл
+    result.push({
+      sheetName: 'Data',
+      rows: parseCsv(sheets[0])
+    });
+  } else {
+    // Это Excel с листами. Массив будет иметь вид: [ "Sheet1", "\n\n1,2,3\n...", "Sheet2", ... ]
+    for (let i = 0; i < sheets.length; i += 2) {
+      const sheetName = sheets[i].trim();
+      const sheetData = sheets[i + 1] ? sheets[i + 1].trim() : '';
+      if (sheetData) {
+        result.push({
+          sheetName: sheetName,
+          rows: parseCsv(sheetData)
+        });
+      }
+    }
+  }
+
+  return result;
+});
+
+// Простейший CSV парсер
+function parseCsv(text: string): string[][] {
+  const lines = text.split('\n');
+  return lines.map(line => {
+    // Обработка кавычек в CSV
+    const row: string[] = [];
+    let currentCell = '';
+    let insideQuotes = false;
+
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      if (char === '"' && line[i+1] === '"') {
+        currentCell += '"'; // Экранированная кавычка
+        i++;
+      } else if (char === '"') {
+        insideQuotes = !insideQuotes;
+      } else if (char === ',' && !insideQuotes) {
+        row.push(currentCell);
+        currentCell = '';
+      } else {
+        currentCell += char;
+      }
+    }
+    row.push(currentCell);
+    return row;
+  }).filter(row => row.some(cell => cell.trim() !== '')); // Убираем полностью пустые строки
+}
+
+const activeSheetIndex = ref(0);
+watch(() => props.viewingFile, () => {
+  activeSheetIndex.value = 0;
+});
 </script>
 
 <template>
-  <!-- 1. МОДАЛКА ПРОСМОТРА ТЕКСТОВЫХ ФАЙЛОВ -->
+  <!-- 1. МОДАЛКА ПРОСМОТРА ФАЙЛОВ -->
   <Teleport to="body">
     <Transition name="fade">
       <div v-if="viewingFile" class="file-modal-overlay" @click="emit('closeFile')">
@@ -66,7 +140,9 @@ onUnmounted(() => {
             </div>
 
             <div class="modal-actions">
+              <!-- Скрываем кнопку копирования для PDF -->
               <button
+                  v-if="viewingFile.type !== 'pdf'"
                   class="copy-file-btn"
                   :class="{ 'copied': fileCopied }"
                   @click="copyFileContent(viewingFile.content)"
@@ -76,7 +152,7 @@ onUnmounted(() => {
                     <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                   </svg>
-                  <span>Copy</span>
+                  <span>Copy raw text</span>
                 </template>
                 <span v-else>Copied!</span>
               </button>
@@ -90,22 +166,58 @@ onUnmounted(() => {
             </div>
           </header>
 
-          <div class="modal-body" :class="{ 'no-padding': viewingFile.type === 'pdf' }">
+          <div class="modal-body" :class="{ 'no-padding': viewingFile.type === 'pdf' || isTableFile }">
+
+            <!-- PDF VIEWER -->
             <iframe
                 v-if="viewingFile.type === 'pdf'"
                 :src="`data:application/pdf;base64,${viewingFile.content}`"
                 width="100%" height="100%"
                 style="border: none; background: #fff;">
             </iframe>
-            <pre v-else><code>{{ viewingFile.content }}</code></pre>
-          </div>
 
+            <!-- TABLE VIEWER (Excel / CSV) -->
+            <div v-else-if="isTableFile" class="table-viewer-container">
+              <!-- Вкладки листов Excel (показываем, если листов > 1) -->
+              <div v-if="parsedTables.length > 1" class="sheet-tabs">
+                <button
+                    v-for="(sheet, idx) in parsedTables"
+                    :key="idx"
+                    class="sheet-tab"
+                    :class="{ active: activeSheetIndex === idx }"
+                    @click="activeSheetIndex = idx"
+                >
+                  {{ sheet.sheetName }}
+                </button>
+              </div>
+
+              <!-- Сама таблица -->
+              <div class="table-scroll-area" v-if="parsedTables.length > 0 && parsedTables[activeSheetIndex]">
+                <table class="spreadsheet-table">
+                  <tbody>
+                  <tr v-for="(row, rIdx) in parsedTables[activeSheetIndex].rows" :key="rIdx">
+                    <!-- Индекс строки сбоку (как в Excel) -->
+                    <td class="row-index">{{ rIdx + 1 }}</td>
+                    <td v-for="(cell, cIdx) in row" :key="cIdx">
+                      {{ cell }}
+                    </td>
+                  </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div v-else class="empty-table">Empty or unreadable table</div>
+            </div>
+
+            <!-- RAW TEXT (TXT, MD, CODE) -->
+            <pre v-else><code>{{ viewingFile.content }}</code></pre>
+
+          </div>
         </div>
       </div>
     </Transition>
   </Teleport>
 
-  <!-- 2. ЛАЙТБОКС ДЛЯ ПОЛНОЭКРАННЫХ ИЗОБРАЖЕНИЙ -->
+  <!-- 2. ЛАЙТБОКС ДЛЯ ПОЛНОЭКРАННЫХ ИЗОБРАЖЕНИЙ (БЕЗ ИЗМЕНЕНИЙ) -->
   <Teleport to="body">
     <Transition name="fade">
       <div v-if="fullScreenImage" class="image-lightbox" @click="emit('closeImage')">
@@ -230,8 +342,8 @@ onUnmounted(() => {
 .modal-body.no-padding {
   padding: 0 !important;
   overflow: hidden;
-  /* Задаем жесткую высоту, чтобы iframe знал, от чего считать 100% */
-  min-height: 90vh;
+  height: 80vh;
+  min-height: 400px;
   display: flex;
   flex-direction: column;
 }
@@ -256,6 +368,104 @@ onUnmounted(() => {
 .modal-body::-webkit-scrollbar { width: 8px; }
 .modal-body::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
 
+/* --- СТИЛИ ДЛЯ ТАБЛИЦ --- */
+.table-viewer-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  background: #1e1e1e;
+}
+
+.sheet-tabs {
+  display: flex;
+  background: #252525;
+  border-bottom: 1px solid #333;
+  overflow-x: auto;
+  padding: 0 8px;
+}
+
+.sheet-tabs::-webkit-scrollbar { height: 4px; }
+
+.sheet-tab {
+  background: transparent;
+  border: none;
+  color: #888;
+  padding: 10px 16px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+
+.sheet-tab:hover {
+  color: #ccc;
+  background: rgba(255,255,255,0.02);
+}
+
+.sheet-tab.active {
+  color: var(--accent-color);
+  border-bottom-color: var(--accent-color);
+  background: rgba(var(--accent-rgb), 0.1);
+}
+
+.table-scroll-area {
+  flex: 1;
+  overflow: auto;
+  background: #121212;
+}
+
+.table-scroll-area::-webkit-scrollbar { width: 8px; height: 8px; }
+.table-scroll-area::-webkit-scrollbar-corner { background: #121212; }
+.table-scroll-area::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+
+.spreadsheet-table {
+  border-collapse: collapse;
+  min-width: 100%;
+  color: #ddd;
+  font-family: system-ui, sans-serif;
+  font-size: 0.85rem;
+}
+
+.spreadsheet-table td {
+  border: 1px solid #333;
+  padding: 6px 12px;
+  white-space: nowrap;
+  min-width: 80px;
+}
+
+/* Выделение первой ячейки (номер строки) как в Excel */
+.spreadsheet-table .row-index {
+  background: #252525;
+  color: #888;
+  text-align: center;
+  font-weight: 500;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  border-right: 2px solid #444;
+  user-select: none;
+  width: 40px;
+  min-width: 40px;
+}
+
+/* Первая строка обычно содержит заголовки, сделаем их чуть ярче */
+.spreadsheet-table tr:first-child td:not(.row-index) {
+  font-weight: 600;
+  background: #1a1a1a;
+  color: #fff;
+  border-bottom: 2px solid #444;
+}
+
+.empty-table {
+  padding: 40px;
+  text-align: center;
+  color: #666;
+  font-style: italic;
+}
+
+
+/* ЛАЙТБОКС */
 .image-lightbox {
   position: fixed;
   inset: 0;

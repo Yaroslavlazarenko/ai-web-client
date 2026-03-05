@@ -217,6 +217,7 @@ const goToSession = (sessionId: string) => {
             @save="handleSaveMessage"
             @save-regenerate="handleSaveAndRegenerate"
             @cancel="isEditing = false"
+            @view="f => f.type === 'image' ? fullScreenImage = f : viewingFile = f"
         />
 
         <!-- ОБЕРТКА ДЛЯ ТЕКСТА (ОБЛАЧКО) -->
