@@ -4,6 +4,7 @@ import { useChatStore } from '../../stores/chat';
 import ChatMessage from './message/ChatMessage.vue';
 import { useUIStore } from '../../stores/ui';
 import { useVirtualizer } from '@tanstack/vue-virtual';
+import ChatTimeline from './ChatTimeline.vue';
 
 const chat = useChatStore();
 const ui = useUIStore();
@@ -21,11 +22,8 @@ const unreadMessageIndex = ref<number | null>(null);
 const isAutoScrolling = ref(false);
 const isPinningAvatar = ref(false);
 
-// Если пользователь сам крутит колесико, тащит ползунок или жмет стрелки - отдаем ему контроль
 const handleUserInteraction = (e: Event) => {
-  if (!e.isTrusted) return; // Игнорируем программные скроллы браузера
-
-  // Жестко отключаем слежение при любом ручном вмешательстве
+  if (!e.isTrusted) return;
   isAutoScrolling.value = false;
   isPinningAvatar.value = false;
 };
@@ -41,28 +39,22 @@ const loopDuringGeneration = () => {
       const maxScroll = container.scrollHeight - container.clientHeight;
 
       if (isPinningAvatar.value) {
-        // РЕЖИМ 1: Пытаемся зацепить аватарку за верх экрана
         const activeEl = document.querySelector('.active-generation-item');
         if (activeEl) {
           const containerRect = container.getBoundingClientRect();
           const elRect = activeEl.getBoundingClientRect();
-
-          // Вычисляем, на какой позиции скролла аватарка будет ровно в 20px от верха
           const currentDistanceToTop = elRect.top - containerRect.top;
           const desiredScrollTop = container.scrollTop + currentDistanceToTop - 20;
 
-          // Если сообщение выросло достаточно, чтобы дотянуться до верха - фиксируем!
           if (maxScroll >= desiredScrollTop) {
             container.scrollTop = desiredScrollTop;
           } else {
-            // Сообщение еще короткое, просто тянем ко дну
             container.scrollTop = maxScroll;
           }
         } else {
           container.scrollTop = maxScroll;
         }
       } else {
-        // РЕЖИМ 2: Пользователь нажал кнопку "вниз", просто следим за бегущими буквами
         container.scrollTop = maxScroll;
       }
     }
@@ -98,6 +90,60 @@ const measureElement = (el: Element | unknown | null) => {
   virtualizer.value.measureElement(el as Element | null);
 };
 
+// ==========================================
+// ЛОГИКА ТАЙМЛАЙНА (ШКАЛЫ)
+// ==========================================
+const activeMessageIndex = ref(0);
+
+// Вычисляет, какое сообщение находится в зоне "активного чтения" (верхняя треть экрана)
+const updateActiveMessageIndex = () => {
+  if (!containerRef.value) return;
+  const scrollTop = containerRef.value.scrollTop;
+  const clientHeight = containerRef.value.clientHeight;
+  const items = virtualizer.value.getVirtualItems();
+  if (!items.length) return;
+
+  // Берем координату на 30% ниже верха экрана
+  const targetY = scrollTop + (clientHeight * 0.3);
+  let activeIdx = items[0].index;
+
+  for (const item of items) {
+    if (item.start <= targetY && item.end > targetY) {
+      activeIdx = item.index;
+      break;
+    }
+  }
+  activeMessageIndex.value = activeIdx;
+};
+
+// Скролл к конкретному индексу
+const handleTimelineScroll = (idx: number) => {
+  isAutoScrolling.value = false;
+  isPinningAvatar.value = false;
+  virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'smooth' });
+};
+
+// Скролл к предыдущему запросу пользователя
+const handleScrollToPrev = () => {
+  for (let i = activeMessageIndex.value - 1; i >= 0; i--) {
+    if (chat.messages[i].role === 'user') {
+      handleTimelineScroll(i);
+      return;
+    }
+  }
+};
+
+// Скролл к следующему запросу пользователя
+const handleScrollToNext = () => {
+  for (let i = activeMessageIndex.value + 1; i < chat.messages.length; i++) {
+    if (chat.messages[i].role === 'user') {
+      handleTimelineScroll(i);
+      return;
+    }
+  }
+};
+// ==========================================
+
 // --- ЛОГИКА СОХРАНЕНИЯ СКРОЛЛА ---
 let scrollSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let ignoreScrollTimer: ReturnType<typeof setTimeout> | null = null;
@@ -114,10 +160,11 @@ const lockScrollSaving = () => {
 const handleScroll = () => {
   if (!containerRef.value || chat.messages.length === 0) return;
 
+  // 1. Обновляем активный индекс для шкалы
+  updateActiveMessageIndex();
+
   const { scrollTop, scrollHeight, clientHeight } = containerRef.value;
   const distanceToBottom = scrollHeight - scrollTop - clientHeight;
-
-  // Считаем "низом" нижние 10% экрана (но не менее 50px)
   const threshold = Math.max(50, clientHeight * 0.1);
 
   isUserReadingHistory.value = distanceToBottom > threshold;
@@ -125,10 +172,8 @@ const handleScroll = () => {
 
   if (!isUserReadingHistory.value) {
     hasUnread.value = false;
-    unreadMessageIndex.value = null; // <--- Очищаем индекс
+    unreadMessageIndex.value = null;
   } else {
-    // Если мы читаем историю, железно отключаем автоскролл!
-    // ИСКЛЮЧЕНИЕ: когда мы фиксируем аватарку (сообщение растет вниз)
     if (!isPinningAvatar.value) {
       isAutoScrolling.value = false;
     }
@@ -147,13 +192,11 @@ const handleScroll = () => {
   }, 200);
 };
 
-// Вызывается, когда мы хотим просто упасть на дно (например, клик по кнопке скролла)
 const forceScrollToBottom = async () => {
   if (!containerRef.value || chat.messages.length === 0) return;
   lockScrollSaving();
-
   isAutoScrolling.value = true;
-  isPinningAvatar.value = false; // Отключаем фиксацию на аватарке, идем в самый низ
+  isPinningAvatar.value = false;
 
   await nextTick();
   containerRef.value.scrollTo({
@@ -166,61 +209,44 @@ const scrollToBottom = async () => {
   if (!containerRef.value) return;
   lockScrollSaving();
 
-  // СЦЕНАРИЙ 1: Идет генерация ответа
-  // Если нейронка печатает, кнопка ВСЕГДА должна везти нас к ней и включать слежение!
   if (chat.isGenerating) {
     isAutoScrolling.value = true;
-    isPinningAvatar.value = true; // Включаем умный захват аватарки
+    isPinningAvatar.value = true;
 
     await nextTick();
     const activeEl = document.querySelector('.active-generation-item') as HTMLElement;
     if (activeEl) {
-      containerRef.value.scrollTo({
-        top: activeEl.offsetTop - 20, // 20px отступ сверху
-        behavior: 'smooth'
-      });
+      containerRef.value.scrollTo({ top: activeEl.offsetTop - 20, behavior: 'smooth' });
     } else {
       containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
     }
   }
-  // СЦЕНАРИЙ 2: Генерации нет, но есть старое непрочитанное сообщение в истории
   else if (hasUnread.value && unreadMessageIndex.value !== null) {
     const idx = unreadMessageIndex.value;
     isAutoScrolling.value = false;
     isPinningAvatar.value = false;
     virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'smooth' });
   }
-  // СЦЕНАРИЙ 3: Просто падаем в самый низ (нет ни генерации, ни непрочитанных)
   else {
     isAutoScrolling.value = true;
     isPinningAvatar.value = false;
 
     await nextTick();
-    containerRef.value.scrollTo({
-      top: containerRef.value.scrollHeight,
-      behavior: 'smooth'
-    });
+    containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
   }
 
-  // В любом случае сбрасываем бейджи и скрываем кнопку
   showScrollDownBtn.value = false;
   hasUnread.value = false;
   unreadMessageIndex.value = null;
 };
 
-// Вызывается ТОЛЬКО когда появляется новое сообщение (от вас или от ИИ)
 const startNewMessageScroll = async () => {
   if (!containerRef.value || chat.messages.length === 0) return;
   lockScrollSaving();
-
   isAutoScrolling.value = true;
-  isPinningAvatar.value = true; // ВКЛЮЧАЕМ умную фиксацию аватарки
-
+  isPinningAvatar.value = true;
   await nextTick();
-  containerRef.value.scrollTo({
-    top: containerRef.value.scrollHeight,
-    behavior: 'smooth'
-  });
+  containerRef.value.scrollTo({ top: containerRef.value.scrollHeight, behavior: 'smooth' });
 };
 
 const restoreScrollPosition = (targetPos: number) => {
@@ -230,6 +256,8 @@ const restoreScrollPosition = (targetPos: number) => {
     if (containerRef.value) {
       virtualizer.value.scrollToOffset(targetPos);
       containerRef.value.scrollTop = targetPos;
+      // Принудительно вычисляем индекс после рестора
+      updateActiveMessageIndex();
     }
     attempts++;
     if (attempts > 5) {
@@ -239,8 +267,6 @@ const restoreScrollPosition = (targetPos: number) => {
   }, 20);
 };
 
-
-// --- СТРОГИЕ ВОТЧЕРЫ ---
 const lastRenderedSessionId = ref<string | null>(null);
 const lastMessageId = ref<string | null>(null);
 
@@ -249,7 +275,6 @@ watch(() => chat.messages, async (newMsgs) => {
   if (!currentId || newMsgs.length === 0) return;
 
   if (lastRenderedSessionId.value !== currentId) {
-    // Смена чата
     lastRenderedSessionId.value = currentId;
     lastMessageId.value = newMsgs[newMsgs.length - 1].id;
     isAutoScrolling.value = false;
@@ -262,6 +287,8 @@ watch(() => chat.messages, async (newMsgs) => {
       restoreScrollPosition(session.lastScrollTop);
     } else {
       forceScrollToBottom();
+      // Обновляем шкалу после того, как упали на дно
+      setTimeout(updateActiveMessageIndex, 100);
     }
   } else {
     const lastMsg = newMsgs[newMsgs.length - 1];
@@ -270,41 +297,47 @@ watch(() => chat.messages, async (newMsgs) => {
       lastMessageId.value = lastMsg.id;
 
       if (!isUserReadingHistory.value) {
-        // Мы внизу - скроллим к новому сообщению
         startNewMessageScroll();
+        setTimeout(updateActiveMessageIndex, 100);
       } else {
-        // МЫ ЧИТАЕМ ИСТОРИЮ
-        if (!hasUnread.value) {
-          // Если это ПЕРВОЕ непрочитанное сообщение, запоминаем его индекс
-          unreadMessageIndex.value = newMsgs.length - 1;
-        }
+        if (!hasUnread.value) unreadMessageIndex.value = newMsgs.length - 1;
         hasUnread.value = true;
 
-        // 1. Запоминаем точную позицию скролла ДО рендера
         const savedScroll = containerRef.value ? containerRef.value.scrollTop : 0;
-
-        // 2. Ждем, пока Vue добавит ваше сообщение
         await nextTick();
-
-        // 3. Жестко возвращаем скролл на место
-        if (containerRef.value) {
-          containerRef.value.scrollTop = savedScroll;
-        }
+        if (containerRef.value) containerRef.value.scrollTop = savedScroll;
       }
     }
   }
 }, { flush: 'post' });
 
-watch(() => chat.isGenerating, (isGen) => {
+watch(() => chat.isGenerating, async (isGen) => {
   if (isGen) {
-    // На всякий случай очищаем предыдущий кадр, чтобы не плодить дубликаты
     if (timerFrame) cancelAnimationFrame(timerFrame);
     timerFrame = requestAnimationFrame(loopDuringGeneration);
   } else {
     if (timerFrame) cancelAnimationFrame(timerFrame);
-    // Сбрасываем флаги принудительного скролла по завершению генерации
+    let savedScroll = 0;
+    let shouldRestore = false;
+
+    if (containerRef.value && isUserReadingHistory.value) {
+      savedScroll = containerRef.value.scrollTop;
+      shouldRestore = true;
+    }
+
     isAutoScrolling.value = false;
     isPinningAvatar.value = false;
+
+    if (shouldRestore) {
+      await nextTick();
+      if (containerRef.value) containerRef.value.scrollTop = savedScroll;
+      requestAnimationFrame(() => {
+        if (containerRef.value) containerRef.value.scrollTop = savedScroll;
+        requestAnimationFrame(() => {
+          if (containerRef.value) containerRef.value.scrollTop = savedScroll;
+        });
+      });
+    }
   }
 }, { immediate: true });
 
@@ -315,9 +348,7 @@ watch(() => chat.currentSessionId, (newId, oldId) => {
   lockScrollSaving();
 }, { flush: 'sync' });
 
-// --- ПОЗИЦИОНИРОВАНИЕ КНОПКИ СКРОЛЛА ---
 const dynamicRightPosition = ref('24px');
-
 const updateButtonPosition = () => {
   if (wrapperRef.value) {
     const wrapperWidth = wrapperRef.value.clientWidth;
@@ -342,23 +373,21 @@ onMounted(async () => {
   }
   updateButtonPosition();
 
-  // === ДОБАВЛЕНО: Восстановление скролла при возврате со страницы куки ===
   await nextTick();
   const currentId = chat.currentSessionId;
 
   if (currentId) {
-    // Синхронизируем локальные переменные, чтобы избежать ложных срабатываний watcher'а
     lastRenderedSessionId.value = currentId;
     if (chat.messages.length > 0) {
       lastMessageId.value = chat.messages[chat.messages.length - 1].id;
     }
 
-    // Ищем сохраненную позицию в БД сессий
     const session = chat.sessions.find(s => s.id === currentId);
     if (session && session.lastScrollTop !== undefined && session.lastScrollTop > 0) {
       restoreScrollPosition(session.lastScrollTop);
     } else {
       forceScrollToBottom();
+      setTimeout(updateActiveMessageIndex, 100);
     }
   }
 });
@@ -374,7 +403,6 @@ onUnmounted(() => {
 });
 
 onBeforeUnmount(() => {
-  // Жестко сохраняем скролл перед переходом на другую страницу (например, в куки)
   if (chat.currentSessionId && containerRef.value && !isRestoring.value) {
     chat.saveSessionScroll(chat.currentSessionId, containerRef.value.scrollTop);
   }
@@ -382,7 +410,17 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="chat-container-wrapper" ref="wrapperRef"> <!-- ДОБАВЛЕНО ref="wrapperRef" -->
+  <div class="chat-container-wrapper" ref="wrapperRef">
+
+    <!-- === ТАЙМЛАЙН (ШКАЛА) ИМПОРТИРОВАН ИЗ ОТДЕЛЬНОГО КОМПОНЕНТА === -->
+    <ChatTimeline
+        v-if="chat.messages.length > 0 && !ui.isPrinting"
+        :active-index="activeMessageIndex"
+        @scroll-to="handleTimelineScroll"
+        @prev="handleScrollToPrev"
+        @next="handleScrollToNext"
+    />
+
     <!-- Основной скролл-контейнер -->
     <div
         class="chat-window"
@@ -390,6 +428,8 @@ onBeforeUnmount(() => {
         @scroll="handleScroll"
         @wheel.passive="handleUserInteraction"
         @touchmove.passive="handleUserInteraction"
+        @mousedown.passive="handleUserInteraction"
+        @keydown.passive="handleUserInteraction"
     >
 
       <!-- Пустое состояние -->
@@ -403,7 +443,7 @@ onBeforeUnmount(() => {
       <!-- Внутренний контейнер виртуального списка -->
       <div v-else v-show="!ui.isPrinting" class="chat-lists-container">
 
-        <!-- 1. ИСТОРИЯ ЧАТА (Виртуальный список: всё кроме текущей генерации) -->
+        <!-- 1. ИСТОРИЯ ЧАТА (Виртуальный список) -->
         <div class="virtual-list-inner" :style="{ height: `${totalSize}px` }">
           <div
               v-for="virtualRow in virtualItems"
@@ -425,7 +465,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- 2. ГЕНЕРИРУЕМОЕ СООБЩЕНИЕ (Нативный рендер, ВНЕ виртуализатора) -->
+        <!-- 2. ГЕНЕРИРУЕМОЕ СООБЩЕНИЕ -->
         <div
             v-if="chat.isGenerating && chat.messages.length > 0 && chat.messages[chat.messages.length - 1].role === 'model'"
             class="active-generation-item"
@@ -474,7 +514,6 @@ onBeforeUnmount(() => {
           <path d="M7 13l5 5 5-5M7 6l5 5 5-5"/>
         </svg>
 
-        <!-- Красная/акцентная точка при новом сообщении -->
         <span v-if="hasUnread" class="unread-dot"></span>
       </button>
     </Transition>
@@ -501,7 +540,6 @@ onBeforeUnmount(() => {
   overflow-anchor: none;
 }
 
-/* МАГИЧЕСКИЙ ФИКС: Жестко запрещаем браузеру цепляться за любые текстовые ноды внутри чата */
 .chat-window *,
 .virtual-list-inner *,
 .virtual-row-item * {
