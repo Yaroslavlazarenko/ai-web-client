@@ -96,3 +96,15 @@ export async function loadChatFromDrive(token: string, fileId: string) {
 
     return { chatData, canEdit };
 }
+
+export async function deleteDriveFile(token: string, fileId: string) {
+    const res = await fetch(`${DRIVE_API}/${fileId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+    });
+
+    // 204 No Content - это успешное удаление. 404 - файл уже удален (тоже ок).
+    if (!res.ok && res.status !== 404) {
+        throw new Error(`Failed to delete file from Drive: ${res.statusText}`);
+    }
+}

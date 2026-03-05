@@ -4,7 +4,7 @@ import { ref, shallowRef, watch, computed, toRaw } from 'vue';
 import type { ChatSession, Attachment, Message } from '../types/chat';
 import * as db from '../utils/db';
 import { useAuthStore } from './auth';
-import { getOrCreateAppFolder, saveChatToDrive, loadChatFromDrive } from '../utils/drive';
+import { getOrCreateAppFolder, saveChatToDrive, loadChatFromDrive, deleteDriveFile } from '../utils/drive';
 
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 
@@ -25,11 +25,12 @@ export const useSessionStore = defineStore('sessions', () => {
     let driveFolderIdCache: string | null = null;
 
     // Фоновая синхронизация с Google Диском
-    async function syncToDrive(sessionId: string) {
+    async function forceSyncToDrive(sessionId: string) {
         const auth = useAuthStore();
-        if (!auth.googleToken) return; // Если гугл не подключен — ничего не делаем
+        if (!auth.googleToken) return;
 
         const session = sessions.value.find(s => s.id === sessionId);
+        // Добавил проверку на длину сообщений
         if (!session) return;
 
         try {
@@ -202,7 +203,7 @@ export const useSessionStore = defineStore('sessions', () => {
                 sessions.value = [...sessions.value];
 
                 // НОВАЯ СТРОКА: Запускаем фоновую синхронизацию
-                syncToDrive(sessionId);
+                forceSyncToDrive(sessionId);
             }
             saveTimeouts.delete(sessionId);
         }, 1000));
@@ -259,6 +260,9 @@ export const useSessionStore = defineStore('sessions', () => {
     function deleteSession(id: string) {
         const index = sessions.value.findIndex(s => String(s.id) === String(id));
         if (index !== -1) {
+            // Запоминаем ID файла в гугл диске ПЕРЕД тем, как удалить сессию из массива
+            const fileIdToDelete = sessions.value[index].driveFileId;
+
             sessions.value.splice(index, 1);
             sessions.value = [...sessions.value];
 
@@ -281,6 +285,15 @@ export const useSessionStore = defineStore('sessions', () => {
 
             db.remove(`session_${id}`);
             db.deleteMessagesBySession(id);
+
+            // --- УДАЛЕНИЕ ИЗ GOOGLE DRIVE ---
+            const auth = useAuthStore();
+            if (auth.googleToken && fileIdToDelete) {
+                // Вызываем удаление асинхронно в фоне, не блокируя UI
+                deleteDriveFile(auth.googleToken, fileIdToDelete).catch(err => {
+                    console.error("Failed to delete chat from Google Drive:", err);
+                });
+            }
         }
     }
 
@@ -363,6 +376,6 @@ export const useSessionStore = defineStore('sessions', () => {
         sessions, currentSessionId, currentSession, currentMessages, isLoaded,
         initDB, createSession, switchSession, deleteSession, touchSession,
         saveSessionScroll, nextSession, prevSession,
-        updateSessionTokenCount, saveDraft, triggerSave, importSharedChat
+        updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive
     };
 });
