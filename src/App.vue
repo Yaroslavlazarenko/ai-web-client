@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue';
+import {onMounted, onUnmounted, ref} from 'vue';
 import { useAuthStore } from './stores/auth';
 import { useConfigStore } from './stores/config';
 import { useUIStore } from './stores/ui';
@@ -20,6 +20,7 @@ const config = useConfigStore();
 const ui = useUIStore();
 const chat = useChatStore();
 const router = useRouter();
+const sharedChatId = ref<string | null>(null);
 
 // --- ЛОГИКА РЕСАЙЗА ЛЕВОЙ ПАНЕЛИ (через Composable) ---
 // Мы переименовываем isDragging в isDraggingLeft для совместимости с шаблоном
@@ -83,7 +84,34 @@ onMounted(async () => {
   window.addEventListener('afterprint', () => {
     ui.isPrinting = false;
   });
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const chatId = urlParams.get('chat');
+  if (chatId) {
+    sharedChatId.value = chatId;
+    // Очищаем URL, чтобы при обновлении страницы импорт не повторялся
+    window.history.replaceState({}, document.title, window.location.pathname);
+
+    // Если Гугл уже подключен, сразу импортируем
+    if (auth.googleToken) {
+      await handleImport();
+    }
+  }
 });
+
+const handleImport = async () => {
+  if (!sharedChatId.value) return;
+
+  if (!auth.googleToken) {
+    await auth.loginWithGoogle();
+  }
+
+  if (auth.googleToken) {
+    await sessionStore.importSharedChat(sharedChatId.value);
+    sharedChatId.value = null; // Закрываем оверлей
+  }
+};
+
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleShortcuts);
@@ -101,6 +129,19 @@ onUnmounted(() => {
   <!-- CSS переменная --left-width передается в главный контейнер -->
   <div class="app-container" :style="{ '--left-width': ui.leftSidebarWidth + 'px' }">
     <ApiKeyModal v-if="auth.showAuthModal" />
+
+    <div v-if="sharedChatId && !auth.googleToken" class="share-overlay">
+      <div class="share-box">
+        <h2>Shared Chat Detected</h2>
+        <p>Someone shared a Gemini chat with you. Connect your Google Drive to download and view it.</p>
+        <div style="display: flex; gap: 12px; margin-top: 20px;">
+          <button class="primary-btn" @click="handleImport" :disabled="auth.isGoogleSyncing">
+            {{ auth.isGoogleSyncing ? 'Connecting...' : 'Connect & Open' }}
+          </button>
+          <button class="cancel-btn" @click="sharedChatId = null">Cancel</button>
+        </div>
+      </div>
+    </div>
 
     <div
         class="mobile-backdrop"
@@ -215,6 +256,20 @@ onUnmounted(() => {
   position: relative;
   z-index: 1;
 }
+
+.share-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(5px);
+  z-index: 100000; display: flex; align-items: center; justify-content: center;
+}
+.share-box {
+  background: #1e1e1e; padding: 30px; border-radius: 16px; border: 1px solid #333; max-width: 400px; text-align: center;
+}
+.share-box h2 { margin: 0 0 10px 0; color: #fff; }
+.share-box p { margin: 0; color: #aaa; font-size: 0.9rem; line-height: 1.5; }
+.primary-btn { background: var(--accent-color); color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: bold; flex: 1; }
+.cancel-btn { background: transparent; color: #888; border: 1px solid #444; padding: 10px 20px; border-radius: 8px; cursor: pointer; flex: 1; }
+.cancel-btn:hover { background: #333; color: #fff; }
+
 
 .mobile-backdrop {
   display: none;

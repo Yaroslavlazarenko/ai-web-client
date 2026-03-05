@@ -1,0 +1,98 @@
+// src/utils/drive.ts
+
+const DRIVE_API = 'https://www.googleapis.com/drive/v3/files';
+const UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files';
+
+/**
+ * Ищет папку "Gemini Chats" на диске. Если нет — создает её.
+ */
+export async function getOrCreateAppFolder(token: string): Promise<string> {
+    const folderName = 'Gemini AI Chats';
+
+    // 1. Ищем папку
+    const searchRes = await fetch(`${DRIVE_API}?q=name='${folderName}' and mimeType='application/vnd.google-apps.folder' and trashed=false&spaces=drive`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+    });
+    const searchData = await searchRes.json();
+
+    if (searchData.files && searchData.files.length > 0) {
+        return searchData.files[0].id; // Папка найдена
+    }
+
+    // 2. Создаем папку
+    const createRes = await fetch(DRIVE_API, {
+        method: 'POST',
+        headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            name: folderName,
+            mimeType: 'application/vnd.google-apps.folder'
+        })
+    });
+    const createData = await createRes.json();
+    return createData.id;
+}
+
+/**
+ * Сохраняет чат (создает новый файл или перезаписывает существующий)
+ */
+export async function saveChatToDrive(token: string, folderId: string, fileId: string | undefined, title: string, chatData: any): Promise<string> {
+    const metadata = fileId
+        ? { name: `${title}.json` } // Если обновляем, папку указывать нельзя
+        : { name: `${title}.json`, parents: [folderId] }; // Если создаем, кладем в нашу папку
+
+    const form = new FormData();
+    form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+    form.append('file', new Blob([JSON.stringify(chatData)], { type: 'application/json' }));
+
+    const url = fileId ? `${UPLOAD_API}/${fileId}?uploadType=multipart` : `${UPLOAD_API}?uploadType=multipart`;
+    const method = fileId ? 'PATCH' : 'POST';
+
+    const res = await fetch(url, {
+        method,
+        headers: { 'Authorization': `Bearer ${token}` },
+        body: form
+    });
+
+    if (!res.ok) throw new Error('Failed to save to Google Drive');
+    const data = await res.json();
+    return data.id; // Возвращаем ID файла
+}
+
+/**
+ * Выдает права доступа к файлу (Reader или Writer) по ссылке
+ */
+export async function shareDriveFile(token: string, fileId: string, role: 'reader' | 'writer') {
+    const res = await fetch(`${DRIVE_API}/${fileId}/permissions`, {
+        method: 'POST',
+        headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ type: 'anyone', role })
+    });
+    if (!res.ok) throw new Error('Failed to update permissions');
+}
+
+/**
+ * Скачивает файл по ID (для импорта чужих чатов)
+ */
+export async function loadChatFromDrive(token: string, fileId: string) {
+    // 1. Проверяем права (capabilities)
+    const metaRes = await fetch(`${DRIVE_API}/${fileId}?fields=capabilities/canEdit`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!metaRes.ok) throw new Error('File not found or access denied');
+    const meta = await metaRes.json();
+    const canEdit = meta.capabilities?.canEdit || false;
+
+    // 2. Скачиваем сам JSON
+    const contentRes = await fetch(`${DRIVE_API}/${fileId}?alt=media`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+    });
+    const chatData = await contentRes.json();
+
+    return { chatData, canEdit };
+}

@@ -5,10 +5,14 @@ import { useUIStore } from '../../stores/ui';
 import { useSessionStore } from '../../stores/sessions';
 import ChatWindow from '../chat/ChatWindow.vue';
 import ChatInput from '../chat/input/ChatInput.vue';
+import { useAuthStore } from '../../stores/auth';
+import { shareDriveFile } from '../../utils/drive';
 
 const chat = useChatStore();
 const ui = useUIStore();
 const sessionStore = useSessionStore();
+const auth = useAuthStore();
+const isSharing = ref(false);
 
 // Форматирование токенов
 const formatTokens = (num: number) => num.toLocaleString('en-US');
@@ -51,6 +55,28 @@ const handleClickOutside = (event: MouseEvent) => {
     showExportMenu.value = false;
   }
 };
+
+const handleGetShareLink = async (role: 'reader' | 'writer') => {
+  if (!auth.googleToken) { alert('Connect Google Drive first!'); return; }
+  if (!chat.currentSession || !chat.currentSession.driveFileId) {
+    alert('Send at least one message to sync to cloud first.'); return;
+  }
+
+  isSharing.value = true;
+  try {
+    await shareDriveFile(auth.googleToken, chat.currentSession.driveFileId, role);
+    const link = `${window.location.origin}/?chat=${chat.currentSession.driveFileId}`;
+    await navigator.clipboard.writeText(link);
+    alert(`Link copied! (${role === 'reader' ? 'View Only' : 'Collaborative Edit'})`);
+    showExportMenu.value = false;
+  } catch (e) {
+    console.error('Share failed:', e);
+    alert('Failed to generate link.');
+  } finally {
+    isSharing.value = false;
+  }
+};
+
 
 onMounted(() => document.addEventListener('click', handleClickOutside));
 onUnmounted(() => document.removeEventListener('click', handleClickOutside));
@@ -230,6 +256,23 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
                   <small>.txt file</small>
                 </div>
               </button>
+
+              <button class="menu-item" @click="handleGetShareLink('reader')" :disabled="isSharing">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <div class="item-text">
+                  <span>Share (View Only)</span>
+                  <small>They get a copy</small>
+                </div>
+              </button>
+
+              <button class="menu-item" @click="handleGetShareLink('writer')" :disabled="isSharing">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+                <div class="item-text">
+                  <span>Share (Collaborate)</span>
+                  <small>Live sync together</small>
+                </div>
+              </button>
+
 
               <div class="menu-divider"></div>
 
