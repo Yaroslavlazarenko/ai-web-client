@@ -146,6 +146,10 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
     display: none;
   }
 
+  /* Исправление скроллбара */
+  .sidebar-right-wrapper :deep(.sidebar-right) {
+    width: 100% !important;
+  }
 }
 
 @media print {

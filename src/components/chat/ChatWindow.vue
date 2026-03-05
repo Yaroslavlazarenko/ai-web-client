@@ -502,7 +502,10 @@ onBeforeUnmount(() => {
       <button
           v-if="showScrollDownBtn"
           class="scroll-down-btn"
-          :class="{ 'has-unread': hasUnread }"
+          :class="{
+              'has-unread': hasUnread,
+              'hidden-by-panels': ui.isLeftSidebarOpen || ui.isRightSidebarOpen
+            }"
           @click="scrollToBottom"
           :style="{ right: dynamicRightPosition }"
       >
@@ -580,7 +583,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+  z-index: 30; /* <--- ИЗМЕНИЛИ СО 100 НА 30 */
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -694,5 +697,15 @@ onBeforeUnmount(() => {
   }
   .scroll-down-btn, .loading-bar, .bottom-spacer { display: none !important; }
   .print-only-list { display: block !important; width: 100% !important; }
+}
+
+/* --- МОБИЛЬНЫЕ СТИЛИ --- */
+@media (max-width: 768px) {
+  /* Плавно скрываем кнопку, если открыта левая или правая панель */
+  .scroll-down-btn.hidden-by-panels {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transform: translateY(10px) scale(0.8) !important;
+  }
 }
 </style>
