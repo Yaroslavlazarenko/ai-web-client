@@ -55,6 +55,7 @@ export interface ChatSession {
     draftAttachments?: Attachment[];
     messageCount?: number;
     sizeBytes?: number;
+    cloudSync?: boolean;
 }
 
 

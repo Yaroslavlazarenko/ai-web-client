@@ -113,7 +113,7 @@ export function useChatGenerator(
             thoughtHtml: '',
             timestamp: startTime,
             generationTime: 0,
-            attachments: [] // <--- ДОБАВИТЬ ЭТУ СТРОКУ (чтобы Vue сразу следил за изменениями)
+            attachments:[]
         });
 
         activeGenerations.value[targetSessionId] = {
@@ -124,15 +124,22 @@ export function useChatGenerator(
         };
 
         const messagesForGeneration = sessionStore.currentSessionId === targetSessionId
-            ? [...sessionStore.currentMessages]
+            ?[...sessionStore.currentMessages]
             : await db.getMessagesBySession(targetSessionId);
 
         await new Promise(resolve => setTimeout(resolve, 10));
 
         // Добавляем пустой пузырь в чат
         if (sessionStore.currentSessionId === targetSessionId) {
-            sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg as Message];
+            sessionStore.currentMessages =[...sessionStore.currentMessages, newMsg as Message];
         }
+
+        // --- НОВОЕ: СОХРАНЯЕМ ПУСТОЙ БЛОК ОТВЕТА СРАЗУ В БД ---
+        // Если юзер перезагрузит страницу прямо сейчас, блок не исчезнет,
+        // а просто останется пустым, и его можно будет регенерировать.
+        await db.putMessage(newMsg);
+        // Заставляем сработать BroadcastChannel, чтобы другие вкладки увидели, что начался ответ
+        sessionStore.touchSession(targetSessionId);
 
         let targetText = '';
         let targetThought = '';
