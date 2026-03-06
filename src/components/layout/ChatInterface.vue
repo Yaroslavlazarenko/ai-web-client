@@ -1,37 +1,46 @@
+<!-- src/components/layout/ChatInterface.vue -->
 <script setup lang="ts">
 import { ref, nextTick, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import { useUIStore } from '../../stores/ui';
 import { useSessionStore } from '../../stores/sessions';
-import ChatWindow from '../chat/ChatWindow.vue';
-import ChatInput from '../chat/input/ChatInput.vue';
 import { useAuthStore } from '../../stores/auth';
 import { shareDriveFile } from '../../utils/drive';
 import { printChat } from '../../utils/printService';
+
+import ChatWindow from '../chat/ChatWindow.vue';
+import ChatInput from '../chat/input/ChatInput.vue';
+
+// --- БАЗОВЫЕ КОМПОНЕНТЫ И ИКОНКИ ---
+import BaseButton from '../ui/BaseButton.vue';
+import BaseSwitch from '../ui/BaseSwitch.vue';
+import BaseSpinner from '../ui/BaseSpinner.vue';
+
+import {
+  PanelLeftClose, Menu, PanelRightClose, Edit2, Zap, Cloud,
+  Share, FileText, Code, Printer, CheckCircle2
+} from 'lucide-vue-next';
 
 const chat = useChatStore();
 const ui = useUIStore();
 const sessionStore = useSessionStore();
 const auth = useAuthStore();
+
 const isSharing = ref(false);
-const isShareSuccess = ref(false);
-const sharedFileIdCache = ref<string | null>(null);
-
-const sharingRole = ref<'reader' | 'writer' | null>(null); // Какая кнопка сейчас грузится
-const successRole = ref<'reader' | 'writer' | null>(null); // Какая кнопка успешно скопирована
-
+const sharingRole = ref<'reader' | 'writer' | null>(null);
+const successRole = ref<'reader' | 'writer' | null>(null);
 const shareCache = ref<{ fileId: string, role: string } | null>(null);
+
+const showExportMenu = ref(false);
+const exportMenuRef = ref<HTMLElement | null>(null);
 
 const showSuccessState = (role: 'reader' | 'writer') => {
   successRole.value = role;
-  // Ждем 2 секунды, чтобы пользователь увидел галочку, и возвращаем иконку обратно.
-  // Меню при этом НЕ закрываем.
   setTimeout(() => {
     successRole.value = null;
   }, 2000);
 };
 
-// Форматирование токенов
 const formatTokens = (num: number) => num.toLocaleString('en-US');
 
 // --- ЛОГИКА РЕДАКТИРОВАНИЯ НАЗВАНИЯ ---
@@ -62,17 +71,17 @@ const cancelEditTitle = () => {
   isEditingTitle.value = false;
 };
 
-// --- ЛОГИКА ЭКСПОРТА (MD, TXT, PDF) ---
-const showExportMenu = ref(false);
-const exportMenuRef = ref<HTMLElement | null>(null);
-
-// Закрытие меню при клике вне его
+// --- ЗАКРЫТИЕ МЕНЮ ЭКСПОРТА ---
 const handleClickOutside = (event: MouseEvent) => {
   if (exportMenuRef.value && !exportMenuRef.value.contains(event.target as Node)) {
     showExportMenu.value = false;
   }
 };
 
+onMounted(() => document.addEventListener('click', handleClickOutside));
+onUnmounted(() => document.removeEventListener('click', handleClickOutside));
+
+// --- ЛОГИКА GOOGLE DRIVE SHARE ---
 const handleGetShareLink = async (role: 'reader' | 'writer') => {
   if (!auth.googleToken) { alert('Connect Google Drive first!'); return; }
   if (!chat.currentSession || chat.messages.length === 0) {
@@ -137,10 +146,7 @@ const handleGetShareLink = async (role: 'reader' | 'writer') => {
   }
 };
 
-onMounted(() => document.addEventListener('click', handleClickOutside));
-onUnmounted(() => document.removeEventListener('click', handleClickOutside));
-
-// Утилита очистки Markdown для TXT формата
+// --- ЛОГИКА ЭКСПОРТА (MD, TXT, PDF) ---
 const stripMarkdown = (text: string): string => {
   return text
       .replace(/^#+\s+/gm, '')
@@ -221,20 +227,21 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
 
       <!-- ЛЕВАЯ ЧАСТЬ -->
       <div class="header-left">
-        <button class="toggle-sidebar-btn" @click="ui.toggleLeft" title="Toggle Sidebar">
+        <!-- Кнопка сайдбара (Динамическая иконка) -->
+        <BaseButton class="toggle-sidebar-btn" @click="ui.toggleLeft" title="Toggle Sidebar">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path v-if="ui.isLeftSidebarOpen" d="M19 12H5M12 19l-7-7 7-7"/>
             <path v-else d="M3 12h18M3 6h18M3 18h18"/>
           </svg>
-        </button>
+        </BaseButton>
 
+        <!-- Название чата -->
         <div v-if="!isEditingTitle" class="chat-title-container" @click="startEditTitle" title="Click to rename">
           <span class="chat-title">{{ chat.currentSession?.title || 'New Chat' }}</span>
-          <svg class="edit-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-          </svg>
+          <Edit2 :size="12" class="edit-icon" />
         </div>
 
+        <!-- Редактирование названия -->
         <div v-else class="chat-title-edit">
           <input
               ref="titleInputRef"
@@ -248,14 +255,10 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
           />
         </div>
 
+        <!-- Счетчик токенов -->
         <div class="token-counter mobile-hide" @click="chat.updateSessionTokens(true)">
-          <svg v-if="chat.isCountingTokens" class="spinner-mini token-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
-          </svg>
-          <svg v-else class="token-icon static-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
-            <path d="M21 3v5h-5"/>
-          </svg>
+          <BaseSpinner v-if="chat.isCountingTokens" size="sm" class="token-icon" />
+          <Zap v-else :size="14" class="token-icon static-icon" />
           <span class="token-label">Tokens:</span>
           <span class="token-value">{{ formatTokens(chat.totalSessionTokens) }}</span>
           <span v-if="chat.promptTokens > 0" class="token-plus">+{{ formatTokens(chat.promptTokens) }}</span>
@@ -264,59 +267,45 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
 
       <!-- ПРАВАЯ ЧАСТЬ -->
       <div class="header-right">
+
         <div v-if="chat.isGenerating" class="typing-indicator mobile-hide">
           Thinking...
         </div>
 
+        <!-- ТУМБЛЕР CLOUD SYNC -->
         <div
             v-if="auth.googleToken && chat.currentSession"
             class="header-sync-toggle"
             :title="chat.currentSession.cloudSync ? 'Auto-syncing to Drive' : 'Sync paused'"
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" :class="{ 'synced-icon': chat.currentSession.cloudSync }">
-            <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
-          </svg>
-          <label class="switch-mini">
-            <input
-                type="checkbox"
-                :checked="chat.currentSession.cloudSync"
-                @change="e => chat.setCloudSync(chat.currentSessionId!, (e.target as HTMLInputElement).checked)"
-            >
-            <span class="slider-mini"></span>
-          </label>
+          <Cloud :size="18" :class="{ 'synced-icon': chat.currentSession.cloudSync }" />
+          <BaseSwitch
+              :model-value="chat.currentSession.cloudSync || false"
+              @update:model-value="val => chat.setCloudSync(chat.currentSessionId!, val)"
+              size="sm"
+          />
         </div>
 
         <!-- КНОПКА ЭКСПОРТА С МЕНЮ -->
         <div class="export-dropdown-wrapper" ref="exportMenuRef">
-          <button
-              class="toggle-sidebar-btn"
-              :class="{ 'active': showExportMenu }"
-              @click="showExportMenu = !showExportMenu"
-              title="Share / Export"
-              :disabled="chat.messages.length === 0"
-          >
+          <BaseButton class="toggle-sidebar-btn" :class="{ 'active': showExportMenu }" @click="showExportMenu = !showExportMenu" title="Share / Export" :disabled="chat.messages.length === 0">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>
-              <polyline points="16 6 12 2 8 6"/>
-              <line x1="12" y1="2" x2="12" y2="15"/>
+              <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>
             </svg>
-          </button>
+          </BaseButton>
 
           <!-- Выпадающее меню -->
           <Transition name="fade-scale">
             <div v-if="showExportMenu" class="export-menu">
               <div class="menu-header">Export Chat</div>
 
-              <button class="menu-item" @click="handleExport('md')">
+              <BaseButton class="menu-item" @click="handleExport('md')">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                <div class="item-text">
-                  <span>Markdown</span>
-                  <small>.md file</small>
-                </div>
-              </button>
+                <div class="item-text"><span>Markdown</span><small>.md file</small></div>
+              </BaseButton>
 
               <button class="menu-item" @click="handleExport('txt')">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+                <FileText :size="16" />
                 <div class="item-text">
                   <span>Plain Text</span>
                   <small>.txt file</small>
@@ -324,17 +313,15 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
               </button>
 
               <button class="menu-item" @click.stop="() => handleGetShareLink('reader')" :disabled="isSharing">
-                <!-- Иконки -->
-                <svg v-if="sharingRole === 'reader'" class="spinner-mini" style="flex-shrink: 0; color: var(--accent-color);" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
-                <svg v-else-if="successRole === 'reader'" style="color: #4caf50; flex-shrink: 0;" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <svg v-else style="flex-shrink: 0;" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <!-- Динамические иконки шаринга -->
+                <BaseSpinner v-if="sharingRole === 'reader'" size="sm" style="color: var(--accent-color)" />
+                <CheckCircle2 v-else-if="successRole === 'reader'" :size="16" style="color: #4caf50;" />
+                <Cloud v-else :size="16" />
 
-                <!-- Динамический текст -->
                 <div class="item-text" :style="successRole === 'reader' ? 'color: #4caf50;' : ''">
                   <span v-if="successRole === 'reader'" style="font-weight: bold;">Copied to clipboard!</span>
                   <span v-else-if="sharingRole === 'reader'">Generating link...</span>
                   <span v-else>Share (View Only)</span>
-
                   <small v-if="!sharingRole && !successRole">They get a copy</small>
                 </div>
               </button>
@@ -342,7 +329,7 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
               <div class="menu-divider"></div>
 
               <button class="menu-item" @click="handleExport('pdf')">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                <Printer :size="16" />
                 <div class="item-text">
                   <span>Print / PDF</span>
                   <small>Save as PDF</small>
@@ -352,14 +339,15 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
           </Transition>
         </div>
 
-        <button class="toggle-sidebar-btn" @click="ui.toggleRight" title="Toggle Settings">
+        <!-- Правый сайдбар -->
+        <BaseButton class="toggle-sidebar-btn" @click="ui.toggleRight" title="Toggle Settings">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path v-if="ui.isRightSidebarOpen" d="M5 12h14M12 5l7 7-7 7"/>
             <path v-else d="M19 12H5M12 19l-7-7 7-7"/>
           </svg>
-        </button>
-      </div>
+        </BaseButton>
 
+      </div>
     </header>
 
     <div class="messages-viewport">
@@ -375,15 +363,35 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
 </template>
 
 <style scoped lang="scss">
-/* --- АНИМАЦИИ И УТИЛИТЫ --- */
+/* --- АНИМАЦИИ --- */
 @keyframes tokenPop {
   0% { opacity: 0; transform: scale(0.8) translateX(-5px); }
   100% { opacity: 1; transform: scale(1) translateX(0); }
 }
 
-@keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+.base-button.toggle-sidebar-btn {
+  background: transparent !important;
+  border: none !important;
+  color: #888 !important;
+  padding: 8px !important;
+  border-radius: 8px !important;
+  width: auto; height: auto;
+
+  &:hover { background: rgba(255, 255, 255, 0.05) !important; color: #fff !important; }
+  &.active { background: rgba(255, 255, 255, 0.1) !important; color: #fff !important; }
+}
+
+.base-button.menu-item {
+  background: transparent !important;
+  border: none !important;
+  width: 100% !important;
+  padding: 8px 10px !important;
+  border-radius: 8px !important;
+  justify-content: flex-start !important;
+  color: #ccc !important;
+
+  &:hover { background: #2a2a2a !important; color: #fff !important; }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
 }
 
 .fade-scale-enter-active,
@@ -395,11 +403,6 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
 .fade-scale-leave-to {
   opacity: 0;
   transform: scale(0.95) translateY(-5px);
-}
-
-.spinner-mini {
-  animation: spin 1s linear infinite;
-  transform-origin: center;
 }
 
 .typing-indicator {
@@ -450,7 +453,6 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
   @media (max-width: 600px) { padding: 0 10px; }
   @media print { display: none !important; }
 
-  /* ЛЕВАЯ ЧАСТЬ */
   .header-left {
     display: flex;
     align-items: center;
@@ -459,12 +461,9 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
     min-width: 0;
     padding-right: 16px;
 
-    @media (max-width: 600px) {
-      padding-right: 8px;
-    }
+    @media (max-width: 600px) { padding-right: 8px; }
   }
 
-  /* ПРАВАЯ ЧАСТЬ */
   .header-right {
     display: flex;
     align-items: center;
@@ -488,10 +487,7 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
 
   &:hover {
     background: rgba(255, 255, 255, 0.05);
-
-    .edit-icon {
-      opacity: 1;
-    }
+    .edit-icon { opacity: 1; }
   }
 
   @media (max-width: 768px) { max-width: 200px; }
@@ -535,11 +531,11 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
   }
 }
 
-/* --- ТОКЕНЫ (ИСПРАВЛЕНЫ ОТСТУПЫ ЧЕРЕЗ GAP) --- */
+/* --- СЧЕТЧИК ТОКЕНОВ --- */
 .token-counter {
   display: flex;
   align-items: center;
-  gap: 6px; /* ВАЖНО: заменяет старые margin-left/right у детей */
+  gap: 6px;
   padding: 5px 12px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -555,28 +551,18 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
     background: rgba(255, 255, 255, 0.08);
     border-color: rgba(255, 255, 255, 0.3);
     color: #ddd;
-
     .static-icon { opacity: 1; }
   }
 
-  &:active {
-    transform: scale(0.96);
-  }
+  &:active { transform: scale(0.96); }
 
   .token-icon {
     color: var(--accent-color);
     flex-shrink: 0;
-
-    &.static-icon {
-      opacity: 0.6;
-      transition: opacity 0.2s;
-    }
+    &.static-icon { opacity: 0.6; transition: opacity 0.2s; }
   }
 
-  .token-label {
-    font-weight: 500;
-    transition: color 0.2s;
-  }
+  .token-label { font-weight: 500; transition: color 0.2s; }
 
   .token-value {
     color: var(--accent-color);
@@ -598,31 +584,6 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
   }
 }
 
-/* --- ОБЩИЕ КНОПКИ В ШАПКЕ --- */
-.toggle-sidebar-btn {
-  background: transparent;
-  border: none;
-  color: #888;
-  cursor: pointer;
-  padding: 8px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s;
-  flex-shrink: 0;
-
-  &:hover {
-    background: rgba(255, 255, 255, 0.05);
-    color: #fff;
-  }
-
-  &.active {
-    background: rgba(255, 255, 255, 0.1);
-    color: #fff;
-  }
-}
-
 /* --- ТУМБЛЕР CLOUD SYNC --- */
 .header-sync-toggle {
   display: flex;
@@ -634,61 +595,12 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
   border: 1px solid rgba(255, 255, 255, 0.08);
   transition: all 0.2s;
 
-  &:hover {
-    background: rgba(255, 255, 255, 0.08);
-  }
+  &:hover { background: rgba(255, 255, 255, 0.08); }
 
   svg {
     color: #888;
     transition: color 0.3s;
-
-    &.synced-icon {
-      color: #4caf50;
-    }
-  }
-}
-
-/* МИНИ ТУМБЛЕР CSS */
-.switch-mini {
-  position: relative;
-  display: inline-block;
-  width: 28px;
-  height: 16px;
-  flex-shrink: 0;
-
-  input {
-    opacity: 0;
-    width: 0;
-    height: 0;
-
-    &:checked + .slider-mini {
-      background-color: #4caf50;
-
-      &:before {
-        transform: translateX(12px);
-      }
-    }
-  }
-
-  .slider-mini {
-    position: absolute;
-    cursor: pointer;
-    top: 0; left: 0; right: 0; bottom: 0;
-    background-color: #555;
-    transition: .3s;
-    border-radius: 16px;
-
-    &:before {
-      position: absolute;
-      content: "";
-      height: 12px;
-      width: 12px;
-      left: 2px;
-      bottom: 2px;
-      background-color: white;
-      transition: .3s;
-      border-radius: 50%;
-    }
+    &.synced-icon { color: #4caf50; }
   }
 }
 
@@ -733,20 +645,12 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
       text-align: left;
       transition: all 0.2s;
 
-      &:hover {
-        background: #2a2a2a;
-        color: #fff;
-      }
-
-      &:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
+      &:hover { background: #2a2a2a; color: #fff; }
+      &:disabled { opacity: 0.5; cursor: not-allowed; }
 
       .item-text {
         display: flex;
         flex-direction: column;
-
         span { font-size: 0.85rem; font-weight: 500; }
         small { font-size: 0.7rem; color: #666; }
       }

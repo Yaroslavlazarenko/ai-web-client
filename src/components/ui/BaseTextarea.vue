@@ -1,0 +1,108 @@
+<!-- src/components/ui/BaseTextarea.vue -->
+<script setup lang="ts">
+import { ref, watch, nextTick, onMounted } from 'vue';
+
+const props = withDefaults(defineProps<{
+  modelValue: string;
+  placeholder?: string;
+  label?: string;
+  hint?: string;
+  rows?: number;
+  autoResize?: boolean; // Фича: автоматически растягиваться по контенту
+}>(), {
+  rows: 3,
+  autoResize: false
+});
+
+const emit = defineEmits(['update:modelValue']);
+const textareaRef = ref<HTMLTextAreaElement | null>(null);
+
+const adjustHeight = () => {
+  if (!props.autoResize || !textareaRef.value) return;
+  textareaRef.value.style.height = 'auto';
+  textareaRef.value.style.height = `${textareaRef.value.scrollHeight}px`;
+};
+
+watch(() => props.modelValue, () => {
+  if (props.autoResize) nextTick(adjustHeight);
+});
+
+onMounted(() => {
+  if (props.autoResize) adjustHeight();
+});
+</script>
+
+<template>
+  <div class="base-textarea-group">
+    <label v-if="label" class="base-label">{{ label }}</label>
+
+    <div class="textarea-wrapper">
+      <textarea
+          ref="textareaRef"
+          :value="modelValue"
+          :placeholder="placeholder"
+          :rows="rows"
+          class="base-textarea"
+          @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
+      ></textarea>
+    </div>
+
+    <span v-if="hint" class="hint-text">{{ hint }}</span>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.base-textarea-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.base-label {
+  font-size: 0.8rem;
+  color: #888;
+  font-weight: 600;
+}
+
+.textarea-wrapper {
+  background: #252525;
+  border: 1px solid #333;
+  border-radius: 10px;
+  transition: all 0.2s ease;
+  display: flex;
+
+  &:focus-within {
+    border-color: var(--accent-color);
+    background: #1a1a1a;
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
+  }
+}
+
+.base-textarea {
+  flex: 1;
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: #ddd;
+  padding: 12px;
+  font-size: 0.85rem;
+  font-family: inherit;
+  line-height: 1.5;
+  resize: vertical; /* Разрешаем менять размер по вертикали */
+  outline: none;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: #444;
+    border-radius: 10px;
+  }
+}
+
+.hint-text {
+  font-size: 0.7rem;
+  color: #555;
+}
+</style>

@@ -1,11 +1,19 @@
+<!-- src/components/chat/ChatWindow.vue -->
 <script setup lang="ts">
 import { ref, watch, nextTick, computed, onUnmounted, onMounted, onBeforeUnmount } from 'vue';
 import { useChatStore } from '../../stores/chat';
-import ChatMessage from './message/ChatMessage.vue';
 import { useUIStore } from '../../stores/ui';
 import { useVirtualizer } from '@tanstack/vue-virtual';
-import ChatTimeline from './ChatTimeline.vue';
 import { useTimeline } from '../../composables/chat/useTimeline';
+
+// --- КОМПОНЕНТЫ ---
+import ChatMessage from './message/ChatMessage.vue';
+import ChatTimeline from './ChatTimeline.vue';
+
+// --- БАЗОВЫЕ КОМПОНЕНТЫ И ИКОНКИ ---
+import BaseButton from '../ui/BaseButton.vue';
+import BaseSpinner from '../ui/BaseSpinner.vue';
+import { ChevronDown } from 'lucide-vue-next';
 
 const chat = useChatStore();
 const ui = useUIStore();
@@ -466,7 +474,7 @@ onBeforeUnmount(() => {
 
       </div>
 
-      <!-- НОВОЕ: СТАТИЧЕСКИЙ СПИСОК ТОЛЬКО ДЛЯ ПЕЧАТИ -->
+      <!-- СТАТИЧЕСКИЙ СПИСОК ТОЛЬКО ДЛЯ ПЕЧАТИ -->
       <div v-if="ui.isPrinting" class="print-only-list">
         <ChatMessage
             v-for="msg in chat.messages"
@@ -476,10 +484,10 @@ onBeforeUnmount(() => {
         />
       </div>
 
-      <!-- Индикатор загрузки -->
+      <!-- ИНДИКАТОР ЗАГРУЗКИ С НОВЫМ BASESPINNER -->
       <div v-if="chat.isGenerating" class="loading-bar">
         <div class="loading-content">
-          <div class="typing-dots"><span></span><span></span><span></span></div>
+          <BaseSpinner size="sm" style="color: var(--accent-color);" />
           <span class="loading-text">Gemini is typing...</span>
           <span class="live-timer">{{ (liveTimerMs / 1000).toFixed(1) }}s</span>
         </div>
@@ -491,8 +499,9 @@ onBeforeUnmount(() => {
 
     <!-- КНОПКА СКРОЛЛА ВНИЗ -->
     <Transition name="fade-up">
-      <button
+      <BaseButton
           v-if="showScrollDownBtn"
+          variant="secondary"
           class="scroll-down-btn"
           :class="{
               'has-unread': hasUnread,
@@ -501,12 +510,9 @@ onBeforeUnmount(() => {
           @click="scrollToBottom"
           :style="{ right: dynamicRightPosition }"
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
-          <path d="M7 13l5 5 5-5M7 6l5 5 5-5"/>
-        </svg>
-
+        <ChevronDown :size="20" />
         <span v-if="hasUnread" class="unread-dot"></span>
-      </button>
+      </BaseButton>
     </Transition>
   </div>
 </template>
@@ -519,12 +525,6 @@ onBeforeUnmount(() => {
   100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0); }
 }
 
-@keyframes bounce {
-  0%, 80%, 100% { transform: scale(0); }
-  40% { transform: scale(1); }
-}
-
-/* --- VUE ПЕРЕХОДЫ --- */
 .fade-up-enter-active,
 .fade-up-leave-active {
   transition: all 0.3s ease;
@@ -558,18 +558,15 @@ onBeforeUnmount(() => {
   &::-webkit-scrollbar {
     width: 6px;
   }
-
   &::-webkit-scrollbar-track {
     background: transparent;
   }
-
   &::-webkit-scrollbar-thumb {
     background-color: #333;
     border-radius: 10px;
   }
 }
 
-/* Отключаем scroll-anchoring для всех вложенных элементов виртуального списка */
 .chat-window *,
 .virtual-list-inner *,
 .virtual-row-item * {
@@ -600,41 +597,23 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
-/* --- КНОПКА СКРОЛЛА --- */
+/* --- КНОПКА СКРОЛЛА --- (Переопределяем BaseButton для круглой формы) */
 .scroll-down-btn {
   position: absolute;
   bottom: 24px;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  background: #2f2f2f;
-  border: 1px solid #444;
-  color: #fff;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: 42px !important;
+  height: 42px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
   z-index: 30;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-
-  &:hover {
-    background: #383838;
-    border-color: #555;
-    transform: translateY(-2px);
-  }
-
-  &:active {
-    transform: translateY(0);
-  }
 
   &.has-unread {
-    border-color: var(--accent-color);
-    color: var(--accent-color);
+    border-color: var(--accent-color) !important;
+    color: var(--accent-color) !important;
     animation: pulse-unread 2s infinite;
   }
 
-  /* МОБИЛЬНЫЕ СТИЛИ (скрытие при открытых сайдбарах) */
   @media (max-width: 768px) {
     &.hidden-by-panels {
       opacity: 0 !important;
@@ -689,34 +668,13 @@ onBeforeUnmount(() => {
   max-width: 840px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   padding: 12px 4px 12px 20px;
-}
-
-.typing-dots {
-  display: flex;
-  gap: 4px;
-
-  span {
-    width: 6px;
-    height: 6px;
-    background: var(--accent-color);
-    border-radius: 50%;
-    animation: bounce 1.4s infinite ease-in-out both;
-
-    &:nth-child(1) {
-      animation-delay: -0.32s;
-    }
-
-    &:nth-child(2) {
-      animation-delay: -0.16s;
-    }
-  }
 }
 
 .loading-text {
   font-size: 0.8rem;
-  color: #555;
+  color: #888;
   font-style: italic;
 }
 
@@ -725,7 +683,6 @@ onBeforeUnmount(() => {
   color: var(--accent-color);
   font-family: 'Fira Code', 'Cascadia Code', monospace;
   font-weight: 600;
-  margin-left: 8px;
   font-variant-numeric: tabular-nums;
 }
 

@@ -1,16 +1,15 @@
+<!-- src/components/chat/message/MessageAvatar.vue -->
 <script setup lang="ts">
+import { User, Sparkles, TriangleAlert } from 'lucide-vue-next';
+
 defineProps<{ role: 'user' | 'model' | 'error' }>();
 </script>
 
 <template>
   <div class="avatar" :class="role">
-    <svg v-if="role === 'user'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle>
-    </svg>
-    <svg v-else-if="role === 'model'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-      <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path>
-    </svg>
-    <span v-else>⚠️</span>
+    <User v-if="role === 'user'" :size="18" />
+    <Sparkles v-else-if="role === 'model'" :size="18" />
+    <TriangleAlert v-else :size="18" />
   </div>
 </template>
 
@@ -36,6 +35,12 @@ defineProps<{ role: 'user' | 'model' | 'error' }>();
     background: #2f2f2f;
     color: var(--accent-color);
     border: 1px solid #444;
+  }
+
+  &.error {
+    background: rgba(255, 107, 107, 0.1);
+    color: #ff6b6b;
+    border: 1px solid rgba(255, 107, 107, 0.3);
   }
 }
 </style>

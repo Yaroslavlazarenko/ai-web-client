@@ -1,9 +1,11 @@
+<!-- src/components/layout/SidebarLeft.vue -->
 <script setup lang="ts">
 import { useRouter, useRoute } from 'vue-router';
 import { useChatStore } from '../../stores/chat';
 import { useAuthStore } from '../../stores/auth';
 import { useUIStore } from '../../stores/ui';
 import { ref, onMounted, onUnmounted, watch } from "vue";
+import BaseButton from '../ui/BaseButton.vue';
 
 const chat = useChatStore();
 const auth = useAuthStore();
@@ -15,8 +17,6 @@ const confirmingDeleteId = ref<string | null>(null);
 let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
 
 // --- ЛОГИКА ПОДСЧЕТА ПАМЯТИ ---
-
-// Форматирование байтов в читаемый вид
 const formatBytes = (bytes: number, decimals = 2) => {
   if (!+bytes) return '0 B';
   const k = 1024;
@@ -35,8 +35,6 @@ const updateStorageStats = async () => {
     const key = localStorage.key(i);
     if (key) {
       const val = localStorage.getItem(key) || '';
-      // Строки в JS (UTF-16) занимают по 2 байта на символ.
-      // Это не создает мусора для Garbage Collector'a
       lsBytes += (key.length + val.length) * 2;
     }
   }
@@ -82,12 +80,9 @@ onUnmounted(() => {
   if (statsInterval) clearInterval(statsInterval);
 });
 
-// Немедленно обновляем статистику, если чатов стало больше/меньше
 watch(() => chat.sessions.length, () => {
   updateStorageStats();
 });
-
-// ------------------------------
 
 const handleNewChat = () => {
   chat.createNewChat();
@@ -129,7 +124,7 @@ const handleDeleteClick = (e: Event, id: string) => {
           <img src="/favicon.svg" alt="Gemini AI logo">
           <span class="logo-text">Gemini AI</span>
         </div>
-        <button
+        <BaseButton
             class="new-chat-btn"
             @click="handleNewChat"
             title="New Chat (Alt + Q)"
@@ -137,9 +132,9 @@ const handleDeleteClick = (e: Event, id: string) => {
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <path d="M12 5v14M5 12h14"/>
           </svg>
-        </button>
+        </BaseButton>
 
-        <button
+        <BaseButton
             class="mobile-close-btn"
             @click="ui.toggleLeft"
         >
@@ -147,7 +142,7 @@ const handleDeleteClick = (e: Event, id: string) => {
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
-        </button>
+        </BaseButton>
       </div>
 
       <!-- СПИСОК ЧАТОВ -->
@@ -159,7 +154,6 @@ const handleDeleteClick = (e: Event, id: string) => {
             No chats yet
           </div>
 
-          <!-- Рендер списка сессий -->
           <div
               v-for="session in chat.sessions"
               :key="session.id"
@@ -184,7 +178,7 @@ const handleDeleteClick = (e: Event, id: string) => {
               </span>
             </div>
 
-            <button
+            <BaseButton
                 class="delete-session-btn"
                 :class="{ 'confirm-state': confirmingDeleteId === session.id }"
                 @click="handleDeleteClick($event, session.id)"
@@ -197,7 +191,7 @@ const handleDeleteClick = (e: Event, id: string) => {
               <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                 <path d="M20 6L9 17l-5-5"></path>
               </svg>
-            </button>
+            </BaseButton>
           </div>
         </div>
       </nav>
@@ -211,7 +205,7 @@ const handleDeleteClick = (e: Event, id: string) => {
           <span class="storage-label">Database (Chats)</span>
           <div class="storage-actions">
             <span class="storage-value">{{ formatBytes(dbUsage.used) }} / {{ dbUsage.total ? formatBytes(dbUsage.total) : '∞' }}</span>
-            <button
+            <BaseButton
                 class="clear-storage-btn"
                 @click="handleClearChats"
                 :disabled="chat.sessions.length === 0"
@@ -221,7 +215,7 @@ const handleDeleteClick = (e: Event, id: string) => {
                 <polyline points="3 6 5 6 21 6"></polyline>
                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
               </svg>
-            </button>
+            </BaseButton>
           </div>
         </div>
         <div class="progress-bar">
@@ -239,7 +233,7 @@ const handleDeleteClick = (e: Event, id: string) => {
           <span class="storage-label">Local Store (Config)</span>
           <div class="storage-actions">
             <span class="storage-value">{{ formatBytes(lsUsage.used) }} / 5 MB</span>
-            <button
+            <BaseButton
                 class="clear-storage-btn"
                 @click="handleClearConfig"
                 title="Reset all settings"
@@ -248,7 +242,7 @@ const handleDeleteClick = (e: Event, id: string) => {
                 <polyline points="3 6 5 6 21 6"></polyline>
                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
               </svg>
-            </button>
+            </BaseButton>
           </div>
         </div>
         <div class="progress-bar">
@@ -278,47 +272,39 @@ $color-warning: #fb8c00;
 $color-error: #e53935;
 $color-ls-fill: #ce93d8;
 
-// Миксин для кастомного скроллбара
 @mixin scrollbar {
   scrollbar-width: thin;
   scrollbar-color: $border-color transparent;
 
-  &::-webkit-scrollbar {
-    width: 4px;
-  }
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
+  &::-webkit-scrollbar { width: 4px; }
+  &::-webkit-scrollbar-track { background: transparent; }
   &::-webkit-scrollbar-thumb {
     background: $border-color;
     border-radius: 10px;
-
-    &:hover {
-      background: #444;
-    }
+    &:hover { background: #444; }
   }
 }
 
-// Миксин для прозрачных кнопок
-@mixin icon-btn($hover-bg, $hover-color: #fff) {
-  background: transparent;
-  border: none;
-  color: $text-dark;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  transition: all 0.2s ease;
+// Миксин для прозрачных кнопок BaseButton
+@mixin icon-btn-override($hover-bg, $hover-color: #fff) {
+  background: transparent !important;
+  border: none !important;
+  color: $text-dark !important;
+  padding: 0 !important;
+  border-radius: 6px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: all 0.2s ease !important;
 
   &:hover:not(:disabled) {
-    color: $hover-color;
-    background: $hover-bg;
+    color: $hover-color !important;
+    background: $hover-bg !important;
   }
 
   &:disabled {
-    opacity: 0.3;
-    cursor: not-allowed;
+    opacity: 0.3 !important;
+    cursor: not-allowed !important;
   }
 }
 
@@ -365,40 +351,41 @@ $color-ls-fill: #ce93d8;
       }
     }
 
-    .new-chat-btn {
-      width: 34px;
-      height: 34px;
-      border-radius: 8px;
-      background: #252525;
-      border: 1px solid #333;
-      color: #fff;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: all 0.2s;
+    .base-button.new-chat-btn {
+      width: 34px !important;
+      height: 34px !important;
+      border-radius: 8px !important;
+      background: #252525 !important;
+      border: 1px solid #333 !important;
+      color: #fff !important;
+      padding: 0 !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
 
       &:hover {
-        background: #333;
-        border-color: var(--accent-color);
-        color: var(--accent-color);
+        background: #333 !important;
+        border-color: var(--accent-color) !important;
+        color: var(--accent-color) !important;
       }
     }
 
-    .mobile-close-btn {
-      display: none;
-      width: 34px;
-      height: 34px;
-      background: transparent;
-      border: 1px solid #333;
-      border-radius: 8px;
-      color: $text-muted;
-      cursor: pointer;
-      align-items: center;
-      justify-content: center;
+    .base-button.mobile-close-btn {
+      display: none !important;
+      width: 34px !important;
+      height: 34px !important;
+      background: transparent !important;
+      border: 1px solid #333 !important;
+      border-radius: 8px !important;
+      color: $text-muted !important;
+      padding: 0 !important;
+      align-items: center !important;
+      justify-content: center !important;
+
+      &:hover { color: #fff !important; }
 
       @media (max-width: 768px) {
-        display: flex;
+        display: flex !important;
       }
     }
   }
@@ -448,19 +435,13 @@ $color-ls-fill: #ce93d8;
 
         &:hover {
           background: #212121;
-
-          .delete-session-btn {
-            opacity: 1;
-          }
+          .base-button.delete-session-btn { opacity: 1 !important; }
         }
 
         &.is-active {
           background: #252525;
           border-color: #333;
-
-          .session-icon {
-            color: var(--accent-color);
-          }
+          .session-icon { color: var(--accent-color); }
         }
 
         .session-icon {
@@ -495,22 +476,26 @@ $color-ls-fill: #ce93d8;
           }
         }
 
-        .delete-session-btn {
-          opacity: 0;
-          position: absolute;
-          right: 8px;
-          top: 50%;
-          transform: translateY(-50%);
-          width: 28px;
-          height: 28px;
-          @include icon-btn(rgba(255, 255, 255, 0.05), $color-danger);
-          z-index: 10;
+        .base-button.delete-session-btn {
+          opacity: 0 !important;
+          position: absolute !important;
+          right: 8px !important;
+          top: 50% !important;
+          transform: translateY(-50%) !important;
+          width: 28px !important;
+          height: 28px !important;
+          @include icon-btn-override(rgba(255, 255, 255, 0.05), $color-danger);
+          z-index: 10 !important;
 
           &.confirm-state {
-            opacity: 1;
-            color: $color-danger;
-            background: rgba(255, 107, 107, 0.15);
-            animation: shake 0.3s ease-in-out;
+            opacity: 1 !important;
+            color: $color-danger !important;
+            background: rgba(255, 107, 107, 0.15) !important;
+            animation: shake 0.3s ease-in-out !important;
+          }
+
+          @media (max-width: 768px) {
+            opacity: 1 !important;
           }
         }
       }
@@ -555,9 +540,10 @@ $color-ls-fill: #ce93d8;
             font-family: 'Fira Code', monospace;
           }
 
-          .clear-storage-btn {
-            padding: 4px;
-            @include icon-btn(rgba(255, 107, 107, 0.1), $color-danger);
+          .base-button.clear-storage-btn {
+            width: 24px !important;
+            height: 24px !important;
+            @include icon-btn-override(rgba(255, 107, 107, 0.1), $color-danger);
           }
         }
       }
@@ -574,21 +560,10 @@ $color-ls-fill: #ce93d8;
           border-radius: 4px;
           transition: width 0.5s ease, background-color 0.3s ease;
 
-          &.db-fill {
-            background-color: var(--accent-color);
-          }
-
-          &.ls-fill {
-            background-color: $color-ls-fill;
-          }
-
-          &.warning {
-            background-color: $color-warning !important;
-          }
-
-          &.danger {
-            background-color: $color-error !important;
-          }
+          &.db-fill { background-color: var(--accent-color); }
+          &.ls-fill { background-color: $color-ls-fill; }
+          &.warning { background-color: $color-warning !important; }
+          &.danger { background-color: $color-error !important; }
         }
       }
     }

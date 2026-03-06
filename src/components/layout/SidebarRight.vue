@@ -1,12 +1,25 @@
+<!-- src/components/layout/SidebarRight.vue -->
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useUIStore } from '../../stores/ui';
-// ИМПОРТИРУЕМ НОВУЮ ФУНКЦИЮ
+import { useSessionStore } from '../../stores/sessions';
 import { getModelCapabilities, getAllowedThinkingLevels } from "../../utils/modelUtils";
-import {useSessionStore} from "../../stores/sessions";
+
+// --- БАЗОВЫЕ КОМПОНЕНТЫ ---
+import BaseButton from '../ui/BaseButton.vue';
+import BaseTextarea from '../ui/BaseTextarea.vue';
+import BaseDropdown from '../ui/BaseDropdown.vue';
+import BaseCheckbox from '../ui/BaseCheckbox.vue';
+import BaseRange from '../ui/BaseRange.vue';
+import BaseSwitch from '../ui/BaseSwitch.vue';
+import BaseBadge from '../ui/BaseBadge.vue';
+import BaseSpinner from '../ui/BaseSpinner.vue';
+
+// --- ИКОНКИ ---
+import { X, Globe, Settings2, Cloud, CheckCircle2, KeyRound, LogOut } from 'lucide-vue-next';
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -14,233 +27,159 @@ const config = useConfigStore();
 const ui = useUIStore();
 const sessionStore = useSessionStore();
 
-// --- ИСПОЛЬЗУЕМ ВЫНЕСЕННУЮ ЛОГИКУ ---
-const availableThinkingLevels = computed(() => {
-  return getAllowedThinkingLevels(config.selectedModelId);
-});
+const availableThinkingLevels = computed(() => getAllowedThinkingLevels(config.selectedModelId));
 
-// АВТО-СБРОС: Если выбранный уровень недоступен для текущей модели -> сбрасываем на High
 watch(() => config.selectedModelId, () => {
   const validValues = availableThinkingLevels.value.map(l => l.value);
-  // @ts-ignore
-  if (!validValues.includes(config.thinkingLevel)) {
-    config.thinkingLevel = 'high';
-  }
+  if (!validValues.includes(config.thinkingLevel)) config.thinkingLevel = 'high';
 });
-// -------------------------------------
-
-const isLevelMenuOpen = ref(false);
-const levelMenuRef = ref<HTMLElement | null>(null);
-
-const toggleLevelMenu = () => {
-  isLevelMenuOpen.value = !isLevelMenuOpen.value;
-};
-
-const selectLevel = (val: string) => {
-  config.thinkingLevel = val as any;
-  isLevelMenuOpen.value = false;
-};
-
-const handleOutsideClick = (e: MouseEvent) => {
-  if (levelMenuRef.value && !levelMenuRef.value.contains(e.target as Node)) {
-    isLevelMenuOpen.value = false;
-  }
-};
-
-onMounted(() => document.addEventListener('click', handleOutsideClick));
-onUnmounted(() => document.removeEventListener('click', handleOutsideClick));
 
 const modelCaps = computed(() => getModelCapabilities(config.selectedModelId));
+
+const isDynamicBudget = computed({
+  get: () => config.thinkingBudget === -1,
+  set: (val: boolean) => { if (val) config.thinkingBudget = -1; else config.thinkingBudget = 1024; }
+});
+
+const syncModeOptions =[
+  { value: 'auto', label: 'Auto Save', description: 'Automatically syncs to Drive' },
+  { value: 'manual', label: 'Manual', description: 'Save manually via floppy icon' }
+];
 
 function goToCookies() {
   router.push({ name: 'cookies' });
 }
-
-// Вспомогательная логика для слайдера бюджета (Gemini 2.5)
-const isDynamicBudget = computed({
-  get: () => config.thinkingBudget === -1,
-  set: (val) => { if (val) config.thinkingBudget = -1; else config.thinkingBudget = 1024; }
-});
 </script>
 
 <template>
   <aside class="sidebar-right">
-    <!-- Верхняя часть -->
+    <!-- Шапка -->
     <div class="sidebar-header-row">
       <div class="panel-header">Configuration</div>
-      <button class="mobile-close-btn" @click="ui.toggleRight">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <line x1="18" y1="6" x2="6" y2="18"></line>
-          <line x1="6" y1="6" x2="18" y2="18"></line>
-        </svg>
-      </button>
+      <BaseButton variant="ghost" size="icon" class="mobile-close-btn" @click="ui.toggleRight">
+        <X :size="20" />
+      </BaseButton>
     </div>
 
     <!-- 1. System Prompt -->
-    <div class="settings-group">
-      <label>System Instructions</label>
-      <textarea
-          v-model="config.systemPrompt"
-          class="system-input"
-          placeholder="e.g. You are a helpful assistant..."
-          rows="5"
-      ></textarea>
-      <p class="field-hint">Defines how the model should behave.</p>
-    </div>
+    <BaseTextarea
+        v-model="config.systemPrompt"
+        label="System Instructions"
+        placeholder="e.g. You are a helpful assistant..."
+        hint="Defines how the model should behave."
+        :rows="5"
+        auto-resize
+    />
 
-    <!-- 2. Thinking settings -->
+    <!-- 2. Reasoning (Thinking Process) -->
     <div class="settings-group" v-if="modelCaps.supportsThinking">
-      <label>Reasoning (Thinking Process)</label>
+      <label class="group-label">Reasoning (Thinking Process)</label>
+      <div class="card-box">
 
-      <div class="tool-card reasoning-card">
-
-        <!-- UI для моделей v3+ (Levels) -->
-        <div v-if="modelCaps.thinkingType === 'level'" class="reasoning-controls">
-          <p class="tool-desc mb-2">
-            Controls depth of thought for <b>{{ config.selectedModelId.split('/').pop() }}</b>.
-          </p>
-
-          <div class="custom-dropdown" ref="levelMenuRef">
-            <button class="dropdown-trigger" :class="{'is-active': isLevelMenuOpen}" @click="toggleLevelMenu">
-              <span>
-                {{ availableThinkingLevels.find(l => l.value === config.thinkingLevel)?.label || 'High (Default)' }}
-              </span>
-              <svg class="chevron" :class="{'is-rotated': isLevelMenuOpen}" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="6 9 12 15 18 9"></polyline>
-              </svg>
-            </button>
-
-            <Transition name="dropdown-fade">
-              <div v-if="isLevelMenuOpen" class="dropdown-list">
-                <button
-                    v-for="lvl in availableThinkingLevels"
-                    :key="lvl.value"
-                    class="dropdown-item"
-                    :class="{ 'is-selected': config.thinkingLevel === lvl.value }"
-                    @click="selectLevel(lvl.value)"
-                >
-                  {{ lvl.label }}
-                </button>
-              </div>
-            </Transition>
-          </div>
+        <!-- Модели v3+ (Levels) -->
+        <div v-if="modelCaps.thinkingType === 'level'">
+          <p class="tool-desc mb-3">Controls depth of thought for <b>{{ config.selectedModelId.split('/').pop() }}</b>.</p>
+          <BaseDropdown
+              v-model="config.thinkingLevel"
+              :options="availableThinkingLevels"
+          />
         </div>
 
-        <!-- UI для моделей v2.5 (Budget) -->
-        <div v-else-if="modelCaps.thinkingType === 'budget'" class="reasoning-controls">
-          <p class="tool-desc mb-2">Token budget for internal reasoning.</p>
-          <label class="checkbox-label mb-2">
-            <input type="checkbox" v-model="isDynamicBudget" class="custom-checkbox">
-            Dynamic (Auto budget)
-          </label>
-          <div class="range-wrapper" :class="{ 'is-disabled': isDynamicBudget }">
-            <input
-                type="range"
-                min="0"
-                max="24576"
-                step="512"
-                v-model.number="config.thinkingBudget"
-                :disabled="isDynamicBudget"
-            >
-            <div class="range-labels">
-              <span>0 (Off)</span>
-              <span>{{ isDynamicBudget ? 'Auto' : config.thinkingBudget + ' tkns' }}</span>
-              <span>Max</span>
-            </div>
+        <!-- Модели v2.5 (Budget) -->
+        <div v-else-if="modelCaps.thinkingType === 'budget'">
+          <p class="tool-desc mb-3">Token budget for internal reasoning.</p>
+          <BaseCheckbox v-model="isDynamicBudget" label="Dynamic (Auto budget)" class="mb-2" />
+
+          <BaseRange
+              v-model="config.thinkingBudget"
+              :min="0" :max="24576" :step="512"
+              :disabled="isDynamicBudget"
+          />
+
+          <div class="range-labels">
+            <span>0 (Off)</span>
+            <span>{{ isDynamicBudget ? 'Auto' : config.thinkingBudget + ' tkns' }}</span>
+            <span>Max</span>
           </div>
         </div>
 
       </div>
     </div>
 
-    <!-- Остальной код -->
+    <!-- 3. Tools -->
     <div class="settings-group">
-      <label>Tools</label>
-      <div class="tool-card">
+      <label class="group-label">Tools</label>
+      <div class="card-box row-between">
         <div class="tool-info">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="tool-icon">
-            <circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>
-          </svg>
+          <Globe class="tool-icon" :size="18" />
           <div class="tool-text">
             <span class="tool-title">Google Search Grounding</span>
             <span class="tool-desc">Allow AI to search the web</span>
           </div>
         </div>
-        <label class="switch">
-          <input type="checkbox" v-model="config.useGoogleSearch">
-          <span class="slider"></span>
-        </label>
+        <BaseSwitch v-model="config.useGoogleSearch" size="md" />
       </div>
     </div>
 
+    <!-- 4. Proxies -->
     <div class="settings-group">
-      <label>Proxy Settings</label>
-      <button class="nav-btn" @click="goToCookies">
-        <span class="btn-text">Manage Cookie Accounts</span>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M9 18l6-6-6-6"/>
-        </svg>
-      </button>
+      <label class="group-label">Proxy Settings</label>
+      <BaseButton variant="secondary" size="md" @click="goToCookies" style="justify-content: space-between; width: 100%;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <Settings2 :size="16" />
+          Manage Cookie Accounts
+        </div>
+      </BaseButton>
     </div>
 
+    <!-- 5. Cloud Sync -->
     <div class="settings-group">
-      <label>Cloud Sync & Share</label>
-      <div class="env-card" style="padding: 12px;">
-        <div v-if="!auth.googleToken" style="display: flex; flex-direction: column; gap: 8px;">
-          <p class="tool-desc" style="margin: 0;">Connect Google Drive to backup chats and create shareable links.</p>
-          <button class="nav-btn" @click="auth.loginWithGoogle()" :disabled="auth.isGoogleSyncing" style="justify-content: center; background: var(--accent-color); color: #fff; border: none;">
-            <span v-if="auth.isGoogleSyncing">Connecting...</span>
-            <span v-else style="display: flex; align-items: center; gap: 8px;">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.54 20.28L12 3.66a2 2 0 0 0-3.46 0L2.5 13.9c-.83 1.45.22 3.3 1.89 3.3h15.11c1.67 0 2.72-1.85 1.89-3.3v0z"/><path d="M12 10v4"/><path d="M12 18h.01"/></svg>
-              Connect Google Drive
-            </span>
-          </button>
-        </div>
+      <label class="group-label">Cloud Sync & Share</label>
+      <div class="card-box">
 
-        <div v-else style="display: flex; flex-direction: column; gap: 8px;">
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <span v-if="sessionStore.isCloudSyncing" style="font-size: 0.85rem; color: var(--accent-color); font-weight: bold; display: flex; align-items: center; gap: 6px;">
-              <svg class="spinner-mini" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+        <!-- Not Connected -->
+        <template v-if="!auth.googleToken">
+          <p class="tool-desc mb-3">Connect Google Drive to backup chats and create shareable links.</p>
+          <BaseButton variant="primary" :loading="auth.isGoogleSyncing" @click="auth.loginWithGoogle()" style="width: 100%;">
+            <Cloud :size="16" v-if="!auth.isGoogleSyncing" />
+            Connect Google Drive
+          </BaseButton>
+        </template>
+
+        <!-- Connected -->
+        <template v-else>
+          <div class="row-between mb-2">
+            <BaseBadge v-if="sessionStore.isCloudSyncing" variant="accent" size="sm">
+              <template #icon><BaseSpinner size="sm" /></template>
               Syncing chats...
-            </span>
-            <span v-else style="font-size: 0.85rem; color: #4caf50; font-weight: bold; display: flex; align-items: center; gap: 6px;">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            </BaseBadge>
+            <BaseBadge v-else variant="success" size="sm">
+              <template #icon><CheckCircle2 :size="14" /></template>
               Drive Connected
-            </span>
+            </BaseBadge>
 
-            <button @click="auth.logoutGoogle()" style="background: transparent; border: none; color: #ff6b6b; cursor: pointer; font-size: 0.75rem;">Disconnect</button>
+            <BaseButton variant="ghost" size="sm" @click="auth.logoutGoogle()" style="color: #ff6b6b;">Disconnect</BaseButton>
           </div>
 
-          <p class="tool-desc" style="margin: 0; font-size: 0.7rem;">
-            Signed in as: <strong style="color: #aaa;">{{ auth.googleEmail || 'Loading...' }}</strong>
-          </p>
+          <p class="tool-desc mb-3">Signed in as: <strong>{{ auth.googleEmail || 'Loading...' }}</strong></p>
 
-          <!-- ВЫБОР РЕЖИМА СИНХРОНИЗАЦИИ -->
-          <div style="margin-top: 8px; border-top: 1px solid #333; padding-top: 12px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-              <span class="tool-title" style="font-size: 0.8rem; color: #ccc;">Default Sync Mode</span>
-              <select v-model="config.cloudSyncMode" class="styled-select" style="width: auto; padding: 4px 28px 4px 10px; font-size: 0.75rem;">
-                <option value="auto">Auto Save</option>
-                <option value="manual">Manual</option>
-              </select>
-            </div>
-            <p class="tool-desc" style="margin: 0; font-size: 0.7rem;">
-              {{ config.cloudSyncMode === 'auto' ? 'New chats automatically sync to Drive.' : 'Use the floppy icon in chat to save manually.' }}
-            </p>
+          <div style="border-top: 1px solid #333; padding-top: 12px;">
+            <label class="group-label" style="font-size: 0.75rem; margin-bottom: 8px;">Default Sync Mode</label>
+            <BaseDropdown v-model="config.cloudSyncMode" :options="syncModeOptions" />
           </div>
-
-        </div>
+        </template>
       </div>
     </div>
 
-    <div class="settings-group bottom-group">
-      <label>Environment</label>
-      <div class="env-card">
+    <!-- 6. Environment -->
+    <div class="settings-group mt-auto">
+      <label class="group-label">Environment</label>
+      <div class="card-box p-0">
         <div class="env-row">
           <span class="label">API Status</span>
-          <span class="status-badge" :class="{ active: auth.apiKey }">
-               {{ auth.apiKey ? 'Authorized' : 'Missing' }}
-          </span>
+          <BaseBadge :variant="auth.apiKey ? 'success' : 'error'" size="sm">
+            {{ auth.apiKey ? 'Authorized' : 'Missing' }}
+          </BaseBadge>
         </div>
         <div class="env-row">
           <span class="label">Provider</span>
@@ -248,17 +187,13 @@ const isDynamicBudget = computed({
         </div>
         <div class="env-row">
           <span class="label">Endpoint</span>
-          <span class="url-text" :title="auth.baseUrl">
-            {{ auth.baseUrl.replace('https://', '') }}
-          </span>
+          <span class="url-text" :title="auth.baseUrl">{{ auth.baseUrl.replace('https://', '') }}</span>
         </div>
-        <div class="env-row logout-row" v-if="auth.apiKey">
-          <button class="reset-btn" @click="auth.logout">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10"/>
-            </svg>
-            Reset API Credentials
-          </button>
+
+        <div class="env-row justify-center" v-if="auth.apiKey" style="border-bottom: none; padding-top: 12px;">
+          <BaseButton variant="danger" size="sm" @click="auth.logout">
+            <LogOut :size="14" /> Reset API Credentials
+          </BaseButton>
         </div>
       </div>
     </div>
@@ -266,18 +201,6 @@ const isDynamicBudget = computed({
 </template>
 
 <style scoped lang="scss">
-@keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-.sidebar-header-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 4px;
-}
-
 .sidebar-right {
   width: 100%;
   height: 100%;
@@ -288,7 +211,13 @@ const isDynamicBudget = computed({
   flex-direction: column;
   gap: 28px;
   overflow-y: auto;
-  flex-shrink: 0;
+}
+
+.sidebar-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
 }
 
 .panel-header {
@@ -301,420 +230,40 @@ const isDynamicBudget = computed({
 
 .mobile-close-btn {
   display: none;
-  background: transparent;
-  border: none;
-  color: #888;
-  cursor: pointer;
-  padding: 4px;
-
-  @media (max-width: 768px) {
-    display: block;
-  }
+  @media (max-width: 768px) { display: flex; }
 }
 
 .settings-group {
   display: flex;
   flex-direction: column;
-
-  label {
-    font-size: 0.8rem;
-    color: #888;
-    font-weight: 600;
-    margin-bottom: 8px;
-  }
 }
 
-/* --- ВЫПАДАЮЩИЙ СПИСОК --- */
-.custom-dropdown {
-  position: relative;
-  width: 100%;
-}
-
-.dropdown-trigger {
-  width: 100%;
-  background: #252525;
-  border: 1px solid #333;
-  color: #ddd;
-  padding: 10px 14px;
-  border-radius: 10px;
-  font-size: 0.85rem;
-  text-align: left;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  cursor: pointer;
-  transition: all 0.2s ease;
-
-  &:hover {
-    background: #2a2a2a;
-    border-color: #555;
-  }
-
-  &.is-active {
-    background: #1a1a1a;
-    border-color: var(--accent-color);
-    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15);
-  }
-}
-
-.chevron {
-  transition: transform 0.3s ease;
+.group-label {
+  font-size: 0.8rem;
   color: #888;
-
-  &.is-rotated {
-    transform: rotate(180deg);
-  }
-}
-
-.dropdown-list {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  background: #1e1e1e;
-  border: 1px solid #333;
-  border-radius: 10px;
-  box-shadow: 0 10px 25px rgba(0,0,0,0.5);
-  z-index: 100;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  padding: 4px;
-}
-
-.dropdown-item {
-  background: transparent;
-  border: none;
-  color: #ccc;
-  padding: 10px 12px;
-  text-align: left;
-  font-size: 0.85rem;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  margin-bottom: 2px;
-
-  &:last-child {
-    margin-bottom: 0;
-  }
-
-  &:hover {
-    background: #2a2a2a;
-    color: #fff;
-  }
-
-  &.is-selected {
-    background: rgba(var(--accent-rgb), 0.15);
-    color: var(--accent-color);
-    font-weight: 500;
-  }
-}
-
-/* Анимация списка */
-.dropdown-fade-enter-active,
-.dropdown-fade-leave-active {
-  transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
-}
-.dropdown-fade-enter-from,
-.dropdown-fade-leave-to {
-  opacity: 0;
-  transform: translateY(-10px);
-}
-
-/* --- ВВОД СИСТЕМНОГО ПРОМПТА --- */
-.system-input {
-  background: #252525;
-  border: 1px solid #333;
-  border-radius: 10px;
-  color: #ddd;
-  padding: 12px;
-  font-size: 0.85rem;
-  resize: vertical;
-  min-height: 80px;
-  font-family: inherit;
-  line-height: 1.5;
-  outline: none;
-  transition: border-color 0.2s;
-
-  &:focus {
-    border-color: var(--accent-color);
-    background: #1a1a1a;
-    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
-  }
-}
-
-.field-hint {
-  font-size: 0.7rem;
-  color: #555;
-  margin: 6px 0 0 0;
-}
-
-/* --- БЛОК МЫШЛЕНИЯ (Reasoning) --- */
-.reasoning-card {
-  flex-direction: column;
-  align-items: flex-start !important;
-  gap: 12px;
-}
-
-.reasoning-controls {
-  width: 100%;
-}
-
-.mb-2 {
+  font-weight: 600;
   margin-bottom: 8px;
 }
 
-.styled-select {
-  width: 100%;
-  background-color: #252525;
-  border: 1px solid #333;
-  color: #ddd;
-  padding: 10px 14px;
-  border-radius: 10px;
-  font-size: 0.85rem;
-  font-family: inherit;
-  outline: none;
-  cursor: pointer;
-  appearance: none;
-  background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23aaaaaa%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C%2Fpolyline%3E%3C%2Fsvg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  background-size: 16px;
-  transition: all 0.2s ease;
-
-  &:focus {
-    border-color: var(--accent-color);
-    background-color: #1a1a1a;
-    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15);
-  }
-
-  &:hover {
-    border-color: #555;
-    background-color: #2a2a2a;
-  }
-
-  option {
-    background-color: #1e1e1e;
-    color: #ececec;
-    padding: 8px;
-  }
-}
-
-.checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.85rem !important;
-  color: #ccc !important;
-  cursor: pointer;
-  text-transform: none !important;
-}
-
-.custom-checkbox {
-  accent-color: var(--accent-color);
-  width: 16px;
-  height: 16px;
-}
-
-/* --- ПОЛЗУНОК RANGE --- */
-.range-wrapper {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  opacity: 1;
-  transition: opacity 0.2s;
-  width: 100%;
-
-  &.is-disabled {
-    opacity: 0.4;
-    pointer-events: none;
-  }
-
-  input[type=range] {
-    -webkit-appearance: none;
-    width: 100%;
-    background: transparent;
-    margin: 6px 0;
-
-    &:focus {
-      outline: none;
-    }
-
-    // Треки (полосы)
-    &::-webkit-slider-runnable-track,
-    &::-moz-range-track {
-      width: 100%;
-      height: 6px;
-      cursor: pointer;
-      background: #333;
-      border-radius: 4px;
-      transition: background 0.2s ease;
-    }
-
-    // Ползунки (кружочки)
-    &::-webkit-slider-thumb,
-    &::-moz-range-thumb {
-      height: 16px;
-      width: 16px;
-      border-radius: 50%;
-      background: var(--accent-color);
-      cursor: pointer;
-      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
-      transition: transform 0.15s ease, box-shadow 0.15s ease;
-    }
-
-    // Специфика webkit
-    &::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      margin-top: -5px;
-    }
-
-    // Специфика moz
-    &::-moz-range-thumb {
-      border: none;
-    }
-
-    // Состояния ползунков
-    &::-webkit-slider-thumb:hover,
-    &::-moz-range-thumb:hover {
-      transform: scale(1.2);
-      box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.6);
-    }
-
-    &::-webkit-slider-thumb:active,
-    &::-moz-range-thumb:active {
-      transform: scale(1.1);
-      background: #fff;
-    }
-  }
-
-  &:hover input[type=range] {
-    &::-webkit-slider-runnable-track,
-    &::-moz-range-track {
-      background: #444;
-    }
-  }
-}
-
-.range-labels {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.7rem;
-  color: #666;
-  font-family: 'Fira Code', monospace;
-  padding: 0 2px;
-}
-
-/* --- КНОПКИ НАВИГАЦИИ И СРЕДЫ --- */
-.nav-btn {
-  width: 100%;
-  background: #252525;
-  color: #ccc;
-  border: 1px solid #333;
-  padding: 12px;
-  border-radius: 10px;
-  cursor: pointer;
-  font-size: 0.85rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  transition: all 0.2s;
-
-  &:hover {
-    background: #2a2a2a;
-    border-color: #555;
-    color: #fff;
-  }
-}
-
-.env-card {
+/* Общая карточка для блоков настроек */
+.card-box {
   background: #1e1e1e;
-  border-radius: 14px;
-  padding: 16px;
   border: 1px solid #2a2a2a;
+  padding: 16px;
+  border-radius: 12px;
+
+  &.p-0 { padding: 0 16px; }
 }
 
-.env-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.75rem;
-  padding: 10px 0;
-  border-bottom: 1px solid #252525;
-
-  &:last-child {
-    border-bottom: none;
-  }
-
-  .label {
-    color: #555;
-  }
-}
-
-.val-text {
-  color: #aaa;
-}
-
-.status-badge {
-  color: #ff6b6b;
-  font-weight: 700;
-
-  &.active {
-    color: #4caf50;
-  }
-}
-
-.url-text {
-  color: #444;
-  max-width: 130px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.logout-row {
-  padding-top: 14px;
-  justify-content: center;
-}
-
-.reset-btn {
-  background: transparent;
-  border: 1px solid #333;
-  color: #666;
-  font-size: 0.75rem;
-  padding: 8px 16px;
-  border-radius: 8px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  transition: all 0.2s;
-
-  &:hover {
-    border-color: rgba(255, 107, 107, 0.3);
-    color: #ff6b6b;
-    background: rgba(255, 107, 107, 0.1);
-  }
-}
-
-.bottom-group {
-  margin-top: auto;
-}
-
-/* --- ИНСТРУМЕНТЫ (Tools) --- */
-.tool-card {
+.row-between {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #252525;
-  border: 1px solid #333;
-  padding: 12px;
-  border-radius: 10px;
-  transition: border-color 0.2s;
-
-  &:hover {
-    border-color: #555;
-  }
 }
+
+.mb-2 { margin-bottom: 8px; }
+.mb-3 { margin-bottom: 12px; }
+.mt-auto { margin-top: auto; }
 
 .tool-info {
   display: flex;
@@ -722,76 +271,30 @@ const isDynamicBudget = computed({
   gap: 12px;
 }
 
-.tool-icon {
-  color: var(--accent-color);
-  flex-shrink: 0;
-}
+.tool-icon { color: var(--accent-color); flex-shrink: 0; }
+.tool-text { display: flex; flex-direction: column; }
+.tool-title { font-size: 0.85rem; color: #fff; font-weight: 500; }
+.tool-desc { font-size: 0.7rem; color: #888; margin: 0; }
 
-.tool-text {
+.range-labels {
   display: flex;
-  flex-direction: column;
-}
-
-.tool-title {
-  font-size: 0.85rem;
-  color: #fff;
-  font-weight: 500;
-}
-
-.tool-desc {
+  justify-content: space-between;
   font-size: 0.7rem;
-  color: #888;
+  color: #666;
+  font-family: 'Fira Code', monospace;
 }
 
-/* --- ПЕРЕКЛЮЧАТЕЛЬ (Switch / Toggle) --- */
-.switch {
-  position: relative;
-  display: inline-block;
-  width: 36px;
-  height: 20px;
-  flex-shrink: 0;
+.env-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid #252525;
+  font-size: 0.75rem;
 
-  input {
-    opacity: 0;
-    width: 0;
-    height: 0;
-
-    &:checked + .slider {
-      background-color: var(--accent-color);
-
-      &:before {
-        transform: translateX(16px);
-      }
-    }
-  }
-}
-
-.slider {
-  position: absolute;
-  cursor: pointer;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: #444;
-  transition: 0.3s;
-  border-radius: 20px;
-
-  &:before {
-    position: absolute;
-    content: "";
-    height: 14px;
-    width: 14px;
-    left: 3px;
-    bottom: 3px;
-    background-color: white;
-    transition: 0.3s;
-    border-radius: 50%;
-  }
-}
-
-.spinner-mini {
-  animation: spin 1s linear infinite;
-  transform-origin: center;
+  &.justify-center { justify-content: center; }
+  .label { color: #555; }
+  .val-text { color: #aaa; }
+  .url-text { color: #444; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 </style>

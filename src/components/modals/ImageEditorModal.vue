@@ -1,6 +1,12 @@
+<!-- src/components/modals/ImageEditorModal.vue -->
 <script setup lang="ts">
-import { ref, watch, nextTick, onUnmounted } from 'vue';
+import { ref, watch, nextTick } from 'vue';
 import type { Attachment } from '../../types/chat';
+
+// --- БАЗОВЫЕ КОМПОНЕНТЫ И ИКОНКИ ---
+import BaseModal from '../ui/BaseModal.vue';
+import BaseButton from '../ui/BaseButton.vue';
+import { Brush, Crop, Undo2, X } from 'lucide-vue-next';
 
 const props = defineProps<{
   isOpen: boolean;
@@ -53,15 +59,6 @@ const initCanvas = () => {
   img.src = `data:${props.file.mimeType};base64,${props.file.content}`;
 };
 
-// --- ОБРАБОТЧИК КЛАВИШИ ESCAPE ---
-const handleKeydown = (e: KeyboardEvent) => {
-  if (e.key === 'Escape' && props.isOpen) {
-    e.preventDefault();
-    e.stopPropagation(); // Блокируем передачу события в App.vue
-    emit('close');
-  }
-};
-
 watch(() => props.isOpen, async (open) => {
   if (open) {
     history.value =[];
@@ -69,18 +66,9 @@ watch(() => props.isOpen, async (open) => {
     cropStart.value = { x: 0, y: 0 };
     cropEnd.value = { x: 0, y: 0 };
 
-    // Подписываемся на события клавиатуры с перехватом
-    window.addEventListener('keydown', handleKeydown, { capture: true });
-
     await nextTick();
     initCanvas();
-  } else {
-    window.removeEventListener('keydown', handleKeydown, { capture: true });
   }
-});
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeydown, { capture: true });
 });
 
 // --- ВСПОМОГАТЕЛЬНАЯ ФУНКЦИЯ ДЛЯ КООРДИНАТ ---
@@ -213,278 +201,180 @@ const handleSave = () => {
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="fade">
-      <div v-if="isOpen" class="modal-overlay" @click.self="$emit('close')">
-        <div class="editor-content">
+  <BaseModal :is-open="isOpen" max-width="1000px" @close="$emit('close')">
 
-          <!-- ШАПКА / ИНСТРУМЕНТЫ -->
-          <header class="editor-header">
-            <div class="tools-left">
-              <button class="tool-btn" :class="{ active: mode === 'draw' }" @click="mode = 'draw'; clearCrop()">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>
-                Draw
-              </button>
-              <button class="tool-btn" :class="{ active: mode === 'crop' }" @click="mode = 'crop'">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"/><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"/></svg>
-                Crop
-              </button>
+    <!-- КАСТОМНАЯ ШАПКА (Инструменты) -->
+    <template #header>
+      <div class="tools-left">
+        <BaseButton
+            :variant="mode === 'draw' ? 'secondary' : 'ghost'"
+            size="sm"
+            @click="mode = 'draw'; clearCrop()"
+        >
+          <Brush :size="16" /> Draw
+        </BaseButton>
+        <BaseButton
+            :variant="mode === 'crop' ? 'secondary' : 'ghost'"
+            size="sm"
+            @click="mode = 'crop'"
+        >
+          <Crop :size="16" /> Crop
+        </BaseButton>
 
-              <div class="divider"></div>
+        <div class="divider"></div>
 
-              <!-- Цвета (Только для кисти) -->
-              <div v-if="mode === 'draw'" class="color-picker">
-                <button
-                    v-for="c in colors" :key="c"
-                    class="color-dot"
-                    :class="{ active: color === c }"
-                    :style="{ backgroundColor: c }"
-                    @click="color = c"
-                ></button>
-              </div>
+        <!-- Цвета (Только для кисти) -->
+        <div v-if="mode === 'draw'" class="color-picker">
+          <button
+              v-for="c in colors" :key="c"
+              class="color-dot"
+              :class="{ active: color === c }"
+              :style="{ backgroundColor: c }"
+              @click="color = c"
+          ></button>
+        </div>
 
-              <!-- Кнопки обрезки (Только при выделении) -->
-              <div v-if="mode === 'crop' && cropStart.x !== cropEnd.x" class="crop-actions">
-                <button class="btn-apply-crop" @click="applyCrop">Apply</button>
-                <button class="btn-cancel-crop" @click="clearCrop">Cancel</button>
-              </div>
-            </div>
-
-            <div class="tools-right">
-              <button class="tool-btn" @click="undo" :disabled="history.length <= 1" title="Undo">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3l-3 2.7"/></svg>
-              </button>
-              <button class="save-btn" @click="handleSave">Save</button>
-              <button class="close-btn" @click="$emit('close')">✕</button>
-            </div>
-          </header>
-
-          <!-- РАБОЧАЯ ОБЛАСТЬ -->
-          <div class="canvas-container" ref="containerRef">
-            <div class="canvas-wrapper">
-              <canvas
-                  ref="canvasRef"
-                  class="main-canvas"
-                  :class="{ 'crosshair': mode === 'crop' }"
-                  @mousedown="startAction"
-                  @mousemove="moveAction"
-                  @mouseup="endAction"
-                  @mouseleave="endAction"
-                  @touchstart="startAction"
-                  @touchmove="moveAction"
-                  @touchend="endAction"
-              ></canvas>
-
-              <!-- ВИЗУАЛЬНАЯ РАМКА ОБРЕЗКИ -->
-              <div
-                  v-if="mode === 'crop' && cropStart.x !== cropEnd.x"
-                  class="crop-overlay"
-                  :style="{
-                  left: `${Math.min(cropStart.x, cropEnd.x) / canvasRef!.width * 100}%`,
-                  top: `${Math.min(cropStart.y, cropEnd.y) / canvasRef!.height * 100}%`,
-                  width: `${Math.abs(cropEnd.x - cropStart.x) / canvasRef!.width * 100}%`,
-                  height: `${Math.abs(cropEnd.y - cropStart.y) / canvasRef!.height * 100}%`
-                }"
-              ></div>
-            </div>
-          </div>
-
+        <!-- Кнопки обрезки (Только при выделении) -->
+        <div v-if="mode === 'crop' && cropStart.x !== cropEnd.x" class="crop-actions">
+          <BaseButton variant="primary" size="sm" @click="applyCrop">Apply</BaseButton>
+          <BaseButton variant="secondary" size="sm" @click="clearCrop">Cancel</BaseButton>
         </div>
       </div>
-    </Transition>
-  </Teleport>
+
+      <div class="tools-right">
+        <BaseButton variant="ghost" size="icon" @click="undo" :disabled="history.length <= 1" title="Undo">
+          <Undo2 :size="18" />
+        </BaseButton>
+        <BaseButton variant="primary" size="sm" @click="handleSave">Save</BaseButton>
+        <BaseButton variant="ghost" size="icon" @click="$emit('close')" title="Close">
+          <X :size="18" />
+        </BaseButton>
+      </div>
+    </template>
+
+    <!-- РАБОЧАЯ ОБЛАСТЬ (Canvas) -->
+    <template #default>
+      <div class="canvas-container" ref="containerRef">
+        <div class="canvas-wrapper">
+          <canvas
+              ref="canvasRef"
+              class="main-canvas"
+              :class="{ 'crosshair': mode === 'crop' }"
+              @mousedown="startAction"
+              @mousemove="moveAction"
+              @mouseup="endAction"
+              @mouseleave="endAction"
+              @touchstart="startAction"
+              @touchmove="moveAction"
+              @touchend="endAction"
+          ></canvas>
+
+          <!-- ВИЗУАЛЬНАЯ РАМКА ОБРЕЗКИ -->
+          <div
+              v-if="mode === 'crop' && cropStart.x !== cropEnd.x"
+              class="crop-overlay"
+              :style="{
+              left: `${Math.min(cropStart.x, cropEnd.x) / canvasRef!.width * 100}%`,
+              top: `${Math.min(cropStart.y, cropEnd.y) / canvasRef!.height * 100}%`,
+              width: `${Math.abs(cropEnd.x - cropStart.x) / canvasRef!.width * 100}%`,
+              height: `${Math.abs(cropEnd.y - cropStart.y) / canvasRef!.height * 100}%`
+            }"
+          ></div>
+        </div>
+      </div>
+    </template>
+
+  </BaseModal>
 </template>
 
 <style scoped lang="scss">
-/* --- АНИМАЦИИ --- */
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.2s;
+/* --- ПЕРЕОПРЕДЕЛЕНИЕ СТИЛЕЙ БАЗОВОЙ МОДАЛКИ (Full-bleed дизайн) --- */
+:deep(.modal-content) {
+  height: 85vh; /* Заставляем модалку растянуться почти на весь экран */
 }
 
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-
-/* --- ОБЩИЕ СТИЛИ --- */
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.9);
-  backdrop-filter: blur(5px);
-  z-index: 100000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.editor-content {
-  background: #1e1e1e;
-  width: 100%;
-  max-width: 1000px;
-  height: 85vh;
-  border-radius: 16px;
+:deep(.modal-body) {
+  padding: 0 !important; /* Убираем отступы, чтобы холст заполнил всё тело */
+  flex: 1;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
 
-  /* --- ШАПКА / ИНСТРУМЕНТЫ --- */
-  .editor-header {
-    background: #252525;
-    padding: 12px 20px;
-    border-bottom: 1px solid #333;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+/* --- ПАНЕЛЬ ИНСТРУМЕНТОВ В ШАПКЕ --- */
+.tools-left,
+.tools-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
 
-    .tools-left,
-    .tools-right {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
+.divider {
+  width: 1px;
+  height: 20px;
+  background: #444;
+  margin: 0 4px;
+}
 
-    .tool-btn {
-      background: transparent;
-      border: 1px solid transparent;
-      color: #aaa;
-      padding: 6px 12px;
-      border-radius: 8px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.85rem;
-      transition: all 0.2s;
+.color-picker {
+  display: flex;
+  gap: 8px;
 
-      &:hover:not(:disabled) {
-        background: #333;
-        color: #fff;
-      }
+  .color-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: transform 0.2s;
 
-      &.active {
-        background: rgba(var(--accent-rgb), 0.15);
-        color: var(--accent-color);
-        border-color: rgba(var(--accent-rgb), 0.3);
-      }
-
-      &:disabled {
-        opacity: 0.4;
-        cursor: not-allowed;
-      }
-    }
-
-    .divider {
-      width: 1px;
-      height: 20px;
-      background: #444;
-      margin: 0 8px;
-    }
-
-    .color-picker {
-      display: flex;
-      gap: 8px;
-
-      .color-dot {
-        width: 20px;
-        height: 20px;
-        border-radius: 50%;
-        border: 2px solid transparent;
-        cursor: pointer;
-        transition: transform 0.2s;
-
-        &.active {
-          transform: scale(1.2);
-          border-color: #fff;
-          box-shadow: 0 0 5px rgba(255, 255, 255, 0.5);
-        }
-      }
-    }
-
-    .crop-actions {
-      display: flex;
-      gap: 8px;
-
-      .btn-apply-crop {
-        background: #34c759;
-        color: #fff;
-        border: none;
-        padding: 4px 12px;
-        border-radius: 6px;
-        cursor: pointer;
-        font-size: 0.8rem;
-        font-weight: bold;
-      }
-
-      .btn-cancel-crop {
-        background: #444;
-        color: #fff;
-        border: none;
-        padding: 4px 12px;
-        border-radius: 6px;
-        cursor: pointer;
-        font-size: 0.8rem;
-      }
-    }
-
-    .save-btn {
-      background: var(--accent-color);
-      color: #fff;
-      border: none;
-      padding: 6px 16px;
-      border-radius: 8px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .close-btn {
-      background: transparent;
-      border: none;
-      color: #888;
-      font-size: 1.2rem;
-      cursor: pointer;
-
-      &:hover {
-        color: #fff;
-      }
+    &.active {
+      transform: scale(1.2);
+      border-color: #fff;
+      box-shadow: 0 0 5px rgba(255, 255, 255, 0.5);
     }
   }
+}
 
-  /* --- РАБОЧАЯ ОБЛАСТЬ --- */
-  .canvas-container {
-    flex: 1;
-    background: #111;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    padding: 20px;
+.crop-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* --- РАБОЧАЯ ОБЛАСТЬ --- */
+.canvas-container {
+  flex: 1;
+  background: #111;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 20px;
+  position: relative;
+
+  .canvas-wrapper {
     position: relative;
+    max-width: 100%;
+    max-height: 100%;
+    box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
 
-    .canvas-wrapper {
-      position: relative;
+    .main-canvas {
+      display: block;
       max-width: 100%;
-      max-height: 100%;
-      box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+      max-height: 75vh;
+      touch-action: none;
 
-      .main-canvas {
-        display: block;
-        max-width: 100%;
-        max-height: 80vh;
-        touch-action: none;
+      &.crosshair {
         cursor: crosshair;
       }
+    }
 
-      .crop-overlay {
-        position: absolute;
-        border: 2px dashed #fff;
-        background: rgba(255, 255, 255, 0.1);
-        box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6);
-        pointer-events: none;
-      }
+    .crop-overlay {
+      position: absolute;
+      border: 2px dashed #fff;
+      background: rgba(255, 255, 255, 0.1);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6);
+      pointer-events: none;
     }
   }
 }

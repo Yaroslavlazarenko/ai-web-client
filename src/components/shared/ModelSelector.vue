@@ -57,18 +57,14 @@ onUnmounted(() => {
     >
       <div class="current-info">
         <template v-if="isLoading">
-          <div class="spinner-small"></div>
+          <BaseSpinner size="sm" color="var(--accent-color)" />
           <span>Loading models...</span>
         </template>
 
         <template v-else-if="selectedModelData">
           <span class="model-type-icon">
-            <svg v-if="selectedModelData.name.includes('pro')" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
-            </svg>
-            <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
-            </svg>
+            <Sparkles v-if="selectedModelData.name.includes('pro')" :size="14" />
+            <Zap v-else :size="14" />
           </span>
           <span class="model-label">{{ selectedModelData.displayName }}</span>
         </template>
@@ -79,9 +75,7 @@ onUnmounted(() => {
       </div>
 
       <span class="chevron" :class="{ 'is-rotated': isOpen }">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
-          <path d="M6 9l6 6 6-6"/>
-        </svg>
+        <ChevronDown :size="14" />
       </span>
     </button>
 
@@ -92,16 +86,16 @@ onUnmounted(() => {
         <!-- НОВАЯ ШАПКА МЕНЮ С КНОПКОЙ ОБНОВЛЕНИЯ -->
         <div class="dropdown-header">
           <span class="models-count">{{ models.length }} models available</span>
-          <button
-              class="refresh-btn"
+          <BaseButton
+              variant="ghost"
+              size="icon"
               @click.stop="emit('refresh')"
               :disabled="isLoading"
               title="Refresh models list"
+              class="refresh-btn"
           >
-            <svg :class="{ 'spinning': isLoading }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
-            </svg>
-          </button>
+            <RefreshCw :size="14" :class="{ 'spinning': isLoading }" />
+          </BaseButton>
         </div>
 
         <div class="menu-scroll-area">
@@ -115,7 +109,7 @@ onUnmounted(() => {
             <div class="option-content">
               <div class="option-main">
                 <span class="option-name">{{ model.displayName }}</span>
-                <span v-if="model.name === modelValue" class="check-icon">✓</span>
+                <Check v-if="model.name === modelValue" class="check-icon" :size="14" />
               </div>
               <div class="option-id">{{ model.name.replace('models/', '') }}</div>
             </div>
@@ -130,6 +124,10 @@ onUnmounted(() => {
 // --- Анимации ---
 @keyframes spin {
   to { transform: rotate(360deg); }
+}
+
+.spinning {
+  animation: spin 1s linear infinite;
 }
 
 // --- Основной контейнер ---
@@ -221,8 +219,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
 
-  /* Меню выравнивается по правому краю, чтобы не вылезти за пределы экрана слева,
-     а его фиксированная ширина гарантирует, что названия моделей не обрежутся */
+  /* Меню выравнивается по правому краю на мобильных, чтобы не вылезти за пределы экрана */
   @media (max-width: 600px) {
     min-width: 250px;
     right: 0;
@@ -252,26 +249,16 @@ onUnmounted(() => {
   }
 }
 
+// Кастомизируем BaseButton для кнопки обновления, чтобы она не ломала шапку
 .refresh-btn {
-  background: transparent;
-  border: none;
-  color: #888;
-  padding: 4px;
-  border-radius: 6px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s;
+  width: 24px !important;
+  height: 24px !important;
+  padding: 0 !important;
+  color: #888 !important;
 
   &:hover:not(:disabled) {
-    background: rgba(var(--accent-rgb), 0.1);
-    color: var(--accent-color);
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+    color: var(--accent-color) !important;
+    background: rgba(var(--accent-rgb), 0.1) !important;
   }
 }
 
@@ -335,22 +322,8 @@ onUnmounted(() => {
 
   .check-icon {
     color: var(--accent-color);
-    font-weight: bold;
+    display: flex;
   }
-}
-
-// --- Утилиты и анимации ---
-.spinning {
-  animation: spin 1s linear infinite;
-}
-
-.spinner-small {
-  width: 14px;
-  height: 14px;
-  border: 2px solid #333;
-  border-top-color: var(--accent-color);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
 }
 
 // --- Vue Transition (slide-fade) ---

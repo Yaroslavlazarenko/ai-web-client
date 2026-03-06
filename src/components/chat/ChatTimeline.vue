@@ -1,6 +1,11 @@
+<!-- src/components/chat/ChatTimeline.vue -->
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useChatStore } from '../../stores/chat';
+
+// --- БАЗОВЫЕ КОМПОНЕНТЫ И ИКОНКИ ---
+import BaseButton from '../ui/BaseButton.vue';
+import { ChevronUp, ChevronDown } from 'lucide-vue-next';
 
 const props = defineProps<{
   activeIndex: number;
@@ -37,35 +42,29 @@ const timelineSegments = computed(() => {
 
 // --- ТАЙМЕР ЗАДЕРЖКИ (INTENT DELAY) ---
 let hoverTimer: ReturnType<typeof setTimeout> | null = null;
-const HOVER_DELAY = 150; // 150 мс нужно подержать мышку, чтобы сработал предпросмотр
+const HOVER_DELAY = 150;
 
 const handleSegmentEnter = (index: number) => {
   if (hoverTimer) clearTimeout(hoverTimer);
-
-  // Запускаем таймер. Если мышка не уйдет через 150мс - показываем
   hoverTimer = setTimeout(() => {
     emit('preview', index);
   }, HOVER_DELAY);
 };
 
 const handleSegmentLeave = () => {
-  // Если мышка ушла с сегмента быстрее, чем сработал таймер — отменяем показ
   if (hoverTimer) clearTimeout(hoverTimer);
 };
 
 const handleSegmentClick = (index: number) => {
-  // При реальном клике отменяем предпросмотр и сразу скроллим насовсем
   if (hoverTimer) clearTimeout(hoverTimer);
   emit('scrollTo', index);
 };
 
-// При наведении на стрелочки сбрасываем предпросмотр
 const handleArrowEnter = () => {
   if (hoverTimer) clearTimeout(hoverTimer);
   emit('previewEnd');
 };
 
-// Когда мышка полностью уходит со шкалы в чат
 const handleTimelineLeave = () => {
   if (hoverTimer) clearTimeout(hoverTimer);
   emit('previewEnd');
@@ -73,14 +72,20 @@ const handleTimelineLeave = () => {
 </script>
 
 <template>
-  <!-- Отслеживаем уход со всего блока -->
   <div class="timeline-wrapper" @mouseleave="handleTimelineLeave">
     <div class="timeline-sidebar">
 
       <!-- Кнопка ВВЕРХ -->
-      <button class="tl-arrow" @click="emit('prev')" @mouseenter="handleArrowEnter" title="Previous user message">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="18 15 12 9 6 15"/></svg>
-      </button>
+      <BaseButton
+          variant="ghost"
+          size="icon"
+          class="tl-arrow"
+          @click="emit('prev')"
+          @mouseenter="handleArrowEnter"
+          title="Previous user message"
+      >
+        <ChevronUp :size="18" />
+      </BaseButton>
 
       <!-- ШКАЛА -->
       <div class="tl-track">
@@ -101,9 +106,17 @@ const handleTimelineLeave = () => {
       </div>
 
       <!-- Кнопка ВНИЗ -->
-      <button class="tl-arrow" @click="emit('next')" @mouseenter="handleArrowEnter" title="Next user message">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="6 9 12 15 18 9"/></svg>
-      </button>
+      <BaseButton
+          variant="ghost"
+          size="icon"
+          class="tl-arrow"
+          @click="emit('next')"
+          @mouseenter="handleArrowEnter"
+          title="Next user message"
+      >
+        <ChevronDown :size="18" />
+      </BaseButton>
+
     </div>
   </div>
 </template>
@@ -132,21 +145,12 @@ const handleTimelineLeave = () => {
 }
 
 .tl-arrow {
-  background: transparent;
-  border: none;
-  color: #555;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 4px;
-  transition: all 0.2s;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   opacity: 0.5;
+  width: 24px !important;
+  height: 24px !important;
+  padding: 0 !important;
 
   &:hover {
-    color: #aaa;
-    background: rgba(255, 255, 255, 0.05);
     opacity: 1;
   }
 }

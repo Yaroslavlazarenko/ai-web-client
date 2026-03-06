@@ -1,8 +1,13 @@
+<!-- src/components/chat/message/MessageEditForm.vue -->
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, nextTick } from 'vue';
 import type { Attachment } from '../../../types/chat';
 import { useAttachmentManager } from '../../../composables/input/useAttachmentManager';
 import ChatAttachmentGrid from '../input/ChatAttachmentGrid.vue';
+
+// --- БАЗОВЫЕ КОМПОНЕНТЫ И ИКОНКИ ---
+import BaseButton from '../../ui/BaseButton.vue';
+import { Paperclip } from 'lucide-vue-next';
 
 const props = defineProps<{
   initialText: string,
@@ -99,7 +104,7 @@ const handleLocalPaste = (e: ClipboardEvent) => {
 
   // Ищем файлы (картинки) в буфере
   const files: File[] = [];
-  for (const item of Array.from(items || [])) {
+  for (const item of Array.from(items ||[])) {
     if (item.kind === 'file') {
       const file = item.getAsFile();
       if (file) files.push(file);
@@ -145,14 +150,14 @@ const handleLocalPaste = (e: ClipboardEvent) => {
           @remove="removeAttachment"
           @view="file => emit('view', file)"
           @expand="id => {
-              const idx = attachments.findIndex(a => a.id === id);
-              if (idx !== -1) {
-                text += (text ? '\n\n' : '') + attachments[idx].content;
-                removeAttachment(id);
-                adjustHeight();
-                textareaRef?.focus();
-              }
-            }"
+            const idx = attachments.findIndex(a => a.id === id);
+            if (idx !== -1) {
+              text += (text ? '\n\n' : '') + attachments[idx].content;
+              removeAttachment(id);
+              adjustHeight();
+              textareaRef?.focus();
+            }
+          }"
       />
     </div>
 
@@ -168,17 +173,15 @@ const handleLocalPaste = (e: ClipboardEvent) => {
 
     <!-- Нижняя панель инструментов -->
     <div class="edit-toolbar">
-      <button class="attach-btn" @click="triggerFileInput" title="Attach file or image">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
-        </svg>
-      </button>
+      <BaseButton variant="ghost" size="icon" @click="triggerFileInput" title="Attach file or image">
+        <Paperclip :size="18" />
+      </BaseButton>
 
-      <!-- НОВЫЕ КНОПКИ ДЕЙСТВИЙ -->
+      <!-- КНОПКИ ДЕЙСТВИЙ (Используем BaseButton) -->
       <div class="edit-actions">
-        <button class="btn btn-cancel" @click="emit('cancel')">Cancel</button>
-        <button class="btn btn-save" @click="handleSave" title="Alt + Enter">Save</button>
-        <button class="btn btn-save-run" @click="handleSaveRegenerate" title="Ctrl + Enter">Save & Run</button>
+        <BaseButton variant="ghost" size="sm" @click="emit('cancel')">Cancel</BaseButton>
+        <BaseButton variant="secondary" size="sm" @click="handleSave" title="Alt + Enter">Save</BaseButton>
+        <BaseButton variant="primary" size="sm" @click="handleSaveRegenerate" title="Ctrl + Enter">Save & Run</BaseButton>
       </div>
     </div>
   </div>
@@ -213,7 +216,7 @@ const handleLocalPaste = (e: ClipboardEvent) => {
   padding: 10px 14px 0;
 }
 
-// --- Текстовое поле ---
+// --- Текстовое поле (оставляем прозрачным без рамок) ---
 .edit-textarea {
   width: 100%;
   min-height: 60px;
@@ -239,69 +242,10 @@ const handleLocalPaste = (e: ClipboardEvent) => {
   border-top: 1px solid #333;
 }
 
-// --- Кнопка прикрепления файлов ---
-.attach-btn {
-  background: transparent;
-  border: none;
-  color: #888;
-  cursor: pointer;
-  padding: 6px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  transition: all 0.2s;
-
-  &:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: #fff;
-  }
-}
-
 // --- Блок кнопок действий ---
 .edit-actions {
   display: flex;
   gap: 8px;
 }
 
-// --- Универсальная кнопка и её модификаторы ---
-.btn {
-  border: none;
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s;
-
-  &-cancel {
-    background: transparent;
-    color: #888;
-    border: 1px solid transparent;
-
-    &:hover {
-      background: rgba(255, 255, 255, 0.05);
-      color: #fff;
-    }
-  }
-
-  &-save {
-    background: #333;
-    color: #fff;
-    border: 1px solid #444;
-
-    &:hover {
-      background: #444;
-      border-color: #555;
-    }
-  }
-
-  &-save-run {
-    background: var(--accent-color);
-    color: #fff;
-
-    &:hover {
-      filter: brightness(1.1);
-    }
-  }
-}
 </style>

@@ -1,0 +1,89 @@
+<!-- src/components/ui/BaseCheckbox.vue -->
+<script setup lang="ts">
+defineProps<{
+  modelValue: boolean;
+  label?: string;
+  disabled?: boolean;
+}>();
+
+const emit = defineEmits(['update:modelValue']);
+</script>
+
+<template>
+  <label class="base-checkbox-wrapper" :class="{ 'is-disabled': disabled }">
+    <input
+        type="checkbox"
+        :checked="modelValue"
+        :disabled="disabled"
+        @change="emit('update:modelValue', ($event.target as HTMLInputElement).checked)"
+        class="hidden-input"
+    />
+    <span class="custom-box">
+      <svg v-if="modelValue" class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+        <polyline points="20 6 9 17 4 12"></polyline>
+      </svg>
+    </span>
+    <span v-if="label" class="label-text">{{ label }}</span>
+  </label>
+</template>
+
+<style scoped lang="scss">
+.base-checkbox-wrapper {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+
+  &.is-disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.hidden-input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.custom-box {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 2px solid #555;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+
+  .hidden-input:checked + & {
+    background: var(--accent-color);
+    border-color: var(--accent-color);
+  }
+
+  .hidden-input:focus-visible + & {
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.3);
+  }
+}
+
+.check-icon {
+  width: 12px;
+  height: 12px;
+  color: #fff;
+  animation: popIn 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.label-text {
+  font-size: 0.85rem;
+  color: #ccc;
+}
+
+@keyframes popIn {
+  from { transform: scale(0); }
+  to { transform: scale(1); }
+}
+</style>
