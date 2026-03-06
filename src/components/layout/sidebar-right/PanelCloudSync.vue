@@ -1,0 +1,297 @@
+<!-- src/components/layout/sidebar-right/PanelCloudSync.vue -->
+<script setup lang="ts">
+import { useAuthStore } from '../../../stores/auth';
+import { useConfigStore } from '../../../stores/config';
+import { useSessionStore } from '../../../stores/sessions';
+
+import BaseButton from '../../ui/BaseButton.vue';
+import BaseBadge from '../../ui/BaseBadge.vue';
+import BaseSpinner from '../../ui/BaseSpinner.vue';
+import BaseDropdown from '../../ui/BaseDropdown.vue';
+
+import { Cloud, CheckCircle2, MonitorDown } from 'lucide-vue-next';
+
+const auth = useAuthStore();
+const config = useConfigStore();
+const sessionStore = useSessionStore();
+
+const syncModeOptions =[
+  { value: 'auto', label: 'Auto Save', description: 'Automatically syncs to Drive' },
+  { value: 'manual', label: 'Manual', description: 'Save manually via toggle' }
+];
+</script>
+
+<template>
+  <div class="settings-group">
+    <label class="group-label">Cloud Sync & Share</label>
+
+    <div class="card-box">
+      <!-- СОСТОЯНИЕ: НЕ ПОДКЛЮЧЕН (Google Drive) -->
+      <template v-if="!auth.googleToken">
+        <div class="empty-drive-state">
+          <div class="icon-stack">
+            <MonitorDown :size="24" class="icon back" />
+            <Cloud :size="28" class="icon front" />
+          </div>
+          <p class="tool-desc">
+            Connect Google Drive to automatically backup chats and create shareable links.
+          </p>
+
+          <button
+              class="google-connect-btn"
+              :class="{ 'is-loading': auth.isGoogleSyncing }"
+              :disabled="auth.isGoogleSyncing"
+              @click="auth.loginWithGoogle()"
+          >
+            <BaseSpinner v-if="auth.isGoogleSyncing" size="sm" color="#fff" />
+            <template v-else>
+              <!-- Официальный логотип Google Drive -->
+              <!-- Идеальный SVG Google Drive с железобетонной защитой цветов -->
+              <svg class="drive-logo" viewBox="0 0 87.3 78" xmlns="http://www.w3.org/2000/svg">
+                <path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/>
+                <path d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0 -1.2 4.5h27.5z" fill="#00ac47"/>
+                <path d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z" fill="#ea4335"/>
+                <path d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z" fill="#00832d"/>
+                <path d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc"/>
+                <path d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 27h27.45c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00"/>
+              </svg>
+              <span>Connect Drive</span>
+            </template>
+          </button>
+        </div>
+      </template>
+
+      <!-- СОСТОЯНИЕ: ПОДКЛЮЧЕН (Google Drive) -->
+      <template v-else>
+        <div class="row-between mb-2">
+
+          <!-- Анимированный бейдж (в процессе синхронизации) -->
+          <BaseBadge v-if="sessionStore.isCloudSyncing" variant="accent" size="sm">
+            <template #icon>
+              <BaseSpinner size="sm" />
+            </template>
+            Syncing chats...
+          </BaseBadge>
+
+          <!-- Статичный бейдж (синхронизировано) -->
+          <BaseBadge v-else variant="success" size="sm" class="drive-badge">
+            <template #icon>
+              <CheckCircle2 :size="14" />
+            </template>
+            Drive Connected
+          </BaseBadge>
+
+          <BaseButton
+              variant="ghost"
+              size="sm"
+              class="disconnect-btn"
+              @click="auth.logoutGoogle()"
+          >
+            Disconnect
+          </BaseButton>
+        </div>
+
+        <div class="account-info">
+          <!-- Безопасный доступ через ?. (предотвращает краш, если email еще не загрузился) -->
+          <div class="avatar-placeholder">
+            {{ auth.googleEmail?.charAt(0)?.toUpperCase() || 'G' }}
+          </div>
+          <div class="email-text" :title="auth.googleEmail">
+            {{ auth.googleEmail || 'Loading...' }}
+          </div>
+        </div>
+
+        <div class="sync-settings">
+          <label class="sub-label">Default Sync Mode</label>
+          <BaseDropdown v-model="config.cloudSyncMode" :options="syncModeOptions" />
+        </div>
+      </template>
+    </div>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.settings-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.group-label {
+  font-size: 0.8rem;
+  color: #888;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.card-box {
+  background: #1e1e1e;
+  border: 1px solid #2a2a2a;
+  padding: 16px;
+  border-radius: 12px;
+}
+
+/* --- СОСТОЯНИЕ: НЕ ПОДКЛЮЧЕН --- */
+.empty-drive-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 10px 0;
+
+  .icon-stack {
+    position: relative;
+    width: 48px;
+    height: 48px;
+    margin-bottom: 12px;
+    color: #555;
+
+    .icon { position: absolute; }
+    .back { bottom: 0; left: 0; opacity: 0.5; }
+    .front { top: 0; right: 0; color: #888; }
+  }
+
+  .tool-desc {
+    font-size: 0.75rem;
+    color: #888;
+    line-height: 1.4;
+    margin: 0 0 16px 0;
+  }
+}
+
+/* Красивая кнопка Google Drive */
+.google-connect-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: linear-gradient(135deg, #1e1e1e 0%, #2a2a2a 100%);
+  border: 1px solid #444;
+  color: #fff;
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  position: relative;
+  overflow: hidden;
+
+  /* Легкое цветное свечение при наведении */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at center, rgba(38, 132, 252, 0.15) 0%, transparent 70%);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .drive-logo {
+    width: 20px;
+    height: 20px;
+    z-index: 1;
+  }
+
+  span {
+    z-index: 1;
+    letter-spacing: 0.3px;
+  }
+
+  &:hover:not(:disabled) {
+    border-color: #555;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+
+    &::before {
+      opacity: 1;
+    }
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(0);
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+  }
+
+  &.is-loading {
+    background: #252525;
+    color: #888;
+    border-color: #333;
+    cursor: wait;
+  }
+}
+
+/* --- СОСТОЯНИЕ: ПОДКЛЮЧЕН --- */
+.row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mb-2 {
+  margin-bottom: 12px;
+}
+
+/* Кастомные стили для бейджа поверх стандартных */
+.drive-badge {
+  background: rgba(15, 157, 88, 0.15) !important;
+  color: #0f9d58 !important;
+  border-color: rgba(15, 157, 88, 0.3) !important;
+}
+
+.disconnect-btn {
+  color: #ff6b6b !important;
+  &:hover {
+    background: rgba(255, 107, 107, 0.1) !important;
+  }
+}
+
+.account-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #171717;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #2a2a2a;
+  margin-bottom: 16px;
+
+  .avatar-placeholder {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #1a73e8, #8ab4f8);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.7rem;
+    font-weight: 700;
+  }
+
+  .email-text {
+    font-size: 0.85rem;
+    color: #ccc;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.sync-settings {
+  border-top: 1px dashed #333;
+  padding-top: 12px;
+
+  .sub-label {
+    display: block;
+    font-size: 0.75rem;
+    color: #666;
+    font-weight: 600;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+}
+</style>

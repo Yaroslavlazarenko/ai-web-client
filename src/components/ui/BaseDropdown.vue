@@ -1,0 +1,187 @@
+<!-- src/components/ui/BaseDropdown.vue -->
+<script setup lang="ts">
+import { ref, onMounted, onUnmounted, computed } from 'vue';
+
+export interface DropdownOption {
+  value: string | number;
+  label: string;
+  description?: string; // Опциональное описание под лэйблом
+}
+
+const props = defineProps<{
+  modelValue: string | number;
+  options: DropdownOption[];
+  placeholder?: string;
+  disabled?: boolean;
+}>();
+
+const emit = defineEmits(['update:modelValue']);
+
+const isOpen = ref(false);
+const dropdownRef = ref<HTMLElement | null>(null);
+
+const selectedOption = computed(() =>
+    props.options.find(opt => opt.value === props.modelValue)
+);
+
+const toggle = () => {
+  if (!props.disabled) isOpen.value = !isOpen.value;
+};
+
+const select = (value: string | number) => {
+  emit('update:modelValue', value);
+  isOpen.value = false;
+};
+
+const handleClickOutside = (e: MouseEvent) => {
+  if (dropdownRef.value && !dropdownRef.value.contains(e.target as Node)) {
+    isOpen.value = false;
+  }
+};
+
+onMounted(() => document.addEventListener('click', handleClickOutside));
+onUnmounted(() => document.removeEventListener('click', handleClickOutside));
+</script>
+
+<template>
+  <div class="base-dropdown" ref="dropdownRef" :class="{ 'is-disabled': disabled }">
+    <!-- Триггер (Кнопка) -->
+    <button
+        type="button"
+        class="dropdown-trigger"
+        :class="{ 'is-active': isOpen }"
+        @click="toggle"
+    >
+      <span class="selected-label">
+        {{ selectedOption ? selectedOption.label : (placeholder || 'Select...') }}
+      </span>
+      <svg class="chevron" :class="{ 'is-rotated': isOpen }" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polyline points="6 9 12 15 18 9"></polyline>
+      </svg>
+    </button>
+
+    <!-- Выпадающее меню -->
+    <Transition name="dropdown-fade">
+      <div v-if="isOpen" class="dropdown-menu">
+        <div class="menu-scroll">
+          <button
+              v-for="opt in options"
+              :key="opt.value"
+              type="button"
+              class="dropdown-item"
+              :class="{ 'is-selected': opt.value === modelValue }"
+              @click="select(opt.value)"
+          >
+            <div class="item-content">
+              <span class="item-label">{{ opt.label }}</span>
+              <span v-if="opt.description" class="item-desc">{{ opt.description }}</span>
+            </div>
+            <svg v-if="opt.value === modelValue" class="check-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </Transition>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.base-dropdown {
+  position: relative;
+  width: 100%;
+
+  &.is-disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+}
+
+.dropdown-trigger {
+  width: 100%;
+  background: #252525;
+  border: 1px solid #333;
+  color: #ddd;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  &:hover { background: #2a2a2a; border-color: #555; }
+  &.is-active {
+    background: #1a1a1a;
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15);
+  }
+}
+
+.selected-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chevron {
+  color: #888;
+  transition: transform 0.3s ease;
+  flex-shrink: 0;
+  &.is-rotated { transform: rotate(180deg); }
+}
+
+.dropdown-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: #1e1e1e;
+  border: 1px solid #333;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+  z-index: 100;
+  padding: 4px;
+}
+
+.menu-scroll {
+  max-height: 250px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  &::-webkit-scrollbar { width: 4px; }
+  &::-webkit-scrollbar-thumb { background: #444; border-radius: 4px; }
+}
+
+.dropdown-item {
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: #ccc;
+  padding: 10px 12px;
+  text-align: left;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transition: all 0.2s;
+
+  &:hover { background: #2a2a2a; color: #fff; }
+  &.is-selected {
+    background: rgba(var(--accent-rgb), 0.15);
+    color: var(--accent-color);
+  }
+
+  .item-content { display: flex; flex-direction: column; gap: 2px; }
+  .item-label { font-size: 0.85rem; font-weight: 500; }
+  .item-desc { font-size: 0.7rem; color: #666; }
+  .check-icon { color: var(--accent-color); flex-shrink: 0; }
+}
+
+.dropdown-fade-enter-active, .dropdown-fade-leave-active { transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1); }
+.dropdown-fade-enter-from, .dropdown-fade-leave-to { opacity: 0; transform: translateY(-10px); }
+</style>

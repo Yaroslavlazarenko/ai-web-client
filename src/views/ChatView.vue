@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useUIStore } from '../stores/ui';
 import ChatInterface from '../components/layout/ChatInterface.vue';
-import SidebarRight from '../components/layout/SidebarRight.vue';
+import SidebarRight from '../components/layout/sidebar-right/SidebarRight.vue';
 import { useResizable } from '../composables/useResizable';
 
 const ui = useUIStore();
@@ -43,7 +43,8 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+// --- ГЛАВНЫЙ КОНТЕЙНЕР МАКЕТА ---
 .chat-layout {
   display: flex;
   flex-direction: row;
@@ -51,14 +52,27 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
   width: 100%;
   overflow: hidden;
   position: relative;
+
+  @media print {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    position: static !important;
+  }
 }
 
+// --- ЦЕНТРАЛЬНАЯ ЗОНА ЧАТА ---
 .chat-main-area {
   flex: 1;
   min-width: 0;
+
+  @media print {
+    display: block !important;
+    width: 100% !important;
+  }
 }
 
-/* --- ПРАВЫЙ САЙДБАР --- */
+// --- ПРАВЫЙ САЙДБАР ---
 .sidebar-right-wrapper {
   width: var(--right-width); /* Используем CSS переменную */
   flex-shrink: 0;
@@ -68,24 +82,51 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
   z-index: 50;
   position: relative;
   overflow: visible; /* Должно быть visible, чтобы ползунок выходил за край */
+
+  // Отключаем плавность при перетаскивании
+  &.no-transition {
+    transition: none !important;
+  }
+
+  // Состояние: Свернут
+  &.collapsed {
+    width: 0 !important;
+    border-left: none;
+
+    // Скрываем ползунок
+    .sidebar-resizer {
+      display: none;
+      pointer-events: none;
+    }
+
+    @media (max-width: 768px) {
+      transform: translateX(100%);
+      border-left: 1px solid #2a2a2a;
+    }
+  }
+
+  // Скрываем контент при сжатии до нуля, чтобы не вылезал
+  :deep(.sidebar-right) {
+    width: var(--right-width);
+
+    @media (max-width: 768px) {
+      width: 100% !important; // Исправление скроллбара
+    }
+  }
+
+  // Мобильный вид сайдбара
+  @media (max-width: 768px) {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: 300px !important; /* Жестко на мобилках */
+    transform: translateX(0);
+    box-shadow: -5px 0 15px rgba(0,0,0,0.5);
+  }
 }
 
-/* Отключаем плавность при перетаскивании */
-.sidebar-right-wrapper.no-transition {
-  transition: none !important;
-}
-
-.sidebar-right-wrapper.collapsed {
-  width: 0 !important;
-  border-left: none;
-}
-
-/* Скрываем контент при сжатии до нуля, чтобы не вылезал */
-.sidebar-right-wrapper :deep(.sidebar-right) {
-  width: var(--right-width);
-}
-
-/* --- ПОЛЗУНОК РЕСАЙЗА --- */
+// --- ПОЛЗУНОК РЕСАЙЗА ---
 .sidebar-resizer {
   position: absolute;
   top: 0;
@@ -96,16 +137,20 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
   z-index: 55;
   background: transparent;
   transition: background 0.2s ease;
+
+  // Подсвечиваем при наведении ИЛИ когда родитель перетаскивается (имеет класс .no-transition)
+  &:hover,
+  .sidebar-right-wrapper.no-transition & {
+    background: var(--accent-color);
+    opacity: 0.5;
+  }
+
+  @media (max-width: 768px) {
+    display: none;
+  }
 }
 
-.sidebar-resizer:hover,
-.sidebar-right-wrapper.no-transition .sidebar-resizer {
-  background: var(--accent-color);
-  opacity: 0.5;
-}
-
-
-/* --- МОБИЛЬНЫЕ СТИЛИ --- */
+// --- МОБИЛЬНЫЙ ФОН (OVERLAY) ---
 .mobile-backdrop-right {
   display: none;
   position: fixed;
@@ -115,53 +160,14 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
   opacity: 0;
   transition: opacity 0.3s;
   pointer-events: none;
-}
 
+  @media (max-width: 768px) {
+    display: block;
 
-.sidebar-right-wrapper.collapsed .sidebar-resizer {
-  display: none;
-  pointer-events: none;
-}
-
-@media (max-width: 768px) {
-  .mobile-backdrop-right { display: block; }
-  .mobile-backdrop-right.is-visible { opacity: 1; pointer-events: auto; }
-
-  .sidebar-right-wrapper {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    right: 0;
-    width: 300px !important; /* Жестко на мобилках */
-    transform: translateX(0);
-    box-shadow: -5px 0 15px rgba(0,0,0,0.5);
-  }
-
-  .sidebar-right-wrapper.collapsed {
-    transform: translateX(100%);
-    border-left: 1px solid #2a2a2a;
-  }
-
-  .sidebar-resizer {
-    display: none;
-  }
-
-  /* Исправление скроллбара */
-  .sidebar-right-wrapper :deep(.sidebar-right) {
-    width: 100% !important;
-  }
-}
-
-@media print {
-  .chat-layout {
-    display: block !important;
-    height: auto !important;
-    overflow: visible !important;
-    position: static !important;
-  }
-  .chat-main-area {
-    display: block !important;
-    width: 100% !important;
+    &.is-visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
   }
 }
 </style>

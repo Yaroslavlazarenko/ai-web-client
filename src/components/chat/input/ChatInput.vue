@@ -1,14 +1,18 @@
+<!-- src/components/chat/input/ChatInput.vue -->
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import type { Attachment } from '../../../types/chat';
 
-// Composables
+// --- ИКОНКИ ---
+import { FileUp } from 'lucide-vue-next';
+
+// --- COMPOSABLES ---
 import { useFileHandlers } from '../../../composables/useFileHandlers';
 import { useAttachmentManager } from '../../../composables/input/useAttachmentManager';
 import { useDraftSystem } from '../../../composables/input/useDraftSystem';
 
-// Components
+// --- КОМПОНЕНТЫ ---
 import FileEditorModal from '../../modals/FileEditorModal.vue';
 import ChatAttachmentGrid from './ChatAttachmentGrid.vue';
 import ChatInputActions from './ChatInputActions.vue';
@@ -57,10 +61,9 @@ const { isDragging, handlePaste } = useFileHandlers({
 // --- COMPUTED ---
 const canSend = computed(() => text.value.trim().length > 0 || attachments.value.length > 0);
 
-const currentEditingDraft = computed({
-  get: () => attachments.value.find(a => a.id === editingAttachmentId.value),
-  set: (val) => { /* Read-only computed logic handled by updateAttachmentContent */ }
-});
+const currentEditingDraft = computed(() =>
+    attachments.value.find(a => a.id === editingAttachmentId.value)
+);
 
 // --- ACTIONS ---
 const triggerFileInput = () => fileInputRef.value?.click();
@@ -76,27 +79,25 @@ const handleSend = () => {
 
   // Отправляем копию массива вложений
   chat.sendMessage(text.value.trim(), [...attachments.value]);
-
   clearDraft();
 
-  // Убираем фокус с textarea, чтобы браузер не пытался прокрутить к нему страницу
+  // Убираем фокус, чтобы браузер не прокручивал страницу
   if (textareaRef.value) {
     textareaRef.value.blur();
   }
-
   nextTick(adjustHeight);
 };
 
 const isFocusInOtherInput = () => {
   const active = document.activeElement;
-  return active && 
-    ['INPUT', 'TEXTAREA'].includes(active.tagName) && 
-    active !== textareaRef.value;
+  return active &&
+      ['INPUT', 'TEXTAREA'].includes(active.tagName) &&
+      active !== textareaRef.value;
 };
 
 const handleGlobalKeydown = (e: KeyboardEvent) => {
   if (isFocusInOtherInput()) return;
-  
+
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
     handleSend();
@@ -112,10 +113,8 @@ const handleGlobalKeydown = (e: KeyboardEvent) => {
 
 const handleGlobalPaste = (e: ClipboardEvent) => {
   if (isFocusInOtherInput()) return;
-  
   handlePaste(e);
-  
-  nextTick(() => textareaRef.value?.focus()); 
+  nextTick(() => textareaRef.value?.focus());
 };
 
 onMounted(() => {
@@ -127,7 +126,6 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeydown);
   window.removeEventListener('paste', handleGlobalPaste);
 });
-
 </script>
 
 <template>
@@ -138,9 +136,7 @@ onUnmounted(() => {
       <Transition name="fade-overlay">
         <div v-if="isDragging" class="global-drag-overlay">
           <div class="drag-content">
-            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
-            </svg>
+            <FileUp :size="64" stroke-width="2" />
             <h2>Drop files here to attach to chat</h2>
           </div>
         </div>
@@ -154,16 +150,16 @@ onUnmounted(() => {
         @edit="f => f.type === 'image' ? editingImageFile = f : editingAttachmentId = f.id"
         @view="f => f.type === 'image' ? fullScreenImage = f : viewingFile = f"
         @expand="id => {
-            const idx = attachments.findIndex(a => a.id === id);
-            if (idx !== -1) {
-              text += (text ? '\n\n' : '') + attachments[idx].content;
-              removeAttachment(id);
-              textareaRef?.focus();
-            }
-          }"
+          const idx = attachments.findIndex(a => a.id === id);
+          if (idx !== -1) {
+            text += (text ? '\n\n' : '') + attachments[idx].content;
+            removeAttachment(id);
+            textareaRef?.focus();
+          }
+        }"
     />
 
-    <!-- Input Area -->
+    <!-- Input Area Wrapper -->
     <div class="chat-input-wrapper">
       <div class="input-box">
         <input
@@ -180,9 +176,11 @@ onUnmounted(() => {
             v-model="text"
             placeholder="Message Gemini..."
             rows="1"
+            @input="adjustHeight"
         ></textarea>
       </div>
 
+      <!-- Панель кнопок скрепки, выбора модели и отправки -->
       <ChatInputActions
           :is-generating="chat.isGenerating"
           :attachment-count="attachments.length"
@@ -216,14 +214,31 @@ onUnmounted(() => {
         :file="editingImageFile"
         @close="editingImageFile = null"
         @save="(updatedFile) => {
-           updateAttachmentContent(updatedFile.id, updatedFile.content);
-           editingImageFile = null;
-        }"
+         updateAttachmentContent(updatedFile.id, updatedFile.content);
+         editingImageFile = null;
+      }"
     />
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+/* --- АНИМАЦИИ --- */
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+.fade-overlay-enter-active,
+.fade-overlay-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.fade-overlay-enter-from,
+.fade-overlay-leave-to {
+  opacity: 0;
+}
+
+/* --- КОНТЕЙНЕРЫ --- */
 .input-container {
   width: 100%;
   max-width: 800px;
@@ -247,38 +262,26 @@ onUnmounted(() => {
   border: 3px dashed var(--accent-color);
   border-radius: 20px;
   pointer-events: none;
+
+  .drag-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    color: var(--accent-color);
+    animation: bounce 2s infinite ease-in-out;
+
+    h2 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      margin: 0;
+      color: #fff;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+    }
+  }
 }
 
-.drag-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  color: var(--accent-color);
-  animation: bounce 2s infinite ease-in-out;
-}
-
-.drag-content h2 {
-  font-size: 1.5rem;
-  font-weight: 600;
-  margin: 0;
-  color: #fff;
-  text-shadow: 0 2px 10px rgba(0,0,0,0.5);
-}
-
-@keyframes bounce {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
-}
-
-.fade-overlay-enter-active, .fade-overlay-leave-active {
-  transition: opacity 0.2s ease;
-}
-.fade-overlay-enter-from, .fade-overlay-leave-to {
-  opacity: 0;
-}
-
-/* --- INPUT WRAPPER --- */
+/* --- ПОЛЕ ВВОДА (Обертка) --- */
 .chat-input-wrapper {
   display: flex;
   flex-direction: column;
@@ -289,47 +292,40 @@ onUnmounted(() => {
   margin-bottom: 10px;
   transition: all 0.2s ease;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-}
 
-.chat-input-wrapper:focus-within {
-  border-color: #555;
-  background: #353535;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-}
+  /* Эффект фокуса всей области ввода */
+  &:focus-within {
+    border-color: #555;
+    background: #353535;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  }
 
-.input-box {
-  display: flex;
-  padding-bottom: 12px;
-}
+  .input-box {
+    display: flex;
+    padding-bottom: 12px;
+  }
 
-textarea {
-  flex: 1;
-  background: transparent;
-  border: none;
-  color: #ececec;
-  font-family: inherit;
-  font-size: 1rem;
-  line-height: 1.5;
-  padding: 0;
-  resize: none;
-  outline: none;
-  max-height: 200px;
-  min-height: 24px;
-  overflow-y: auto;
-}
+  textarea {
+    flex: 1;
+    background: transparent;
+    border: none;
+    color: #ececec;
+    font-family: inherit;
+    font-size: 1rem;
+    line-height: 1.5;
+    padding: 0;
+    resize: none;
+    outline: none;
+    max-height: 200px;
+    min-height: 24px;
+    overflow-y: auto;
 
-textarea::placeholder {
-  color: #777;
-}
+    &::placeholder { color: #777; }
 
-textarea::-webkit-scrollbar {
-  width: 5px;
-}
-textarea::-webkit-scrollbar-track {
-  background: transparent;
-}
-textarea::-webkit-scrollbar-thumb {
-  background: #555;
-  border-radius: 10px;
+    /* Кастомный скроллбар для длинных текстов */
+    &::-webkit-scrollbar { width: 5px; }
+    &::-webkit-scrollbar-track { background: transparent; }
+    &::-webkit-scrollbar-thumb { background: #555; border-radius: 10px; }
+  }
 }
 </style>

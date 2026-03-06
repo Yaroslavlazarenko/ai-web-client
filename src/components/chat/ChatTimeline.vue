@@ -1,6 +1,11 @@
+<!-- src/components/chat/ChatTimeline.vue -->
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useChatStore } from '../../stores/chat';
+
+// --- БАЗОВЫЕ КОМПОНЕНТЫ И ИКОНКИ ---
+import BaseButton from '../ui/BaseButton.vue';
+import { ChevronUp, ChevronDown } from 'lucide-vue-next';
 
 const props = defineProps<{
   activeIndex: number;
@@ -37,35 +42,29 @@ const timelineSegments = computed(() => {
 
 // --- ТАЙМЕР ЗАДЕРЖКИ (INTENT DELAY) ---
 let hoverTimer: ReturnType<typeof setTimeout> | null = null;
-const HOVER_DELAY = 150; // 150 мс нужно подержать мышку, чтобы сработал предпросмотр
+const HOVER_DELAY = 150;
 
 const handleSegmentEnter = (index: number) => {
   if (hoverTimer) clearTimeout(hoverTimer);
-
-  // Запускаем таймер. Если мышка не уйдет через 150мс - показываем
   hoverTimer = setTimeout(() => {
     emit('preview', index);
   }, HOVER_DELAY);
 };
 
 const handleSegmentLeave = () => {
-  // Если мышка ушла с сегмента быстрее, чем сработал таймер — отменяем показ
   if (hoverTimer) clearTimeout(hoverTimer);
 };
 
 const handleSegmentClick = (index: number) => {
-  // При реальном клике отменяем предпросмотр и сразу скроллим насовсем
   if (hoverTimer) clearTimeout(hoverTimer);
   emit('scrollTo', index);
 };
 
-// При наведении на стрелочки сбрасываем предпросмотр
 const handleArrowEnter = () => {
   if (hoverTimer) clearTimeout(hoverTimer);
   emit('previewEnd');
 };
 
-// Когда мышка полностью уходит со шкалы в чат
 const handleTimelineLeave = () => {
   if (hoverTimer) clearTimeout(hoverTimer);
   emit('previewEnd');
@@ -73,14 +72,20 @@ const handleTimelineLeave = () => {
 </script>
 
 <template>
-  <!-- Отслеживаем уход со всего блока -->
   <div class="timeline-wrapper" @mouseleave="handleTimelineLeave">
     <div class="timeline-sidebar">
 
       <!-- Кнопка ВВЕРХ -->
-      <button class="tl-arrow" @click="emit('prev')" @mouseenter="handleArrowEnter" title="Previous user message">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="18 15 12 9 6 15"/></svg>
-      </button>
+      <BaseButton
+          variant="ghost"
+          size="icon"
+          class="tl-arrow"
+          @click="emit('prev')"
+          @mouseenter="handleArrowEnter"
+          title="Previous user message"
+      >
+        <ChevronUp :size="18" />
+      </BaseButton>
 
       <!-- ШКАЛА -->
       <div class="tl-track">
@@ -101,20 +106,32 @@ const handleTimelineLeave = () => {
       </div>
 
       <!-- Кнопка ВНИЗ -->
-      <button class="tl-arrow" @click="emit('next')" @mouseenter="handleArrowEnter" title="Next user message">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="6 9 12 15 18 9"/></svg>
-      </button>
+      <BaseButton
+          variant="ghost"
+          size="icon"
+          class="tl-arrow"
+          @click="emit('next')"
+          @mouseenter="handleArrowEnter"
+          title="Next user message"
+      >
+        <ChevronDown :size="18" />
+      </BaseButton>
+
     </div>
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 .timeline-wrapper {
   position: relative;
   display: flex;
   height: 100%;
   flex-shrink: 0;
   z-index: 20;
+
+  @media (max-width: 600px) {
+    display: none;
+  }
 }
 
 .timeline-sidebar {
@@ -128,23 +145,14 @@ const handleTimelineLeave = () => {
 }
 
 .tl-arrow {
-  background: transparent;
-  border: none;
-  color: #555;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 4px;
-  transition: all 0.2s;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   opacity: 0.5;
-}
+  width: 24px !important;
+  height: 24px !important;
+  padding: 0 !important;
 
-.tl-arrow:hover {
-  color: #aaa;
-  background: rgba(255, 255, 255, 0.05);
-  opacity: 1;
+  &:hover {
+    opacity: 1;
+  }
 }
 
 .tl-track {
@@ -157,8 +165,11 @@ const handleTimelineLeave = () => {
   align-items: center;
   gap: 6px;
   padding: 8px 0;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
-.tl-track::-webkit-scrollbar { display: none; }
 
 .tl-hitbox {
   width: 100%;
@@ -167,6 +178,13 @@ const handleTimelineLeave = () => {
   align-items: center;
   cursor: pointer;
   flex-shrink: 0;
+
+  &:hover {
+    .tl-line {
+      width: 6px;
+      opacity: 0.8;
+    }
+  }
 }
 
 .tl-line {
@@ -175,22 +193,18 @@ const handleTimelineLeave = () => {
   border-radius: 2px;
   transition: all 0.2s ease-out;
   opacity: 0.3;
-}
 
-.tl-line.user { background-color: #ff4d4f; }
-.tl-line.model { background-color: var(--accent-color); }
+  &.user {
+    background-color: #ff4d4f;
+  }
 
-.tl-hitbox:hover .tl-line {
-  width: 6px;
-  opacity: 0.8;
-}
+  &.model {
+    background-color: var(--accent-color);
+  }
 
-.tl-line.is-active {
-  width: 4px;
-  opacity: 0.9;
-}
-
-@media (max-width: 600px) {
-  .timeline-wrapper { display: none; }
+  &.is-active {
+    width: 4px;
+    opacity: 0.9;
+  }
 }
 </style>

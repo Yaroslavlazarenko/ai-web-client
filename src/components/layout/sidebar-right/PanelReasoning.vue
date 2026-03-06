@@ -1,0 +1,74 @@
+<!-- src/components/layout/sidebar/right/PanelReasoning.vue -->
+<script setup lang="ts">
+import { computed, watch } from 'vue';
+import { useConfigStore } from '../../../stores/config';
+import { getModelCapabilities, getAllowedThinkingLevels } from "../../../utils/modelUtils";
+
+import BaseDropdown from '../../ui/BaseDropdown.vue';
+import BaseCheckbox from '../../ui/BaseCheckbox.vue';
+import BaseRange from '../../ui/BaseRange.vue';
+
+const config = useConfigStore();
+
+const modelCaps = computed(() => getModelCapabilities(config.selectedModelId));
+const availableThinkingLevels = computed(() => getAllowedThinkingLevels(config.selectedModelId));
+
+// Если при смене модели текущий уровень не поддерживается — сбрасываем на High
+watch(() => config.selectedModelId, () => {
+  const validValues = availableThinkingLevels.value.map(l => l.value);
+  if (!validValues.includes(config.thinkingLevel)) {
+    config.thinkingLevel = 'high';
+  }
+});
+
+const isDynamicBudget = computed({
+  get: () => config.thinkingBudget === -1,
+  set: (val: boolean) => {
+    if (val) config.thinkingBudget = -1;
+    else config.thinkingBudget = 1024;
+  }
+});
+</script>
+
+<template>
+  <div class="settings-group" v-if="modelCaps.supportsThinking">
+    <label class="group-label">Reasoning (Thinking Process)</label>
+    <div class="card-box">
+
+      <!-- Модели v3+ (Levels) -->
+      <div v-if="modelCaps.thinkingType === 'level'">
+        <p class="tool-desc mb-3">Controls depth of thought for <b>{{ config.selectedModelId.split('/').pop() }}</b>.</p>
+        <BaseDropdown v-model="config.thinkingLevel" :options="availableThinkingLevels" />
+      </div>
+
+      <!-- Модели v2.5 (Budget) -->
+      <div v-else-if="modelCaps.thinkingType === 'budget'">
+        <p class="tool-desc mb-3">Token budget for internal reasoning.</p>
+        <BaseCheckbox v-model="isDynamicBudget" label="Dynamic (Auto budget)" class="mb-2" />
+
+        <BaseRange
+            v-model="config.thinkingBudget"
+            :min="0" :max="24576" :step="512"
+            :disabled="isDynamicBudget"
+        />
+
+        <div class="range-labels">
+          <span>0 (Off)</span>
+          <span>{{ isDynamicBudget ? 'Auto' : config.thinkingBudget + ' tkns' }}</span>
+          <span>Max</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.settings-group { display: flex; flex-direction: column; }
+.group-label { font-size: 0.8rem; color: #888; font-weight: 600; margin-bottom: 8px; }
+.card-box { background: #1e1e1e; border: 1px solid #2a2a2a; padding: 16px; border-radius: 12px; }
+.tool-desc { font-size: 0.7rem; color: #888; margin: 0; }
+.mb-2 { margin-bottom: 8px; }
+.mb-3 { margin-bottom: 12px; }
+.range-labels { display: flex; justify-content: space-between; font-size: 0.7rem; color: #666; font-family: 'Fira Code', monospace; margin-top: 8px; }
+</style>

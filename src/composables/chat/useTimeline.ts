@@ -4,15 +4,10 @@ export function useTimeline(
     containerRef: Ref<HTMLDivElement | null>,
     virtualizer: Ref<any>,
     chatStore: any,
-    isAutoScrolling: Ref<boolean>,
-    isPinningAvatar: Ref<boolean>
+    isTeleporting: Ref<boolean> // <--- Флаг заморозки
 ) {
     const activeMessageIndex = ref(0);
-    const isTimelineScrolling = ref(false);
-    let timelineScrollTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const previewOriginalScroll = ref<number | null>(null);
-    const isTimelinePreviewing = ref(false);
+    const previewIndex = ref<number | null>(null);
 
     const updateActiveMessageIndex = () => {
         if (!containerRef.value || chatStore.messages.length === 0) return;
@@ -48,55 +43,36 @@ export function useTimeline(
     };
 
     const handleTimelinePreview = (idx: number) => {
-        if (!containerRef.value) return;
-
-        if (previewOriginalScroll.value === null) {
-            previewOriginalScroll.value = containerRef.value.scrollTop;
-        }
-
-        isTimelinePreviewing.value = true;
-        isAutoScrolling.value = false;
-        isPinningAvatar.value = false;
-
-        virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'auto' });
+        previewIndex.value = idx;
     };
 
     const handleTimelinePreviewEnd = () => {
-        if (!isTimelinePreviewing.value) return;
-
-        if (previewOriginalScroll.value !== null && containerRef.value) {
-            containerRef.value.scrollTo({ top: previewOriginalScroll.value, behavior: 'auto' });
-        }
-
-        isTimelinePreviewing.value = false;
-        previewOriginalScroll.value = null;
-        updateActiveMessageIndex();
+        previewIndex.value = null;
     };
 
+    // ТЕЛЕПОРТАЦИЯ: Мгновенный прыжок без прогрузки промежуточных элементов
     const handleTimelineScroll = (idx: number) => {
-        isTimelinePreviewing.value = false;
-        previewOriginalScroll.value = null;
-
-        isAutoScrolling.value = false;
-        isPinningAvatar.value = false;
-
+        previewIndex.value = null;
         activeMessageIndex.value = idx;
-        isTimelineScrolling.value = true;
 
-        // ИСПРАВЛЕНО: Меняем smooth на auto
+        isTeleporting.value = true;
+
+        // Первый прыжок (черновой, чтобы браузер понял примерную зону)
         virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'auto' });
 
-        if (timelineScrollTimer) clearTimeout(timelineScrollTimer);
-        timelineScrollTimer = setTimeout(() => {
-            isTimelineScrolling.value = false;
-            updateActiveMessageIndex();
-        }, 800);
+        // Ждем отрисовки DOM, затем делаем точный контрольный выстрел
+        requestAnimationFrame(() => {
+            virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'auto' });
+
+            setTimeout(() => {
+                isTeleporting.value = false;
+                updateActiveMessageIndex();
+            }, 150);
+        });
     };
 
     const handleScrollToPrev = () => {
-        isTimelinePreviewing.value = false;
-        previewOriginalScroll.value = null;
-
+        handleTimelinePreviewEnd();
         for (let i = activeMessageIndex.value - 1; i >= 0; i--) {
             if (chatStore.messages[i].role === 'user') {
                 handleTimelineScroll(i);
@@ -106,9 +82,7 @@ export function useTimeline(
     };
 
     const handleScrollToNext = () => {
-        isTimelinePreviewing.value = false;
-        previewOriginalScroll.value = null;
-
+        handleTimelinePreviewEnd();
         for (let i = activeMessageIndex.value + 1; i < chatStore.messages.length; i++) {
             if (chatStore.messages[i].role === 'user') {
                 handleTimelineScroll(i);
@@ -119,8 +93,7 @@ export function useTimeline(
 
     return {
         activeMessageIndex,
-        isTimelineScrolling,
-        isTimelinePreviewing,
+        previewIndex,
         updateActiveMessageIndex,
         handleTimelinePreview,
         handleTimelinePreviewEnd,
