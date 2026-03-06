@@ -80,21 +80,37 @@ export async function shareDriveFile(token: string, fileId: string, role: 'reade
  * Скачивает файл по ID (для импорта чужих чатов)
  */
 export async function loadChatFromDrive(token: string, fileId: string) {
-    // 1. Проверяем права (capabilities)
-    const metaRes = await fetch(`${DRIVE_API}/${fileId}?fields=capabilities/canEdit`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-    });
-    if (!metaRes.ok) throw new Error('File not found or access denied');
-    const meta = await metaRes.json();
-    const canEdit = meta.capabilities?.canEdit || false;
+    const API_KEY = import.meta.env.VITE_GOOGLE_API_KEY;
 
-    // 2. Скачиваем сам JSON
-    const contentRes = await fetch(`${DRIVE_API}/${fileId}?alt=media`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-    });
-    const chatData = await contentRes.json();
+    try {
+        // 1. Пытаемся скачать файл как владелец (используя OAuth токен)
+        const metaRes = await fetch(`${DRIVE_API}/${fileId}?fields=capabilities/canEdit`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
 
-    return { chatData, canEdit };
+        // Если Гугл выдает 404 - значит файл создал КТО-ТО ДРУГОЙ.
+        // Прыгаем в блок catch для публичного скачивания!
+        if (!metaRes.ok) throw new Error('Not owner');
+
+        const contentRes = await fetch(`${DRIVE_API}/${fileId}?alt=media`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const chatData = await contentRes.json();
+
+        return { chatData, canEdit: true };
+
+    } catch (e) {
+        // 2. ЕСЛИ ФАЙЛ ЧУЖОЙ (404), скачиваем его публично через API KEY
+        if (!API_KEY) throw new Error("API Key is missing for public access");
+
+        const publicRes = await fetch(`${DRIVE_API}/${fileId}?alt=media&key=${API_KEY}`);
+        if (!publicRes.ok) throw new Error('File is not public or does not exist');
+
+        const chatData = await publicRes.json();
+
+        // Отдаем данные и говорим, что редактировать оригинал нельзя (делаем локальную копию)
+        return { chatData, canEdit: false };
+    }
 }
 
 export async function deleteDriveFile(token: string, fileId: string) {

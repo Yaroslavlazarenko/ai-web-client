@@ -14,6 +14,9 @@ const ui = useUIStore();
 const sessionStore = useSessionStore();
 const auth = useAuthStore();
 const isSharing = ref(false);
+const isShareSuccess = ref(false);
+const sharedFileIdCache = ref<string | null>(null);
+
 const sharingRole = ref<'reader' | 'writer' | null>(null); // Какая кнопка сейчас грузится
 const successRole = ref<'reader' | 'writer' | null>(null); // Какая кнопка успешно скопирована
 
@@ -70,46 +73,45 @@ const handleClickOutside = (event: MouseEvent) => {
   }
 };
 
-const handleGetShareLink = async (role: 'reader' | 'writer') => {
+const handleGetShareLink = async () => {
   if (!auth.googleToken) { alert('Connect Google Drive first!'); return; }
   if (!chat.currentSession || chat.messages.length === 0) {
     alert('Cannot share an empty chat.'); return;
   }
 
   isSharing.value = true;
-  sharingRole.value = role;
 
   try {
     let fileId = chat.currentSession.driveFileId;
 
-    // Если чат старый и еще ни разу не синхронизировался - форсируем синхронизацию ПРЯМО СЕЙЧАС
     if (!fileId) {
-      // Вызываем метод из sessionStore, который мы сейчас добавим (см. Шаг 2 ниже)
       await sessionStore.forceSyncToDrive(chat.currentSession.id);
-      fileId = chat.currentSession.driveFileId; // Получаем свежий ID после синхронизации
-
+      fileId = chat.currentSession.driveFileId;
       if (!fileId) throw new Error("Could not generate file on Google Drive.");
     }
 
     const link = `${window.location.origin}/?chat=${fileId}`;
 
-    if (shareCache.value?.fileId === fileId && shareCache.value?.role === role) {
+    // Быстрая отдача из кэша
+    if (sharedFileIdCache.value === fileId) {
       await navigator.clipboard.writeText(link);
-      showSuccessState(role);
+      isShareSuccess.value = true;
+      setTimeout(() => { isShareSuccess.value = false; }, 2000);
       return;
     }
 
-    await shareDriveFile(auth.googleToken, fileId, role);
+    // Всегда выдаем права только на чтение ('reader')
+    await shareDriveFile(auth.googleToken, fileId, 'reader');
     await navigator.clipboard.writeText(link);
-    shareCache.value = { fileId, role };
+    sharedFileIdCache.value = fileId;
 
-    showSuccessState(role);
+    isShareSuccess.value = true;
+    setTimeout(() => { isShareSuccess.value = false; }, 2000);
   } catch (e) {
     console.error('Share failed:', e);
     alert('Failed to generate link. Check console.');
   } finally {
     isSharing.value = false;
-    sharingRole.value = null;
   }
 };
 
@@ -290,31 +292,15 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
                 </div>
               </button>
 
-              <!-- КНОПКА 1: SHARE (VIEW ONLY) -->
-              <button class="menu-item" @click="handleGetShareLink('reader')" :disabled="isSharing">
+              <button class="menu-item" @click="handleGetShareLink" :disabled="isSharing">
                 <!-- Иконки -->
-                <svg v-if="sharingRole === 'reader'" class="spinner-mini" style="flex-shrink: 0; color: var(--accent-color);" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
-                <svg v-else-if="successRole === 'reader'" style="color: #4caf50; flex-shrink: 0;" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                <svg v-if="isSharing" class="spinner-mini" style="flex-shrink: 0; color: var(--accent-color);" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+                <svg v-else-if="isShareSuccess" style="color: #4caf50; flex-shrink: 0;" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
                 <svg v-else style="flex-shrink: 0;" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
 
-                <!-- Неизменный текст -->
-                <div class="item-text" :style="successRole === 'reader' ? 'color: #4caf50;' : ''">
-                  <span>Share (View Only)</span>
-                  <small>They get a copy</small>
-                </div>
-              </button>
-
-              <!-- КНОПКА 2: SHARE (COLLABORATE) -->
-              <button class="menu-item" @click="handleGetShareLink('writer')" :disabled="isSharing">
-                <!-- Иконки -->
-                <svg v-if="sharingRole === 'writer'" class="spinner-mini" style="flex-shrink: 0; color: var(--accent-color);" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
-                <svg v-else-if="successRole === 'writer'" style="color: #4caf50; flex-shrink: 0;" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <svg v-else style="flex-shrink: 0;" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
-
-                <!-- Неизменный текст -->
-                <div class="item-text" :style="successRole === 'writer' ? 'color: #4caf50;' : ''">
-                  <span>Share (Collaborate)</span>
-                  <small>Live sync together</small>
+                <div class="item-text" :style="isShareSuccess ? 'color: #4caf50;' : ''">
+                  <span>Share Link</span>
+                  <small>Anyone with link can view</small>
                 </div>
               </button>
 
