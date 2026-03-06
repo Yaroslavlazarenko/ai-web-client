@@ -50,6 +50,7 @@ export interface ChatSession {
     };
     driveFileId?: string; // ID файла в Google Drive
     isCloudSynced?: boolean; // Флаг, что сессия синхронизирована
+    driveOwnerEmail?: string;
     draftText?: string;
     draftAttachments?: Attachment[];
     messageCount?: number;

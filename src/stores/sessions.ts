@@ -4,13 +4,14 @@ import { ref, shallowRef, watch, computed, toRaw } from 'vue';
 import type { ChatSession, Attachment, Message } from '../types/chat';
 import * as db from '../utils/db';
 import { useAuthStore } from './auth';
-import { getOrCreateAppFolder, saveChatToDrive, loadChatFromDrive, deleteDriveFile } from '../utils/drive';
-
+import { getOrCreateAppFolder, saveChatToDrive, loadChatFromDrive, deleteDriveFile, listDriveFiles } from '../utils/drive';
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 
 export const useSessionStore = defineStore('sessions', () => {
     // Хранит ТОЛЬКО легкие метаданные (без сообщений)
     const sessions = shallowRef<ChatSession[]>([]);
+
+    const isCloudSyncing = ref(false);
 
     // Хранит сообщения ТОЛЬКО активного чата (экономия RAM)
     const currentMessages = shallowRef<Message[]>([]);
@@ -20,6 +21,20 @@ export const useSessionStore = defineStore('sessions', () => {
 
     // Хранилище таймеров для независимого дебаунса автосохранения
     const saveTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+    // Хранилище таймеров для облачной синхронизации
+    const cloudSyncTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+
+    function triggerCloudSync(sessionId: string) {
+        if (!isLoaded.value) return;
+        if (cloudSyncTimeouts.has(sessionId)) {
+            clearTimeout(cloudSyncTimeouts.get(sessionId)!);
+        }
+        // Ждем 2 секунды после последнего изменения перед отправкой в Гугл
+        cloudSyncTimeouts.set(sessionId, setTimeout(() => {
+            forceSyncToDrive(sessionId).catch(() => {});
+            cloudSyncTimeouts.delete(sessionId);
+        }, 2000));
+    }
 
     // Кэш ID папки, чтобы не искать её при каждом сообщении
     let driveFolderIdCache: string | null = null;
@@ -56,14 +71,134 @@ export const useSessionStore = defineStore('sessions', () => {
             if (!session.driveFileId) {
                 session.driveFileId = fileId;
                 session.isCloudSynced = true;
+                session.driveOwnerEmail = auth.googleEmail; // <--- СОХРАНЯЕМ ВЛАДЕЛЬЦА
                 db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
             }
         } catch (e: any) {
             console.error('Google Drive Sync Error:', e);
-            // Если токен протух (ошибка 401), отключаем гугл
-            if (e.message?.includes('401')) auth.logoutGoogle();
+            if (e.message === '401_UNAUTHORIZED') {
+                auth.logoutGoogle();
+                throw e; // Пробрасываем только фатальные проблемы авторизации
+            } else if (e.message === 'FILE_INACCESSIBLE') {
+                // Сбрасываем ID локально
+                session.driveFileId = undefined;
+                session.isCloudSynced = false;
+
+                // ОБЯЗАТЕЛЬНО обновляем массив для реактивности Vue
+                sessions.value = [...sessions.value];
+
+                // Сохраняем это изменение в IndexedDB
+                db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
+
+                // МЫ НЕ ВЫБРАСЫВАЕМ ОШИБКУ ЗДЕСЬ
+                // Просто тихо возвращаемся. В следующий раз, когда юзер введет текст,
+                // функция увидит, что driveFileId нет, и нормально создаст новый файл (POST).
+                console.warn('File missing on Drive. Link detached. Will recreate on next save.');
+                return;
+            }
+            throw e; // Пробрасываем все остальные неизвестные ошибки
         }
     }
+
+    async function syncAllFromDrive() {
+        const auth = useAuthStore();
+        if (!auth.googleToken || isCloudSyncing.value) return;
+
+        isCloudSyncing.value = true;
+        try {
+            if (!driveFolderIdCache) {
+                driveFolderIdCache = await getOrCreateAppFolder(auth.googleToken);
+            }
+
+            // 1. Получаем список файлов с Диска
+            const remoteFiles = await listDriveFiles(auth.googleToken, driveFolderIdCache);
+            const remoteDriveIds = new Set(remoteFiles.map((f: any) => f.id));
+            const currentUserEmail = auth.googleEmail;
+
+            // --- СИНХРОНИЗАЦИЯ УДАЛЕНИЙ (БЕЗОПАСНАЯ) ---
+
+            // Лечим старые чаты: если у чата не был записан email,
+            // но мы нашли его файл на текущем диске, присваиваем ему текущий email
+            sessions.value.forEach(s => {
+                if (s.driveFileId && !s.driveOwnerEmail && remoteDriveIds.has(s.driveFileId)) {
+                    s.driveOwnerEmail = currentUserEmail;
+                    db.set(`session_${s.id}`, JSON.parse(JSON.stringify(s))).catch(() => {});
+                }
+            });
+
+            // Ищем призраков:
+            // 1. Файл привязан к облаку
+            // 2. Владелец файла СОВПАДАЕТ с текущим аккаунтом
+            // 3. Файла больше нет на диске
+            const ghostSessions = sessions.value.filter(s =>
+                s.driveFileId &&
+                s.driveOwnerEmail === currentUserEmail &&
+                !remoteDriveIds.has(s.driveFileId)
+            );
+
+            // Удаляем "призраков" только локально (true)
+            ghostSessions.forEach(session => {
+                console.log(`Sync: removing deleted chat "${session.title}"`);
+                deleteSession(session.id, true);
+            });
+            // ------------------------------------------
+
+            // 2. Смотрим, какие файлы уже есть у нас в локальной базе
+            const localDriveIds = new Set(sessions.value.map(s => s.driveFileId).filter(Boolean));
+
+            // 3. Отбираем те файлы из облака, которых у нас еще нет
+            const missingFiles = remoteFiles.filter((f: any) => !localDriveIds.has(f.id));
+
+            if (missingFiles.length > 0) {
+                const newSessions: ChatSession[] = [];
+
+                // 4. Скачиваем недостающие чаты по очереди
+                for (const file of missingFiles) {
+                    try {
+                        const { chatData } = await loadChatFromDrive(auth.googleToken, file.id);
+                        if (chatData && chatData.session) {
+
+                            // Страховочная проверка по внутреннему ID
+                            const exists = sessions.value.some(s => s.id === chatData.session.id);
+                            if (!exists) {
+                                chatData.session.driveFileId = file.id;
+                                chatData.session.driveOwnerEmail = currentUserEmail; // Сохраняем владельца
+                                chatData.session.isCloudSynced = true;
+
+                                // Сохраняем в локальную IndexedDB
+                                await db.set(`session_${chatData.session.id}`, chatData.session);
+                                if (chatData.messages && chatData.messages.length > 0) {
+                                    await db.putMessagesBulk(chatData.messages);
+                                }
+                                newSessions.push(chatData.session);
+                            }
+                        }
+                    } catch (err) {
+                        console.warn(`Failed to pull chat ${file.id}`, err);
+                    }
+
+                    // Пауза 200мс, чтобы не спамить API Google (обход ошибки 429 Rate Limit)
+                    await new Promise(resolve => setTimeout(resolve, 200));
+                }
+
+                // 5. Если что-то скачали — добавляем в UI и сортируем по времени
+                if (newSessions.length > 0) {
+                    sessions.value = [...sessions.value, ...newSessions].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+                }
+            }
+        } catch (e: any) {
+            console.error("Global sync failed:", e);
+            if (e.message === '401_UNAUTHORIZED') auth.logoutGoogle();
+        } finally {
+            isCloudSyncing.value = false;
+        }
+    }
+
+    watch([() => useAuthStore().googleToken, isLoaded], ([hasToken, dbLoaded]) => {
+        if (hasToken && dbLoaded) {
+            syncAllFromDrive();
+        }
+    }, { immediate: true });
 
     // === ПРИНУДИТЕЛЬНОЕ СОХРАНЕНИЕ СЕССИИ ===
     function forceSaveCurrentSession() {
@@ -89,6 +224,15 @@ export const useSessionStore = defineStore('sessions', () => {
         });
     });
 
+    function clearDriveFileId(sessionId: string) {
+        const session = sessions.value.find(s => s.id === sessionId);
+        if (session) {
+            session.driveFileId = undefined;
+            session.isCloudSynced = false;
+            db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
+        }
+    }
+
     async function importSharedChat(fileId: string) {
         const auth = useAuthStore();
         if (!auth.googleToken) return;
@@ -112,20 +256,20 @@ export const useSessionStore = defineStore('sessions', () => {
             if (!canEdit) {
                 // РЕЖИМ ЧТЕНИЯ: Делаем локальный ФОРК (копию)
                 const oldSessionId = session.id;
-                session.id = crypto.randomUUID(); // Генерируем новый ID
-                session.driveFileId = undefined;  // Отвязываем от чужого Гугл Диска
+                session.id = crypto.randomUUID();
+                session.driveFileId = undefined;
+                session.driveOwnerEmail = undefined; // <--- сброс
                 session.title = `${session.title} (Shared)`;
                 session.createdAt = Date.now();
 
-                // Меняем ID у всех сообщений, чтобы они привязались к новой сессии
                 messages.forEach((m: any) => {
                     m.id = crypto.randomUUID();
                     m.sessionId = session.id;
                 });
             } else {
-                // РЕЖИМ СОВМЕСТНОЙ РАБОТЫ: Оставляем всё как есть
-                // Изменения будут синхронизироваться обратно в этот же файл
+                // РЕЖИМ СОВМЕСТНОЙ РАБОТЫ
                 session.driveFileId = fileId;
+                session.driveOwnerEmail = auth.googleEmail; // <--- ДОБАВИТЬ ЭТО
             }
 
             // Сохраняем в локальную БД
@@ -202,8 +346,7 @@ export const useSessionStore = defineStore('sessions', () => {
                 }
                 sessions.value = [...sessions.value];
 
-                // НОВАЯ СТРОКА: Запускаем фоновую синхронизацию
-                forceSyncToDrive(sessionId);
+                // УБРАЛИ forceSyncToDrive ОТСЮДА!
             }
             saveTimeouts.delete(sessionId);
         }, 1000));
@@ -257,10 +400,9 @@ export const useSessionStore = defineStore('sessions', () => {
         await loadMessagesForSession(id);
     }
 
-    function deleteSession(id: string) {
+    function deleteSession(id: string, localOnly: boolean = false) {
         const index = sessions.value.findIndex(s => String(s.id) === String(id));
         if (index !== -1) {
-            // Запоминаем ID файла в гугл диске ПЕРЕД тем, как удалить сессию из массива
             const fileIdToDelete = sessions.value[index].driveFileId;
 
             sessions.value.splice(index, 1);
@@ -286,13 +428,14 @@ export const useSessionStore = defineStore('sessions', () => {
             db.remove(`session_${id}`);
             db.deleteMessagesBySession(id);
 
-            // --- УДАЛЕНИЕ ИЗ GOOGLE DRIVE ---
-            const auth = useAuthStore();
-            if (auth.googleToken && fileIdToDelete) {
-                // Вызываем удаление асинхронно в фоне, не блокируя UI
-                deleteDriveFile(auth.googleToken, fileIdToDelete).catch(err => {
-                    console.error("Failed to delete chat from Google Drive:", err);
-                });
+            // --- УДАЛЕНИЕ ИЗ GOOGLE DRIVE (Только если это ручное удаление юзером) ---
+            if (!localOnly) {
+                const auth = useAuthStore();
+                if (auth.googleToken && fileIdToDelete) {
+                    deleteDriveFile(auth.googleToken, fileIdToDelete).catch(err => {
+                        console.error("Failed to delete chat from Google Drive:", err);
+                    });
+                }
             }
         }
     }
@@ -304,7 +447,9 @@ export const useSessionStore = defineStore('sessions', () => {
             session.lastMessageAt = Date.now();
             sessions.value.unshift(session);
             sessions.value = [...sessions.value];
-            triggerSave(sessionId);
+
+            triggerSave(sessionId); // Локальное сохранение
+            triggerCloudSync(sessionId); // <--- ДОБАВЛЕНО: Синхронизация с облаком
         }
     }
 
@@ -375,7 +520,7 @@ export const useSessionStore = defineStore('sessions', () => {
     return {
         sessions, currentSessionId, currentSession, currentMessages, isLoaded,
         initDB, createSession, switchSession, deleteSession, touchSession,
-        saveSessionScroll, nextSession, prevSession,
-        updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive
+        saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing,
+        updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId
     };
 });

@@ -21,6 +21,7 @@ const ui = useUIStore();
 const chat = useChatStore();
 const router = useRouter();
 const sharedChatId = ref<string | null>(null);
+const isImporting = ref(false);
 
 // --- ЛОГИКА РЕСАЙЗА ЛЕВОЙ ПАНЕЛИ (через Composable) ---
 // Мы переименовываем isDragging в isDraggingLeft для совместимости с шаблоном
@@ -107,8 +108,13 @@ const handleImport = async () => {
   }
 
   if (auth.googleToken) {
-    await sessionStore.importSharedChat(sharedChatId.value);
-    sharedChatId.value = null; // Закрываем оверлей
+    isImporting.value = true; // Включаем крутилку
+    try {
+      await sessionStore.importSharedChat(sharedChatId.value);
+    } finally {
+      isImporting.value = false; // Выключаем крутилку
+      sharedChatId.value = null; // Закрываем оверлей
+    }
   }
 };
 
@@ -130,16 +136,28 @@ onUnmounted(() => {
   <div class="app-container" :style="{ '--left-width': ui.leftSidebarWidth + 'px' }">
     <ApiKeyModal v-if="auth.showAuthModal" />
 
-    <div v-if="sharedChatId && !auth.googleToken" class="share-overlay">
+    <div v-if="sharedChatId" class="share-overlay">
       <div class="share-box">
-        <h2>Shared Chat Detected</h2>
-        <p>Someone shared a Gemini chat with you. Connect your Google Drive to download and view it.</p>
-        <div style="display: flex; gap: 12px; margin-top: 20px;">
-          <button class="primary-btn" @click="handleImport" :disabled="auth.isGoogleSyncing">
-            {{ auth.isGoogleSyncing ? 'Connecting...' : 'Connect & Open' }}
-          </button>
-          <button class="cancel-btn" @click="sharedChatId = null">Cancel</button>
-        </div>
+
+        <!-- Состояние 1: Идет скачивание -->
+        <template v-if="isImporting">
+          <div class="import-spinner"></div>
+          <h2>Downloading Chat...</h2>
+          <p>Please wait while we fetch the messages from Google Drive.</p>
+        </template>
+
+        <!-- Состояние 2: Нужна авторизация -->
+        <template v-else>
+          <h2>Shared Chat Detected</h2>
+          <p>Someone shared a Gemini chat with you. Connect your Google Drive to download and view it.</p>
+          <div style="display: flex; gap: 12px; margin-top: 20px;">
+            <button class="primary-btn" @click="handleImport" :disabled="auth.isGoogleSyncing">
+              {{ auth.isGoogleSyncing ? 'Connecting...' : 'Connect & Open' }}
+            </button>
+            <button class="cancel-btn" @click="sharedChatId = null">Cancel</button>
+          </div>
+        </template>
+
       </div>
     </div>
 
@@ -256,6 +274,17 @@ onUnmounted(() => {
   position: relative;
   z-index: 1;
 }
+
+.import-spinner {
+  width: 40px;
+  height: 40px;
+  border: 4px solid rgba(var(--accent-rgb), 0.2);
+  border-top-color: var(--accent-color);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin: 0 auto 16px auto;
+}
+
 
 .share-overlay {
   position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(5px);

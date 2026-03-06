@@ -6,11 +6,13 @@ import { useConfigStore } from '../../stores/config';
 import { useUIStore } from '../../stores/ui';
 // ИМПОРТИРУЕМ НОВУЮ ФУНКЦИЮ
 import { getModelCapabilities, getAllowedThinkingLevels } from "../../utils/modelUtils";
+import {useSessionStore} from "../../stores/sessions";
 
 const router = useRouter();
 const auth = useAuthStore();
 const config = useConfigStore();
 const ui = useUIStore();
+const sessionStore = useSessionStore();
 
 // --- ИСПОЛЬЗУЕМ ВЫНЕСЕННУЮ ЛОГИКУ ---
 const availableThinkingLevels = computed(() => {
@@ -198,13 +200,23 @@ const isDynamicBudget = computed({
 
         <div v-else style="display: flex; flex-direction: column; gap: 8px;">
           <div style="display: flex; justify-content: space-between; align-items: center;">
-            <span style="font-size: 0.85rem; color: #4caf50; font-weight: bold; display: flex; align-items: center; gap: 6px;">
+
+            <span v-if="sessionStore.isCloudSyncing" style="font-size: 0.85rem; color: var(--accent-color); font-weight: bold; display: flex; align-items: center; gap: 6px;">
+              <svg class="spinner-mini" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+              Syncing chats...
+            </span>
+            <span v-else style="font-size: 0.85rem; color: #4caf50; font-weight: bold; display: flex; align-items: center; gap: 6px;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
               Drive Connected
             </span>
+
             <button @click="auth.logoutGoogle()" style="background: transparent; border: none; color: #ff6b6b; cursor: pointer; font-size: 0.75rem;">Disconnect</button>
           </div>
-          <p class="tool-desc" style="margin: 0; font-size: 0.7rem;">Your chats will be safely backed up.</p>
+
+          <!-- НОВАЯ СТРОКА С ПОЧТОЙ -->
+          <p class="tool-desc" style="margin: 0; font-size: 0.7rem;">
+            Signed in as: <strong style="color: #aaa;">{{ auth.googleEmail || 'Loading...' }}</strong>
+          </p>
         </div>
       </div>
     </div>
@@ -706,4 +718,18 @@ const isDynamicBudget = computed({
 }
 input:checked + .slider { background-color: var(--accent-color); }
 input:checked + .slider:before { transform: translateX(16px); }
+
+.spinner-mini {
+  animation: spin 1s linear infinite;
+  transform-origin: center; /* Важно для SVG, чтобы крутилась ровно по центру */
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
 </style>
