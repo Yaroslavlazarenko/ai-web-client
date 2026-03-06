@@ -1,0 +1,78 @@
+import { ref } from 'vue';
+import { useChatStore } from '../../stores/chat';
+import { useSessionStore } from '../../stores/sessions';
+import { useAuthStore } from '../../stores/auth';
+import { shareDriveFile } from '../../utils/drive';
+
+export function useChatShare() {
+    const chat = useChatStore();
+    const sessionStore = useSessionStore();
+    const auth = useAuthStore();
+
+    const isSharing = ref(false);
+    const sharingRole = ref<'reader' | 'writer' | null>(null);
+    const successRole = ref<'reader' | 'writer' | null>(null);
+    const shareCache = ref<{ fileId: string, role: string } | null>(null);
+
+    const showSuccessState = (role: 'reader' | 'writer') => {
+        successRole.value = role;
+        setTimeout(() => { successRole.value = null; }, 2000);
+    };
+
+    const handleGetShareLink = async (role: 'reader' | 'writer') => {
+        if (!auth.googleToken) { alert('Connect Google Drive first!'); return; }
+        if (!chat.currentSession || chat.messages.length === 0) {
+            alert('Cannot share an empty chat.'); return;
+        }
+
+        isSharing.value = true;
+        sharingRole.value = role;
+
+        const attemptShare = async (forceNewFile = false) => {
+            if (!chat.currentSession?.driveFileId || forceNewFile) {
+                if (chat.currentSession?.id) chat.clearDriveFileId(chat.currentSession.id);
+                await sessionStore.forceSyncToDrive(chat.currentSession!.id);
+                if (!chat.currentSession?.driveFileId) throw new Error("Could not generate file on Google Drive.");
+            }
+
+            const fileId = chat.currentSession!.driveFileId;
+            const link = `${window.location.origin}/?chat=${fileId}`;
+
+            try { await navigator.clipboard.writeText(link); }
+            catch (clipErr) { prompt("Copy this link manually:", link); }
+
+            if (shareCache.value?.fileId === fileId && shareCache.value?.role === role) {
+                showSuccessState(role);
+                return;
+            }
+
+            await shareDriveFile(auth.googleToken, fileId, role);
+            shareCache.value = { fileId, role };
+            showSuccessState(role);
+        };
+
+        try {
+            await attemptShare(false);
+        } catch (e: any) {
+            if (e.message === 'FILE_INACCESSIBLE') {
+                try { await attemptShare(true); }
+                catch (retryError) { alert('Failed to recreate and share file.'); }
+            } else if (e.message === '401_UNAUTHORIZED') {
+                auth.logoutGoogle();
+                alert('Your Google session has expired. Please reconnect in settings.');
+            } else {
+                alert('Failed to generate link. Check console.');
+            }
+        } finally {
+            isSharing.value = false;
+            sharingRole.value = null;
+        }
+    };
+
+    return {
+        isSharing,
+        sharingRole,
+        successRole,
+        handleGetShareLink
+    };
+}

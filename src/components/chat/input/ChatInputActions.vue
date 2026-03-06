@@ -129,9 +129,17 @@ const config = useConfigStore();
   }
 }
 
+/* ЗАМЕНИ ЭТОТ БЛОК */
 .model-select-wrapper {
-  width: 220px;
-  @media (max-width: 600px) { flex: 1; width: auto; min-width: 120px; max-width: 220px; }
+  flex: 1; /* Занимает доступное свободное пространство */
+  max-width: 280px; /* Позволяем кнопке стать шире на десктопе */
+  min-width: 0; /* ВАЖНО: Разрешаем контейнеру сжиматься на мобилках */
+  display: flex;
+  justify-content: flex-end; /* Прижимаем к правой кнопке Send */
+
+  :deep(.model-selector) {
+    width: 100%;
+  }
 
   :deep() {
     .dropdown-menu { top: auto; bottom: calc(100% + 8px); box-shadow: 0 -10px 25px rgba(0, 0, 0, 0.4); }
@@ -139,7 +147,6 @@ const config = useConfigStore();
       height: 38px; padding: 0 12px; background: transparent; border: 1px solid #444; border-radius: 10px;
       &:hover { background: rgba(255, 255, 255, 0.05); border-color: #666; }
     }
-    .model-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
   }
 }
 

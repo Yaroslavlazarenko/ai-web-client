@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { useAuthStore } from '../stores/auth';
 import { useRouter } from 'vue-router';
-import CookieManager from '../components/shared/CookieManager.vue';
+import CookieManager from '../components/settings/CookieManager.vue';
 import BaseButton from '../components/ui/BaseButton.vue';
 import { ArrowLeft, LockKeyhole, Info } from 'lucide-vue-next';
 

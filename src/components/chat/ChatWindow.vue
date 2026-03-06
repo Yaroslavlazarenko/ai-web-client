@@ -1,84 +1,33 @@
 <!-- src/components/chat/ChatWindow.vue -->
 <script setup lang="ts">
-import { ref, watch, nextTick, computed, onUnmounted, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import { useUIStore } from '../../stores/ui';
 import { useVirtualizer } from '@tanstack/vue-virtual';
-import { useTimeline } from '../../composables/chat/useTimeline';
 
-// --- КОМПОНЕНТЫ ---
+// --- COMPOSABLES ---
+import { useTimeline } from '../../composables/chat/useTimeline';
+import { useChatScroll } from '../../composables/chat/useChatScroll';
+
+// --- COMPONENTS ---
 import ChatMessage from './message/ChatMessage.vue';
 import ChatTimeline from './ChatTimeline.vue';
-
-// --- БАЗОВЫЕ КОМПОНЕНТЫ И ИКОНКИ ---
-import BaseButton from '../ui/BaseButton.vue';
-import BaseSpinner from '../ui/BaseSpinner.vue';
-import { ChevronDown } from 'lucide-vue-next';
+import ChatEmptyState from './window/ChatEmptyState.vue';
+import ChatLoadingBar from './window/ChatLoadingBar.vue';
+import ChatScrollButton from './window/ChatScrollButton.vue';
 
 const chat = useChatStore();
 const ui = useUIStore();
 const containerRef = ref<HTMLDivElement | null>(null);
-const wrapperRef = ref<HTMLDivElement | null>(null);
 
-const showScrollDownBtn = ref(false);
-const isUserReadingHistory = ref(false);
-const liveTimerMs = ref(0);
-let timerFrame: number;
-const hasUnread = ref(false);
-const unreadMessageIndex = ref<number | null>(null);
+// Флаг заморозки промежуточных вычислений при телепортации
+const isTeleporting = ref(false);
 
-const isAutoScrolling = ref(false);
-const isPinningAvatar = ref(false);
-
-const handleUserInteraction = (e: Event) => {
-  if (!e.isTrusted) return;
-  isAutoScrolling.value = false;
-  isPinningAvatar.value = false;
-};
-
-const loopDuringGeneration = () => {
-  if (chat.isGenerating) {
-    if (chat.generationStartTime > 0) {
-      liveTimerMs.value = Date.now() - chat.generationStartTime;
-    }
-
-    if (isAutoScrolling.value && containerRef.value) {
-      const container = containerRef.value;
-      const maxScroll = container.scrollHeight - container.clientHeight;
-
-      if (isPinningAvatar.value) {
-        const activeEl = document.querySelector('.active-generation-item');
-        if (activeEl) {
-          const containerRect = container.getBoundingClientRect();
-          const elRect = activeEl.getBoundingClientRect();
-          const currentDistanceToTop = elRect.top - containerRect.top;
-          const desiredScrollTop = container.scrollTop + currentDistanceToTop - 20;
-
-          if (maxScroll >= desiredScrollTop) {
-            container.scrollTop = desiredScrollTop;
-          } else {
-            container.scrollTop = maxScroll;
-          }
-        } else {
-          container.scrollTop = maxScroll;
-        }
-      } else {
-        container.scrollTop = maxScroll;
-      }
-    }
-
-    timerFrame = requestAnimationFrame(loopDuringGeneration);
-  } else {
-    liveTimerMs.value = 0;
-  }
-};
-
+// --- VIRTUALIZER SETUP ---
 const virtualItemCount = computed(() => {
   if (chat.isGenerating && chat.messages.length > 0) {
     const lastMsg = chat.messages[chat.messages.length - 1];
-    if (lastMsg.role === 'model') {
-      return Math.max(0, chat.messages.length - 1);
-    }
+    if (lastMsg.role === 'model') return Math.max(0, chat.messages.length - 1);
   }
   return chat.messages.length;
 });
@@ -98,315 +47,34 @@ const measureElement = (el: Element | unknown | null) => {
   virtualizer.value.measureElement(el as Element | null);
 };
 
-// ==========================================
-// ПОДКЛЮЧАЕМ КОМПОУЗЛ ТАЙМЛАЙНА
-// ==========================================
+// --- TIMELINE COMPOSABLE ---
 const {
   activeMessageIndex,
-  isTimelineScrolling,
-  isTimelinePreviewing,
+  previewIndex,
   updateActiveMessageIndex,
   handleTimelinePreview,
   handleTimelinePreviewEnd,
   handleTimelineScroll,
   handleScrollToPrev,
   handleScrollToNext
-} = useTimeline(containerRef, virtualizer, chat, isAutoScrolling, isPinningAvatar);
-// ==========================================
+} = useTimeline(containerRef, virtualizer, chat, isTeleporting);
 
-// --- ЛОГИКА СОХРАНЕНИЯ СКРОЛЛА ---
-let scrollSaveTimer: ReturnType<typeof setTimeout> | null = null;
-let ignoreScrollTimer: ReturnType<typeof setTimeout> | null = null;
-const isRestoring = ref(false);
+// --- SCROLL COMPOSABLE ---
+const {
+  isAutoScrolling,
+  isPinningAvatar,
+  showScrollDownBtn,
+  hasUnread,
+  handleScroll,
+  handleUserInteraction,
+  scrollToBottom
+} = useChatScroll(containerRef, virtualizer, chat, updateActiveMessageIndex, isTeleporting);
 
-const lockScrollSaving = () => {
-  isRestoring.value = true;
-  if (ignoreScrollTimer) clearTimeout(ignoreScrollTimer);
-  ignoreScrollTimer = setTimeout(() => {
-    isRestoring.value = false;
-  }, 500);
-};
-
-let scrollTicking = false;
-
-const handleScroll = () => {
-  if (!scrollTicking) {
-    window.requestAnimationFrame(() => {
-      performScrollLogic();
-      scrollTicking = false;
-    });
-    scrollTicking = true;
-  }
-};
-
-const performScrollLogic = () => {
-  if (!containerRef.value || chat.messages.length === 0) return;
-
-  if (isTimelinePreviewing.value) return;
-
-  if (!isTimelineScrolling.value) {
-    updateActiveMessageIndex();
-  }
-
-  const { scrollTop, scrollHeight, clientHeight } = containerRef.value;
-  const distanceToBottom = scrollHeight - scrollTop - clientHeight;
-  const threshold = Math.max(50, clientHeight * 0.1);
-
-  isUserReadingHistory.value = distanceToBottom > threshold;
-  showScrollDownBtn.value = isUserReadingHistory.value;
-
-  if (!isUserReadingHistory.value) {
-    hasUnread.value = false;
-    unreadMessageIndex.value = null;
-  } else {
-    if (!isPinningAvatar.value) {
-      isAutoScrolling.value = false;
-    }
-  }
-
-  if (isRestoring.value) return;
-
-  const activeId = chat.currentSessionId;
-  if (!activeId) return;
-
-  if (scrollSaveTimer) clearTimeout(scrollSaveTimer);
-  scrollSaveTimer = setTimeout(() => {
-    if (activeId === chat.currentSessionId && containerRef.value && !isRestoring.value) {
-      chat.saveSessionScroll(activeId, containerRef.value.scrollTop);
-    }
-  }, 200);
-};
-
-const forceScrollToBottom = async () => {
-  if (!containerRef.value || chat.messages.length === 0) return;
-  lockScrollSaving();
-  isAutoScrolling.value = true;
-  isPinningAvatar.value = false;
-
-  await nextTick();
-
-  const targetIndex = virtualItemCount.value - 1;
-  if (targetIndex >= 0) {
-    virtualizer.value.scrollToIndex(targetIndex, { align: 'end' });
-  }
-};
-
-const scrollToBottom = async () => {
-  if (!containerRef.value || chat.messages.length === 0) return;
-  lockScrollSaving();
-
-  if (chat.isGenerating) {
-    isAutoScrolling.value = true;
-    isPinningAvatar.value = true;
-
-    await nextTick();
-    const activeEl = document.querySelector('.active-generation-item') as HTMLElement;
-    if (activeEl) {
-      containerRef.value.scrollTo({ top: activeEl.offsetTop - 20, behavior: 'smooth' });
-    } else {
-      const targetIndex = virtualItemCount.value - 1;
-      if (targetIndex >= 0) {
-        virtualizer.value.scrollToIndex(targetIndex, { align: 'end', behavior: 'auto' });
-      }
-    }
-  }
-  else if (hasUnread.value && unreadMessageIndex.value !== null) {
-    const idx = unreadMessageIndex.value;
-    isAutoScrolling.value = false;
-    isPinningAvatar.value = false;
-    virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'auto' });
-  }
-  else {
-    isAutoScrolling.value = true;
-    isPinningAvatar.value = false;
-
-    await nextTick();
-    const targetIndex = virtualItemCount.value - 1;
-    if (targetIndex >= 0) {
-      virtualizer.value.scrollToIndex(targetIndex, { align: 'end', behavior: 'auto' });
-    }
-  }
-
-  showScrollDownBtn.value = false;
-  hasUnread.value = false;
-  unreadMessageIndex.value = null;
-};
-
-const startNewMessageScroll = async () => {
-  if (!containerRef.value || chat.messages.length === 0) return;
-  lockScrollSaving();
-  isAutoScrolling.value = true;
-  isPinningAvatar.value = true;
-
-  await nextTick();
-  const targetIndex = virtualItemCount.value - 1;
-  if (targetIndex >= 0) {
-    virtualizer.value.scrollToIndex(targetIndex, { align: 'end', behavior: 'auto' });
-  }
-};
-
-const restoreScrollPosition = (targetPos: number) => {
-  lockScrollSaving();
-  let attempts = 0;
-  const interval = setInterval(() => {
-    if (containerRef.value) {
-      virtualizer.value.scrollToOffset(targetPos);
-      containerRef.value.scrollTop = targetPos;
-      updateActiveMessageIndex();
-    }
-    attempts++;
-    if (attempts > 5) {
-      clearInterval(interval);
-      handleScroll();
-    }
-  }, 20);
-};
-
-const lastRenderedSessionId = ref<string | null>(null);
-const lastMessageId = ref<string | null>(null);
-
-watch(() => chat.messages, async (newMsgs) => {
-  const currentId = chat.currentSessionId;
-  if (!currentId || newMsgs.length === 0) return;
-
-  if (lastRenderedSessionId.value !== currentId) {
-    lastRenderedSessionId.value = currentId;
-    lastMessageId.value = newMsgs[newMsgs.length - 1].id;
-    isAutoScrolling.value = false;
-    isPinningAvatar.value = false;
-    lockScrollSaving();
-    await nextTick();
-
-    const session = chat.sessions.find(s => s.id === currentId);
-    if (session && session.lastScrollTop !== undefined && session.lastScrollTop > 0) {
-      restoreScrollPosition(session.lastScrollTop);
-    } else {
-      forceScrollToBottom();
-      setTimeout(updateActiveMessageIndex, 100);
-    }
-  } else {
-    const lastMsg = newMsgs[newMsgs.length - 1];
-
-    if (lastMessageId.value !== lastMsg.id) {
-      lastMessageId.value = lastMsg.id;
-
-      if (!isUserReadingHistory.value) {
-        startNewMessageScroll();
-        setTimeout(updateActiveMessageIndex, 100);
-      } else {
-        if (!hasUnread.value) unreadMessageIndex.value = newMsgs.length - 1;
-        hasUnread.value = true;
-
-        const savedScroll = containerRef.value ? containerRef.value.scrollTop : 0;
-        await nextTick();
-        if (containerRef.value) containerRef.value.scrollTop = savedScroll;
-      }
-    }
-  }
-}, { flush: 'post' });
-
-watch(() => chat.isGenerating, async (isGen) => {
-  if (isGen) {
-    if (timerFrame) cancelAnimationFrame(timerFrame);
-    timerFrame = requestAnimationFrame(loopDuringGeneration);
-  } else {
-    if (timerFrame) cancelAnimationFrame(timerFrame);
-    let savedScroll = 0;
-    let shouldRestore = false;
-
-    if (containerRef.value && isUserReadingHistory.value) {
-      savedScroll = containerRef.value.scrollTop;
-      shouldRestore = true;
-    }
-
-    isAutoScrolling.value = false;
-    isPinningAvatar.value = false;
-
-    if (shouldRestore) {
-      await nextTick();
-      if (containerRef.value) containerRef.value.scrollTop = savedScroll;
-      requestAnimationFrame(() => {
-        if (containerRef.value) containerRef.value.scrollTop = savedScroll;
-        requestAnimationFrame(() => {
-          if (containerRef.value) containerRef.value.scrollTop = savedScroll;
-        });
-      });
-    }
-  }
-}, { immediate: true });
-
-watch(() => chat.currentSessionId, (newId, oldId) => {
-  if (oldId && containerRef.value && !isRestoring.value) {
-    chat.saveSessionScroll(oldId, containerRef.value.scrollTop);
-  }
-  lockScrollSaving();
-}, { flush: 'sync' });
-
-const dynamicRightPosition = ref('24px');
-const updateButtonPosition = () => {
-  if (wrapperRef.value) {
-    const wrapperWidth = wrapperRef.value.clientWidth;
-    const contentMaxWidth = 840;
-    const desiredPadding = 24;
-    let newRight = desiredPadding;
-
-    if (wrapperWidth > contentMaxWidth) {
-      const spaceFromWrapperRightToContentRight = (wrapperWidth - contentMaxWidth) / 2;
-      newRight = spaceFromWrapperRightToContentRight + desiredPadding;
-    }
-    dynamicRightPosition.value = `${newRight}px`;
-  }
-};
-
-let resizeObserver: ResizeObserver | null = null;
-
-onMounted(async () => {
-  if (wrapperRef.value) {
-    resizeObserver = new ResizeObserver(updateButtonPosition);
-    resizeObserver.observe(wrapperRef.value);
-  }
-  updateButtonPosition();
-
-  await nextTick();
-  const currentId = chat.currentSessionId;
-
-  if (currentId) {
-    lastRenderedSessionId.value = currentId;
-    if (chat.messages.length > 0) {
-      lastMessageId.value = chat.messages[chat.messages.length - 1].id;
-    }
-
-    const session = chat.sessions.find(s => s.id === currentId);
-    if (session && session.lastScrollTop !== undefined && session.lastScrollTop > 0) {
-      restoreScrollPosition(session.lastScrollTop);
-    } else {
-      forceScrollToBottom();
-      setTimeout(updateActiveMessageIndex, 100);
-    }
-  }
-});
-
-onUnmounted(() => {
-  cancelAnimationFrame(timerFrame);
-  if (scrollSaveTimer) clearTimeout(scrollSaveTimer);
-  if (ignoreScrollTimer) clearTimeout(ignoreScrollTimer);
-  if (resizeObserver) {
-    resizeObserver.disconnect();
-    resizeObserver = null;
-  }
-});
-
-onBeforeUnmount(() => {
-  if (chat.currentSessionId && containerRef.value && !isRestoring.value) {
-    chat.saveSessionScroll(chat.currentSessionId, containerRef.value.scrollTop);
-  }
-});
 </script>
 
 <template>
-  <div class="chat-container-wrapper" ref="wrapperRef">
-
-    <!-- === ТАЙМЛАЙН (ШКАЛА) === -->
+  <div class="chat-container-wrapper">
+    <!-- Шкала времени (Timeline) -->
     <ChatTimeline
         v-if="chat.messages.length > 0 && !ui.isPrinting"
         :active-index="activeMessageIndex"
@@ -416,6 +84,17 @@ onBeforeUnmount(() => {
         @prev="handleScrollToPrev"
         @next="handleScrollToNext"
     />
+
+    <!-- ОВЕРЛЕЙ ПРЕВЬЮ СООБЩЕНИЯ -->
+    <transition name="fade-preview">
+      <div v-if="previewIndex !== null && chat.messages[previewIndex]" class="timeline-preview-overlay">
+        <div class="preview-banner">Preview Mode</div>
+        <ChatMessage
+            :message="chat.messages[previewIndex]"
+            :data-message-id="'preview-' + chat.messages[previewIndex].id"
+        />
+      </div>
+    </transition>
 
     <!-- Основной скролл-контейнер -->
     <div
@@ -427,19 +106,13 @@ onBeforeUnmount(() => {
         @mousedown.passive="handleUserInteraction"
         @keydown.passive="handleUserInteraction"
     >
-
       <!-- Пустое состояние -->
-      <div v-if="chat.messages.length === 0" class="empty-state">
-        <div class="empty-content">
-          <h3>How can I help you today?</h3>
-          <p>Select a model in settings and start typing below.</p>
-        </div>
-      </div>
+      <ChatEmptyState v-if="chat.messages.length === 0" />
 
-      <!-- Внутренний контейнер виртуального списка -->
+      <!-- Виртуальный список -->
       <div v-else v-show="!ui.isPrinting" class="chat-lists-container">
 
-        <!-- 1. ИСТОРИЯ ЧАТА (Виртуальный список) -->
+        <!-- 1. ИСТОРИЯ ЧАТА -->
         <div class="virtual-list-inner" :style="{ height: `${totalSize}px` }">
           <div
               v-for="virtualRow in virtualItems"
@@ -471,7 +144,6 @@ onBeforeUnmount(() => {
               :data-message-id="chat.messages[chat.messages.length - 1].id"
           />
         </div>
-
       </div>
 
       <!-- СТАТИЧЕСКИЙ СПИСОК ТОЛЬКО ДЛЯ ПЕЧАТИ -->
@@ -484,234 +156,92 @@ onBeforeUnmount(() => {
         />
       </div>
 
-      <!-- ИНДИКАТОР ЗАГРУЗКИ С НОВЫМ BASESPINNER -->
-      <div v-if="chat.isGenerating" class="loading-bar">
-        <div class="loading-content">
-          <BaseSpinner size="sm" style="color: var(--accent-color);" />
-          <span class="loading-text">Gemini is typing...</span>
-          <span class="live-timer">{{ (liveTimerMs / 1000).toFixed(1) }}s</span>
-        </div>
-      </div>
+      <!-- Индикатор загрузки и таймер -->
+      <ChatLoadingBar
+          v-if="chat.isGenerating"
+          :start-time="chat.generationStartTime"
+      />
 
-      <!-- Распорка снизу -->
       <div class="bottom-spacer"></div>
     </div>
 
-    <!-- КНОПКА СКРОЛЛА ВНИЗ -->
-    <Transition name="fade-up">
-      <BaseButton
-          v-if="showScrollDownBtn"
-          variant="secondary"
-          class="scroll-down-btn"
-          :class="{
-              'has-unread': hasUnread,
-              'hidden-by-panels': ui.isLeftSidebarOpen || ui.isRightSidebarOpen
-            }"
-          @click="scrollToBottom"
-          :style="{ right: dynamicRightPosition }"
-      >
-        <ChevronDown :size="20" />
-        <span v-if="hasUnread" class="unread-dot"></span>
-      </BaseButton>
-    </Transition>
+    <!-- Кнопка скролла вниз -->
+    <ChatScrollButton
+        :show="showScrollDownBtn"
+        :has-unread="hasUnread"
+        :is-hidden-by-panels="ui.isLeftSidebarOpen || ui.isRightSidebarOpen"
+        @click="scrollToBottom"
+    />
   </div>
 </template>
 
 <style scoped lang="scss">
-/* --- АНИМАЦИИ --- */
-@keyframes pulse-unread {
-  0% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.4); }
-  70% { box-shadow: 0 0 0 10px rgba(var(--accent-rgb), 0); }
-  100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0); }
-}
-
-.fade-up-enter-active,
-.fade-up-leave-active {
-  transition: all 0.3s ease;
-}
-
-.fade-up-enter-from,
-.fade-leave-to {
-  opacity: 0;
-  transform: translateY(10px) scale(0.8);
-}
-
-/* --- ОСНОВНАЯ РАЗМЕТКА --- */
 .chat-container-wrapper {
-  flex: 1;
-  display: flex;
-  position: relative;
-  overflow: hidden;
-  height: 100%;
-  background: #212121;
+  flex: 1; display: flex; position: relative; overflow: hidden; height: 100%; background: #212121;
 }
 
 .chat-window {
-  flex: 1;
+  flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: 20px; overflow-anchor: none;
+  &::-webkit-scrollbar { width: 6px; }
+  &::-webkit-scrollbar-track { background: transparent; }
+  &::-webkit-scrollbar-thumb { background-color: #333; border-radius: 10px; }
+}
+
+.chat-window *, .virtual-list-inner *, .virtual-row-item * { overflow-anchor: none !important; }
+
+.virtual-list-inner { width: 100%; position: relative; flex-shrink: 0; overflow-anchor: none; }
+.virtual-row-item { box-sizing: border-box; overflow-anchor: none; }
+.chat-lists-container { width: 100%; position: relative; display: flex; flex-direction: column; }
+.active-generation-item { width: 100%; flex-shrink: 0; }
+.bottom-spacer { height: 20px; min-height: 20px; flex-shrink: 0; }
+
+@media print {
+  .chat-container-wrapper, .chat-window { display: block !important; height: auto !important; overflow: visible !important; position: static !important; padding: 0 !important; }
+  .bottom-spacer { display: none !important; }
+  .print-only-list { display: block !important; width: 100% !important; }
+}
+
+/* --- АНИМАЦИЯ И СТИЛИ ОВЕРЛЕЯ ПРЕВЬЮ --- */
+.fade-preview-enter-active,
+.fade-preview-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.fade-preview-enter-from,
+.fade-preview-leave-to {
+  opacity: 0;
+  transform: translateY(5px);
+}
+
+.timeline-preview-overlay {
+  position: absolute;
+  top: 0;
+  left: 24px;
+  right: 0;
+  bottom: 0;
+  background: rgba(30, 30, 30, 0.95);
+  backdrop-filter: blur(8px);
+  z-index: 50;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  position: relative;
-  padding-top: 20px;
-  overflow-anchor: none;
+  box-shadow: -5px 0 20px rgba(0,0,0,0.3);
 
-  &::-webkit-scrollbar {
-    width: 6px;
-  }
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  &::-webkit-scrollbar-thumb {
-    background-color: #333;
-    border-radius: 10px;
-  }
+  &::-webkit-scrollbar { width: 6px; }
+  &::-webkit-scrollbar-thumb { background-color: #555; border-radius: 10px; }
 }
 
-.chat-window *,
-.virtual-list-inner *,
-.virtual-row-item * {
-  overflow-anchor: none !important;
-}
-
-.virtual-list-inner {
-  width: 100%;
-  position: relative;
-  flex-shrink: 0;
-  overflow-anchor: none;
-}
-
-.virtual-row-item {
-  box-sizing: border-box;
-  overflow-anchor: none;
-}
-
-.chat-lists-container {
-  width: 100%;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-}
-
-.active-generation-item {
-  width: 100%;
-  flex-shrink: 0;
-}
-
-/* --- КНОПКА СКРОЛЛА --- (Переопределяем BaseButton для круглой формы) */
-.scroll-down-btn {
-  position: absolute;
-  bottom: 24px;
-  width: 42px !important;
-  height: 42px !important;
-  padding: 0 !important;
-  border-radius: 50% !important;
-  z-index: 30;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-
-  &.has-unread {
-    border-color: var(--accent-color) !important;
-    color: var(--accent-color) !important;
-    animation: pulse-unread 2s infinite;
-  }
-
-  @media (max-width: 768px) {
-    &.hidden-by-panels {
-      opacity: 0 !important;
-      pointer-events: none !important;
-      transform: translateY(10px) scale(0.8) !important;
-    }
-  }
-}
-
-.unread-dot {
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  width: 12px;
-  height: 12px;
-  background-color: var(--accent-color);
-  border-radius: 50%;
-  border: 2px solid #212121;
-}
-
-/* --- ПУСТОЕ СОСТОЯНИЕ --- */
-.empty-state {
-  margin: auto;
+.preview-banner {
   text-align: center;
-  padding: 40px;
-
-  h3 {
-    color: #fff;
-    margin-bottom: 8px;
-    font-weight: 500;
-  }
-
-  p {
-    color: #666;
-    font-size: 0.9rem;
-  }
-}
-
-/* --- ИНДИКАТОР ЗАГРУЗКИ --- */
-.loading-bar {
-  width: 100%;
-  display: flex;
-  justify-content: center;
-  margin-top: 10px;
-  flex-shrink: 0;
-  position: relative;
-  z-index: 10;
-}
-
-.loading-content {
-  width: 100%;
-  max-width: 840px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 4px 12px 20px;
-}
-
-.loading-text {
-  font-size: 0.8rem;
-  color: #888;
-  font-style: italic;
-}
-
-.live-timer {
-  font-size: 0.8rem;
+  padding: 8px;
+  background: rgba(var(--accent-rgb), 0.15);
   color: var(--accent-color);
-  font-family: 'Fira Code', 'Cascadia Code', monospace;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.bottom-spacer {
-  height: 20px;
-  min-height: 20px;
-  flex-shrink: 0;
-}
-
-/* --- СТИЛИ ДЛЯ ПЕЧАТИ --- */
-@media print {
-  .chat-container-wrapper,
-  .chat-window {
-    display: block !important;
-    height: auto !important;
-    overflow: visible !important;
-    position: static !important;
-    padding: 0 !important;
-  }
-
-  .scroll-down-btn,
-  .loading-bar,
-  .bottom-spacer {
-    display: none !important;
-  }
-
-  .print-only-list {
-    display: block !important;
-    width: 100% !important;
-  }
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  font-weight: 700;
+  border-bottom: 1px solid rgba(var(--accent-rgb), 0.3);
+  position: sticky;
+  top: 0;
+  z-index: 10;
 }
 </style>

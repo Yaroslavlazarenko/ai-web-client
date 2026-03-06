@@ -7,11 +7,19 @@ withDefaults(defineProps<{
   variant: 'default',
   size: 'md'
 });
+
+// ЯВНО ОБЪЯВЛЯЕМ СЛОТЫ ДЛЯ TYPESCRIPT
+defineSlots<{
+  default?: () => any; // Основной текст
+  icon?: () => any;    // Слот для иконки
+}>();
 </script>
 
 <template>
   <span class="base-badge" :class="[`var-${variant}`, `size-${size}`]">
+    <!-- Слот для иконки (только если передан) -->
     <slot name="icon"></slot>
+    <!-- Основной слот -->
     <slot></slot>
   </span>
 </template>

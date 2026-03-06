@@ -1,0 +1,64 @@
+<!-- src/components/modals/file-editor/TextEditor.vue -->
+<script setup lang="ts">
+import { ref, watch, onMounted, nextTick } from 'vue';
+
+const props = defineProps<{ modelValue: string }>();
+const emit = defineEmits(['update:modelValue', 'save', 'save-regenerate']);
+
+const localContent = ref(props.modelValue);
+const textareaRef = ref<HTMLTextAreaElement | null>(null);
+
+watch(() => props.modelValue, (newVal) => { localContent.value = newVal; });
+
+const onKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Enter') {
+    if (e.altKey) {
+      e.preventDefault(); e.stopPropagation();
+      emit('update:modelValue', localContent.value);
+      emit('save');
+    } else if (e.ctrlKey || e.metaKey) {
+      e.preventDefault(); e.stopPropagation();
+      emit('update:modelValue', localContent.value);
+      emit('save-regenerate');
+    }
+  }
+};
+
+onMounted(async () => {
+  await nextTick();
+  textareaRef.value?.focus();
+});
+</script>
+
+<template>
+  <div class="editor-wrapper">
+    <textarea
+        ref="textareaRef"
+        v-model="localContent"
+        class="file-textarea"
+        placeholder="File content..."
+        spellcheck="false"
+        @input="emit('update:modelValue', localContent)"
+        @keydown="onKeydown"
+    ></textarea>
+
+    <!-- Подвал (только для текста) -->
+    <div class="footer-bar">
+      <div class="footer-left"><span class="char-count">{{ localContent.length }} chars</span></div>
+      <div class="footer-right">
+        <p class="hint">
+          <span class="key">Alt</span>+<span class="key">Enter</span> save |
+          <span class="key">Ctrl</span>+<span class="key">Enter</span> save & run
+        </p>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.editor-wrapper { display: flex; flex-direction: column; flex: 1; height: 100%; width: 100%; }
+.file-textarea { flex: 1; background: transparent; border: none; color: #d1d1d1; padding: 24px; font-family: 'Fira Code', monospace; font-size: 0.95rem; line-height: 1.6; resize: none; outline: none; &::-webkit-scrollbar { width: 8px; } &::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; } }
+.footer-bar { display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; background: #252525; border-top: 1px solid #333; flex-shrink: 0; }
+.char-count { color: #555; font-size: 0.75rem; }
+.hint { color: #666; font-size: 0.75rem; margin: 0; .key { background: rgba(255, 255, 255, 0.05); padding: 1px 4px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.1); font-weight: 600; } }
+</style>

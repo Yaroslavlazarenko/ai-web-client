@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useUIStore } from '../stores/ui';
 import ChatInterface from '../components/layout/ChatInterface.vue';
-import SidebarRight from '../components/layout/SidebarRight.vue';
+import SidebarRight from '../components/layout/sidebar-right/SidebarRight.vue';
 import { useResizable } from '../composables/useResizable';
 
 const ui = useUIStore();

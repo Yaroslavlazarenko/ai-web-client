@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import type { GeminiModel } from '../../types/chat';
+import BaseSpinner from '../ui/BaseSpinner.vue';
+import BaseButton from '../ui/BaseButton.vue';
+
+// 1. ИМПОРТИРУЕМ ВСЕ НУЖНЫЕ ИКОНКИ
+import { Sparkles, Zap, ChevronDown, Check, RefreshCw } from 'lucide-vue-next';
 
 const props = defineProps<{
   modelValue: string;
@@ -10,7 +15,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void;
-  (e: 'refresh'): void; // <--- Новое событие
+  (e: 'refresh'): void;
 }>();
 
 const isOpen = ref(false);
@@ -48,6 +53,7 @@ onUnmounted(() => {
 
 <template>
   <div class="model-selector" ref="selectorRef">
+
     <!-- Кнопка-триггер -->
     <button
         class="selector-trigger"
@@ -58,7 +64,7 @@ onUnmounted(() => {
       <div class="current-info">
         <template v-if="isLoading">
           <BaseSpinner size="sm" color="var(--accent-color)" />
-          <span>Loading models...</span>
+          <span class="model-label">Loading models...</span>
         </template>
 
         <template v-else-if="selectedModelData">
@@ -66,16 +72,18 @@ onUnmounted(() => {
             <Sparkles v-if="selectedModelData.name.includes('pro')" :size="14" />
             <Zap v-else :size="14" />
           </span>
-          <span class="model-label">{{ selectedModelData.displayName }}</span>
+          <span class="model-label" :title="selectedModelData.displayName">
+            {{ selectedModelData.displayName }}
+          </span>
         </template>
 
         <template v-else>
-          <span>Select Model</span>
+          <span class="model-label">Select Model</span>
         </template>
       </div>
 
       <span class="chevron" :class="{ 'is-rotated': isOpen }">
-        <ChevronDown :size="14" />
+        <ChevronDown :size="16" />
       </span>
     </button>
 
@@ -83,7 +91,7 @@ onUnmounted(() => {
     <Transition name="slide-fade">
       <div v-if="isOpen" class="dropdown-menu">
 
-        <!-- НОВАЯ ШАПКА МЕНЮ С КНОПКОЙ ОБНОВЛЕНИЯ -->
+        <!-- Шапка меню с кнопкой обновления -->
         <div class="dropdown-header">
           <span class="models-count">{{ models.length }} models available</span>
           <BaseButton
@@ -98,6 +106,7 @@ onUnmounted(() => {
           </BaseButton>
         </div>
 
+        <!-- Список моделей -->
         <div class="menu-scroll-area">
           <button
               v-for="model in models"
@@ -117,229 +126,83 @@ onUnmounted(() => {
         </div>
       </div>
     </Transition>
+
   </div>
 </template>
 
 <style lang="scss" scoped>
-// --- Анимации ---
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinning { animation: spin 1s linear infinite; }
 
-.spinning {
-  animation: spin 1s linear infinite;
-}
+.model-selector { position: relative; width: 100%; }
 
-// --- Основной контейнер ---
-.model-selector {
-  position: relative;
-  width: 100%;
-}
-
-// --- Кнопка-триггер ---
+/* --- Кнопка --- */
 .selector-trigger {
-  width: 100%;
-  background: #252525;
-  border: 1px solid #333;
-  border-radius: 10px;
-  padding: 10px 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  color: #ddd;
+  width: 100%; background: #252525; border: 1px solid #333; border-radius: 10px;
+  padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  cursor: pointer; transition: all 0.2s ease; color: #ddd;
 
-  &:hover:not(:disabled) {
-    border-color: #555;
-    background: #2a2a2a;
-  }
-
-  &.is-active {
-    border-color: var(--accent-color);
-    background: #1a1a1a;
-    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
-  }
-
-  @media (max-width: 600px) {
-    padding: 8px 10px;
-  }
+  &:hover:not(:disabled) { border-color: #555; background: #2a2a2a; }
+  &.is-active { border-color: var(--accent-color); background: #1a1a1a; box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1); }
 }
 
-// --- Содержимое кнопки ---
+/* --- Внутренности кнопки --- */
 .current-info {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 0.9rem;
-  font-weight: 500;
-
-  @media (max-width: 600px) {
-    gap: 6px;
-    font-size: 0.8rem;
-  }
+  display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;
+  font-size: 0.9rem; font-weight: 500;
+  @media (max-width: 600px) { font-size: 0.8rem; gap: 6px; }
 }
 
 .model-label {
-  @media (max-width: 600px) {
-    max-width: 110px; /* Чтобы текст не толкал кнопку отправки */
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block;
 }
 
-.model-type-icon {
-  color: var(--accent-color);
-  display: flex;
+/* Защищаем иконки от сплющивания flexbox'ом */
+.model-type-icon, .chevron {
+  flex-shrink: 0; display: flex; align-items: center; justify-content: center;
 }
 
-.chevron {
-  transition: transform 0.3s ease;
-  color: #666;
-  display: flex;
+.model-type-icon { color: var(--accent-color); }
+.chevron { transition: transform 0.3s ease; color: #888; &.is-rotated { transform: rotate(180deg); } }
 
-  &.is-rotated {
-    transform: rotate(180deg);
-  }
-}
-
-// --- Выпадающее меню ---
+/* --- Выпадающее меню --- */
 .dropdown-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  right: 0;
-  background: #1e1e1e;
-  border: 1px solid #333;
-  border-radius: 12px;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
-  z-index: 100;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  position: absolute; top: calc(100% + 8px); left: 0; right: 0;
+  background: #1e1e1e; border: 1px solid #333; border-radius: 12px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4); z-index: 100; overflow: hidden;
+  display: flex; flex-direction: column;
 
-  /* Меню выравнивается по правому краю на мобильных, чтобы не вылезти за пределы экрана */
-  @media (max-width: 600px) {
-    min-width: 250px;
-    right: 0;
-    left: auto;
-  }
+  @media (max-width: 600px) { min-width: 250px; right: 0; left: auto; }
 }
 
-// --- Шапка меню ---
 .dropdown-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 12px;
-  background: #1a1a1a;
-  border-bottom: 1px solid #2a2a2a;
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 12px; background: #1a1a1a; border-bottom: 1px solid #2a2a2a;
 }
 
-.models-count {
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: #666;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+.models-count { font-size: 0.7rem; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: 0.5px; @media (max-width: 600px) { font-size: 0.65rem; } }
 
-  @media (max-width: 600px) {
-    font-size: 0.65rem;
-  }
-}
+.refresh-btn { width: 24px !important; height: 24px !important; padding: 0 !important; color: #888 !important; &:hover:not(:disabled) { color: var(--accent-color) !important; background: rgba(var(--accent-rgb), 0.1) !important; } }
 
-// Кастомизируем BaseButton для кнопки обновления, чтобы она не ломала шапку
-.refresh-btn {
-  width: 24px !important;
-  height: 24px !important;
-  padding: 0 !important;
-  color: #888 !important;
-
-  &:hover:not(:disabled) {
-    color: var(--accent-color) !important;
-    background: rgba(var(--accent-rgb), 0.1) !important;
-  }
-}
-
-// --- Область скролла списка ---
 .menu-scroll-area {
-  max-height: 280px;
-  overflow-y: auto;
-  padding: 6px;
-
-  &::-webkit-scrollbar {
-    width: 4px;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background: #333;
-    border-radius: 4px;
-  }
+  max-height: 280px; overflow-y: auto; padding: 6px;
+  &::-webkit-scrollbar { width: 4px; } &::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
 }
 
-// --- Элементы списка моделей ---
+/* --- Опции в списке --- */
 .model-option {
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  border: none;
-  border-radius: 8px;
-  padding: 10px 12px;
-  cursor: pointer;
-  transition: background-color 0.2s;
-  margin-bottom: 2px;
+  width: 100%; text-align: left; background: transparent; border: none; border-radius: 8px;
+  padding: 10px 12px; cursor: pointer; transition: background-color 0.2s; margin-bottom: 2px;
+  &:hover { background: #2a2a2a; } &.is-selected { background: rgba(var(--accent-rgb), 0.1); }
 
-  &:hover {
-    background: #2a2a2a;
-  }
-
-  &.is-selected {
-    background: rgba(var(--accent-rgb), 0.1);
-  }
-
-  .option-main {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-
-  .option-name {
-    color: #fff;
-    font-size: 0.85rem;
-    font-weight: 500;
-
-    @media (max-width: 600px) {
-      font-size: 0.8rem;
-    }
-  }
-
-  .option-id {
-    font-size: 0.7rem;
-    color: #666;
-    margin-top: 2px;
-  }
-
-  .check-icon {
-    color: var(--accent-color);
-    display: flex;
-  }
+  .option-main { display: flex; justify-content: space-between; align-items: center; }
+  .option-name { color: #fff; font-size: 0.85rem; font-weight: 500; @media (max-width: 600px) { font-size: 0.8rem; } }
+  .option-id { font-size: 0.7rem; color: #666; margin-top: 2px; }
+  .check-icon { color: var(--accent-color); display: flex; }
 }
 
-// --- Vue Transition (slide-fade) ---
-.slide-fade {
-  &-enter-active {
-    transition: all 0.2s ease-out;
-  }
-
-  &-leave-active {
-    transition: all 0.2s cubic-bezier(1, 0.5, 0.8, 1);
-  }
-
-  &-enter-from,
-  &-leave-to {
-    transform: translateY(-10px);
-    opacity: 0;
-  }
-}
+/* --- Анимации --- */
+.slide-fade-enter-active { transition: all 0.2s ease-out; }
+.slide-fade-leave-active { transition: all 0.2s cubic-bezier(1, 0.5, 0.8, 1); }
+.slide-fade-enter-from, .slide-fade-leave-to { transform: translateY(-10px); opacity: 0; }
 </style>

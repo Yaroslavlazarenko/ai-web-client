@@ -1,0 +1,20 @@
+<!-- src/components/chat/window/ChatEmptyState.vue -->
+<template>
+  <div class="empty-state">
+    <div class="empty-content">
+      <h3>How can I help you today?</h3>
+      <p>Select a model in settings and start typing below.</p>
+    </div>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.empty-state {
+  margin: auto;
+  text-align: center;
+  padding: 40px;
+
+  h3 { color: #fff; margin-bottom: 8px; font-weight: 500; }
+  p { color: #666; font-size: 0.9rem; }
+}
+</style>

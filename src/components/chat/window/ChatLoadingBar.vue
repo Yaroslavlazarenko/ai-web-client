@@ -1,0 +1,44 @@
+<!-- src/components/chat/window/ChatLoadingBar.vue -->
+<script setup lang="ts">
+import { ref, watch, onUnmounted } from 'vue';
+import BaseSpinner from '../../ui/BaseSpinner.vue';
+
+const props = defineProps<{ startTime: number }>();
+
+const liveTimerMs = ref(0);
+let timerFrame: number;
+
+const loop = () => {
+  if (props.startTime > 0) {
+    liveTimerMs.value = Date.now() - props.startTime;
+    timerFrame = requestAnimationFrame(loop);
+  }
+};
+
+watch(() => props.startTime, (newVal) => {
+  if (timerFrame) cancelAnimationFrame(timerFrame);
+  if (newVal > 0) loop();
+  else liveTimerMs.value = 0;
+}, { immediate: true });
+
+onUnmounted(() => {
+  if (timerFrame) cancelAnimationFrame(timerFrame);
+});
+</script>
+
+<template>
+  <div class="loading-bar">
+    <div class="loading-content">
+      <BaseSpinner size="sm" style="color: var(--accent-color);" />
+      <span class="loading-text">Gemini is typing...</span>
+      <span class="live-timer">{{ (liveTimerMs / 1000).toFixed(1) }}s</span>
+    </div>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.loading-bar { width: 100%; display: flex; justify-content: center; margin-top: 10px; flex-shrink: 0; position: relative; z-index: 10; }
+.loading-content { width: 100%; max-width: 840px; display: flex; align-items: center; gap: 10px; padding: 12px 4px 12px 20px; }
+.loading-text { font-size: 0.8rem; color: #888; font-style: italic; }
+.live-timer { font-size: 0.8rem; color: var(--accent-color); font-family: 'Fira Code', monospace; font-weight: 600; font-variant-numeric: tabular-nums; }
+</style>

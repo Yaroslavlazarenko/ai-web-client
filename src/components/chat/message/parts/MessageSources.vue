@@ -1,0 +1,33 @@
+<!-- src/components/chat/message/parts/MessageSources.vue -->
+<script setup lang="ts">
+import type { Source } from '../../../../types/chat';
+import { Globe, ExternalLink } from 'lucide-vue-next';
+
+defineProps<{ sources: Source[] }>();
+</script>
+
+<template>
+  <div v-if="sources.length > 0" class="sources-container">
+    <a
+        v-for="(source, idx) in sources" :key="idx"
+        :href="source.uri" target="_blank" rel="noopener noreferrer"
+        class="source-pill"
+    >
+      <Globe :size="12" />
+      <span class="source-title">{{ source.title }}</span>
+      <ExternalLink :size="12" />
+    </a>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.sources-container { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed rgba(255, 255, 255, 0.05); }
+@media print { .sources-container { display: none !important; } }
+
+.source-pill {
+  display: flex; align-items: center; gap: 6px; padding: 4px 10px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 20px; text-decoration: none; color: #aaa; font-size: 0.75rem; font-weight: 500; transition: all 0.2s ease;
+  &:hover { background: rgba(var(--accent-rgb), 0.1); border-color: var(--accent-color); color: var(--accent-color); transform: translateY(-1px); }
+  .source-title { max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+</style>
