@@ -13,6 +13,7 @@ const LS_MODEL_USAGE = 'gemini_model_usage_stats';
 const LS_USE_GOOGLE_SEARCH = 'gemini_use_google_search';
 const LS_THINKING_LEVEL = 'gemini_thinking_level';
 const LS_THINKING_BUDGET = 'gemini_thinking_budget';
+const LS_CLOUD_SYNC_MODE = 'gemini_cloud_sync_mode';
 
 
 export const useConfigStore = defineStore('config', () => {
@@ -28,6 +29,8 @@ export const useConfigStore = defineStore('config', () => {
     const systemPrompt = ref(localStorage.getItem(LS_SYSTEM_PROMPT) || '');
     const useGoogleSearch = ref(localStorage.getItem(LS_USE_GOOGLE_SEARCH) === 'true');
 
+    const cloudSyncMode = ref<'auto'|'manual'>((localStorage.getItem(LS_CLOUD_SYNC_MODE) as any) || 'auto');
+
     // Статистика использования моделей: { 'models/gemini-1.5-flash': 12, ... }
     const modelUsageStats = ref<Record<string, number>>(
         JSON.parse(localStorage.getItem(LS_MODEL_USAGE) || '{}')
@@ -36,6 +39,10 @@ export const useConfigStore = defineStore('config', () => {
     watch(useGoogleSearch, (val) => {
         localStorage.setItem(LS_USE_GOOGLE_SEARCH, String(val));
     });
+
+    watch(cloudSyncMode, (val) =>
+        localStorage.setItem(LS_CLOUD_SYNC_MODE, val));
+
 
     const thinkingLevel = ref<'minimal'|'low'|'medium'|'high'>((localStorage.getItem(LS_THINKING_LEVEL) as any) || 'high');
     const thinkingBudget = ref<number>(Number(localStorage.getItem(LS_THINKING_BUDGET) || '-1'));
@@ -154,6 +161,7 @@ export const useConfigStore = defineStore('config', () => {
 
         // Getters
         sortedModels,
+        cloudSyncMode,
 
         // Actions
         refreshModels,

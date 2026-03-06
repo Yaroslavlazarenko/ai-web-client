@@ -213,10 +213,24 @@ const isDynamicBudget = computed({
             <button @click="auth.logoutGoogle()" style="background: transparent; border: none; color: #ff6b6b; cursor: pointer; font-size: 0.75rem;">Disconnect</button>
           </div>
 
-          <!-- НОВАЯ СТРОКА С ПОЧТОЙ -->
           <p class="tool-desc" style="margin: 0; font-size: 0.7rem;">
             Signed in as: <strong style="color: #aaa;">{{ auth.googleEmail || 'Loading...' }}</strong>
           </p>
+
+          <!-- НОВОЕ: ВЫБОР РЕЖИМА СИНХРОНИЗАЦИИ -->
+          <div style="margin-top: 8px; border-top: 1px solid #333; padding-top: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <span class="tool-title" style="font-size: 0.8rem; color: #ccc;">Default Sync Mode</span>
+              <select v-model="config.cloudSyncMode" class="styled-select" style="width: auto; padding: 4px 28px 4px 10px; font-size: 0.75rem;">
+                <option value="auto">Auto Save</option>
+                <option value="manual">Manual</option>
+              </select>
+            </div>
+            <p class="tool-desc" style="margin: 0; font-size: 0.7rem;">
+              {{ config.cloudSyncMode === 'auto' ? 'New chats automatically sync to Drive.' : 'Use the floppy icon in chat to save manually.' }}
+            </p>
+          </div>
+
         </div>
       </div>
     </div>

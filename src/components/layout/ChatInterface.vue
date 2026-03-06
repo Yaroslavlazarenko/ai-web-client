@@ -284,6 +284,24 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
           Thinking...
         </div>
 
+        <div
+            v-if="auth.googleToken && chat.currentSession"
+            class="header-sync-toggle"
+            :title="chat.currentSession.cloudSync ? 'Auto-syncing to Drive' : 'Sync paused'"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" :class="{ 'synced-icon': chat.currentSession.cloudSync }">
+            <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
+          </svg>
+          <label class="switch-mini">
+            <input
+                type="checkbox"
+                :checked="chat.currentSession.cloudSync"
+                @change="e => chat.setCloudSync(chat.currentSessionId!, (e.target as HTMLInputElement).checked)"
+            >
+            <span class="slider-mini"></span>
+          </label>
+        </div>
+
         <!-- КНОПКА ЭКСПОРТА С МЕНЮ -->
         <div class="export-dropdown-wrapper" ref="exportMenuRef">
           <button
@@ -559,6 +577,16 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
   justify-content: center;
   background: linear-gradient(to top, #212121 80%, transparent);
 }
+
+.sync-btn-active {
+  color: #4caf50 !important; /* Зеленый цвет для включенной синхронизации */
+  background: rgba(76, 175, 80, 0.1) !important;
+}
+
+.sync-btn-active:hover {
+  background: rgba(76, 175, 80, 0.2) !important;
+}
+
 .input-wrapper { width: 100%; max-width: 800px; display: flex; flex-direction: column; gap: 12px; }
 
 /* --- АДАПТИВНОСТЬ --- */
@@ -642,6 +670,75 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
   height: 1px;
   background: #333;
   margin: 4px 0;
+}
+
+/* --- ТУМБЛЕР CLOUD SYNC В ШАПКЕ --- */
+.header-sync-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: all 0.2s;
+}
+
+.header-sync-toggle:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.header-sync-toggle svg {
+  color: #888;
+  transition: color 0.3s;
+}
+
+.header-sync-toggle .synced-icon {
+  color: #4caf50;
+}
+
+/* Мини-тумблер */
+.switch-mini {
+  position: relative;
+  display: inline-block;
+  width: 28px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.switch-mini input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.slider-mini {
+  position: absolute;
+  cursor: pointer;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background-color: #555;
+  transition: .3s;
+  border-radius: 16px;
+}
+
+.slider-mini:before {
+  position: absolute;
+  content: "";
+  height: 12px;
+  width: 12px;
+  left: 2px;
+  bottom: 2px;
+  background-color: white;
+  transition: .3s;
+  border-radius: 50%;
+}
+
+.switch-mini input:checked + .slider-mini {
+  background-color: #4caf50;
+}
+
+.switch-mini input:checked + .slider-mini:before {
+  transform: translateX(12px);
 }
 
 /* Анимация появления меню */

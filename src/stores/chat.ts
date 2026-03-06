@@ -104,14 +104,17 @@ export const useChatStore = defineStore('chat', () => {
             config.systemPrompt,
             config.useGoogleSearch,
             config.thinkingLevel,
-            config.thinkingBudget
+            config.thinkingBudget,
+            config.cloudSyncMode === 'auto'
         ),
         switchSession: sessionStore.switchSession,
         deleteSession: sessionStore.deleteSession,
         nextSession: sessionStore.nextSession,
         prevSession: sessionStore.prevSession,
+        toggleCloudSync: sessionStore.toggleCloudSync,
         saveDraft: sessionStore.saveDraft,
         saveSessionScroll: sessionStore.saveSessionScroll,
+        setCloudSync: sessionStore.setCloudSync,
 
         // Tokens
         totalSessionTokens: tokenCounter.totalSessionTokens,
