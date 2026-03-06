@@ -73,45 +73,74 @@ const handleClickOutside = (event: MouseEvent) => {
   }
 };
 
-const handleGetShareLink = async () => {
+const handleGetShareLink = async (role: 'reader' | 'writer') => {
   if (!auth.googleToken) { alert('Connect Google Drive first!'); return; }
   if (!chat.currentSession || chat.messages.length === 0) {
     alert('Cannot share an empty chat.'); return;
   }
 
   isSharing.value = true;
+  sharingRole.value = role;
 
-  try {
-    let fileId = chat.currentSession.driveFileId;
+  const attemptShare = async (forceNewFile = false) => {
+    // Если файла нет или нас принудительно попросили создать новый (из-за 404 при шаринге)
+    if (!chat.currentSession?.driveFileId || forceNewFile) {
 
-    if (!fileId) {
-      await sessionStore.forceSyncToDrive(chat.currentSession.id);
-      fileId = chat.currentSession.driveFileId;
-      if (!fileId) throw new Error("Could not generate file on Google Drive.");
+      // Жестко зачищаем старый ID
+      if (chat.currentSession?.id) {
+        chat.clearDriveFileId(chat.currentSession.id);
+      }
+
+      // Вызываем синхронизацию (она увидит пустой ID и создаст новый файл)
+      await sessionStore.forceSyncToDrive(chat.currentSession!.id);
+
+      // Если файл всё равно не создался - сдаемся
+      if (!chat.currentSession?.driveFileId) {
+        throw new Error("Could not generate file on Google Drive.");
+      }
     }
 
+    const fileId = chat.currentSession!.driveFileId;
     const link = `${window.location.origin}/?chat=${fileId}`;
 
-    // Быстрая отдача из кэша
-    if (sharedFileIdCache.value === fileId) {
+    try {
       await navigator.clipboard.writeText(link);
-      isShareSuccess.value = true;
-      setTimeout(() => { isShareSuccess.value = false; }, 2000);
+    } catch (clipErr) {
+      console.warn("Clipboard write failed:", clipErr);
+      prompt("Copy this link manually:", link);
+    }
+
+    if (shareCache.value?.fileId === fileId && shareCache.value?.role === role) {
+      showSuccessState(role);
       return;
     }
 
-    // Всегда выдаем права только на чтение ('reader')
-    await shareDriveFile(auth.googleToken, fileId, 'reader');
-    await navigator.clipboard.writeText(link);
-    sharedFileIdCache.value = fileId;
+    await shareDriveFile(auth.googleToken, fileId, role);
+    shareCache.value = { fileId, role };
+    showSuccessState(role);
+  };
 
-    isShareSuccess.value = true;
-    setTimeout(() => { isShareSuccess.value = false; }, 2000);
-  } catch (e) {
-    console.error('Share failed:', e);
-    alert('Failed to generate link. Check console.');
+  try {
+    await attemptShare(false);
+  } catch (e: any) {
+    if (e.message === 'FILE_INACCESSIBLE') {
+      console.warn('File missing or no permission. Recreating on current account...');
+      try {
+        await attemptShare(true);
+      } catch (retryError) {
+        console.error('Retry failed:', retryError);
+        alert('Failed to recreate and share file. Check console.');
+      }
+    } else if (e.message === '401_UNAUTHORIZED') {
+      auth.logoutGoogle();
+      alert('Your Google session has expired. Please reconnect Google Drive in settings.');
+    } else {
+      console.error('Share failed:', e);
+      alert('Failed to generate link. Check console.');
+    }
   } finally {
     isSharing.value = false;
+    sharingRole.value = null;
   }
 };
 
@@ -292,15 +321,19 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
                 </div>
               </button>
 
-              <button class="menu-item" @click="handleGetShareLink" :disabled="isSharing">
+              <button class="menu-item" @click.stop="() => handleGetShareLink('reader')" :disabled="isSharing">
                 <!-- Иконки -->
-                <svg v-if="isSharing" class="spinner-mini" style="flex-shrink: 0; color: var(--accent-color);" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
-                <svg v-else-if="isShareSuccess" style="color: #4caf50; flex-shrink: 0;" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                <svg v-if="sharingRole === 'reader'" class="spinner-mini" style="flex-shrink: 0; color: var(--accent-color);" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+                <svg v-else-if="successRole === 'reader'" style="color: #4caf50; flex-shrink: 0;" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
                 <svg v-else style="flex-shrink: 0;" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
 
-                <div class="item-text" :style="isShareSuccess ? 'color: #4caf50;' : ''">
-                  <span>Share Link</span>
-                  <small>Anyone with link can view</small>
+                <!-- Динамический текст -->
+                <div class="item-text" :style="successRole === 'reader' ? 'color: #4caf50;' : ''">
+                  <span v-if="successRole === 'reader'" style="font-weight: bold;">Copied to clipboard!</span>
+                  <span v-else-if="sharingRole === 'reader'">Generating link...</span>
+                  <span v-else>Share (View Only)</span>
+
+                  <small v-if="!sharingRole && !successRole">They get a copy</small>
                 </div>
               </button>
 

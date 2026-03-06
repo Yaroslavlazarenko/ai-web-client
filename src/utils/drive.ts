@@ -4,6 +4,42 @@ const DRIVE_API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files';
 
 /**
+ * Получает email авторизованного пользователя Google
+ */
+export async function getUserEmail(token: string): Promise<string | null> {
+    try {
+        const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        return data.email || null;
+    } catch (e) {
+        console.error("Failed to fetch user info", e);
+        return null;
+    }
+}
+
+/**
+ * Получает список всех JSON-файлов в папке приложения на Google Диске
+ */
+export async function listDriveFiles(token: string, folderId: string) {
+    // Ищем файлы только в нашей папке, которые не удалены в корзину
+    const query = encodeURIComponent(`'${folderId}' in parents and trashed=false and mimeType='application/json'`);
+    const res = await fetch(`${DRIVE_API}?q=${query}&fields=files(id, name, modifiedTime)`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+    });
+
+    if (!res.ok) {
+        if (res.status === 401) throw new Error('401_UNAUTHORIZED');
+        throw new Error('Failed to list files from Drive');
+    }
+
+    const data = await res.json();
+    return data.files || [];
+}
+
+/**
  * Ищет папку "Gemini Chats" на диске. Если нет — создает её.
  */
 export async function getOrCreateAppFolder(token: string): Promise<string> {
@@ -40,30 +76,47 @@ export async function getOrCreateAppFolder(token: string): Promise<string> {
  */
 export async function saveChatToDrive(token: string, folderId: string, fileId: string | undefined, title: string, chatData: any): Promise<string> {
     const metadata = fileId
-        ? { name: `${title}.json` } // Если обновляем, папку указывать нельзя
-        : { name: `${title}.json`, parents: [folderId] }; // Если создаем, кладем в нашу папку
-
-    const form = new FormData();
-    form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
-    form.append('file', new Blob([JSON.stringify(chatData)], { type: 'application/json' }));
+        ? { name: `${title}.json` }
+        : { name: `${title}.json`, parents: [folderId] };
 
     const url = fileId ? `${UPLOAD_API}/${fileId}?uploadType=multipart` : `${UPLOAD_API}?uploadType=multipart`;
     const method = fileId ? 'PATCH' : 'POST';
 
+    // Формируем строгий multipart/related запрос (Официальный стандарт Google)
+    const boundary = '-------gemini_chat_boundary_314159265358979323846';
+    const delimiter = `\r\n--${boundary}\r\n`;
+    const closeDelimiter = `\r\n--${boundary}--`;
+
+    const bodyData =
+        delimiter +
+        'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
+        JSON.stringify(metadata) +
+        delimiter +
+        'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
+        JSON.stringify(chatData) +
+        closeDelimiter;
+
     const res = await fetch(url, {
         method,
-        headers: { 'Authorization': `Bearer ${token}` },
-        body: form
+        headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': `multipart/related; boundary=${boundary}`
+        },
+        body: bodyData
     });
 
-    if (!res.ok) throw new Error('Failed to save to Google Drive');
+    if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        console.error("Google API Upload Error:", errData);
+        if (res.status === 401) throw new Error('401_UNAUTHORIZED');
+        if ([400, 403, 404].includes(res.status)) throw new Error('FILE_INACCESSIBLE');
+        throw new Error('Failed to save to Google Drive');
+    }
+
     const data = await res.json();
-    return data.id; // Возвращаем ID файла
+    return data.id;
 }
 
-/**
- * Выдает права доступа к файлу (Reader или Writer) по ссылке
- */
 export async function shareDriveFile(token: string, fileId: string, role: 'reader' | 'writer') {
     const res = await fetch(`${DRIVE_API}/${fileId}/permissions`, {
         method: 'POST',
@@ -73,7 +126,18 @@ export async function shareDriveFile(token: string, fileId: string, role: 'reade
         },
         body: JSON.stringify({ type: 'anyone', role })
     });
-    if (!res.ok) throw new Error('Failed to update permissions');
+
+    if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+
+        // ВЫВОДИМ ТОЧНУЮ ПРИЧИНУ В КОНСОЛЬ
+        const errorMessage = errData.error?.message || 'Unknown error';
+        console.error("Google API Permissions Error:", errorMessage, errData);
+
+        if (res.status === 401) throw new Error('401_UNAUTHORIZED');
+        if ([400, 403, 404].includes(res.status)) throw new Error('FILE_INACCESSIBLE');
+        throw new Error('Failed to update permissions');
+    }
 }
 
 /**

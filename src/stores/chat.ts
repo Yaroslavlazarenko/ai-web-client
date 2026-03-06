@@ -55,6 +55,7 @@ export const useChatStore = defineStore('chat', () => {
         if (sessionStore.currentSession && sessionStore.currentSession.thinkingLevel !== newVal) {
             sessionStore.currentSession.thinkingLevel = newVal;
             sessionStore.triggerSave(sessionStore.currentSession.id);
+            sessionStore.triggerCloudSync(sessionStore.currentSession.id);
         }
     });
 
@@ -62,6 +63,7 @@ export const useChatStore = defineStore('chat', () => {
         if (sessionStore.currentSession && sessionStore.currentSession.thinkingBudget !== newVal) {
             sessionStore.currentSession.thinkingBudget = newVal;
             sessionStore.triggerSave(sessionStore.currentSession.id);
+            sessionStore.triggerCloudSync(sessionStore.currentSession.id);
         }
     });
 
@@ -70,6 +72,7 @@ export const useChatStore = defineStore('chat', () => {
         if (sessionStore.currentSession && newModel && sessionStore.currentSession.model !== newModel) {
             sessionStore.currentSession.model = newModel;
             sessionStore.triggerSave(sessionStore.currentSession.id);
+            sessionStore.triggerCloudSync(sessionStore.currentSession.id);
         }
     });
 
@@ -77,6 +80,7 @@ export const useChatStore = defineStore('chat', () => {
         if (sessionStore.currentSession && sessionStore.currentSession.useGoogleSearch !== newVal) {
             sessionStore.currentSession.useGoogleSearch = newVal;
             sessionStore.triggerSave(sessionStore.currentSession.id);
+            sessionStore.triggerCloudSync(sessionStore.currentSession.id);
         }
     });
 
@@ -85,6 +89,7 @@ export const useChatStore = defineStore('chat', () => {
         if (sessionStore.currentSession && sessionStore.currentSession.systemInstruction !== newPrompt) {
             sessionStore.currentSession.systemInstruction = newPrompt;
             sessionStore.triggerSave(sessionStore.currentSession.id);
+            sessionStore.triggerCloudSync(sessionStore.currentSession.id);
         }
     });
 
@@ -122,6 +127,7 @@ export const useChatStore = defineStore('chat', () => {
         deleteAttachment: messageManager.deleteAttachment,
         clearChat: messageManager.clearChat,
         branchChat: messageManager.branchChat,
+        clearDriveFileId: sessionStore.clearDriveFileId,
 
         // Generator
         isGenerating: chatGenerator.isGenerating,
