@@ -223,7 +223,27 @@ onUnmounted(() => {
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+// --- АНИМАЦИИ ---
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+// --- VUE TRANSITIONS (Overlay) ---
+.fade-overlay {
+  &-enter-active,
+  &-leave-active {
+    transition: opacity 0.2s ease;
+  }
+
+  &-enter-from,
+  &-leave-to {
+    opacity: 0;
+  }
+}
+
+// --- ГЛАВНЫЙ КОНТЕЙНЕР ---
 .input-container {
   width: 100%;
   max-width: 800px;
@@ -234,7 +254,7 @@ onUnmounted(() => {
   position: relative;
 }
 
-/* --- DRAG & DROP OVERLAY --- */
+// --- DRAG & DROP OVERLAY ---
 .global-drag-overlay {
   position: fixed;
   inset: 12px;
@@ -247,38 +267,26 @@ onUnmounted(() => {
   border: 3px dashed var(--accent-color);
   border-radius: 20px;
   pointer-events: none;
+
+  .drag-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    color: var(--accent-color);
+    animation: bounce 2s infinite ease-in-out;
+
+    h2 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      margin: 0;
+      color: #fff;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+    }
+  }
 }
 
-.drag-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  color: var(--accent-color);
-  animation: bounce 2s infinite ease-in-out;
-}
-
-.drag-content h2 {
-  font-size: 1.5rem;
-  font-weight: 600;
-  margin: 0;
-  color: #fff;
-  text-shadow: 0 2px 10px rgba(0,0,0,0.5);
-}
-
-@keyframes bounce {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
-}
-
-.fade-overlay-enter-active, .fade-overlay-leave-active {
-  transition: opacity 0.2s ease;
-}
-.fade-overlay-enter-from, .fade-overlay-leave-to {
-  opacity: 0;
-}
-
-/* --- INPUT WRAPPER --- */
+// --- ОБЕРТКА ПОЛЯ ВВОДА ---
 .chat-input-wrapper {
   display: flex;
   flex-direction: column;
@@ -289,47 +297,53 @@ onUnmounted(() => {
   margin-bottom: 10px;
   transition: all 0.2s ease;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-}
 
-.chat-input-wrapper:focus-within {
-  border-color: #555;
-  background: #353535;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-}
+  // Состояние фокуса
+  &:focus-within {
+    border-color: #555;
+    background: #353535;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  }
 
-.input-box {
-  display: flex;
-  padding-bottom: 12px;
-}
+  // Контейнер для textarea
+  .input-box {
+    display: flex;
+    padding-bottom: 12px;
+  }
 
-textarea {
-  flex: 1;
-  background: transparent;
-  border: none;
-  color: #ececec;
-  font-family: inherit;
-  font-size: 1rem;
-  line-height: 1.5;
-  padding: 0;
-  resize: none;
-  outline: none;
-  max-height: 200px;
-  min-height: 24px;
-  overflow-y: auto;
-}
+  // Текстовое поле
+  textarea {
+    flex: 1;
+    background: transparent;
+    border: none;
+    color: #ececec;
+    font-family: inherit;
+    font-size: 1rem;
+    line-height: 1.5;
+    padding: 0;
+    resize: none;
+    outline: none;
+    max-height: 200px;
+    min-height: 24px;
+    overflow-y: auto;
 
-textarea::placeholder {
-  color: #777;
-}
+    &::placeholder {
+      color: #777;
+    }
 
-textarea::-webkit-scrollbar {
-  width: 5px;
-}
-textarea::-webkit-scrollbar-track {
-  background: transparent;
-}
-textarea::-webkit-scrollbar-thumb {
-  background: #555;
-  border-radius: 10px;
+    // Кастомный скроллбар поля ввода
+    &::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    &::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background: #555;
+      border-radius: 10px;
+    }
+  }
 }
 </style>

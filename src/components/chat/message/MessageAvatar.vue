@@ -14,7 +14,7 @@ defineProps<{ role: 'user' | 'model' | 'error' }>();
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .avatar {
   width: 32px;
   height: 32px;
@@ -26,7 +26,16 @@ defineProps<{ role: 'user' | 'model' | 'error' }>();
   top: 10px;
   background: #333;
   color: #aaa;
+
+  &.user {
+    background: var(--accent-color);
+    color: white;
+  }
+
+  &.model {
+    background: #2f2f2f;
+    color: var(--accent-color);
+    border: 1px solid #444;
+  }
 }
-.avatar.user { background: var(--accent-color); color: white; }
-.avatar.model { background: #2f2f2f; color: var(--accent-color); border: 1px solid #444; }
 </style>

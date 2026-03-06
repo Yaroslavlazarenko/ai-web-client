@@ -123,8 +123,20 @@ const handleDelete = () => {
   </div>
 </template>
 
-<style scoped>
-/* Контейнер кнопок */
+<style lang="scss" scoped>
+// --- Анимации ---
+@keyframes popIn {
+  from { transform: scale(0.6); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2px); }
+  75% { transform: translateX(2px); }
+}
+
+// --- Контейнер кнопок ---
 .action-buttons {
   display: flex;
   flex-direction: row;
@@ -141,33 +153,47 @@ const handleDelete = () => {
   z-index: 10;
 
   transform: translateX(-44px) translateY(-6px);
-
   transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  // --- СОСТОЯНИЕ ВЕРТИКАЛЬНОГО СТОЛБИКА ---
+  &.is-vertical {
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: flex-end;
+    transform: translateX(0) translateY(4px);
+
+    // Красивое "стекло" для плавающих кнопок
+    .action-btn {
+      background: rgba(35, 35, 35, 0.85);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+      border-color: rgba(255, 255, 255, 0.08);
+
+      &:hover:not(:disabled) {
+        background: rgba(70, 70, 70, 0.95);
+        border-color: #888;
+      }
+    }
+  }
+
+  // --- Адаптив для мобилок ---
+  @media (max-width: 768px) {
+    // Применяем как к базовому, так и к вертикальному состоянию
+    &,
+    &.is-vertical {
+      position: static;
+      opacity: 1 !important; /* Кнопки всегда видны */
+      transform: none !important;
+      flex-direction: row !important; /* Всегда в ряд */
+      justify-content: flex-start;
+      flex-wrap: wrap; /* Если не влезут, перенесутся на новую строку */
+      gap: 8px;
+      padding: 0;
+    }
+  }
 }
 
-/* --- СОСТОЯНИЕ ВЕРТИКАЛЬНОГО СТОЛБИКА --- */
-.action-buttons.is-vertical {
-  flex-direction: column;
-  justify-content: flex-start;
-  align-items: flex-end;
-
-  transform: translateX(0) translateY(4px);
-}
-
-/* Красивое "стекло" для плавающих кнопок */
-.action-buttons.is-vertical .action-btn {
-  background: rgba(35, 35, 35, 0.85);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-  border-color: rgba(255, 255, 255, 0.08);
-}
-
-.action-buttons.is-vertical .action-btn:hover:not(:disabled) {
-  background: rgba(70, 70, 70, 0.95);
-  border-color: #888;
-}
-
-/* --- САМИ КНОПКИ --- */
+// --- САМИ КНОПКИ ---
 .action-btn {
   background: #2a2a2a;
   border: 1px solid #444;
@@ -185,91 +211,70 @@ const handleDelete = () => {
   align-items: center;
   justify-content: center;
   transition: all 0.2s ease;
-}
 
-.action-btn svg {
-  width: 14px;
-  height: 14px;
-  stroke: currentColor;
-  fill: none;
-  display: block;
-}
-
-.action-btn:hover:not(:disabled) {
-  color: #fff;
-  border-color: #666;
-  background: #333;
-}
-
-.action-btn:active:not(:disabled) {
-  transform: scale(0.85);
-}
-
-.action-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.state-icon {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-}
-
-.txt-label {
-  font-family: 'Fira Code', monospace;
-  font-size: 0.65rem;
-  font-weight: 800;
-  white-space: nowrap;
-}
-
-/* --- УДАЛЕНИЕ --- */
-.action-btn.delete-btn:hover {
-  color: #ff6b6b;
-  border-color: #ff6b6b;
-}
-
-.delete-btn.confirm-state {
-  background: #442222;
-  color: #ff6b6b;
-  border-color: #ff6b6b;
-  animation: shake 0.3s ease-in-out;
-}
-
-@media (max-width: 768px) {
-  /* Переопределяем логику "столбика" и скрытия */
-  .action-buttons,
-  .action-buttons.is-vertical {
-    position: static;
-    opacity: 1 !important; /* Кнопки всегда видны */
-    transform: none !important;
-    flex-direction: row !important; /* Всегда в ряд */
-    justify-content: flex-start;
-    flex-wrap: wrap; /* Если не влезут, перенесутся на новую строку */
-    gap: 8px;
-    padding: 0;
+  // Иконка внутри кнопки
+  svg {
+    width: 14px;
+    height: 14px;
+    stroke: currentColor;
+    fill: none;
+    display: block;
   }
 
-  .action-btn {
+  // Состояния
+  &:hover:not(:disabled) {
+    color: #fff;
+    border-color: #666;
+    background: #333;
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.85);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  // Внутренние элементы умного копирования
+  .state-icon {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+
+  .txt-label {
+    font-family: 'Fira Code', monospace;
+    font-size: 0.65rem;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  // --- СПЕЦИФИЧНЫЕ СТИЛИ: КНОПКА УДАЛЕНИЯ ---
+  &.delete-btn {
+    &:hover {
+      color: #ff6b6b;
+      border-color: #ff6b6b;
+    }
+
+    &.confirm-state {
+      background: #442222;
+      color: #ff6b6b;
+      border-color: #ff6b6b;
+      animation: shake 0.3s ease-in-out;
+    }
+  }
+
+  // Адаптив размера кнопок
+  @media (max-width: 768px) {
     min-width: 34px;
     height: 34px;
     background: #252525; /* Чуть темнее для контраста */
     border-color: #333;
   }
-}
-
-/* --- АНИМАЦИИ --- */
-@keyframes popIn {
-  from { transform: scale(0.6); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
-}
-
-@keyframes shake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-2px); }
-  75% { transform: translateX(2px); }
 }
 </style>

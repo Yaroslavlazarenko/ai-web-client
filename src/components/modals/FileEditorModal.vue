@@ -33,7 +33,7 @@ const activeSheetIndex = ref(0);
 
 // 1. Парсинг текста в таблицу при открытии
 const parseToTable = (text: string) => {
-  const sheets: Sheet[] = [];
+  const sheets: Sheet[] =[];
   const parts = text.split(/--- Sheet: (.*?) ---/).filter(Boolean);
 
   if (parts.length === 1 && !text.includes('--- Sheet:')) {
@@ -66,7 +66,7 @@ const parseToTable = (text: string) => {
 function parseCsv(text: string): string[][] {
   const lines = text.split('\n');
   return lines.map(line => {
-    const row: string[] = [];
+    const row: string[] =[];
     let currentCell = '';
     let insideQuotes = false;
 
@@ -140,7 +140,6 @@ const addColumn = () => {
     sheet.rows.forEach(row => row.push(''));
   }
 };
-
 
 // --- ОСНОВНЫЕ ДЕЙСТВИЯ ---
 const prepareContentForSave = () => {
@@ -289,7 +288,9 @@ onUnmounted(() => {
           </div>
 
           <footer class="modal-footer" v-if="!isTableMode">
-            <div class="footer-left"><span class="char-count">{{ localContent.length }} characters</span></div>
+            <div class="footer-left">
+              <span class="char-count">{{ localContent.length }} characters</span>
+            </div>
             <div class="footer-right">
               <p class="hint">
                 <span class="key">Alt</span>+<span class="key">Enter</span> save |
@@ -304,110 +305,331 @@ onUnmounted(() => {
   </Teleport>
 </template>
 
-<style scoped>
-/* ОБЩИЕ СТИЛИ (Остаются прежними) */
-.modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8); backdrop-filter: blur(8px); z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 20px; }
-.modal-content { background: #1e1e1e; width: 100%; max-width: 1000px; height: 85vh; border-radius: 16px; border: 1px solid #333; display: flex; flex-direction: column; box-shadow: 0 30px 60px rgba(0,0,0,0.5); overflow: hidden; }
-.modal-header { padding: 16px 20px; background: #252525; border-bottom: 1px solid #333; display: flex; justify-content: space-between; align-items: center; }
-.title-group { display: flex; align-items: center; gap: 12px; }
-.icon-accent { color: var(--accent-color); }
-.modal-header h3 { margin: 0; font-size: 1rem; color: #fff; font-weight: 600; }
-.header-actions { display: flex; align-items: center; gap: 12px; }
-.copy-btn-modal { background: transparent; border: 1px solid #333; color: #888; padding: 6px 12px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 0.8rem; transition: all 0.2s; }
-.copy-btn-modal:hover { background: #2a2a2a; color: #fff; border-color: #555; }
-.separator { width: 1px; height: 24px; background: #333; margin: 0 4px; }
-.save-btn { background: var(--accent-color); color: #fff; border: none; padding: 6px 14px; border-radius: 6px; font-weight: 600; font-size: 0.85rem; cursor: pointer; }
-.close-btn { background: transparent; border: none; color: #666; font-size: 1.2rem; cursor: pointer; padding: 0 4px; }
-.close-btn:hover { color: #fff; }
-
-.modal-body { flex: 1; display: flex; flex-direction: column; background: #171717; overflow: hidden; }
-.file-textarea { flex: 1; background: transparent; border: none; color: #d1d1d1; padding: 24px; font-family: 'Fira Code', monospace; font-size: 0.95rem; line-height: 1.6; resize: none; outline: none; }
-
-/* СТИЛИ РЕДАКТОРА ТАБЛИЦ */
-.table-editor-container { display: flex; flex-direction: column; height: 100%; width: 100%; }
-.sheet-tabs { display: flex; background: #252525; border-bottom: 1px solid #333; overflow-x: auto; padding: 0 8px; }
-.sheet-tab { background: transparent; border: none; color: #888; padding: 10px 16px; font-size: 0.85rem; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
-.sheet-tab.active { color: var(--accent-color); border-bottom-color: var(--accent-color); background: rgba(var(--accent-rgb), 0.1); }
-
-.table-scroll-wrapper { flex: 1; overflow: auto; background: #121212; padding: 10px; }
-.table-scroll-wrapper::-webkit-scrollbar { width: 10px; height: 10px; }
-.table-scroll-wrapper::-webkit-scrollbar-corner { background: transparent; }
-.table-scroll-wrapper::-webkit-scrollbar-thumb { background: #333; border-radius: 5px; }
-
-.editable-table { border-collapse: collapse; min-width: 100%; font-family: system-ui, sans-serif; font-size: 0.85rem; background: #1e1e1e; }
-.editable-table td { border: 1px solid #333; min-width: 100px; max-width: 300px; padding: 0; vertical-align: top; }
-
-/* Ячейки с контентом */
-.editable-cell {
-  padding: 8px 12px;
-  color: #eee;
-  outline: none;
-  word-break: break-word;
-  white-space: pre-wrap; /* Позволяет делать переносы строк внутри ячейки (Enter) */
+<style scoped lang="scss">
+/* --- АНИМАЦИИ --- */
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.2s;
 }
 
-/* Фокус на ячейке */
-.editable-cell:focus {
-  background: rgba(var(--accent-rgb), 0.1);
-  box-shadow: inset 0 0 0 2px var(--accent-color);
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
 }
 
-/* Индекс строк (1, 2, 3...) */
-.editable-table .row-index {
-  background: #252525;
-  color: #888;
-  text-align: center;
-  vertical-align: middle;
-  font-weight: 500;
-  width: 40px;
-  min-width: 40px;
-  user-select: none;
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  border-right: 2px solid #444;
-}
-
-/* Подсветка первой строки (Заголовки) */
-.editable-table tr:first-child .editable-cell {
-  font-weight: 600;
-  background: #222;
-  border-bottom: 2px solid #444;
-}
-
-/* Кнопки добавления строк/колонок */
-.table-controls {
+/* --- ОБЩИЕ СТИЛИ МОДАЛКИ --- */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(8px);
+  z-index: 10000;
   display: flex;
-  gap: 12px;
-  padding: 12px;
-  background: #252525;
-  border-top: 1px solid #333;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
 }
 
-.add-btn {
-  background: #333;
-  color: #ccc;
-  border: 1px solid #444;
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 0.8rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
+.modal-content {
+  background: #1e1e1e;
+  width: 100%;
+  max-width: 1000px;
+  height: 85vh;
+  border-radius: 16px;
+  border: 1px solid #333;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+
+  /* --- ШАПКА --- */
+  .modal-header {
+    padding: 16px 20px;
+    background: #252525;
+    border-bottom: 1px solid #333;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+
+      .icon-accent {
+        color: var(--accent-color);
+      }
+
+      h3 {
+        margin: 0;
+        font-size: 1rem;
+        color: #fff;
+        font-weight: 600;
+      }
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+
+      .copy-btn-modal {
+        background: transparent;
+        border: 1px solid #333;
+        color: #888;
+        padding: 6px 12px;
+        border-radius: 6px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.8rem;
+        transition: all 0.2s;
+
+        &:hover {
+          background: #2a2a2a;
+          color: #fff;
+          border-color: #555;
+        }
+
+        &.copied {
+          color: #4caf50;
+          border-color: #4caf50;
+        }
+      }
+
+      .separator {
+        width: 1px;
+        height: 24px;
+        background: #333;
+        margin: 0 4px;
+      }
+
+      .save-btn {
+        background: var(--accent-color);
+        color: #fff;
+        border: none;
+        padding: 6px 14px;
+        border-radius: 6px;
+        font-weight: 600;
+        font-size: 0.85rem;
+        cursor: pointer;
+        transition: opacity 0.2s;
+
+        &:hover {
+          opacity: 0.9;
+        }
+      }
+
+      .close-btn {
+        background: transparent;
+        border: none;
+        color: #666;
+        font-size: 1.2rem;
+        cursor: pointer;
+        padding: 0 4px;
+        transition: color 0.2s;
+
+        &:hover {
+          color: #fff;
+        }
+      }
+    }
+  }
+
+  /* --- ТЕЛО --- */
+  .modal-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: #171717;
+    overflow: hidden;
+
+    /* Текстовый редактор */
+    .file-textarea {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: #d1d1d1;
+      padding: 24px;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.95rem;
+      line-height: 1.6;
+      resize: none;
+      outline: none;
+    }
+
+    /* Табличный редактор */
+    .table-editor-container {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      width: 100%;
+
+      .sheet-tabs {
+        display: flex;
+        background: #252525;
+        border-bottom: 1px solid #333;
+        overflow-x: auto;
+        padding: 0 8px;
+
+        .sheet-tab {
+          background: transparent;
+          border: none;
+          color: #888;
+          padding: 10px 16px;
+          font-size: 0.85rem;
+          cursor: pointer;
+          border-bottom: 2px solid transparent;
+          white-space: nowrap;
+          transition: all 0.2s;
+
+          &.active {
+            color: var(--accent-color);
+            border-bottom-color: var(--accent-color);
+            background: rgba(var(--accent-rgb), 0.1);
+          }
+
+          &:hover:not(.active) {
+            color: #ddd;
+          }
+        }
+      }
+
+      .table-scroll-wrapper {
+        flex: 1;
+        overflow: auto;
+        background: #121212;
+        padding: 10px;
+
+        &::-webkit-scrollbar {
+          width: 10px;
+          height: 10px;
+        }
+
+        &::-webkit-scrollbar-corner {
+          background: transparent;
+        }
+
+        &::-webkit-scrollbar-thumb {
+          background: #333;
+          border-radius: 5px;
+
+          &:hover {
+            background: #444;
+          }
+        }
+
+        .editable-table {
+          border-collapse: collapse;
+          min-width: 100%;
+          font-family: system-ui, sans-serif;
+          font-size: 0.85rem;
+          background: #1e1e1e;
+
+          td {
+            border: 1px solid #333;
+            min-width: 100px;
+            max-width: 300px;
+            padding: 0;
+            vertical-align: top;
+          }
+
+          /* Индекс строк (1, 2, 3...) */
+          .row-index {
+            background: #252525;
+            color: #888;
+            text-align: center;
+            vertical-align: middle;
+            font-weight: 500;
+            width: 40px;
+            min-width: 40px;
+            user-select: none;
+            position: sticky;
+            left: 0;
+            z-index: 1;
+            border-right: 2px solid #444;
+          }
+
+          /* Ячейки с контентом */
+          .editable-cell {
+            padding: 8px 12px;
+            color: #eee;
+            outline: none;
+            word-break: break-word;
+            white-space: pre-wrap; /* Переносы строк (Enter) */
+
+            &:focus {
+              background: rgba(var(--accent-rgb), 0.1);
+              box-shadow: inset 0 0 0 2px var(--accent-color);
+            }
+          }
+
+          /* Подсветка первой строки (Заголовки) */
+          tr:first-child .editable-cell {
+            font-weight: 600;
+            background: #222;
+            border-bottom: 2px solid #444;
+          }
+        }
+      }
+
+      /* Панель кнопок таблицы */
+      .table-controls {
+        display: flex;
+        gap: 12px;
+        padding: 12px;
+        background: #252525;
+        border-top: 1px solid #333;
+
+        .add-btn {
+          background: #333;
+          color: #ccc;
+          border: 1px solid #444;
+          padding: 6px 12px;
+          border-radius: 6px;
+          font-size: 0.8rem;
+          font-weight: 500;
+          cursor: pointer;
+          transition: all 0.2s;
+
+          &:hover {
+            background: #444;
+            color: #fff;
+            border-color: #666;
+          }
+        }
+      }
+    }
+  }
+
+  /* --- ФУТЕР --- */
+  .modal-footer {
+    padding: 10px 20px;
+    background: #252525;
+    border-top: 1px solid #333;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    .char-count {
+      color: #555;
+      font-size: 0.75rem;
+    }
+
+    .hint {
+      color: #666;
+      font-size: 0.75rem;
+      margin: 0;
+
+      .key {
+        background: rgba(255, 255, 255, 0.05);
+        padding: 1px 4px;
+        border-radius: 4px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        font-weight: 600;
+      }
+    }
+  }
 }
-
-.add-btn:hover {
-  background: #444;
-  color: #fff;
-  border-color: #666;
-}
-
-/* ФУТЕР (Для текстового редактора) */
-.modal-footer { padding: 10px 20px; background: #252525; border-top: 1px solid #333; display: flex; justify-content: space-between; align-items: center; }
-.char-count { color: #555; font-size: 0.75rem; }
-.hint { color: #666; font-size: 0.75rem; margin: 0; }
-.key { background: rgba(255,255,255,0.05); padding: 1px 4px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.1); font-weight: 600; }
-
-.fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
 </style>

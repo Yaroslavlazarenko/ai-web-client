@@ -77,90 +77,121 @@ const config = useConfigStore();
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+// --- ОСНОВНОЙ КОНТЕЙНЕР ---
 .controls-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0; /* Обертка chat-input-wrapper уже задает отступы */
+  padding: 0; // Обертка chat-input-wrapper уже задает отступы
   min-height: 40px;
   gap: 12px;
+
+  @media (max-width: 600px) {
+    gap: 8px;
+  }
 }
 
-/* --- БЛОК СЛЕВА (Скрепка + Файлы) --- */
+// Утилита для скрытия на мобилках
+.mobile-hide {
+  @media (max-width: 600px) {
+    display: none !important;
+  }
+}
+
+// ==========================================
+// --- БЛОК СЛЕВА (Скрепка + Файлы) ---
+// ==========================================
 .actions-left {
   display: flex;
   align-items: center;
-  gap: 8px; /* Расстояние между скрепкой и текстом */
+  gap: 8px; // Расстояние между скрепкой и текстом
+
+  .attach-btn {
+    background: transparent;
+    border: none;
+    color: #888;
+    cursor: pointer;
+    padding: 8px; // Удобная зона для клика
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+
+    &:hover {
+      color: #ececec;
+      background: rgba(255, 255, 255, 0.08);
+    }
+  }
+
+  .info-text {
+    font-size: 0.75rem;
+    color: #666;
+    font-weight: 500;
+    margin: 0;
+    white-space: nowrap;
+  }
 }
 
-/* Кнопка прикрепления файла */
-.attach-btn {
-  background: transparent;
-  border: none;
-  color: #888;
-  cursor: pointer;
-  padding: 8px; /* Удобная зона для клика */
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s ease;
-}
-
-.attach-btn:hover {
-  color: #ececec;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.info-text {
-  font-size: 0.75rem;
-  color: #666;
-  font-weight: 500;
-  margin: 0;
-  white-space: nowrap;
-}
-
-/* --- БЛОК СПРАВА --- */
+// ==========================================
+// --- БЛОК СПРАВА (Модель + Кнопка) ---
+// ==========================================
 .actions-right {
   display: flex;
   align-items: center;
   gap: 16px;
   margin-left: auto;
+
+  @media (max-width: 600px) {
+    flex: 1;
+    gap: 8px;
+    justify-content: flex-end;
+  }
 }
 
-/* Селектор моделей (Вложенный) */
+// --- СЕЛЕКТОР МОДЕЛЕЙ ---
 .model-select-wrapper {
   width: 220px;
+
+  @media (max-width: 600px) {
+    flex: 1;
+    width: auto;
+    min-width: 120px;
+    max-width: 220px;
+  }
+
+  // Стилизуем внутренности дочернего компонента ModelSelector
+  :deep() {
+    .dropdown-menu {
+      top: auto;
+      bottom: calc(100% + 8px);
+      box-shadow: 0 -10px 25px rgba(0, 0, 0, 0.4);
+    }
+
+    .selector-trigger {
+      height: 38px;
+      padding: 0 12px;
+      background: transparent;
+      border: 1px solid #444;
+      border-radius: 10px;
+
+      &:hover {
+        background: rgba(255, 255, 255, 0.05);
+        border-color: #666;
+      }
+    }
+
+    .model-label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 140px;
+    }
+  }
 }
 
-.model-select-wrapper :deep(.dropdown-menu) {
-  top: auto;
-  bottom: calc(100% + 8px);
-  box-shadow: 0 -10px 25px rgba(0, 0, 0, 0.4);
-}
-
-.model-select-wrapper :deep(.selector-trigger) {
-  height: 38px;
-  padding: 0 12px;
-  background: transparent;
-  border: 1px solid #444;
-  border-radius: 10px;
-}
-
-.model-select-wrapper :deep(.selector-trigger:hover) {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: #666;
-}
-
-.model-select-wrapper :deep(.model-label) {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 140px;
-}
-
-/* --- КНОПКА ОТПРАВКИ --- */
+// --- КНОПКА ОТПРАВКИ (RUN / STOP) ---
 .send-btn {
   height: 38px;
   padding: 0 14px;
@@ -175,84 +206,84 @@ const config = useConfigStore();
   color: #888;
   z-index: 1;
   flex-shrink: 0;
-}
 
-.send-btn:not(:disabled):not(.generating) {
-  background: #ececec;
-  border-color: #fff;
-  color: #000;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-}
-
-.send-btn:not(:disabled):not(.generating):hover {
-  background: #fff;
-  transform: translateY(-1px);
-}
-
-.send-btn.generating {
-  background: rgba(255, 107, 107, 0.1) !important;
-  border-color: #ff6b6b !important;
-  color: #ff6b6b !important;
-}
-
-.send-btn.generating:hover {
-  background: rgba(255, 107, 107, 0.2) !important;
-}
-
-.send-btn:disabled:not(.generating) {
-  background: #1e1e1e;
-  border-color: #333;
-  color: #444;
-  cursor: not-allowed;
-}
-
-.btn-content { display: flex; align-items: center; gap: 10px; }
-.run-text { font-weight: 700; font-size: 0.85rem; letter-spacing: 0.2px; }
-.loader-wrapper { display: flex; margin-left: 8px; }
-.shortcut-keys { display: flex; align-items: center; gap: 4px; opacity: 0.5; }
-
-.key {
-  font-size: 0.65rem;
-  font-family: system-ui, sans-serif;
-  font-weight: 800;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.1);
-  border: 1px solid rgba(0, 0, 0, 0.1);
-}
-.key.icon { font-size: 0.85rem; }
-
-/* --- АДАПТИВНОСТЬ ДЛЯ МОБИЛЬНЫХ ЭКРАНОВ --- */
-@media (max-width: 600px) {
-  .mobile-hide { display: none !important; }
-
-  .controls-row {
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  /* Делаем правую часть гибкой, чтобы она заняла всё свободное место */
-  .actions-right {
-    flex: 1;
-    gap: 8px;
-    justify-content: flex-end;
-  }
-
-  /* Селектор моделей ужимается, но не пропадает */
-  .model-select-wrapper {
-    flex: 1;
-    width: auto;
-    min-width: 120px;
-    max-width: 220px;
-  }
-
-  /* Прячем горячие клавиши (Ctrl+Enter) в кнопке отправки для экономии места */
-  .shortcut-keys {
-    display: none !important;
-  }
-
-  .send-btn {
+  @media (max-width: 600px) {
     padding: 0 12px;
+  }
+
+  // --- Состояние: ГОТОВ К ОТПРАВКЕ ---
+  &:not(:disabled):not(.generating) {
+    background: #ececec;
+    border-color: #fff;
+    color: #000;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+
+    &:hover {
+      background: #fff;
+      transform: translateY(-1px);
+    }
+  }
+
+  // --- Состояние: ГЕНЕРАЦИЯ (Кнопка Stop) ---
+  &.generating {
+    background: rgba(255, 107, 107, 0.1) !important;
+    border-color: #ff6b6b !important;
+    color: #ff6b6b !important;
+
+    &:hover {
+      background: rgba(255, 107, 107, 0.2) !important;
+    }
+  }
+
+  // --- Состояние: ОТКЛЮЧЕНО (Пустой инпут) ---
+  &:disabled:not(.generating) {
+    background: #1e1e1e;
+    border-color: #333;
+    color: #444;
+    cursor: not-allowed;
+  }
+
+  // --- Внутренние элементы кнопки ---
+  .btn-content {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .run-text {
+    font-weight: 700;
+    font-size: 0.85rem;
+    letter-spacing: 0.2px;
+  }
+
+  .loader-wrapper {
+    display: flex;
+    margin-left: 8px;
+  }
+
+  .shortcut-keys {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    opacity: 0.5;
+
+    @media (max-width: 600px) {
+      display: none !important; // Прячем шорткаты на мобилках
+    }
+
+    .key {
+      font-size: 0.65rem;
+      font-family: system-ui, sans-serif;
+      font-weight: 800;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.1);
+      border: 1px solid rgba(0, 0, 0, 0.1);
+
+      &.icon {
+        font-size: 0.85rem;
+      }
+    }
   }
 }
 </style>

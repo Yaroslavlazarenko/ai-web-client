@@ -184,7 +184,8 @@ const handleLocalPaste = (e: ClipboardEvent) => {
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+// --- Основной контейнер ---
 .edit-container {
   display: flex;
   flex-direction: column;
@@ -195,22 +196,24 @@ const handleLocalPaste = (e: ClipboardEvent) => {
   border-radius: 12px;
   transition: border-color 0.2s, box-shadow 0.2s;
   overflow: hidden;
+
+  &:focus-within {
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
+  }
+
+  &.is-drag-over {
+    border-color: var(--accent-color);
+    background: rgba(var(--accent-rgb), 0.05);
+  }
 }
 
-.edit-container:focus-within {
-  border-color: var(--accent-color);
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
-}
-
-.edit-container.is-drag-over {
-  border-color: var(--accent-color);
-  background: rgba(var(--accent-rgb), 0.05);
-}
-
+// --- Сетка вложений ---
 .edit-attachments {
   padding: 10px 14px 0;
 }
 
+// --- Текстовое поле ---
 .edit-textarea {
   width: 100%;
   min-height: 60px;
@@ -226,6 +229,7 @@ const handleLocalPaste = (e: ClipboardEvent) => {
   overflow-y: auto;
 }
 
+// --- Нижняя панель инструментов ---
 .edit-toolbar {
   display: flex;
   justify-content: space-between;
@@ -235,6 +239,7 @@ const handleLocalPaste = (e: ClipboardEvent) => {
   border-top: 1px solid #333;
 }
 
+// --- Кнопка прикрепления файлов ---
 .attach-btn {
   background: transparent;
   border: none;
@@ -245,19 +250,20 @@ const handleLocalPaste = (e: ClipboardEvent) => {
   display: flex;
   align-items: center;
   transition: all 0.2s;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+  }
 }
 
-.attach-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
-}
-
-/* НОВЫЕ СТИЛИ КНОПОК */
+// --- Блок кнопок действий ---
 .edit-actions {
   display: flex;
   gap: 8px;
 }
 
+// --- Универсальная кнопка и её модификаторы ---
 .btn {
   border: none;
   padding: 6px 12px;
@@ -266,36 +272,36 @@ const handleLocalPaste = (e: ClipboardEvent) => {
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s;
-}
 
-.btn-cancel {
-  background: transparent;
-  color: #888;
-  border: 1px solid transparent;
-}
+  &-cancel {
+    background: transparent;
+    color: #888;
+    border: 1px solid transparent;
 
-.btn-cancel:hover {
-  background: rgba(255,255,255,0.05);
-  color: #fff;
-}
+    &:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: #fff;
+    }
+  }
 
-.btn-save {
-  background: #333;
-  color: #fff;
-  border: 1px solid #444;
-}
+  &-save {
+    background: #333;
+    color: #fff;
+    border: 1px solid #444;
 
-.btn-save:hover {
-  background: #444;
-  border-color: #555;
-}
+    &:hover {
+      background: #444;
+      border-color: #555;
+    }
+  }
 
-.btn-save-run {
-  background: var(--accent-color);
-  color: #fff;
-}
+  &-save-run {
+    background: var(--accent-color);
+    color: #fff;
 
-.btn-save-run:hover {
-  filter: brightness(1.1);
+    &:hover {
+      filter: brightness(1.1);
+    }
+  }
 }
 </style>

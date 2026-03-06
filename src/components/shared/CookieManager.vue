@@ -77,7 +77,7 @@ async function addCookie() {
   isSubmitting.value = true;
 
   try {
-    const payload = [{
+    const payload =[{
       name: formName.value.trim(),
       google_papisid: formPapisid.value.trim(),
       google_psid: formPsid.value.trim(),
@@ -142,7 +142,7 @@ async function deleteCookie(id: number) {
   }
 }
 
-watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { immediate: true });
+watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value =[], { immediate: true });
 </script>
 
 <template>
@@ -235,7 +235,7 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
               </button>
             </td>
 
-            <!-- ОБНОВЛЕННАЯ Статистика (Бейджики) -->
+            <!-- Статистика (Бейджики) -->
             <td class="col-stats" data-label="Statistics">
               <div class="stats-grid">
                 <!-- Success -->
@@ -256,25 +256,25 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
 
                 <!-- Gemini Error -->
                 <div class="stat-badge gemini-error" :class="{ 'is-zero': !cookie.stats?.gemini_error }" title="Gemini Error (500/503) - Server-side">
-                    <div class="icon-bot">
-                      <Bot :size="17" :stroke-width="3" />
-                    </div>
+                  <div class="icon-bot">
+                    <Bot :size="17" :stroke-width="3" />
+                  </div>
                   <span>{{ cookie.stats?.gemini_error || 0 }}</span>
                 </div>
 
                 <!-- Auth Error -->
                 <div class="stat-badge auth-error" :class="{ 'is-zero': !cookie.stats?.auth_error }" title="Auth Error (401/403) - Action Required!">
-                    <div class="icon-key">
-                      <KeyRound :size="17" :stroke-width="3" />
-                    </div>
+                  <div class="icon-key">
+                    <KeyRound :size="17" :stroke-width="3" />
+                  </div>
                   <span>{{ cookie.stats?.auth_error || 0 }}</span>
                 </div>
 
                 <!-- Internal Error -->
                 <div class="stat-badge internal-error" :class="{ 'is-zero': !cookie.stats?.tech_error }" title="Internal Error (Timeout/Disconnect)">
-                    <div class="icon-key">
-                      <CircleX :size="17" :stroke-width="3" />
-                    </div>
+                  <div class="icon-key">
+                    <CircleX :size="17" :stroke-width="3" />
+                  </div>
                   <span>{{ cookie.stats?.tech_error || 0 }}</span>
                 </div>
               </div>
@@ -309,10 +309,13 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   </div>
 </template>
 
-<style scoped>
-/* =========================================
-   ОБЩАЯ СТРУКТУРА И КАРТОЧКИ
-========================================= */
+<style scoped lang="scss">
+/* --- АНИМАЦИИ --- */
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* --- ОБЩАЯ СТРУКТУРА И КАРТОЧКИ --- */
 .manager-container {
   display: flex;
   flex-direction: column;
@@ -320,41 +323,10 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   width: 100%;
   color: #ccc;
   font-family: system-ui, -apple-system, sans-serif;
-}
 
-.card {
-  background: #1e1e1e;
-  border: 1px solid #2a2a2a;
-  border-radius: 16px;
-  padding: 24px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
-}
-
-.card-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 24px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #2a2a2a;
-}
-
-.card-header h3 {
-  margin: 0;
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: #fff;
-  letter-spacing: 0.3px;
-}
-
-.icon-plus {
-  color: var(--accent-color);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(var(--accent-rgb), 0.1);
-  padding: 6px;
-  border-radius: 8px;
+  @media (max-width: 768px) {
+    gap: 16px;
+  }
 }
 
 .error-banner {
@@ -367,50 +339,96 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   font-weight: 500;
 }
 
-/* =========================================
-   ФОРМА (GRID)
-========================================= */
+.card {
+  background: #1e1e1e;
+  border: 1px solid #2a2a2a;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+
+  @media (max-width: 768px) {
+    padding: 16px;
+  }
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #2a2a2a;
+
+  h3 {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: 0.3px;
+  }
+
+  .icon-plus {
+    color: var(--accent-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(var(--accent-rgb), 0.1);
+    padding: 6px;
+    border-radius: 8px;
+  }
+}
+
+/* --- ФОРМА ДОБАВЛЕНИЯ --- */
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 20px;
+
+  @media (max-width: 768px) {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
 }
 
 .input-group {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
 
-.input-group.align-bottom {
-  justify-content: flex-end;
-}
+  &.align-bottom {
+    justify-content: flex-end;
 
-.input-group label {
-  font-size: 0.75rem;
-  color: #888;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
+    @media (max-width: 768px) {
+      margin-top: 8px;
+    }
+  }
 
-.input-group input:not([type="checkbox"]) {
-  width: 100%;
-  background: #252525;
-  border: 1px solid #333;
-  color: #fff;
-  padding: 12px 14px;
-  border-radius: 10px;
-  font-size: 0.9rem;
-  outline: none;
-  transition: all 0.2s;
-  box-sizing: border-box;
-}
+  label {
+    font-size: 0.75rem;
+    color: #888;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
 
-.input-group input:focus {
-  border-color: var(--accent-color);
-  background: #1a1a1a;
-  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+  input:not([type="checkbox"]) {
+    width: 100%;
+    background: #252525;
+    border: 1px solid #333;
+    color: #fff;
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: 0.9rem;
+    outline: none;
+    transition: all 0.2s;
+    box-sizing: border-box;
+
+    &:focus {
+      border-color: var(--accent-color);
+      background: #1a1a1a;
+      box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+    }
+  }
 }
 
 .checkbox-label {
@@ -423,13 +441,13 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   cursor: pointer;
   user-select: none;
   margin: 0;
-}
 
-.checkbox-label input[type="checkbox"] {
-  accent-color: var(--accent-color);
-  width: 18px;
-  height: 18px;
-  cursor: pointer;
+  input[type="checkbox"] {
+    accent-color: var(--accent-color);
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+  }
 }
 
 .save-btn {
@@ -443,66 +461,64 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   font-size: 0.9rem;
   cursor: pointer;
   transition: all 0.2s;
+
+  &:hover:not(:disabled) {
+    filter: brightness(1.1);
+    transform: translateY(-1px);
+  }
+
+  &:disabled {
+    background: #333;
+    color: #666;
+    cursor: not-allowed;
+  }
 }
 
-.save-btn:hover:not(:disabled) {
-  filter: brightness(1.1);
-  transform: translateY(-1px);
-}
-
-.save-btn:disabled {
-  background: #333;
-  color: #666;
-  cursor: not-allowed;
-}
-
-/* =========================================
-   ТАБЛИЦА (DESKTOP)
-========================================= */
+/* --- СПИСОК АККАУНТОВ --- */
 .list-header {
   justify-content: space-between;
-
-  /* --- ФИКСАЦИЯ ШАПКИ ПРИ СКРОЛЛЕ --- */
   position: sticky;
   top: -40px;
-  /* Цвет фона с эффектом матового стекла (blur) */
   background: rgba(30, 30, 30, 0.95);
   backdrop-filter: blur(10px);
   z-index: 20;
 
-  /* Расширяем шапку, чтобы она перекрывала отступы родительской карточки */
+  /* Перекрытие отступов карточки */
   margin: -24px -24px 24px -24px;
   padding: 24px 24px 16px 24px;
   border-radius: 16px 16px 0 0;
   box-shadow: 0 10px 20px -10px rgba(0, 0, 0, 0.5);
-}
 
-.refresh-btn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: #252525;
-  border: 1px solid #333;
-  color: #ccc;
-  padding: 8px 14px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 0.85rem;
-  font-weight: 500;
-  transition: all 0.2s;
-}
+  @media (max-width: 768px) {
+    margin: -16px -16px 16px -16px;
+    padding: 16px;
+  }
 
-.refresh-btn:hover:not(:disabled) {
-  background: #2a2a2a;
-  border-color: #555;
-  color: #fff;
-}
+  .refresh-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #252525;
+    border: 1px solid #333;
+    color: #ccc;
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 500;
+    transition: all 0.2s;
 
-.spinning {
-  animation: spin 1s linear infinite;
-}
+    &:hover:not(:disabled) {
+      background: #2a2a2a;
+      border-color: #555;
+      color: #fff;
+    }
 
-@keyframes spin { to { transform: rotate(360deg); } }
+    .spinning {
+      animation: spin 1s linear infinite;
+    }
+  }
+}
 
 .table-container {
   width: 100%;
@@ -512,73 +528,133 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
 .data-table {
   width: 100%;
   border-collapse: collapse;
+
+  th {
+    text-align: left;
+    color: #777;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 0 16px 16px 16px;
+    border-bottom: 1px solid #333;
+    font-weight: 600;
+  }
+
+  td {
+    padding: 16px;
+    border-bottom: 1px solid #252525;
+    vertical-align: middle;
+  }
+
+  tr:last-child td {
+    border-bottom: none;
+  }
+
+  /* Ширина колонок Desktop */
+  .col-name { width: 35%; }
+  .col-activity { width: 15%; }
+  .col-stats { width: 35%; }
+  .col-actions { width: 15%; text-align: right; }
+
+  /* Адаптивность (Mobile CSS Grid Layout) */
+  @media (max-width: 768px) {
+    display: block;
+    width: 100%;
+
+    thead {
+      display: none;
+    }
+
+    tbody {
+      display: block;
+      width: 100%;
+    }
+
+    tr {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-areas:
+        "name name"
+        "activity stats"
+        "actions actions";
+      background: #252525;
+      border: 1px solid #333;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+      gap: 16px;
+    }
+
+    td {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 0;
+      border: none;
+      text-align: left;
+      width: 100% !important;
+
+      &[data-label]::before {
+        content: attr(data-label);
+        font-size: 0.65rem;
+        color: #888;
+        text-transform: uppercase;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+        margin-bottom: 8px;
+      }
+    }
+
+    .col-name {
+      grid-area: name;
+      border-bottom: 1px solid #333;
+      padding-bottom: 16px !important;
+      &::before { display: none; }
+    }
+
+    .col-activity { grid-area: activity; }
+    .col-stats { grid-area: stats; }
+
+    .col-actions {
+      grid-area: actions;
+      margin-top: 8px;
+      align-items: stretch !important;
+      &::before { display: none; }
+    }
+  }
 }
 
-.data-table th {
-  text-align: left;
-  color: #777;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  padding: 0 16px 16px 16px;
-  border-bottom: 1px solid #333;
-  font-weight: 600;
-}
-
-.data-table td {
-  padding: 16px;
-  border-bottom: 1px solid #252525;
-  vertical-align: middle;
-}
-
-.data-table tr:last-child td {
-  border-bottom: none;
-}
-
-.empty-list {
-  text-align: center;
-  padding: 40px;
-  color: #666;
-  font-style: italic;
-  font-size: 0.9rem;
-}
-
-/* Измененная ширина колонок под статистику */
-.col-name { width: 35%; }
-.col-activity { width: 15%; }
-.col-stats { width: 35%; }
-.col-actions { width: 15%; text-align: right; }
-
-.status-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #444;
-  flex-shrink: 0;
-  margin-top: 5px;
-  transition: all 0.3s;
-}
-
-.status-dot.online {
-  background: #4caf50;
-  box-shadow: 0 0 8px rgba(76, 175, 80, 0.4);
-}
-
+/* --- СОДЕРЖИМОЕ ТАБЛИЦЫ --- */
 .name-wrapper {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   width: 100%;
-}
 
-.account-name {
-  flex: 1;
-  min-width: 0;
-  color: #fff;
-  font-weight: 500;
-  font-size: 0.95rem;
-  line-height: 1.4;
-  word-break: break-all;
+  .status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #444;
+    flex-shrink: 0;
+    margin-top: 5px;
+    transition: all 0.3s;
+
+    &.online {
+      background: #4caf50;
+      box-shadow: 0 0 8px rgba(76, 175, 80, 0.4);
+    }
+  }
+
+  .account-name {
+    flex: 1;
+    min-width: 0;
+    color: #fff;
+    font-weight: 500;
+    font-size: 0.95rem;
+    line-height: 1.4;
+    word-break: break-all;
+  }
 }
 
 .toggle-btn {
@@ -591,96 +667,85 @@ watch(() => auth.apiKey, (val) => val ? fetchCookies() : cookies.value = [], { i
   font-size: 0.8rem;
   font-weight: 600;
   transition: all 0.2s;
+
+  &.is-active {
+    background: rgba(var(--accent-rgb), 0.1);
+    color: var(--accent-color);
+    border-color: rgba(var(--accent-rgb), 0.3);
+  }
 }
 
-.toggle-btn.is-active {
-  background: rgba(var(--accent-rgb), 0.1);
-  color: var(--accent-color);
-  border-color: rgba(var(--accent-rgb), 0.3);
-}
-
-/* =========================================
-   НОВЫЙ БЛОК: СТАТИСТИКА (БЕЙДЖИ)
-========================================= */
+/* --- СТАТИСТИКА (БЕЙДЖИ) --- */
 .stats-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+
+  .stat-badge {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.75rem;
+    font-family: 'Fira Code', 'Cascadia Code', monospace;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    transition: all 0.2s ease;
+    cursor: help;
+
+    svg.lucide {
+      display: block;
+      flex-shrink: 0;
+    }
+
+    &.success {
+      color: #81c784;
+      background: rgba(129, 199, 132, 0.1);
+      border-color: rgba(129, 199, 132, 0.2);
+    }
+
+    &.rate-limit {
+      color: #ffd54f;
+      background: rgba(255, 213, 79, 0.1);
+      border-color: rgba(255, 213, 79, 0.2);
+    }
+
+    &.gemini-error {
+      color: #ba68c8;
+      background: rgba(186, 104, 200, 0.1);
+      border-color: rgba(186, 104, 200, 0.2);
+    }
+
+    &.auth-error {
+      color: #ff5252;
+      background: rgba(255, 82, 82, 0.15);
+      border-color: rgba(255, 82, 82, 0.4);
+      box-shadow: 0 0 10px rgba(255, 82, 82, 0.2);
+    }
+
+    &.internal-error {
+      color: #e57373;
+      background: rgba(229, 115, 115, 0.1);
+      border-color: rgba(229, 115, 115, 0.2);
+    }
+
+    &.is-zero {
+      opacity: 0.4;
+      filter: grayscale(1);
+      border-color: transparent;
+      background: rgba(255, 255, 255, 0.03);
+      color: #777;
+
+      &:hover {
+        opacity: 1;
+        filter: none;
+      }
+    }
+  }
 }
 
-.stat-badge {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 0.75rem;
-  font-family: 'Fira Code', 'Cascadia Code', monospace;
-  font-weight: 600;
-  padding: 3px 8px;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  transition: all 0.2s ease;
-  cursor: help;
-}
-
-svg.lucide {
-  display: block;
-  flex-shrink: 0;
-}
-
-/* Success (Отлично) */
-.stat-badge.success {
-  color: #81c784;
-  background: rgba(129, 199, 132, 0.1);
-  border-color: rgba(129, 199, 132, 0.2);
-}
-
-/* Rate Limit (Не страшно, ожидание) */
-.stat-badge.rate-limit {
-  color: #ffd54f;
-  background: rgba(255, 213, 79, 0.1);
-  border-color: rgba(255, 213, 79, 0.2);
-}
-
-/* Gemini Error (Норма, но отличие от Rate limit) */
-.stat-badge.gemini-error {
-  color: #ba68c8;
-  background: rgba(186, 104, 200, 0.1);
-  border-color: rgba(186, 104, 200, 0.2);
-}
-
-/* Auth Error (Важно! Требует внимания) */
-.stat-badge.auth-error {
-  color: #ff5252;
-  background: rgba(255, 82, 82, 0.15);
-  border-color: rgba(255, 82, 82, 0.4);
-  box-shadow: 0 0 10px rgba(255, 82, 82, 0.2);
-}
-
-/* Internal Error (Разрывы и таймауты) */
-.stat-badge.internal-error {
-  color: #e57373;
-  background: rgba(229, 115, 115, 0.1);
-  border-color: rgba(229, 115, 115, 0.2);
-}
-
-/* Приглушаем нулевые показатели, чтобы не шумели */
-.stat-badge.is-zero {
-  opacity: 0.4;
-  filter: grayscale(1);
-  border-color: transparent;
-  background: rgba(255, 255, 255, 0.03);
-  color: #777;
-}
-
-.stat-badge.is-zero:hover {
-  opacity: 1;
-  filter: none;
-}
-
-
-/* =========================================
-   ДЕЙСТВИЯ
-========================================= */
+/* --- КНОПКА УДАЛЕНИЯ --- */
 .delete-btn {
   display: inline-flex;
   align-items: center;
@@ -695,97 +760,33 @@ svg.lucide {
   font-size: 0.85rem;
   font-weight: 500;
   transition: all 0.2s;
-}
 
-.delete-btn:hover {
-  background: rgba(255, 107, 107, 0.1);
-  border-color: rgba(255, 107, 107, 0.2);
-}
-
-.delete-btn.confirm-state {
-  background: rgba(255, 107, 107, 0.2);
-  border-color: #ff6b6b;
-  color: #ff6b6b;
-  font-weight: 700;
-}
-
-/* =========================================
-   АДАПТИВНОСТЬ (MOBILE GRID LAYOUT)
-========================================= */
-@media (max-width: 768px) {
-  .manager-container { gap: 16px; }
-  .card { padding: 16px; }
-
-  /* --- ДОБАВИТЬ ЭТОТ БЛОК --- */
-  .list-header {
-    margin: -16px -16px 16px -16px;
-    padding: 16px;
-  }
-  /* ------------------------- */
-
-  .form-grid { grid-template-columns: 1fr; gap: 16px; }
-  .input-group.align-bottom { margin-top: 8px; }
-
-  .data-table, .data-table tbody {
-    display: block;
-    width: 100%;
-  }
-  .data-table thead { display: none; }
-
-  .data-table tr {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-areas:
-      "name name"
-      "activity stats"
-      "actions actions";
-    background: #252525;
-    border: 1px solid #333;
-    border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 16px;
-    gap: 16px;
+  &:hover {
+    background: rgba(255, 107, 107, 0.1);
+    border-color: rgba(255, 107, 107, 0.2);
   }
 
-  .data-table td {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 0;
-    border: none;
-    text-align: left;
-    width: 100% !important;
+  &.confirm-state {
+    background: rgba(255, 107, 107, 0.2);
+    border-color: #ff6b6b;
+    color: #ff6b6b;
+    font-weight: 700;
   }
 
-  .data-table td[data-label]::before {
-    content: attr(data-label);
-    font-size: 0.65rem;
-    color: #888;
-    text-transform: uppercase;
-    font-weight: 600;
-    letter-spacing: 0.5px;
-    margin-bottom: 8px;
-  }
-
-  .col-name { grid-area: name; border-bottom: 1px solid #333; padding-bottom: 16px !important; }
-  .col-name::before { display: none; }
-
-  .col-activity { grid-area: activity; }
-  .col-stats { grid-area: stats; }
-
-  .col-actions {
-    grid-area: actions;
-    margin-top: 8px;
-    align-items: stretch !important;
-  }
-  .col-actions::before { display: none; }
-
-  .delete-btn {
+  @media (max-width: 768px) {
     width: 100%;
     padding: 12px;
     border: 1px solid #333;
     background: #1e1e1e;
     box-sizing: border-box;
   }
+}
+
+.empty-list {
+  text-align: center;
+  padding: 40px;
+  color: #666;
+  font-style: italic;
+  font-size: 0.9rem;
 }
 </style>

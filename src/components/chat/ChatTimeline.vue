@@ -108,13 +108,17 @@ const handleTimelineLeave = () => {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 .timeline-wrapper {
   position: relative;
   display: flex;
   height: 100%;
   flex-shrink: 0;
   z-index: 20;
+
+  @media (max-width: 600px) {
+    display: none;
+  }
 }
 
 .timeline-sidebar {
@@ -139,12 +143,12 @@ const handleTimelineLeave = () => {
   align-items: center;
   justify-content: center;
   opacity: 0.5;
-}
 
-.tl-arrow:hover {
-  color: #aaa;
-  background: rgba(255, 255, 255, 0.05);
-  opacity: 1;
+  &:hover {
+    color: #aaa;
+    background: rgba(255, 255, 255, 0.05);
+    opacity: 1;
+  }
 }
 
 .tl-track {
@@ -157,8 +161,11 @@ const handleTimelineLeave = () => {
   align-items: center;
   gap: 6px;
   padding: 8px 0;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
-.tl-track::-webkit-scrollbar { display: none; }
 
 .tl-hitbox {
   width: 100%;
@@ -167,6 +174,13 @@ const handleTimelineLeave = () => {
   align-items: center;
   cursor: pointer;
   flex-shrink: 0;
+
+  &:hover {
+    .tl-line {
+      width: 6px;
+      opacity: 0.8;
+    }
+  }
 }
 
 .tl-line {
@@ -175,22 +189,18 @@ const handleTimelineLeave = () => {
   border-radius: 2px;
   transition: all 0.2s ease-out;
   opacity: 0.3;
-}
 
-.tl-line.user { background-color: #ff4d4f; }
-.tl-line.model { background-color: var(--accent-color); }
+  &.user {
+    background-color: #ff4d4f;
+  }
 
-.tl-hitbox:hover .tl-line {
-  width: 6px;
-  opacity: 0.8;
-}
+  &.model {
+    background-color: var(--accent-color);
+  }
 
-.tl-line.is-active {
-  width: 4px;
-  opacity: 0.9;
-}
-
-@media (max-width: 600px) {
-  .timeline-wrapper { display: none; }
+  &.is-active {
+    width: 4px;
+    opacity: 0.9;
+  }
 }
 </style>

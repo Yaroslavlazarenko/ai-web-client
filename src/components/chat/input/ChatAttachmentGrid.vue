@@ -31,8 +31,14 @@ const emit = defineEmits<{
   </div>
 </template>
 
-<style scoped>
-/* Стили оставляем без изменений */
+<style lang="scss" scoped>
+// --- Анимации ---
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+// --- Сетка вложений ---
 .attachments-preview-grid {
   display: flex;
   flex-wrap: wrap;
@@ -43,13 +49,24 @@ const emit = defineEmits<{
   scrollbar-width: thin;
   scrollbar-color: #333 transparent;
   animation: slideIn 0.2s ease-out;
-}
-.attachments-preview-grid::-webkit-scrollbar { width: 4px; }
-.attachments-preview-grid::-webkit-scrollbar-track { background: transparent; }
-.attachments-preview-grid::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
-.attachments-preview-grid::-webkit-scrollbar-thumb:hover { background: #444; }
-@keyframes slideIn {
-  from { opacity: 0; transform: translateY(5px); }
-  to { opacity: 1; transform: translateY(0); }
+
+  // --- Кастомный скроллбар ---
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: #333;
+    border-radius: 10px;
+    transition: background 0.2s; // Добавил плавность при наведении
+
+    &:hover {
+      background: #444;
+    }
+  }
 }
 </style>

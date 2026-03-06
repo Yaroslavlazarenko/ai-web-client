@@ -65,7 +65,7 @@ const isDynamicBudget = computed({
 
 <template>
   <aside class="sidebar-right">
-    <!-- ... (Верхняя часть без изменений) ... -->
+    <!-- Верхняя часть -->
     <div class="sidebar-header-row">
       <div class="panel-header">Configuration</div>
       <button class="mobile-close-btn" @click="ui.toggleRight">
@@ -153,8 +153,7 @@ const isDynamicBudget = computed({
       </div>
     </div>
 
-    <!-- ... (Остальной код без изменений) ... -->
-
+    <!-- Остальной код -->
     <div class="settings-group">
       <label>Tools</label>
       <div class="tool-card">
@@ -200,7 +199,6 @@ const isDynamicBudget = computed({
 
         <div v-else style="display: flex; flex-direction: column; gap: 8px;">
           <div style="display: flex; justify-content: space-between; align-items: center;">
-
             <span v-if="sessionStore.isCloudSyncing" style="font-size: 0.85rem; color: var(--accent-color); font-weight: bold; display: flex; align-items: center; gap: 6px;">
               <svg class="spinner-mini" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
               Syncing chats...
@@ -217,7 +215,7 @@ const isDynamicBudget = computed({
             Signed in as: <strong style="color: #aaa;">{{ auth.googleEmail || 'Loading...' }}</strong>
           </p>
 
-          <!-- НОВОЕ: ВЫБОР РЕЖИМА СИНХРОНИЗАЦИИ -->
+          <!-- ВЫБОР РЕЖИМА СИНХРОНИЗАЦИИ -->
           <div style="margin-top: 8px; border-top: 1px solid #333; padding-top: 12px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
               <span class="tool-title" style="font-size: 0.8rem; color: #ccc;">Default Sync Mode</span>
@@ -267,8 +265,12 @@ const isDynamicBudget = computed({
   </aside>
 </template>
 
-<style scoped>
-/* (Предыдущие стили оставляем как были) */
+<style scoped lang="scss">
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 .sidebar-header-row {
   display: flex;
   justify-content: space-between;
@@ -304,24 +306,25 @@ const isDynamicBudget = computed({
   color: #888;
   cursor: pointer;
   padding: 4px;
-}
 
-@media (max-width: 768px) {
-  .mobile-close-btn { display: block; }
+  @media (max-width: 768px) {
+    display: block;
+  }
 }
 
 .settings-group {
   display: flex;
   flex-direction: column;
+
+  label {
+    font-size: 0.8rem;
+    color: #888;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
 }
 
-.settings-group label {
-  font-size: 0.8rem;
-  color: #888;
-  font-weight: 600;
-  margin-bottom: 8px;
-}
-
+/* --- ВЫПАДАЮЩИЙ СПИСОК --- */
 .custom-dropdown {
   position: relative;
   width: 100%;
@@ -341,26 +344,26 @@ const isDynamicBudget = computed({
   align-items: center;
   cursor: pointer;
   transition: all 0.2s ease;
-}
 
-.dropdown-trigger:hover {
-  background: #2a2a2a;
-  border-color: #555;
-}
+  &:hover {
+    background: #2a2a2a;
+    border-color: #555;
+  }
 
-.dropdown-trigger.is-active {
-  background: #1a1a1a;
-  border-color: var(--accent-color);
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15);
+  &.is-active {
+    background: #1a1a1a;
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15);
+  }
 }
 
 .chevron {
   transition: transform 0.3s ease;
   color: #888;
-}
 
-.chevron.is-rotated {
-  transform: rotate(180deg);
+  &.is-rotated {
+    transform: rotate(180deg);
+  }
 }
 
 .dropdown-list {
@@ -390,32 +393,35 @@ const isDynamicBudget = computed({
   cursor: pointer;
   transition: all 0.2s ease;
   margin-bottom: 2px;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+
+  &:hover {
+    background: #2a2a2a;
+    color: #fff;
+  }
+
+  &.is-selected {
+    background: rgba(var(--accent-rgb), 0.15);
+    color: var(--accent-color);
+    font-weight: 500;
+  }
 }
 
-.dropdown-item:last-child {
-  margin-bottom: 0;
-}
-
-.dropdown-item:hover {
-  background: #2a2a2a;
-  color: #fff;
-}
-
-.dropdown-item.is-selected {
-  background: rgba(var(--accent-rgb), 0.15);
-  color: var(--accent-color);
-  font-weight: 500;
-}
-
-/* Анимация появления списка */
-.dropdown-fade-enter-active, .dropdown-fade-leave-active {
+/* Анимация списка */
+.dropdown-fade-enter-active,
+.dropdown-fade-leave-active {
   transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
-.dropdown-fade-enter-from, .dropdown-fade-leave-to {
+.dropdown-fade-enter-from,
+.dropdown-fade-leave-to {
   opacity: 0;
   transform: translateY(-10px);
 }
 
+/* --- ВВОД СИСТЕМНОГО ПРОМПТА --- */
 .system-input {
   background: #252525;
   border: 1px solid #333;
@@ -429,12 +435,12 @@ const isDynamicBudget = computed({
   line-height: 1.5;
   outline: none;
   transition: border-color 0.2s;
-}
 
-.system-input:focus {
-  border-color: var(--accent-color);
-  background: #1a1a1a;
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
+  &:focus {
+    border-color: var(--accent-color);
+    background: #1a1a1a;
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
+  }
 }
 
 .field-hint {
@@ -443,7 +449,7 @@ const isDynamicBudget = computed({
   margin: 6px 0 0 0;
 }
 
-/* --- СТИЛИ ДЛЯ НОВОГО БЛОКА МЫШЛЕНИЯ --- */
+/* --- БЛОК МЫШЛЕНИЯ (Reasoning) --- */
 .reasoning-card {
   flex-direction: column;
   align-items: flex-start !important;
@@ -454,7 +460,9 @@ const isDynamicBudget = computed({
   width: 100%;
 }
 
-.mb-2 { margin-bottom: 8px; }
+.mb-2 {
+  margin-bottom: 8px;
+}
 
 .styled-select {
   width: 100%;
@@ -468,29 +476,28 @@ const isDynamicBudget = computed({
   outline: none;
   cursor: pointer;
   appearance: none;
-  /* Красивая кастомная иконка стрелочки (Lucide Chevron) */
   background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23aaaaaa%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C%2Fpolyline%3E%3C%2Fsvg%3E");
   background-repeat: no-repeat;
   background-position: right 10px center;
   background-size: 16px;
   transition: all 0.2s ease;
-}
 
-.styled-select:focus {
-  border-color: var(--accent-color);
-  background-color: #1a1a1a;
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15);
-}
+  &:focus {
+    border-color: var(--accent-color);
+    background-color: #1a1a1a;
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15);
+  }
 
-.styled-select:hover {
-  border-color: #555;
-  background-color: #2a2a2a;
-}
+  &:hover {
+    border-color: #555;
+    background-color: #2a2a2a;
+  }
 
-.styled-select option {
-  background-color: #1e1e1e;
-  color: #ececec;
-  padding: 8px;
+  option {
+    background-color: #1e1e1e;
+    color: #ececec;
+    padding: 8px;
+  }
 }
 
 .checkbox-label {
@@ -509,6 +516,7 @@ const isDynamicBudget = computed({
   height: 16px;
 }
 
+/* --- ПОЛЗУНОК RANGE --- */
 .range-wrapper {
   display: flex;
   flex-direction: column;
@@ -516,94 +524,76 @@ const isDynamicBudget = computed({
   opacity: 1;
   transition: opacity 0.2s;
   width: 100%;
-}
 
-.range-wrapper.is-disabled {
-  opacity: 0.4;
-  pointer-events: none;
-}
+  &.is-disabled {
+    opacity: 0.4;
+    pointer-events: none;
+  }
 
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    background: transparent;
+    margin: 6px 0;
 
-.range-wrapper input[type=range] {
-  -webkit-appearance: none;
-  width: 100%;
-  background: transparent;
-  margin: 6px 0; /* Отступы для тени ползунка */
-}
+    &:focus {
+      outline: none;
+    }
 
-.range-wrapper input[type=range]:focus {
-  outline: none;
-}
+    // Треки (полосы)
+    &::-webkit-slider-runnable-track,
+    &::-moz-range-track {
+      width: 100%;
+      height: 6px;
+      cursor: pointer;
+      background: #333;
+      border-radius: 4px;
+      transition: background 0.2s ease;
+    }
 
-.range-wrapper input[type=range]::-webkit-slider-runnable-track {
-  width: 100%;
-  height: 6px;
-  cursor: pointer;
-  background: #333;
-  border-radius: 4px;
-  transition: background 0.2s ease;
-}
+    // Ползунки (кружочки)
+    &::-webkit-slider-thumb,
+    &::-moz-range-thumb {
+      height: 16px;
+      width: 16px;
+      border-radius: 50%;
+      background: var(--accent-color);
+      cursor: pointer;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
 
-.range-wrapper:hover input[type=range]::-webkit-slider-runnable-track {
-  background: #444; /* Подсветка при наведении */
-}
+    // Специфика webkit
+    &::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      margin-top: -5px;
+    }
 
-.range-wrapper input[type=range]::-webkit-slider-thumb {
-  height: 16px;
-  width: 16px;
-  border-radius: 50%;
-  background: var(--accent-color);
-  cursor: pointer;
-  -webkit-appearance: none;
-  margin-top: -5px; /* Выравнивание: (Высота_полосы 6px - Высота_кружка 16px) / 2 */
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
+    // Специфика moz
+    &::-moz-range-thumb {
+      border: none;
+    }
 
-.range-wrapper input[type=range]::-webkit-slider-thumb:hover {
-  transform: scale(1.2);
-  box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.6);
-}
+    // Состояния ползунков
+    &::-webkit-slider-thumb:hover,
+    &::-moz-range-thumb:hover {
+      transform: scale(1.2);
+      box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.6);
+    }
 
-.range-wrapper input[type=range]:active::-webkit-slider-thumb {
-  transform: scale(1.1);
-  background: #fff;
-}
+    &::-webkit-slider-thumb:active,
+    &::-moz-range-thumb:active {
+      transform: scale(1.1);
+      background: #fff;
+    }
+  }
 
-/* 3. Полоса (Track) для Firefox */
-.range-wrapper input[type=range]::-moz-range-track {
-  width: 100%;
-  height: 6px;
-  cursor: pointer;
-  background: #333;
-  border-radius: 4px;
-  transition: background 0.2s ease;
-}
-
-.range-wrapper:hover input[type=range]::-moz-range-track {
-  background: #444;
-}
-
-/* 4. Кружок (Thumb) для Firefox */
-.range-wrapper input[type=range]::-moz-range-thumb {
-  height: 16px;
-  width: 16px;
-  border-radius: 50%;
-  background: var(--accent-color);
-  cursor: pointer;
-  border: none; /* Убираем рамку FF по умолчанию */
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-
-.range-wrapper input[type=range]::-moz-range-thumb:hover {
-  transform: scale(1.2);
-  box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.6);
-}
-
-.range-wrapper input[type=range]:active::-moz-range-thumb {
-  transform: scale(1.1);
-  background: #fff;
+  &:hover input[type=range] {
+    &::-webkit-slider-runnable-track,
+    &::-moz-range-track {
+      background: #444;
+    }
+  }
 }
 
 .range-labels {
@@ -615,8 +605,7 @@ const isDynamicBudget = computed({
   padding: 0 2px;
 }
 
-/* --- ОСТАЛЬНЫЕ СТИЛИ --- */
-
+/* --- КНОПКИ НАВИГАЦИИ И СРЕДЫ --- */
 .nav-btn {
   width: 100%;
   background: #252525;
@@ -630,12 +619,12 @@ const isDynamicBudget = computed({
   justify-content: space-between;
   align-items: center;
   transition: all 0.2s;
-}
 
-.nav-btn:hover {
-  background: #2a2a2a;
-  border-color: #555;
-  color: #fff;
+  &:hover {
+    background: #2a2a2a;
+    border-color: #555;
+    color: #fff;
+  }
 }
 
 .env-card {
@@ -651,14 +640,28 @@ const isDynamicBudget = computed({
   font-size: 0.75rem;
   padding: 10px 0;
   border-bottom: 1px solid #252525;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  .label {
+    color: #555;
+  }
 }
 
-.env-row:last-child { border-bottom: none; }
-.env-row .label { color: #555; }
-.val-text { color: #aaa; }
+.val-text {
+  color: #aaa;
+}
 
-.status-badge { color: #ff6b6b; font-weight: 700; }
-.status-badge.active { color: #4caf50; }
+.status-badge {
+  color: #ff6b6b;
+  font-weight: 700;
+
+  &.active {
+    color: #4caf50;
+  }
+}
 
 .url-text {
   color: #444;
@@ -685,16 +688,19 @@ const isDynamicBudget = computed({
   align-items: center;
   gap: 8px;
   transition: all 0.2s;
+
+  &:hover {
+    border-color: rgba(255, 107, 107, 0.3);
+    color: #ff6b6b;
+    background: rgba(255, 107, 107, 0.1);
+  }
 }
 
-.reset-btn:hover {
-  border-color: rgba(255, 107, 107, 0.3);
-  color: #ff6b6b;
-  background: rgba(255, 107, 107, 0.1);
+.bottom-group {
+  margin-top: auto;
 }
 
-.bottom-group { margin-top: auto; }
-
+/* --- ИНСТРУМЕНТЫ (Tools) --- */
 .tool-card {
   display: flex;
   align-items: center;
@@ -704,46 +710,88 @@ const isDynamicBudget = computed({
   padding: 12px;
   border-radius: 10px;
   transition: border-color 0.2s;
-}
-.tool-card:hover { border-color: #555; }
-.tool-info { display: flex; align-items: center; gap: 12px; }
-.tool-icon { color: var(--accent-color); flex-shrink: 0; }
-.tool-text { display: flex; flex-direction: column; }
-.tool-title { font-size: 0.85rem; color: #fff; font-weight: 500; }
-.tool-desc { font-size: 0.7rem; color: #888; }
 
+  &:hover {
+    border-color: #555;
+  }
+}
+
+.tool-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tool-icon {
+  color: var(--accent-color);
+  flex-shrink: 0;
+}
+
+.tool-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.tool-title {
+  font-size: 0.85rem;
+  color: #fff;
+  font-weight: 500;
+}
+
+.tool-desc {
+  font-size: 0.7rem;
+  color: #888;
+}
+
+/* --- ПЕРЕКЛЮЧАТЕЛЬ (Switch / Toggle) --- */
 .switch {
   position: relative;
   display: inline-block;
   width: 36px;
   height: 20px;
   flex-shrink: 0;
+
+  input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+
+    &:checked + .slider {
+      background-color: var(--accent-color);
+
+      &:before {
+        transform: translateX(16px);
+      }
+    }
+  }
 }
-.switch input { opacity: 0; width: 0; height: 0; }
+
 .slider {
-  position: absolute; cursor: pointer;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background-color: #444; transition: .3s; border-radius: 20px;
+  position: absolute;
+  cursor: pointer;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #444;
+  transition: 0.3s;
+  border-radius: 20px;
+
+  &:before {
+    position: absolute;
+    content: "";
+    height: 14px;
+    width: 14px;
+    left: 3px;
+    bottom: 3px;
+    background-color: white;
+    transition: 0.3s;
+    border-radius: 50%;
+  }
 }
-.slider:before {
-  position: absolute; content: "";
-  height: 14px; width: 14px; left: 3px; bottom: 3px;
-  background-color: white; transition: .3s; border-radius: 50%;
-}
-input:checked + .slider { background-color: var(--accent-color); }
-input:checked + .slider:before { transform: translateX(16px); }
 
 .spinner-mini {
   animation: spin 1s linear infinite;
-  transform-origin: center; /* Важно для SVG, чтобы крутилась ровно по центру */
-}
-
-@keyframes spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
+  transform-origin: center;
 }
 </style>

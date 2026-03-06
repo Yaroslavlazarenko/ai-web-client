@@ -187,7 +187,13 @@ onUnmounted(() => {
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+// --- АНИМАЦИИ ---
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+// --- ГЛОБАЛЬНЫЙ КОНТЕЙНЕР ПРИЛОЖЕНИЯ ---
 .app-container {
   display: flex;
   /* ЖЕСТКАЯ ФИКСАЦИЯ: приложение всегда будет занимать только видимую область */
@@ -200,6 +206,19 @@ onUnmounted(() => {
   background: #121212;
 }
 
+// --- ЦЕНТРАЛЬНАЯ ЗОНА ---
+.main-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 1;
+}
+
+// ==========================================
+// --- ЭКРАН ЗАГРУЗКИ БАЗЫ ДАННЫХ ---
+// ==========================================
 .db-loading-screen {
   display: flex;
   flex-direction: column;
@@ -211,21 +230,26 @@ onUnmounted(() => {
   color: var(--accent-color);
   font-family: system-ui, sans-serif;
   z-index: 9999;
+
+  .spinner {
+    width: 40px;
+    height: 40px;
+    border: 3px solid rgba(var(--accent-rgb), 0.2);
+    border-top-color: var(--accent-color);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-bottom: 16px;
+  }
+
+  p {
+    color: #888;
+    font-size: 0.9rem;
+  }
 }
 
-.db-loading-screen .spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid rgba(var(--accent-rgb), 0.2);
-  border-top-color: var(--accent-color);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-  margin-bottom: 16px;
-}
-.db-loading-screen p { color: #888; font-size: 0.9rem; }
-@keyframes spin { to { transform: rotate(360deg); } }
-
-/* --- САЙДБАР --- */
+// ==========================================
+// --- ЛЕВЫЙ САЙДБАР ---
+// ==========================================
 .sidebar-left-wrapper {
   width: var(--left-width); /* Используем CSS переменную */
   height: 100%;
@@ -235,19 +259,42 @@ onUnmounted(() => {
   transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), width 0.3s ease;
   z-index: 50;
   position: relative;
+
+  // Отключаем плавность при перетаскивании
+  &.no-transition {
+    transition: none !important;
+  }
+
+  // Состояние: Свернут
+  &.collapsed {
+    width: 0 !important;
+    border-right: none;
+
+    // Скрываем ползунок
+    .sidebar-resizer {
+      display: none;
+      pointer-events: none;
+    }
+
+    @media (max-width: 768px) {
+      transform: translateX(-100%);
+      border-right: 1px solid #2a2a2a;
+    }
+  }
+
+  // Мобильный вид
+  @media (max-width: 768px) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 280px !important; /* На мобилке жестко фиксируем */
+    transform: translateX(0);
+    box-shadow: 5px 0 15px rgba(0,0,0,0.5);
+  }
 }
 
-/* Отключаем плавность при перетаскивании, чтобы курсор не "убегал" от границы */
-.sidebar-left-wrapper.no-transition {
-  transition: none !important;
-}
-
-.sidebar-left-wrapper.collapsed {
-  width: 0 !important;
-  border-right: none;
-}
-
-/* --- ПОЛЗУНОК РЕСАЙЗА --- */
+// --- ПОЛЗУНОК РЕСАЙЗА ---
 .sidebar-resizer {
   position: absolute;
   top: 0;
@@ -258,48 +305,21 @@ onUnmounted(() => {
   z-index: 55;
   background: transparent;
   transition: background 0.2s ease;
+
+  // Подсвечиваем при наведении ИЛИ когда родитель перетаскивается
+  &:hover,
+  .sidebar-left-wrapper.no-transition & {
+    background: var(--accent-color);
+    opacity: 0.5;
+  }
+
+  // Скрываем на мобилках
+  @media (max-width: 768px) {
+    display: none;
+  }
 }
 
-.sidebar-resizer:hover,
-.sidebar-left-wrapper.no-transition .sidebar-resizer {
-  background: var(--accent-color);
-  opacity: 0.5;
-}
-
-.main-content {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  z-index: 1;
-}
-
-.import-spinner {
-  width: 40px;
-  height: 40px;
-  border: 4px solid rgba(var(--accent-rgb), 0.2);
-  border-top-color: var(--accent-color);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-  margin: 0 auto 16px auto;
-}
-
-
-.share-overlay {
-  position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(5px);
-  z-index: 100000; display: flex; align-items: center; justify-content: center;
-}
-.share-box {
-  background: #1e1e1e; padding: 30px; border-radius: 16px; border: 1px solid #333; max-width: 400px; text-align: center;
-}
-.share-box h2 { margin: 0 0 10px 0; color: #fff; }
-.share-box p { margin: 0; color: #aaa; font-size: 0.9rem; line-height: 1.5; }
-.primary-btn { background: var(--accent-color); color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: bold; flex: 1; }
-.cancel-btn { background: transparent; color: #888; border: 1px solid #444; padding: 10px 20px; border-radius: 8px; cursor: pointer; flex: 1; }
-.cancel-btn:hover { background: #333; color: #fff; }
-
-
+// --- МОБИЛЬНЫЙ ФОН (OVERLAY) ---
 .mobile-backdrop {
   display: none;
   position: fixed;
@@ -310,40 +330,94 @@ onUnmounted(() => {
   opacity: 0;
   transition: opacity 0.3s;
   pointer-events: none;
-}
 
-.sidebar-left-wrapper.collapsed .sidebar-resizer {
-  display: none;
-  pointer-events: none;
-}
+  @media (max-width: 768px) {
+    display: block;
 
-/* --- МОБИЛЬНЫЕ СТИЛИ --- */
-@media (max-width: 768px) {
-  .mobile-backdrop { display: block; }
-  .mobile-backdrop.is-visible { opacity: 1; pointer-events: auto; }
-
-  .sidebar-left-wrapper {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 280px !important; /* На мобилке жестко фиксируем */
-    transform: translateX(0);
-    box-shadow: 5px 0 15px rgba(0,0,0,0.5);
-  }
-
-  .sidebar-left-wrapper.collapsed {
-    transform: translateX(-100%);
-    border-right: 1px solid #2a2a2a;
-  }
-  /* Скрываем ползунок на мобилках */
-  .sidebar-resizer {
-    display: none;
+    &.is-visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
   }
 }
 
+// ==========================================
+// --- ОКНО ИМПОРТА (SHARED CHAT) ---
+// ==========================================
+.share-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.8);
+  backdrop-filter: blur(5px);
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.share-box {
+  background: #1e1e1e;
+  padding: 30px;
+  border-radius: 16px;
+  border: 1px solid #333;
+  max-width: 400px;
+  text-align: center;
+
+  h2 {
+    margin: 0 0 10px 0;
+    color: #fff;
+  }
+
+  p {
+    margin: 0;
+    color: #aaa;
+    font-size: 0.9rem;
+    line-height: 1.5;
+  }
+
+  .import-spinner {
+    width: 40px;
+    height: 40px;
+    border: 4px solid rgba(var(--accent-rgb), 0.2);
+    border-top-color: var(--accent-color);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin: 0 auto 16px auto;
+  }
+
+  // Кнопки внутри окна импорта
+  .primary-btn {
+    background: var(--accent-color);
+    color: white;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: bold;
+    flex: 1;
+  }
+
+  .cancel-btn {
+    background: transparent;
+    color: #888;
+    border: 1px solid #444;
+    padding: 10px 20px;
+    border-radius: 8px;
+    cursor: pointer;
+    flex: 1;
+
+    &:hover {
+      background: #333;
+      color: #fff;
+    }
+  }
+}
+
+// ==========================================
+// --- СТИЛИ ПЕЧАТИ (GLOBAL) ---
+// ==========================================
 @media print {
-  /* Сбрасываем жесткую фиксацию у корневых элементов страницы */
+  // Сбрасываем жесткую фиксацию у корневых элементов страницы
   :global(html), :global(body), :global(#app) {
     height: auto !important;
     overflow: visible !important;
@@ -351,7 +425,7 @@ onUnmounted(() => {
     background: #121212 !important;
   }
 
-  /* Разрешаем главному контейнеру расти бесконечно вниз */
+  // Разрешаем главному контейнеру расти бесконечно вниз
   :global(.app-container), :global(.main-content) {
     position: static !important;
     height: auto !important;
@@ -359,7 +433,7 @@ onUnmounted(() => {
     display: block !important;
   }
 
-  /* Прячем всё лишнее */
+  // Прячем всё лишнее
   :global(.sidebar-left-wrapper),
   :global(.sidebar-right-wrapper),
   :global(.sidebar-resizer),
@@ -369,7 +443,7 @@ onUnmounted(() => {
     display: none !important;
   }
 
-  /* Форсируем темную тему на бумаге/в PDF */
+  // Форсируем темную тему на бумаге/в PDF
   :global(*) {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;

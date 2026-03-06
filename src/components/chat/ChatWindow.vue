@@ -177,10 +177,8 @@ const forceScrollToBottom = async () => {
 
   await nextTick();
 
-  // Берем индекс последнего виртуализированного элемента
   const targetIndex = virtualItemCount.value - 1;
   if (targetIndex >= 0) {
-    // Отдаем команду виртуализатору докрутить до этого элемента
     virtualizer.value.scrollToIndex(targetIndex, { align: 'end' });
   }
 };
@@ -196,12 +194,10 @@ const scrollToBottom = async () => {
     await nextTick();
     const activeEl = document.querySelector('.active-generation-item') as HTMLElement;
     if (activeEl) {
-      // Здесь оставляем smooth, так как это нативный скролл браузера, а не виртуализатор
       containerRef.value.scrollTo({ top: activeEl.offsetTop - 20, behavior: 'smooth' });
     } else {
       const targetIndex = virtualItemCount.value - 1;
       if (targetIndex >= 0) {
-        // ЗАМЕНА ЗДЕСЬ
         virtualizer.value.scrollToIndex(targetIndex, { align: 'end', behavior: 'auto' });
       }
     }
@@ -210,7 +206,6 @@ const scrollToBottom = async () => {
     const idx = unreadMessageIndex.value;
     isAutoScrolling.value = false;
     isPinningAvatar.value = false;
-    // ЗАМЕНА ЗДЕСЬ
     virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'auto' });
   }
   else {
@@ -220,7 +215,6 @@ const scrollToBottom = async () => {
     await nextTick();
     const targetIndex = virtualItemCount.value - 1;
     if (targetIndex >= 0) {
-      // ЗАМЕНА ЗДЕСЬ
       virtualizer.value.scrollToIndex(targetIndex, { align: 'end', behavior: 'auto' });
     }
   }
@@ -229,7 +223,6 @@ const scrollToBottom = async () => {
   hasUnread.value = false;
   unreadMessageIndex.value = null;
 };
-
 
 const startNewMessageScroll = async () => {
   if (!containerRef.value || chat.messages.length === 0) return;
@@ -240,7 +233,6 @@ const startNewMessageScroll = async () => {
   await nextTick();
   const targetIndex = virtualItemCount.value - 1;
   if (targetIndex >= 0) {
-    // ЗАМЕНА ЗДЕСЬ
     virtualizer.value.scrollToIndex(targetIndex, { align: 'end', behavior: 'auto' });
   }
 };
@@ -406,7 +398,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="chat-container-wrapper" ref="wrapperRef">
 
-    <!-- === ТАЙМЛАЙН (ШКАЛА) ИМПОРТИРОВАН ИЗ ОТДЕЛЬНОГО КОМПОНЕНТА === -->
+    <!-- === ТАЙМЛАЙН (ШКАЛА) === -->
     <ChatTimeline
         v-if="chat.messages.length > 0 && !ui.isPrinting"
         :active-index="activeMessageIndex"
@@ -519,7 +511,32 @@ onBeforeUnmount(() => {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
+/* --- АНИМАЦИИ --- */
+@keyframes pulse-unread {
+  0% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.4); }
+  70% { box-shadow: 0 0 0 10px rgba(var(--accent-rgb), 0); }
+  100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0); }
+}
+
+@keyframes bounce {
+  0%, 80%, 100% { transform: scale(0); }
+  40% { transform: scale(1); }
+}
+
+/* --- VUE ПЕРЕХОДЫ --- */
+.fade-up-enter-active,
+.fade-up-leave-active {
+  transition: all 0.3s ease;
+}
+
+.fade-up-enter-from,
+.fade-leave-to {
+  opacity: 0;
+  transform: translateY(10px) scale(0.8);
+}
+
+/* --- ОСНОВНАЯ РАЗМЕТКА --- */
 .chat-container-wrapper {
   flex: 1;
   display: flex;
@@ -537,8 +554,22 @@ onBeforeUnmount(() => {
   position: relative;
   padding-top: 20px;
   overflow-anchor: none;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: #333;
+    border-radius: 10px;
+  }
 }
 
+/* Отключаем scroll-anchoring для всех вложенных элементов виртуального списка */
 .chat-window *,
 .virtual-list-inner *,
 .virtual-row-item * {
@@ -569,7 +600,7 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
-/* --- СТИЛИ КНОПКИ СКРОЛЛА --- */
+/* --- КНОПКА СКРОЛЛА --- */
 .scroll-down-btn {
   position: absolute;
   bottom: 24px;
@@ -583,25 +614,34 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 30; /* <--- ИЗМЕНИЛИ СО 100 НА 30 */
+  z-index: 30;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
 
-.scroll-down-btn:hover {
-  background: #383838;
-  border-color: #555;
-  transform: translateY(-2px);
-}
+  &:hover {
+    background: #383838;
+    border-color: #555;
+    transform: translateY(-2px);
+  }
 
-.scroll-down-btn:active {
-  transform: translateY(0);
-}
+  &:active {
+    transform: translateY(0);
+  }
 
-.scroll-down-btn.has-unread {
-  border-color: var(--accent-color);
-  color: var(--accent-color);
-  animation: pulse-unread 2s infinite;
+  &.has-unread {
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+    animation: pulse-unread 2s infinite;
+  }
+
+  /* МОБИЛЬНЫЕ СТИЛИ (скрытие при открытых сайдбарах) */
+  @media (max-width: 768px) {
+    &.hidden-by-panels {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transform: translateY(10px) scale(0.8) !important;
+    }
+  }
 }
 
 .unread-dot {
@@ -615,24 +655,23 @@ onBeforeUnmount(() => {
   border: 2px solid #212121;
 }
 
-@keyframes pulse-unread {
-  0% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.4); }
-  70% { box-shadow: 0 0 0 10px rgba(var(--accent-rgb), 0); }
-  100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0); }
-}
-
-.fade-up-enter-active, .fade-up-leave-active {
-  transition: all 0.3s ease;
-}
-.fade-up-enter-from, .fade-up-leave-to {
-  opacity: 0;
-  transform: translateY(10px) scale(0.8);
-}
-
 /* --- ПУСТОЕ СОСТОЯНИЕ --- */
-.empty-state { margin: auto; text-align: center; padding: 40px; }
-.empty-state h3 { color: #fff; margin-bottom: 8px; font-weight: 500; }
-.empty-state p { color: #666; font-size: 0.9rem; }
+.empty-state {
+  margin: auto;
+  text-align: center;
+  padding: 40px;
+
+  h3 {
+    color: #fff;
+    margin-bottom: 8px;
+    font-weight: 500;
+  }
+
+  p {
+    color: #666;
+    font-size: 0.9rem;
+  }
+}
 
 /* --- ИНДИКАТОР ЗАГРУЗКИ --- */
 .loading-bar {
@@ -654,19 +693,32 @@ onBeforeUnmount(() => {
   padding: 12px 4px 12px 20px;
 }
 
-.typing-dots { display: flex; gap: 4px; }
-.typing-dots span {
-  width: 6px;
-  height: 6px;
-  background: var(--accent-color);
-  border-radius: 50%;
-  animation: bounce 1.4s infinite ease-in-out both;
-}
-.typing-dots span:nth-child(1) { animation-delay: -0.32s; }
-.typing-dots span:nth-child(2) { animation-delay: -0.16s; }
-@keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+.typing-dots {
+  display: flex;
+  gap: 4px;
 
-.loading-text { font-size: 0.8rem; color: #555; font-style: italic; }
+  span {
+    width: 6px;
+    height: 6px;
+    background: var(--accent-color);
+    border-radius: 50%;
+    animation: bounce 1.4s infinite ease-in-out both;
+
+    &:nth-child(1) {
+      animation-delay: -0.32s;
+    }
+
+    &:nth-child(2) {
+      animation-delay: -0.16s;
+    }
+  }
+}
+
+.loading-text {
+  font-size: 0.8rem;
+  color: #555;
+  font-style: italic;
+}
 
 .live-timer {
   font-size: 0.8rem;
@@ -683,29 +735,26 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
-.chat-window::-webkit-scrollbar { width: 6px; }
-.chat-window::-webkit-scrollbar-track { background: transparent; }
-.chat-window::-webkit-scrollbar-thumb { background-color: #333; border-radius: 10px; }
-
+/* --- СТИЛИ ДЛЯ ПЕЧАТИ --- */
 @media print {
-  .chat-container-wrapper, .chat-window {
+  .chat-container-wrapper,
+  .chat-window {
     display: block !important;
     height: auto !important;
     overflow: visible !important;
     position: static !important;
     padding: 0 !important;
   }
-  .scroll-down-btn, .loading-bar, .bottom-spacer { display: none !important; }
-  .print-only-list { display: block !important; width: 100% !important; }
-}
 
-/* --- МОБИЛЬНЫЕ СТИЛИ --- */
-@media (max-width: 768px) {
-  /* Плавно скрываем кнопку, если открыта левая или правая панель */
-  .scroll-down-btn.hidden-by-panels {
-    opacity: 0 !important;
-    pointer-events: none !important;
-    transform: translateY(10px) scale(0.8) !important;
+  .scroll-down-btn,
+  .loading-bar,
+  .bottom-spacer {
+    display: none !important;
+  }
+
+  .print-only-list {
+    display: block !important;
+    width: 100% !important;
   }
 }
 </style>

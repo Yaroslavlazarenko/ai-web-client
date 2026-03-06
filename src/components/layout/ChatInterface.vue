@@ -83,18 +83,11 @@ const handleGetShareLink = async (role: 'reader' | 'writer') => {
   sharingRole.value = role;
 
   const attemptShare = async (forceNewFile = false) => {
-    // Если файла нет или нас принудительно попросили создать новый (из-за 404 при шаринге)
     if (!chat.currentSession?.driveFileId || forceNewFile) {
-
-      // Жестко зачищаем старый ID
       if (chat.currentSession?.id) {
         chat.clearDriveFileId(chat.currentSession.id);
       }
-
-      // Вызываем синхронизацию (она увидит пустой ID и создаст новый файл)
       await sessionStore.forceSyncToDrive(chat.currentSession!.id);
-
-      // Если файл всё равно не создался - сдаемся
       if (!chat.currentSession?.driveFileId) {
         throw new Error("Could not generate file on Google Drive.");
       }
@@ -144,21 +137,20 @@ const handleGetShareLink = async (role: 'reader' | 'writer') => {
   }
 };
 
-
 onMounted(() => document.addEventListener('click', handleClickOutside));
 onUnmounted(() => document.removeEventListener('click', handleClickOutside));
 
 // Утилита очистки Markdown для TXT формата
 const stripMarkdown = (text: string): string => {
   return text
-      .replace(/^#+\s+/gm, '')           // Заголовки
-      .replace(/(\*\*|__)(.*?)\1/g, '$2') // Жирный
-      .replace(/(\*|_)(.*?)\1/g, '$2')    // Курсив
-      .replace(/`([^`]+)`/g, '$1')        // Инлайн код
-      .replace(/```[\s\S]*?```/g, '<code block>') // Блоки кода (заменяем на плейсхолдер или оставляем текст внутри)
-      .replace(/\[([^\]]+)\]\([^\)]+\)/g, '$1') // Ссылки
-      .replace(/^>\s+/gm, '')             // Цитаты
-      .replace(/^\s*[-*+]\s+/gm, '• ')    // Списки
+      .replace(/^#+\s+/gm, '')
+      .replace(/(\*\*|__)(.*?)\1/g, '$2')
+      .replace(/(\*|_)(.*?)\1/g, '$2')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/```[\s\S]*?```/g, '<code block>')
+      .replace(/\[([^\]]+)\]\([^\)]+\)/g, '$1')
+      .replace(/^>\s+/gm, '')
+      .replace(/^\s*[-*+]\s+/gm, '• ')
       .trim();
 };
 
@@ -175,23 +167,20 @@ const triggerDownload = (content: string, filename: string, mime: string) => {
 };
 
 const handleExport = (format: 'md' | 'txt' | 'pdf') => {
-  showExportMenu.value = false; // Закрываем меню
+  showExportMenu.value = false;
 
   if (!chat.currentSession || chat.messages.length === 0) return;
 
   const rawTitle = chat.currentSession.title || 'Chat Export';
-  const safeTitle = rawTitle.replace(/[/\\?%*:|"<>]/g, '-').trim(); // Безопасное имя файла
+  const safeTitle = rawTitle.replace(/[/\\?%*:|"<>]/g, '-').trim();
 
-  // 1. PDF (Используем логику печати)
   if (format === 'pdf') {
     printChat(chat.messages, chat.currentSession?.title);
     return;
   }
 
-  // Сборка текста
   let content = '';
 
-  // Заголовок
   if (format === 'md') content += `# ${rawTitle}\n\n`;
   if (format === 'txt') content += `${rawTitle.toUpperCase()}\n${'='.repeat(rawTitle.length)}\n\n`;
 
@@ -201,18 +190,15 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
     const roleName = m.role === 'user' ? 'You' : 'Gemini';
     const time = new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-    // Обработка текста
     let msgText = m.text;
     if (format === 'txt') msgText = stripMarkdown(msgText);
 
-    // Формирование блока сообщения
     if (format === 'md') {
       content += `### ${roleName} (${time}):\n${msgText}\n`;
     } else {
       content += `[${time}] ${roleName.toUpperCase()}:\n${msgText}\n`;
     }
 
-    // Вложения
     if (m.attachments?.length) {
       m.attachments.forEach(att => {
         if (format === 'md') content += `> 📎 Attached: *${att.name}*\n`;
@@ -221,11 +207,9 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
       content += '\n';
     }
 
-    // Разделитель
     content += format === 'md' ? `\n---\n\n` : `\n${'-'.repeat(40)}\n\n`;
   });
 
-  // Скачивание
   if (format === 'md') triggerDownload(content, `${safeTitle}.md`, 'text/markdown');
   if (format === 'txt') triggerDownload(content, `${safeTitle}.txt`, 'text/plain');
 };
@@ -235,7 +219,7 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
   <section class="chat-interface">
     <header class="chat-header">
 
-      <!-- ЛЕВАЯ ЧАСТЬ (без изменений) -->
+      <!-- ЛЕВАЯ ЧАСТЬ -->
       <div class="header-left">
         <button class="toggle-sidebar-btn" @click="ui.toggleLeft" title="Toggle Sidebar">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -278,7 +262,7 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
         </div>
       </div>
 
-      <!-- ПРАВАЯ ЧАСТЬ (ИЗМЕНЕНО) -->
+      <!-- ПРАВАЯ ЧАСТЬ -->
       <div class="header-right">
         <div v-if="chat.isGenerating" class="typing-indicator mobile-hide">
           Thinking...
@@ -390,7 +374,48 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
   </section>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
+/* --- АНИМАЦИИ И УТИЛИТЫ --- */
+@keyframes tokenPop {
+  0% { opacity: 0; transform: scale(0.8) translateX(-5px); }
+  100% { opacity: 1; transform: scale(1) translateX(0); }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.fade-scale-enter-active,
+.fade-scale-leave-active {
+  transition: all 0.2s ease;
+}
+
+.fade-scale-enter-from,
+.fade-scale-leave-to {
+  opacity: 0;
+  transform: scale(0.95) translateY(-5px);
+}
+
+.spinner-mini {
+  animation: spin 1s linear infinite;
+  transform-origin: center;
+}
+
+.typing-indicator {
+  font-size: 0.8rem;
+  color: #888;
+  font-style: italic;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .mobile-hide {
+    display: none !important;
+  }
+}
+
+/* --- ГЛАВНЫЙ КОНТЕЙНЕР --- */
 .chat-interface {
   display: flex;
   flex-direction: column;
@@ -398,6 +423,14 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
   width: 100%;
   background-color: #212121;
   overflow: hidden;
+
+  @media print {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    position: static !important;
+    background-color: transparent !important;
+  }
 }
 
 /* --- ВЕРХНЯЯ ПАНЕЛЬ --- */
@@ -412,22 +445,32 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
   backdrop-filter: blur(10px);
   border-bottom: 1px solid #333;
   z-index: 10;
-}
 
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: 1;
-  min-width: 0;
-  padding-right: 16px;
-}
+  @media (max-width: 768px) { padding: 0 16px; }
+  @media (max-width: 600px) { padding: 0 10px; }
+  @media print { display: none !important; }
 
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
+  /* ЛЕВАЯ ЧАСТЬ */
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1;
+    min-width: 0;
+    padding-right: 16px;
+
+    @media (max-width: 600px) {
+      padding-right: 8px;
+    }
+  }
+
+  /* ПРАВАЯ ЧАСТЬ */
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
 }
 
 /* --- НАЗВАНИЕ ЧАТА --- */
@@ -439,119 +482,123 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
   border-radius: 6px;
   cursor: pointer;
   transition: background 0.2s;
-
   flex-shrink: 1;
   min-width: 0;
   max-width: 350px;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.05);
+
+    .edit-icon {
+      opacity: 1;
+    }
+  }
+
+  @media (max-width: 768px) { max-width: 200px; }
+  @media (max-width: 600px) { max-width: 150px; }
+
+  .chat-title {
+    font-size: 0.95rem;
+    font-weight: 400;
+    color: #ddd;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+
+    @media (max-width: 600px) { font-size: 0.9rem; }
+  }
+
+  .edit-icon {
+    color: #888;
+    opacity: 0;
+    transition: opacity 0.2s;
+    flex-shrink: 0;
+  }
 }
 
-.chat-title-container:hover { background: rgba(255, 255, 255, 0.05); }
-.chat-title-container:hover .edit-icon { opacity: 1; }
-
-.chat-title {
-  font-size: 0.95rem;
-  font-weight: 400;
-  color: #ddd;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: block;
-}
-
-.edit-icon {
-  color: #888;
-  opacity: 0;
-  transition: opacity 0.2s;
-  flex-shrink: 0;
-}
-
-/* Поле редактирования названия */
 .chat-title-edit {
   flex-shrink: 0;
   width: 250px;
+
+  input {
+    width: 100%;
+    background: #252525;
+    border: 1px solid var(--accent-color);
+    color: #fff;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 0.95rem;
+    font-weight: 400;
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+  }
 }
 
-.chat-title-edit input {
-  width: 100%;
-  background: #252525;
-  border: 1px solid var(--accent-color);
-  color: #fff;
-  padding: 4px 10px;
-  border-radius: 6px;
-  font-size: 0.95rem;
-  font-weight: 400;
-  outline: none;
-  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
-}
-
-/* --- ТОКЕНЫ --- */
+/* --- ТОКЕНЫ (ИСПРАВЛЕНЫ ОТСТУПЫ ЧЕРЕЗ GAP) --- */
 .token-counter {
   display: flex;
   align-items: center;
-  padding: 4px 10px;
+  gap: 6px; /* ВАЖНО: заменяет старые margin-left/right у детей */
+  padding: 5px 12px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   font-size: 0.75rem;
-  color: #888;
+  color: #999;
   transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
   cursor: pointer;
   user-select: none;
-  flex-shrink: 0; /* Чтобы блок токенов не сжимался */
+  flex-shrink: 0;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.3);
+    color: #ddd;
+
+    .static-icon { opacity: 1; }
+  }
+
+  &:active {
+    transform: scale(0.96);
+  }
+
+  .token-icon {
+    color: var(--accent-color);
+    flex-shrink: 0;
+
+    &.static-icon {
+      opacity: 0.6;
+      transition: opacity 0.2s;
+    }
+  }
+
+  .token-label {
+    font-weight: 500;
+    transition: color 0.2s;
+  }
+
+  .token-value {
+    color: var(--accent-color);
+    font-weight: 700;
+    font-family: 'Fira Code', 'Cascadia Code', monospace;
+  }
+
+  .token-plus {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 5px;
+    background: rgba(16, 185, 129, 0.15);
+    color: #10b981;
+    border-radius: 4px;
+    font-weight: 600;
+    font-family: 'Fira Code', monospace;
+    font-size: 0.7rem;
+    animation: tokenPop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
 }
 
-.token-counter:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.3);
-  color: #ddd;
-}
-
-.token-counter:active { transform: scale(0.96); }
-
-.share-btn:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
-}
-
-.share-btn:hover:not(:disabled) {
-  color: var(--accent-color);
-  background: rgba(var(--accent-rgb), 0.1);
-}
-
-.token-value {
-  color: var(--accent-color);
-  font-weight: 700;
-  margin-left: 4px;
-  font-family: 'Fira Code', 'Cascadia Code', monospace;
-}
-
-.token-plus {
-  display: inline-flex;
-  align-items: center;
-  margin-left: 6px;
-  padding: 1px 5px;
-  background: rgba(16, 185, 129, 0.1);
-  color: #10b981;
-  border-radius: 4px;
-  font-weight: 600;
-  font-family: 'Fira Code', monospace;
-  font-size: 0.7rem;
-  animation: tokenPop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-}
-
-@keyframes tokenPop {
-  0% { opacity: 0; transform: scale(0.8) translateX(-5px); }
-  100% { opacity: 1; transform: scale(1) translateX(0); }
-}
-
-.token-icon { margin-right: 6px; color: var(--accent-color); }
-.static-icon { opacity: 0.6; transition: opacity 0.2s; }
-.token-counter:hover .static-icon { opacity: 1; }
-.spinner-mini { animation: spin 1s linear infinite; transform-origin: center; }
-@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-.token-label { font-weight: 500; transition: color 0.2s; }
-
-/* --- КНОПКИ САЙДБАРОВ --- */
+/* --- ОБЩИЕ КНОПКИ В ШАПКЕ --- */
 .toggle-sidebar-btn {
   background: transparent;
   border: none;
@@ -564,115 +611,19 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
   justify-content: center;
   transition: all 0.2s;
   flex-shrink: 0;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: #fff;
+  }
+
+  &.active {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+  }
 }
 
-.toggle-sidebar-btn:hover { background: rgba(255, 255, 255, 0.05); color: #fff; }
-.typing-indicator { font-size: 0.8rem; color: #888; font-style: italic; white-space: nowrap; }
-
-/* --- ОБЛАСТЬ СООБЩЕНИЙ И ВВОДА --- */
-.messages-viewport { flex-grow: 1; position: relative; overflow: hidden; }
-.input-area {
-  padding: 0 24px 6px 24px;
-  display: flex;
-  justify-content: center;
-  background: linear-gradient(to top, #212121 80%, transparent);
-}
-
-.sync-btn-active {
-  color: #4caf50 !important; /* Зеленый цвет для включенной синхронизации */
-  background: rgba(76, 175, 80, 0.1) !important;
-}
-
-.sync-btn-active:hover {
-  background: rgba(76, 175, 80, 0.2) !important;
-}
-
-.input-wrapper { width: 100%; max-width: 800px; display: flex; flex-direction: column; gap: 12px; }
-
-/* --- АДАПТИВНОСТЬ --- */
-@media (max-width: 768px) {
-  .chat-header { padding: 0 16px; }
-  .input-area { padding: 12px; }
-  .chat-title-container { max-width: 200px; }
-}
-
-@media (max-width: 600px) {
-  .mobile-hide { display: none !important; }
-  .chat-header { padding: 0 10px; }
-  .chat-title { font-size: 0.9rem; }
-  .header-left { padding-right: 8px; }
-  .input-area { padding: 0 10px 10px; }
-  .chat-title-container { max-width: 150px; }
-}
-
-.export-dropdown-wrapper {
-  position: relative;
-}
-
-.toggle-sidebar-btn.active {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
-}
-
-.export-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  width: 180px;
-  background: #1e1e1e;
-  border: 1px solid #333;
-  border-radius: 12px;
-  box-shadow: 0 10px 25px rgba(0,0,0,0.5);
-  display: flex;
-  flex-direction: column;
-  padding: 6px;
-  z-index: 100;
-}
-
-.menu-header {
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  color: #666;
-  font-weight: 700;
-  padding: 6px 10px;
-  letter-spacing: 0.5px;
-}
-
-.menu-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: transparent;
-  border: none;
-  width: 100%;
-  padding: 8px 10px;
-  border-radius: 8px;
-  cursor: pointer;
-  color: #ccc;
-  text-align: left;
-  transition: all 0.2s;
-}
-
-.menu-item:hover {
-  background: #2a2a2a;
-  color: #fff;
-}
-
-.item-text {
-  display: flex;
-  flex-direction: column;
-}
-
-.item-text span { font-size: 0.85rem; font-weight: 500; }
-.item-text small { font-size: 0.7rem; color: #666; }
-
-.menu-divider {
-  height: 1px;
-  background: #333;
-  margin: 4px 0;
-}
-
-/* --- ТУМБЛЕР CLOUD SYNC В ШАПКЕ --- */
+/* --- ТУМБЛЕР CLOUD SYNC --- */
 .header-sync-toggle {
   display: flex;
   align-items: center;
@@ -682,80 +633,164 @@ const handleExport = (format: 'md' | 'txt' | 'pdf') => {
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   transition: all 0.2s;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  svg {
+    color: #888;
+    transition: color 0.3s;
+
+    &.synced-icon {
+      color: #4caf50;
+    }
+  }
 }
 
-.header-sync-toggle:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.header-sync-toggle svg {
-  color: #888;
-  transition: color 0.3s;
-}
-
-.header-sync-toggle .synced-icon {
-  color: #4caf50;
-}
-
-/* Мини-тумблер */
+/* МИНИ ТУМБЛЕР CSS */
 .switch-mini {
   position: relative;
   display: inline-block;
   width: 28px;
   height: 16px;
   flex-shrink: 0;
+
+  input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+
+    &:checked + .slider-mini {
+      background-color: #4caf50;
+
+      &:before {
+        transform: translateX(12px);
+      }
+    }
+  }
+
+  .slider-mini {
+    position: absolute;
+    cursor: pointer;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-color: #555;
+    transition: .3s;
+    border-radius: 16px;
+
+    &:before {
+      position: absolute;
+      content: "";
+      height: 12px;
+      width: 12px;
+      left: 2px;
+      bottom: 2px;
+      background-color: white;
+      transition: .3s;
+      border-radius: 50%;
+    }
+  }
 }
 
-.switch-mini input {
-  opacity: 0;
-  width: 0;
-  height: 0;
+/* --- МЕНЮ ЭКСПОРТА --- */
+.export-dropdown-wrapper {
+  position: relative;
+
+  .export-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 180px;
+    background: #1e1e1e;
+    border: 1px solid #333;
+    border-radius: 12px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+    display: flex;
+    flex-direction: column;
+    padding: 6px;
+    z-index: 100;
+
+    .menu-header {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      color: #666;
+      font-weight: 700;
+      padding: 6px 10px;
+      letter-spacing: 0.5px;
+    }
+
+    .menu-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: transparent;
+      border: none;
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      color: #ccc;
+      text-align: left;
+      transition: all 0.2s;
+
+      &:hover {
+        background: #2a2a2a;
+        color: #fff;
+      }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .item-text {
+        display: flex;
+        flex-direction: column;
+
+        span { font-size: 0.85rem; font-weight: 500; }
+        small { font-size: 0.7rem; color: #666; }
+      }
+    }
+
+    .menu-divider {
+      height: 1px;
+      background: #333;
+      margin: 4px 0;
+    }
+  }
 }
 
-.slider-mini {
-  position: absolute;
-  cursor: pointer;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background-color: #555;
-  transition: .3s;
-  border-radius: 16px;
-}
+/* --- ОБЛАСТЬ СООБЩЕНИЙ И ВВОДА --- */
+.messages-viewport {
+  flex-grow: 1;
+  position: relative;
+  overflow: hidden;
 
-.slider-mini:before {
-  position: absolute;
-  content: "";
-  height: 12px;
-  width: 12px;
-  left: 2px;
-  bottom: 2px;
-  background-color: white;
-  transition: .3s;
-  border-radius: 50%;
-}
-
-.switch-mini input:checked + .slider-mini {
-  background-color: #4caf50;
-}
-
-.switch-mini input:checked + .slider-mini:before {
-  transform: translateX(12px);
-}
-
-/* Анимация появления меню */
-.fade-scale-enter-active, .fade-scale-leave-active { transition: all 0.2s ease; }
-.fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: scale(0.95) translateY(-5px); }
-
-/* --- ПЕЧАТЬ (Обязательно сохраните этот блок в конце) --- */
-@media print {
-  .chat-interface, .messages-viewport {
+  @media print {
     display: block !important;
     height: auto !important;
     overflow: visible !important;
     position: static !important;
     background-color: transparent !important;
   }
-  .chat-header, .input-area {
-    display: none !important;
+}
+
+.input-area {
+  padding: 0 24px 6px 24px;
+  display: flex;
+  justify-content: center;
+  background: linear-gradient(to top, #212121 80%, transparent);
+
+  @media (max-width: 768px) { padding: 12px; }
+  @media (max-width: 600px) { padding: 0 10px 10px; }
+  @media print { display: none !important; }
+
+  .input-wrapper {
+    width: 100%;
+    max-width: 800px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
 }
 </style>

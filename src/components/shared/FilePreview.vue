@@ -89,7 +89,7 @@ const formattedSize = computed(() => {
   if (bytes < 1024) return bytes.toFixed(0) + ' B';
 
   const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB'];
+  const sizes =['B', 'KB', 'MB', 'GB'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
 
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
@@ -238,7 +238,20 @@ const imageSrc = computed(() => {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
+/* --- АНИМАЦИИ И ПЕРЕХОДЫ --- */
+.slide-in-enter-active,
+.slide-in-leave-active {
+  transition: all 0.2s;
+}
+
+.slide-in-enter-from,
+.slide-in-leave-to {
+  opacity: 0;
+  transform: translateX(5px);
+}
+
+/* --- КАРТОЧКА ФАЙЛА --- */
 .file-card {
   display: flex;
   align-items: center;
@@ -251,109 +264,118 @@ const imageSrc = computed(() => {
   position: relative;
   overflow: hidden;
   max-width: 100%;
+
+  &.draft {
+    height: 48px;
+    max-width: 300px;
+  }
+
+  &:hover {
+    background: #2a2a2a;
+    border-color: #444;
+
+    /* Показываем кнопки при наведении на карточку */
+    .actions-group {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  /* --- ИКОНКА / ПРЕВЬЮ --- */
+  .icon-box {
+    width: 36px;
+    height: 36px;
+    background: #333;
+    color: var(--accent-color);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+
+    &.clickable {
+      cursor: zoom-in;
+    }
+
+    .preview-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  /* --- ИНФОРМАЦИЯ О ФАЙЛЕ --- */
+  .file-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+
+    .file-name {
+      font-size: 0.85rem;
+      color: #eee;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .file-meta {
+      font-size: 0.7rem;
+      color: #777;
+    }
+  }
+
+  /* --- КНОПКИ ДЕЙСТВИЙ --- */
+  .actions-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    opacity: 0;
+    transform: translateX(10px);
+    transition: all 0.2s ease;
+
+    .action-btn {
+      background: transparent;
+      border: none;
+      color: #888;
+      cursor: pointer;
+      padding: 6px;
+      border-radius: 6px;
+      display: flex;
+      transition: all 0.2s;
+
+      &:hover {
+        background: #383838;
+        color: #fff;
+      }
+
+      &.delete:hover {
+        background: rgba(255, 107, 107, 0.15);
+        color: #ff6b6b;
+      }
+    }
+
+    /* Обертка для удаления и бейджа */
+    .delete-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+
+      .confirm-badge {
+        position: absolute;
+        right: 100%;
+        margin-right: 8px;
+        background: #ff6b6b;
+        color: white;
+        font-size: 0.7rem;
+        padding: 2px 6px;
+        border-radius: 4px;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+    }
+  }
 }
-
-.file-card.draft {
-  height: 48px;
-  max-width: 300px;
-}
-
-.file-card:hover {
-  background: #2a2a2a;
-  border-color: #444;
-}
-
-/* ИКОНКА / ПРЕВЬЮ */
-.icon-box {
-  width: 36px;
-  height: 36px;
-  background: #333;
-  color: var(--accent-color);
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  overflow: hidden;
-}
-
-.icon-box.clickable { cursor: zoom-in; }
-.preview-img { width: 100%; height: 100%; object-fit: cover; }
-
-/* ИНФОРМАЦИЯ */
-.file-info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-}
-
-.file-name {
-  font-size: 0.85rem;
-  color: #eee;
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.file-meta {
-  font-size: 0.7rem;
-  color: #777;
-}
-
-/* КНОПКИ ДЕЙСТВИЙ */
-.actions-group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  opacity: 0;
-  transform: translateX(10px);
-  transition: all 0.2s ease;
-}
-
-.file-card:hover .actions-group {
-  opacity: 1;
-  transform: translateX(0);
-}
-
-.action-btn {
-  background: transparent;
-  border: none;
-  color: #888;
-  cursor: pointer;
-  padding: 6px;
-  border-radius: 6px;
-  display: flex;
-  transition: all 0.2s;
-}
-
-.action-btn:hover {
-  background: #383838;
-  color: #fff;
-}
-
-.action-btn.delete:hover {
-  background: rgba(255, 107, 107, 0.15);
-  color: #ff6b6b;
-}
-
-/* Confirm badge */
-.delete-wrapper { position: relative; display: flex; align-items: center; }
-
-.confirm-badge {
-  position: absolute;
-  right: 100%;
-  margin-right: 8px;
-  background: #ff6b6b;
-  color: white;
-  font-size: 0.7rem;
-  padding: 2px 6px;
-  border-radius: 4px;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.slide-in-enter-active, .slide-in-leave-active { transition: all 0.2s; }
-.slide-in-enter-from, .slide-in-leave-to { opacity: 0; transform: translateX(5px); }
 </style>

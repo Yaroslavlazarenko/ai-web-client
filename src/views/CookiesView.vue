@@ -61,11 +61,10 @@ const auth = useAuthStore();
   </div>
 </template>
 
-<style scoped>
-/**
- * LAYOUT
- * Занимает 100% высоты и ширины родительского .main-content
- */
+<style lang="scss" scoped>
+// ==========================================
+// --- LAYOUT ---
+// ==========================================
 .page-layout {
   display: flex;
   flex-direction: column;
@@ -76,13 +75,12 @@ const auth = useAuthStore();
   overflow: hidden;
 }
 
-/**
- * HEADER (Теперь горизонтальный)
- */
+// ==========================================
+// --- HEADER ---
+// ==========================================
 .page-header {
   background-color: #171717;
   border-bottom: 1px solid #2a2a2a;
-  /* Уменьшили вертикальные отступы */
   padding: 16px 0;
   flex-shrink: 0;
 }
@@ -91,11 +89,17 @@ const auth = useAuthStore();
   max-width: 1000px;
   margin: 0 auto;
   padding: 0 32px;
-  /* Выстраиваем элементы в ряд */
   display: flex;
   flex-direction: row;
   align-items: center;
   gap: 24px;
+
+  @media (max-width: 768px) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 0 20px;
+  }
 }
 
 .back-link {
@@ -111,52 +115,85 @@ const auth = useAuthStore();
   padding: 8px 16px 8px 12px;
   border-radius: 8px;
   white-space: nowrap;
-}
 
-.back-link:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.1);
+  &:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.1);
+  }
 }
 
 .title-section {
   display: flex;
   align-items: center;
   gap: 16px;
-  flex-wrap: wrap; /* Если экран узкий, текст перенесется */
+  flex-wrap: wrap;
+
+  @media (max-width: 768px) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #fff;
+    white-space: nowrap;
+  }
+
+  .subtitle {
+    margin: 0;
+    color: #666;
+    font-size: 0.85rem;
+    border-left: 1px solid #333;
+    padding-left: 16px;
+
+    @media (max-width: 768px) {
+      border-left: none;
+      padding-left: 0;
+    }
+  }
 }
 
-.title-section h1 {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: #fff;
-  white-space: nowrap;
-}
-
-.subtitle {
-  margin: 0;
-  color: #666;
-  font-size: 0.85rem;
-  /* Вертикальная линия-разделитель между заголовком и описанием */
-  border-left: 1px solid #333;
-  padding-left: 16px;
-}
-
-/**
- * CONTENT AREA
- */
+// ==========================================
+// --- CONTENT AREA ---
+// ==========================================
 .page-content {
   flex: 1;
   overflow-y: auto;
   padding: 32px 0;
+
+  // Кастомный скроллбар
+  &::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: #333;
+    border-radius: 10px;
+
+    &:hover {
+      background: #444;
+    }
+  }
 }
 
 .content-container {
   max-width: 1000px;
   margin: 0 auto;
   padding: 0 32px;
+
+  @media (max-width: 768px) {
+    padding: 0 20px;
+  }
 }
 
+// --- INFO ALERT ---
 .info-alert {
   display: flex;
   align-items: center;
@@ -168,15 +205,15 @@ const auth = useAuthStore();
   margin-bottom: 24px;
   color: var(--accent-color);
   font-size: 0.85rem;
+
+  p {
+    margin: 0;
+  }
 }
 
-.info-alert p {
-  margin: 0;
-}
-
-/**
- * EMPTY STATE
- */
+// ==========================================
+// --- EMPTY STATE ---
+// ==========================================
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -187,24 +224,25 @@ const auth = useAuthStore();
   background: #1a1a1a;
   border-radius: 20px;
   border: 1px dashed #333;
+
+  .empty-icon {
+    font-size: 3rem;
+    margin-bottom: 20px;
+  }
+
+  h2 {
+    margin: 0 0 10px;
+    color: #fff;
+  }
+
+  p {
+    color: #666;
+    max-width: 320px;
+    margin-bottom: 24px;
+  }
 }
 
-.empty-icon {
-  font-size: 3rem;
-  margin-bottom: 20px;
-}
-
-.empty-state h2 {
-  margin: 0 0 10px;
-  color: #fff;
-}
-
-.empty-state p {
-  color: #666;
-  max-width: 320px;
-  margin-bottom: 24px;
-}
-
+// --- PRIMARY BUTTON ---
 .primary-btn {
   background: var(--accent-color);
   color: #fff;
@@ -213,41 +251,9 @@ const auth = useAuthStore();
   border-radius: 8px;
   font-weight: 600;
   transition: transform 0.2s;
-}
 
-.primary-btn:hover {
-  transform: translateY(-2px);
-}
-
-/**
- * CUSTOM SCROLLBAR
- */
-.page-content::-webkit-scrollbar { width: 8px; }
-.page-content::-webkit-scrollbar-track { background: transparent; }
-.page-content::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
-.page-content::-webkit-scrollbar-thumb:hover { background: #444; }
-
-/**
- * MOBILE АДАПТИВНОСТЬ
- */
-@media (max-width: 768px) {
-  .header-container {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 16px;
-    padding: 0 20px;
-  }
-  .title-section {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-  }
-  .subtitle {
-    border-left: none;
-    padding-left: 0;
-  }
-  .content-container {
-    padding: 0 20px;
+  &:hover {
+    transform: translateY(-2px);
   }
 }
 </style>

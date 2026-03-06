@@ -115,7 +115,16 @@ const handleSave = async () => {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
 .modal-overlay {
   position: fixed;
   top: 0;
@@ -142,14 +151,23 @@ const handleSave = async () => {
   animation: modalIn 0.3s ease-out;
 }
 
-@keyframes modalIn {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
 .modal-header {
   padding: 32px 32px 20px;
   text-align: center;
+
+  h2 {
+    margin: 0 0 8px;
+    color: #fff;
+    font-size: 1.5rem;
+    font-weight: 600;
+  }
+
+  p {
+    color: #888;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    margin: 0;
+  }
 }
 
 .icon-circle {
@@ -164,54 +182,42 @@ const handleSave = async () => {
   margin: 0 auto 16px;
 }
 
-h2 {
-  margin: 0 0 8px;
-  color: #fff;
-  font-size: 1.5rem;
-  font-weight: 600;
-}
-
-p {
-  color: #888;
-  font-size: 0.9rem;
-  line-height: 1.4;
-  margin: 0;
-}
-
 .form-body {
   padding: 0 32px 24px;
 }
 
 .input-group {
   margin-bottom: 20px;
+
+  label {
+    display: block;
+    color: #ccc;
+    font-size: 0.8rem;
+    font-weight: 500;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
 }
 
-.input-group label {
-  display: block;
-  color: #ccc;
-  font-size: 0.8rem;
-  font-weight: 500;
-  margin-bottom: 8px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
+.input-wrapper {
+  input {
+    width: 100%;
+    background: #252525;
+    border: 1px solid #333;
+    border-radius: 10px;
+    padding: 12px 14px;
+    color: #fff;
+    font-size: 0.95rem;
+    transition: all 0.2s;
+    outline: none;
 
-.input-wrapper input {
-  width: 100%;
-  background: #252525;
-  border: 1px solid #333;
-  border-radius: 10px;
-  padding: 12px 14px;
-  color: #fff;
-  font-size: 0.95rem;
-  transition: all 0.2s;
-  outline: none;
-}
-
-.input-wrapper input:focus {
-  border-color: var(--accent-color);
-  background: #1a1a1a;
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15);
+    &:focus {
+      border-color: var(--accent-color);
+      background: #1a1a1a;
+      box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15);
+    }
+  }
 }
 
 .helper-link {
@@ -220,10 +226,10 @@ p {
   color: var(--accent-color);
   font-size: 0.75rem;
   text-decoration: none;
-}
 
-.helper-link:hover {
-  text-decoration: underline;
+  &:hover {
+    text-decoration: underline;
+  }
 }
 
 small {
@@ -263,18 +269,18 @@ small {
   display: flex;
   justify-content: center;
   align-items: center;
-}
 
-.submit-btn:hover {
-  background: #e0e0e0;
-  transform: translateY(-1px);
-}
+  &:hover {
+    background: #e0e0e0;
+    transform: translateY(-1px);
+  }
 
-.submit-btn:disabled {
-  background: #333;
-  color: #666;
-  cursor: not-allowed;
-  transform: none;
+  &:disabled {
+    background: #333;
+    color: #666;
+    cursor: not-allowed;
+    transform: none;
+  }
 }
 
 .loader {
@@ -284,9 +290,5 @@ small {
   border-top-color: #fff;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
 }
 </style>

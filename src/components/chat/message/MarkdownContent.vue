@@ -121,8 +121,23 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
   </div>
 </template>
 
-<style scoped>
-/* --- ТЕКСТ ПОЛЬЗОВАТЕЛЯ --- */
+<style lang="scss" scoped>
+// --- Примеси (Mixins) ---
+@mixin custom-scrollbar {
+  &::-webkit-scrollbar {
+    height: 6px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: #444;
+    border-radius: 10px;
+
+    &:hover {
+      background: #555;
+    }
+  }
+}
+
+// --- ТЕКСТ ПОЛЬЗОВАТЕЛЯ ---
 .user-text {
   line-height: 1.6;
   color: #e0e0e0;
@@ -131,201 +146,180 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
   word-break: break-word;
 }
 
-/* --- ОБЩИЕ СТИЛИ MARKDOWN --- */
+// --- ОБЩИЕ СТИЛИ MARKDOWN ---
 .markdown-body {
   font-size: 1rem;
   line-height: 1.7;
   color: #d1d1d1;
-}
 
-:deep(.markdown-body > *:first-child) { margin-top: 0; }
-:deep(.markdown-body p) { margin-bottom: 1.2em; }
+  // Оборачиваем все динамические элементы (из v-html) в один :deep()
+  :deep() {
+    > *:first-child {
+      margin-top: 0;
+    }
 
-:deep(.markdown-body h1),
-:deep(.markdown-body h2),
-:deep(.markdown-body h3) {
-  color: #fff;
-  margin: 1.5em 0 0.8em;
-  font-weight: 600;
-  line-height: 1.3;
-}
+    p {
+      margin-bottom: 1.2em;
+    }
 
-:deep(.markdown-body ul),
-:deep(.markdown-body ol) {
-  margin-bottom: 1em;
-  padding-left: 1.5em;
-}
+    h1, h2, h3 {
+      color: #fff;
+      margin: 1.5em 0 0.8em;
+      font-weight: 600;
+      line-height: 1.3;
+    }
 
-:deep(.markdown-body li) {
-  margin-bottom: 0.5em;
-}
+    ul, ol {
+      margin-bottom: 1em;
+      padding-left: 1.5em;
+    }
 
-/* Строчный код внутри текста */
-:deep(.markdown-body code:not(pre code)) {
-  background: rgba(255, 255, 255, 0.1);
-  padding: 2px 5px;
-  border-radius: 4px;
-  font-family: 'Fira Code', 'Cascadia Code', monospace;
-  font-size: 0.9em;
-}
+    li {
+      margin-bottom: 0.5em;
+    }
 
-/* --- БЛОКИ КОДА (СИНТАКСИС) --- */
-:deep(.code-wrapper) {
-  position: relative;
-  /* Темный фон в стиле atom-one-dark */
-  background: #282c34;
-  border: 1px solid #30363d;
-  border-radius: 12px;
-  margin: 18px 0;
-  display: flex;
-  flex-direction: column;
-  overflow: clip;
-}
+    // Строчный код внутри текста
+    code:not(pre code) {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-family: 'Fira Code', 'Cascadia Code', monospace;
+      font-size: 0.9em;
+    }
 
-:deep(.code-header) {
-  display: flex;
-  align-items: center;
-  justify-content: space-between; /* Название языка - слева, кнопка - справа */
-  background: #21252b; /* Чуть темнее основного фона кода */
-  padding: 8px 16px;
-  border-bottom: 1px solid #30363d;
-  position: sticky;
-  top: -20px;
-  z-index: 4;
-}
+    /* --- БЛОКИ КОДА (СИНТАКСИС) --- */
+    .code-wrapper {
+      position: relative;
+      background: #282c34;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      margin: 18px 0;
+      display: flex;
+      flex-direction: column;
+      overflow: clip;
 
-:deep(.code-lang) {
-  font-size: 0.75rem;
-  color: #8b949e;
-  font-family: monospace;
-  font-weight: 600;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
+      pre {
+        margin: 0;
+        padding: 16px;
+        overflow-x: auto;
+        font-family: 'Fira Code', 'Cascadia Code', monospace;
+        font-size: 0.9rem;
+        line-height: 1.5;
+        background: transparent !important; // Убираем фон от highlight.js
 
-:deep(.code-wrapper pre) {
-  margin: 0;
-  padding: 16px;
-  overflow-x: auto;
-  font-family: 'Fira Code', 'Cascadia Code', monospace;
-  font-size: 0.9rem;
-  line-height: 1.5;
+        @include custom-scrollbar; // Подключаем скроллбар
+      }
+    }
 
-  /* Убираем фон от highlight.js, чтобы работали скругления враппера */
-  background: transparent !important;
-}
+    .code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #21252b;
+      padding: 8px 16px;
+      border-bottom: 1px solid #30363d;
+      position: sticky;
+      top: -20px;
+      z-index: 4;
+    }
 
-/* --- КНОПКА КОПИРОВАНИЯ КОДА И ФОРМУЛ --- */
-:deep(.copy-btn) {
-  margin-left: auto; /* Жестко отталкиваем кнопку вправо */
-  background: transparent;
-  border: 1px solid #444;
-  color: #c9d1d9;
-  padding: 4px 10px;
-  border-radius: 6px;
-  font-size: 0.75rem;
-  font-family: system-ui, sans-serif;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
+    .code-lang {
+      font-size: 0.75rem;
+      color: #8b949e;
+      font-family: monospace;
+      font-weight: 600;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
 
-/* Обертки для разных состояний текста и иконок внутри кнопки */
-:deep(.copy-default),
-:deep(.copy-success) {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
+    /* --- КНОПКА КОПИРОВАНИЯ КОДА И ФОРМУЛ --- */
+    .copy-btn {
+      margin-left: auto;
+      background: transparent;
+      border: 1px solid #444;
+      color: #c9d1d9;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-family: system-ui, sans-serif;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 
-:deep(.copy-btn svg) {
-  flex-shrink: 0;
-  stroke: currentColor;
-}
+      svg {
+        flex-shrink: 0;
+        stroke: currentColor;
+      }
 
-/* Наведение на кнопку */
-:deep(.copy-btn:hover:not(.copied)) {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: #8b949e;
-  color: #fff;
-}
+      // Состояния наведения и клика
+      &:hover:not(.copied) {
+        background: rgba(255, 255, 255, 0.1);
+        border-color: #8b949e;
+        color: #fff;
+      }
 
-/* Нажатие */
-:deep(.copy-btn:active) {
-  transform: scale(0.95);
-}
+      &:active {
+        transform: scale(0.95);
+      }
 
-/* По умолчанию скрываем блок "Copied!" */
-:deep(.copy-success) {
-  display: none;
-}
+      // Состояние успешного копирования
+      &.copied {
+        background: rgba(63, 185, 80, 0.15);
+        border-color: #3fb950;
+        color: #3fb950;
 
-/* Успешное копирование (меняется фон и текст через классы) */
-:deep(.copy-btn.copied) {
-  background: rgba(63, 185, 80, 0.15);
-  border-color: #3fb950;
-  color: #3fb950;
-}
+        .copy-default { display: none; }
+        .copy-success { display: flex; }
+      }
+    }
 
-/* Прячем слово "Copy", показываем "Copied!" */
-:deep(.copy-btn.copied .copy-default) {
-  display: none;
-}
-:deep(.copy-btn.copied .copy-success) {
-  display: flex;
-}
+    // Обертки для текста/иконок внутри кнопки
+    .copy-default,
+    .copy-success {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
 
-/* --- LATEX (МАТЕМАТИКА) --- */
-/* Блочные формулы ($$ ... $$) */
-:deep(.math-content) {
-  padding: 24px;
-  background: #1a1a1a;
-  text-align: center;
-  overflow-x: auto;
-  color: #eee;
-}
+    .copy-success {
+      display: none; // Скрыто по умолчанию
+    }
 
-/* Инлайновые формулы ($ ... $) */
-:deep(.copyable-math) {
-  cursor: pointer;
-  display: inline-block;
-  padding: 0 4px;
-  margin: 0 2px;
-  border-radius: 4px;
-  transition: all 0.2s ease;
-  border: 1px solid transparent;
-}
+    /* --- LATEX (МАТЕМАТИКА) --- */
+    .math-content {
+      padding: 24px;
+      background: #1a1a1a;
+      text-align: center;
+      overflow-x: auto;
+      color: #eee;
 
-:deep(.copyable-math:hover) {
-  background: rgba(var(--accent-rgb), 0.1);
-  border-color: rgba(var(--accent-rgb), 0.3);
-}
+      @include custom-scrollbar; // Подключаем скроллбар
+    }
 
-/* Успешное копирование строчной формулы */
-:deep(.math-copied-success) {
-  background: rgba(76, 175, 80, 0.2) !important;
-  border-color: rgba(76, 175, 80, 0.5) !important;
-}
+    // Инлайновые формулы
+    .copyable-math {
+      cursor: pointer;
+      display: inline-block;
+      padding: 0 4px;
+      margin: 0 2px;
+      border-radius: 4px;
+      transition: all 0.2s ease;
+      border: 1px solid transparent;
 
-/* Отключаем события внутри KaTeX, чтобы клик ловил только родитель */
-:deep(.copyable-math *) {
-  pointer-events: none;
-}
+      &:hover {
+        background: rgba(var(--accent-rgb), 0.1);
+        border-color: rgba(var(--accent-rgb), 0.3);
+      }
 
-/* --- КАСТОМНЫЕ СКРОЛЛБАРЫ --- */
-:deep(.code-wrapper pre::-webkit-scrollbar),
-:deep(.math-content::-webkit-scrollbar) {
-  height: 6px;
-}
+      * {
+        pointer-events: none; // Клик ловит только родитель
+      }
+    }
 
-:deep(.code-wrapper pre::-webkit-scrollbar-thumb),
-:deep(.math-content::-webkit-scrollbar-thumb) {
-  background: #444;
-  border-radius: 10px;
-}
-
-:deep(.code-wrapper pre::-webkit-scrollbar-thumb:hover),
-:deep(.math-content::-webkit-scrollbar-thumb:hover) {
-  background: #555;
+    .math-copied-success {
+      background: rgba(76, 175, 80, 0.2) !important;
+      border-color: rgba(76, 175, 80, 0.5) !important;
+    }
+  }
 }
 </style>

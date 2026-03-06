@@ -179,7 +179,6 @@ const handleDeleteClick = (e: Event, id: string) => {
 
             <div class="session-info">
               <span class="session-title">{{ session.title }}</span>
-              <!-- ЗДЕСЬ БЕРЕМ ДАННЫЕ НАПРЯМУЮ ИЗ МЕТАДАННЫХ СЕССИИ -->
               <span class="session-meta">
                 {{ session.messageCount || 0 }} msgs • {{ formatBytes(session.sizeBytes || 0, 1) }}
               </span>
@@ -264,233 +263,347 @@ const handleDeleteClick = (e: Event, id: string) => {
   </aside>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
+// Переменные
+$bg-main: #171717;
+$bg-panel: #1e1e1e;
+$border-color: #2a2a2a;
+$text-main: #ececec;
+$text-muted: #888;
+$text-dark: #666;
+$text-light: #ddd;
+
+$color-danger: #ff6b6b;
+$color-warning: #fb8c00;
+$color-error: #e53935;
+$color-ls-fill: #ce93d8;
+
+// Миксин для кастомного скроллбара
+@mixin scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: $border-color transparent;
+
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: $border-color;
+    border-radius: 10px;
+
+    &:hover {
+      background: #444;
+    }
+  }
+}
+
+// Миксин для прозрачных кнопок
+@mixin icon-btn($hover-bg, $hover-color: #fff) {
+  background: transparent;
+  border: none;
+  color: $text-dark;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  transition: all 0.2s ease;
+
+  &:hover:not(:disabled) {
+    color: $hover-color;
+    background: $hover-bg;
+  }
+
+  &:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
+}
+
 .sidebar-left {
   width: 100%;
-  background-color: #171717;
-  border-right: 1px solid #2a2a2a;
+  background-color: $bg-main;
+  border-right: 1px solid $border-color;
   display: flex;
   flex-direction: column;
   height: 100%;
   flex-shrink: 0;
-  color: #ececec;
+  color: $text-main;
   overflow: hidden;
+
+  .top-section {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .header-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px;
+    margin-bottom: 4px;
+
+    .logo-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+
+      img {
+        width: 32px;
+        height: 32px;
+        margin-right: 8px;
+      }
+
+      .logo-text {
+        font-weight: 700;
+        font-size: 1rem;
+        letter-spacing: -0.2px;
+      }
+    }
+
+    .new-chat-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: #252525;
+      border: 1px solid #333;
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+
+      &:hover {
+        background: #333;
+        border-color: var(--accent-color);
+        color: var(--accent-color);
+      }
+    }
+
+    .mobile-close-btn {
+      display: none;
+      width: 34px;
+      height: 34px;
+      background: transparent;
+      border: 1px solid #333;
+      border-radius: 8px;
+      color: $text-muted;
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+
+      @media (max-width: 768px) {
+        display: flex;
+      }
+    }
+  }
+
+  .sessions-nav {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+
+    .nav-label {
+      flex-shrink: 0;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      color: #555;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      padding: 0 16px 10px;
+    }
+
+    .sessions-scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 0 10px;
+      @include scrollbar;
+
+      .empty-nav {
+        padding: 20px;
+        text-align: center;
+        color: #444;
+        font-size: 0.85rem;
+        font-style: italic;
+      }
+
+      .session-item {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        cursor: pointer;
+        margin-bottom: 2px;
+        transition: background 0.2s;
+        border: 1px solid transparent;
+
+        &:hover {
+          background: #212121;
+
+          .delete-session-btn {
+            opacity: 1;
+          }
+        }
+
+        &.is-active {
+          background: #252525;
+          border-color: #333;
+
+          .session-icon {
+            color: var(--accent-color);
+          }
+        }
+
+        .session-icon {
+          color: #555;
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 20px;
+        }
+
+        .session-info {
+          flex: 1;
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          padding-right: 28px;
+
+          .session-title {
+            font-size: 0.85rem;
+            color: $text-light;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            font-weight: 500;
+          }
+
+          .session-meta {
+            font-size: 0.7rem;
+            color: $text-dark;
+            font-family: 'Fira Code', monospace;
+          }
+        }
+
+        .delete-session-btn {
+          opacity: 0;
+          position: absolute;
+          right: 8px;
+          top: 50%;
+          transform: translateY(-50%);
+          width: 28px;
+          height: 28px;
+          @include icon-btn(rgba(255, 255, 255, 0.05), $color-danger);
+          z-index: 10;
+
+          &.confirm-state {
+            opacity: 1;
+            color: $color-danger;
+            background: rgba(255, 107, 107, 0.15);
+            animation: shake 0.3s ease-in-out;
+          }
+        }
+      }
+    }
+  }
+
+  // Панель памяти
+  .storage-panel {
+    flex-shrink: 0;
+    padding: 16px;
+    background: $bg-panel;
+    border-top: 1px solid $border-color;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+
+    .storage-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+
+      .storage-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 0.7rem;
+
+        .storage-label {
+          color: $text-muted;
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+          font-weight: 600;
+        }
+
+        .storage-actions {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+
+          .storage-value {
+            color: #bbb;
+            font-family: 'Fira Code', monospace;
+          }
+
+          .clear-storage-btn {
+            padding: 4px;
+            @include icon-btn(rgba(255, 107, 107, 0.1), $color-danger);
+          }
+        }
+      }
+
+      .progress-bar {
+        width: 100%;
+        height: 6px;
+        background: $border-color;
+        border-radius: 4px;
+        overflow: hidden;
+
+        .progress-fill {
+          height: 100%;
+          border-radius: 4px;
+          transition: width 0.5s ease, background-color 0.3s ease;
+
+          &.db-fill {
+            background-color: var(--accent-color);
+          }
+
+          &.ls-fill {
+            background-color: $color-ls-fill;
+          }
+
+          &.warning {
+            background-color: $color-warning !important;
+          }
+
+          &.danger {
+            background-color: $color-error !important;
+          }
+        }
+      }
+    }
+  }
 }
 
-.top-section {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+// Глобальные анимации
+.spinner-mini {
+  animation: spin 1s linear infinite;
+  transform-origin: center;
 }
 
-.header-actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px;
-  margin-bottom: 4px;
-}
-
-.logo-wrapper {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.storage-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.clear-storage-btn {
-  background: transparent;
-  border: none;
-  color: #666;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px;
-  border-radius: 6px;
-  transition: all 0.2s ease;
-}
-
-.clear-storage-btn:hover:not(:disabled) {
-  color: #ff6b6b;
-  background: rgba(255, 107, 107, 0.1);
-}
-
-.clear-storage-btn:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
-}
-
-.logo-wrapper img {
-  width: 32px;
-  height: 32px;
-  margin-right: 8px;
-}
-
-.logo-text {
-  font-weight: 700;
-  font-size: 1rem;
-  letter-spacing: -0.2px;
-}
-
-.new-chat-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: #252525;
-  border: 1px solid #333;
-  color: #fff;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s;
-}
-
-.new-chat-btn:hover {
-  background: #333;
-  border-color: var(--accent-color);
-  color: var(--accent-color);
-}
-
-.mobile-close-btn {
-  display: none;
-  width: 34px;
-  height: 34px;
-  background: transparent;
-  border: 1px solid #333;
-  border-radius: 8px;
-  color: #888;
-  cursor: pointer;
-  align-items: center;
-  justify-content: center;
-}
-
-@media (max-width: 768px) {
-  .mobile-close-btn { display: flex; }
-}
-
-.sessions-nav {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.nav-label {
-  flex-shrink: 0;
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  color: #555;
-  font-weight: 800;
-  letter-spacing: 0.8px;
-  padding: 0 16px 10px;
-}
-
-.sessions-scroll-area {
-  flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 0 10px;
-  scrollbar-width: thin;
-  scrollbar-color: #2a2a2a transparent;
-}
-
-.sessions-scroll-area::-webkit-scrollbar { width: 4px; }
-.sessions-scroll-area::-webkit-scrollbar-track { background: transparent; }
-.sessions-scroll-area::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 10px; }
-.sessions-scroll-area:hover::-webkit-scrollbar-thumb { background: #444; }
-
-.session-item {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  cursor: pointer;
-  margin-bottom: 2px;
-  transition: background 0.2s;
-  border: 1px solid transparent;
-}
-
-.session-item:hover { background: #212121; }
-.session-item.is-active {
-  background: #252525;
-  border-color: #333;
-}
-
-.session-icon {
-  color: #555;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-}
-
-.is-active .session-icon { color: var(--accent-color); }
-
-.session-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  padding-right: 28px;
-}
-
-.session-title {
-  font-size: 0.85rem;
-  color: #ddd;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 500;
-}
-
-.session-meta {
-  font-size: 0.7rem;
-  color: #666;
-  font-family: 'Fira Code', monospace;
-}
-
-.delete-session-btn {
-  opacity: 0;
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  background: transparent;
-  border: none;
-  color: #666;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  z-index: 10;
-}
-
-.session-item:hover .delete-session-btn { opacity: 1; }
-.delete-session-btn:hover {
-  color: #ff6b6b;
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.delete-session-btn.confirm-state {
-  opacity: 1;
-  color: #ff6b6b;
-  background: rgba(255, 107, 107, 0.15);
-  animation: shake 0.3s ease-in-out;
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 @keyframes shake {
@@ -498,84 +611,4 @@ const handleDeleteClick = (e: Event, id: string) => {
   25% { transform: translateY(-50%) translateX(-2px); }
   75% { transform: translateY(-50%) translateX(2px); }
 }
-
-.empty-nav {
-  padding: 20px;
-  text-align: center;
-  color: #444;
-  font-size: 0.85rem;
-  font-style: italic;
-}
-
-/* --- ПАНЕЛЬ ПАМЯТИ --- */
-.storage-panel {
-  flex-shrink: 0;
-  padding: 16px;
-  background: #1e1e1e;
-  border-top: 1px solid #2a2a2a;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.storage-item {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.storage-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.7rem;
-}
-
-.storage-label {
-  color: #888;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  font-weight: 600;
-}
-
-.storage-value {
-  color: #bbb;
-  font-family: 'Fira Code', monospace;
-}
-
-.progress-bar {
-  width: 100%;
-  height: 6px;
-  background: #2a2a2a;
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.spinner-mini {
-  animation: spin 1s linear infinite;
-  transform-origin: center;
-}
-
-@keyframes spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.progress-fill {
-  height: 100%;
-  border-radius: 4px;
-  transition: width 0.5s ease, background-color 0.3s ease;
-}
-
-/* Цвета баров */
-.db-fill { background-color: var(--accent-color); }
-.ls-fill { background-color: #ce93d8; }
-
-/* Состояния заполненности */
-.progress-fill.warning { background-color: #fb8c00 !important; }
-.progress-fill.danger { background-color: #e53935 !important; }
 </style>

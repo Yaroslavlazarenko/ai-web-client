@@ -126,12 +126,19 @@ onUnmounted(() => {
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+// --- Анимации ---
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+// --- Основной контейнер ---
 .model-selector {
   position: relative;
   width: 100%;
 }
 
+// --- Кнопка-триггер ---
 .selector-trigger {
   width: 100%;
   background: #252525;
@@ -144,25 +151,44 @@ onUnmounted(() => {
   cursor: pointer;
   transition: all 0.2s ease;
   color: #ddd;
+
+  &:hover:not(:disabled) {
+    border-color: #555;
+    background: #2a2a2a;
+  }
+
+  &.is-active {
+    border-color: var(--accent-color);
+    background: #1a1a1a;
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
+  }
+
+  @media (max-width: 600px) {
+    padding: 8px 10px;
+  }
 }
 
-.selector-trigger:hover:not(:disabled) {
-  border-color: #555;
-  background: #2a2a2a;
-}
-
-.selector-trigger.is-active {
-  border-color: var(--accent-color);
-  background: #1a1a1a;
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
-}
-
+// --- Содержимое кнопки ---
 .current-info {
   display: flex;
   align-items: center;
   gap: 10px;
   font-size: 0.9rem;
   font-weight: 500;
+
+  @media (max-width: 600px) {
+    gap: 6px;
+    font-size: 0.8rem;
+  }
+}
+
+.model-label {
+  @media (max-width: 600px) {
+    max-width: 110px; /* Чтобы текст не толкал кнопку отправки */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 .model-type-icon {
@@ -174,12 +200,13 @@ onUnmounted(() => {
   transition: transform 0.3s ease;
   color: #666;
   display: flex;
+
+  &.is-rotated {
+    transform: rotate(180deg);
+  }
 }
 
-.chevron.is-rotated {
-  transform: rotate(180deg);
-}
-
+// --- Выпадающее меню ---
 .dropdown-menu {
   position: absolute;
   top: calc(100% + 8px);
@@ -193,9 +220,17 @@ onUnmounted(() => {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+
+  /* Меню выравнивается по правому краю, чтобы не вылезти за пределы экрана слева,
+     а его фиксированная ширина гарантирует, что названия моделей не обрежутся */
+  @media (max-width: 600px) {
+    min-width: 250px;
+    right: 0;
+    left: auto;
+  }
 }
 
-/* --- СТИЛИ ДЛЯ НОВОЙ ШАПКИ МЕНЮ --- */
+// --- Шапка меню ---
 .dropdown-header {
   display: flex;
   justify-content: space-between;
@@ -211,6 +246,10 @@ onUnmounted(() => {
   color: #666;
   text-transform: uppercase;
   letter-spacing: 0.5px;
+
+  @media (max-width: 600px) {
+    font-size: 0.65rem;
+  }
 }
 
 .refresh-btn {
@@ -224,31 +263,35 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   transition: all 0.2s;
+
+  &:hover:not(:disabled) {
+    background: rgba(var(--accent-rgb), 0.1);
+    color: var(--accent-color);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 }
 
-.refresh-btn:hover:not(:disabled) {
-  background: rgba(var(--accent-rgb), 0.1);
-  color: var(--accent-color);
-}
-
-.refresh-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.spinning {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin { to { transform: rotate(360deg); } }
-/* ---------------------------------- */
-
+// --- Область скролла списка ---
 .menu-scroll-area {
   max-height: 280px;
   overflow-y: auto;
   padding: 6px;
+
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: #333;
+    border-radius: 4px;
+  }
 }
 
+// --- Элементы списка моделей ---
 .model-option {
   width: 100%;
   text-align: left;
@@ -257,39 +300,48 @@ onUnmounted(() => {
   border-radius: 8px;
   padding: 10px 12px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color 0.2s;
   margin-bottom: 2px;
+
+  &:hover {
+    background: #2a2a2a;
+  }
+
+  &.is-selected {
+    background: rgba(var(--accent-rgb), 0.1);
+  }
+
+  .option-main {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .option-name {
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 500;
+
+    @media (max-width: 600px) {
+      font-size: 0.8rem;
+    }
+  }
+
+  .option-id {
+    font-size: 0.7rem;
+    color: #666;
+    margin-top: 2px;
+  }
+
+  .check-icon {
+    color: var(--accent-color);
+    font-weight: bold;
+  }
 }
 
-.model-option:hover {
-  background: #2a2a2a;
-}
-
-.model-option.is-selected {
-  background: rgba(var(--accent-rgb), 0.1);
-}
-
-.option-main {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.option-name {
-  color: #fff;
-  font-size: 0.85rem;
-  font-weight: 500;
-}
-
-.option-id {
-  font-size: 0.7rem;
-  color: #666;
-  margin-top: 2px;
-}
-
-.check-icon {
-  color: var(--accent-color);
-  font-weight: bold;
+// --- Утилиты и анимации ---
+.spinning {
+  animation: spin 1s linear infinite;
 }
 
 .spinner-small {
@@ -301,44 +353,20 @@ onUnmounted(() => {
   animation: spin 0.8s linear infinite;
 }
 
-.slide-fade-enter-active { transition: all 0.2s ease-out; }
-.slide-fade-leave-active { transition: all 0.2s cubic-bezier(1, 0.5, 0.8, 1); }
-.slide-fade-enter-from, .slide-fade-leave-to { transform: translateY(-10px); opacity: 0; }
-
-.menu-scroll-area::-webkit-scrollbar { width: 4px; }
-.menu-scroll-area::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
-
-@media (max-width: 600px) {
-  .selector-trigger {
-    padding: 8px 10px;
+// --- Vue Transition (slide-fade) ---
+.slide-fade {
+  &-enter-active {
+    transition: all 0.2s ease-out;
   }
 
-  .current-info {
-    gap: 6px;
-    font-size: 0.8rem;
+  &-leave-active {
+    transition: all 0.2s cubic-bezier(1, 0.5, 0.8, 1);
   }
 
-  .model-label {
-    max-width: 110px; /* Чтобы текст не толкал кнопку отправки */
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  /* Меню выравнивается по правому краю, чтобы не вылезти за пределы экрана слева,
-     а его фиксированная ширина гарантирует, что названия моделей не обрежутся */
-  .dropdown-menu {
-    min-width: 250px;
-    right: 0;
-    left: auto;
-  }
-
-  .models-count {
-    font-size: 0.65rem;
-  }
-
-  .option-name {
-    font-size: 0.8rem;
+  &-enter-from,
+  &-leave-to {
+    transform: translateY(-10px);
+    opacity: 0;
   }
 }
 </style>

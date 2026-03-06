@@ -59,10 +59,10 @@ const isTableFile = computed(() => {
 
 // Парсим CSV-подобный текст (созданный нами из Excel) в структуру листов и строк
 const parsedTables = computed(() => {
-  if (!props.viewingFile || !isTableFile.value) return [];
+  if (!props.viewingFile || !isTableFile.value) return[];
 
   const content = props.viewingFile.content || '';
-  const result: { sheetName: string, rows: string[][] }[] = [];
+  const result: { sheetName: string, rows: string[][] }[] =[];
 
   // Если это Excel, наш парсер разбивает его на куски "--- Sheet: Name ---"
   const sheets = content.split(/--- Sheet: (.*?) ---/).filter(Boolean);
@@ -74,7 +74,7 @@ const parsedTables = computed(() => {
       rows: parseCsv(sheets[0])
     });
   } else {
-    // Это Excel с листами. Массив будет иметь вид: [ "Sheet1", "\n\n1,2,3\n...", "Sheet2", ... ]
+    // Это Excel с листами. Массив будет иметь вид:[ "Sheet1", "\n\n1,2,3\n...", "Sheet2", ... ]
     for (let i = 0; i < sheets.length; i += 2) {
       const sheetName = sheets[i].trim();
       const sheetData = sheets[i + 1] ? sheets[i + 1].trim() : '';
@@ -95,7 +95,7 @@ function parseCsv(text: string): string[][] {
   const lines = text.split('\n');
   return lines.map(line => {
     // Обработка кавычек в CSV
-    const row: string[] = [];
+    const row: string[] =[];
     let currentCell = '';
     let insideQuotes = false;
 
@@ -217,7 +217,7 @@ watch(() => props.viewingFile, () => {
     </Transition>
   </Teleport>
 
-  <!-- 2. ЛАЙТБОКС ДЛЯ ПОЛНОЭКРАННЫХ ИЗОБРАЖЕНИЙ (БЕЗ ИЗМЕНЕНИЙ) -->
+  <!-- 2. ЛАЙТБОКС ДЛЯ ПОЛНОЭКРАННЫХ ИЗОБРАЖЕНИЙ -->
   <Teleport to="body">
     <Transition name="fade">
       <div v-if="fullScreenImage" class="image-lightbox" @click="emit('closeImage')">
@@ -233,7 +233,19 @@ watch(() => props.viewingFile, () => {
   </Teleport>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
+/* --- АНИМАЦИИ --- */
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.25s ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+/* --- МОДАЛКА ПРОСМОТРА ФАЙЛОВ --- */
 .file-modal-overlay {
   position: fixed;
   inset: 0;
@@ -257,215 +269,238 @@ watch(() => props.viewingFile, () => {
   flex-direction: column;
   overflow: hidden;
   box-shadow: 0 30px 60px rgba(0, 0, 0, 0.6);
+
+  /* --- ШАПКА --- */
+  .modal-header {
+    padding: 16px 24px;
+    background: #252525;
+    border-bottom: 1px solid #333;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+
+      .file-icon {
+        color: var(--accent-color);
+      }
+
+      h3 {
+        margin: 0;
+        font-size: 1rem;
+        color: #fff;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 400px;
+      }
+    }
+
+    .modal-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+
+      .copy-file-btn {
+        background: transparent;
+        border: 1px solid #444;
+        color: #ccc;
+        border-radius: 6px;
+        padding: 6px 14px;
+        font-size: 0.8rem;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        transition: all 0.2s;
+
+        &:hover {
+          background: #333;
+          color: #fff;
+          border-color: #666;
+        }
+
+        &.copied {
+          border-color: #4caf50;
+          color: #4caf50;
+          background: rgba(76, 175, 80, 0.1);
+        }
+      }
+
+      .close-btn {
+        background: transparent;
+        border: none;
+        color: #666;
+        cursor: pointer;
+        display: flex;
+        padding: 4px;
+        transition: color 0.2s;
+
+        &:hover {
+          color: #fff;
+        }
+      }
+    }
+  }
+
+  /* --- ТЕЛО МОДАЛКИ --- */
+  .modal-body {
+    padding: 32px;
+    overflow-y: auto;
+    background: #171717;
+    flex: 1;
+
+    &::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background: #333;
+      border-radius: 10px;
+    }
+
+    &.no-padding {
+      padding: 0 !important;
+      overflow: hidden;
+      height: 80vh;
+      min-height: 400px;
+      display: flex;
+      flex-direction: column;
+
+      iframe {
+        flex: 1;
+        width: 100%;
+        height: 100%;
+        border: none;
+      }
+    }
+
+    pre {
+      margin: 0;
+      color: #d1d1d1;
+      font-family: 'Fira Code', 'Cascadia Code', monospace;
+      font-size: 0.95rem;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+  }
 }
 
-.modal-header {
-  padding: 16px 24px;
-  background: #252525;
-  border-bottom: 1px solid #333;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-shrink: 0;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.file-icon { color: var(--accent-color); }
-
-.modal-header h3 {
-  margin: 0;
-  font-size: 1rem;
-  color: #fff;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 400px;
-}
-
-.modal-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.copy-file-btn {
-  background: transparent;
-  border: 1px solid #444;
-  color: #ccc;
-  border-radius: 6px;
-  padding: 6px 14px;
-  font-size: 0.8rem;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  transition: all 0.2s;
-}
-
-.copy-file-btn:hover {
-  background: #333;
-  color: #fff;
-  border-color: #666;
-}
-
-.copy-file-btn.copied {
-  border-color: #4caf50;
-  color: #4caf50;
-  background: rgba(76, 175, 80, 0.1);
-}
-
-.close-btn {
-  background: transparent;
-  border: none;
-  color: #666;
-  cursor: pointer;
-  display: flex;
-  padding: 4px;
-  transition: color 0.2s;
-}
-
-.close-btn:hover { color: #fff; }
-
-.modal-body {
-  padding: 32px;
-  overflow-y: auto;
-  background: #171717;
-  flex: 1;
-}
-
-.modal-body.no-padding {
-  padding: 0 !important;
-  overflow: hidden;
-  height: 80vh;
-  min-height: 400px;
-  display: flex;
-  flex-direction: column;
-}
-
-.modal-body.no-padding iframe {
-  flex: 1;
-  width: 100%;
-  height: 100%;
-  border: none;
-}
-
-.modal-body pre {
-  margin: 0;
-  color: #d1d1d1;
-  font-family: 'Fira Code', 'Cascadia Code', monospace;
-  font-size: 0.95rem;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
-.modal-body::-webkit-scrollbar { width: 8px; }
-.modal-body::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
-
-/* --- СТИЛИ ДЛЯ ТАБЛИЦ --- */
+/* --- СТИЛИ ДЛЯ ТАБЛИЦ (CSV/EXCEL) --- */
 .table-viewer-container {
   display: flex;
   flex-direction: column;
   height: 100%;
   width: 100%;
   background: #1e1e1e;
+
+  .sheet-tabs {
+    display: flex;
+    background: #252525;
+    border-bottom: 1px solid #333;
+    overflow-x: auto;
+    padding: 0 8px;
+
+    &::-webkit-scrollbar {
+      height: 4px;
+    }
+
+    .sheet-tab {
+      background: transparent;
+      border: none;
+      color: #888;
+      padding: 10px 16px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+
+      &:hover {
+        color: #ccc;
+        background: rgba(255, 255, 255, 0.02);
+      }
+
+      &.active {
+        color: var(--accent-color);
+        border-bottom-color: var(--accent-color);
+        background: rgba(var(--accent-rgb), 0.1);
+      }
+    }
+  }
+
+  .table-scroll-area {
+    flex: 1;
+    overflow: auto;
+    background: #121212;
+
+    &::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    &::-webkit-scrollbar-corner {
+      background: #121212;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background: #333;
+      border-radius: 4px;
+    }
+
+    .spreadsheet-table {
+      border-collapse: collapse;
+      min-width: 100%;
+      color: #ddd;
+      font-family: system-ui, sans-serif;
+      font-size: 0.85rem;
+
+      td {
+        border: 1px solid #333;
+        padding: 6px 12px;
+        white-space: nowrap;
+        min-width: 80px;
+      }
+
+      /* Выделение первой ячейки (номер строки) как в Excel */
+      .row-index {
+        background: #252525;
+        color: #888;
+        text-align: center;
+        font-weight: 500;
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        border-right: 2px solid #444;
+        user-select: none;
+        width: 40px;
+        min-width: 40px;
+      }
+
+      /* Первая строка обычно содержит заголовки */
+      tr:first-child td:not(.row-index) {
+        font-weight: 600;
+        background: #1a1a1a;
+        color: #fff;
+        border-bottom: 2px solid #444;
+      }
+    }
+  }
+
+  .empty-table {
+    padding: 40px;
+    text-align: center;
+    color: #666;
+    font-style: italic;
+  }
 }
 
-.sheet-tabs {
-  display: flex;
-  background: #252525;
-  border-bottom: 1px solid #333;
-  overflow-x: auto;
-  padding: 0 8px;
-}
-
-.sheet-tabs::-webkit-scrollbar { height: 4px; }
-
-.sheet-tab {
-  background: transparent;
-  border: none;
-  color: #888;
-  padding: 10px 16px;
-  font-size: 0.85rem;
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  white-space: nowrap;
-}
-
-.sheet-tab:hover {
-  color: #ccc;
-  background: rgba(255,255,255,0.02);
-}
-
-.sheet-tab.active {
-  color: var(--accent-color);
-  border-bottom-color: var(--accent-color);
-  background: rgba(var(--accent-rgb), 0.1);
-}
-
-.table-scroll-area {
-  flex: 1;
-  overflow: auto;
-  background: #121212;
-}
-
-.table-scroll-area::-webkit-scrollbar { width: 8px; height: 8px; }
-.table-scroll-area::-webkit-scrollbar-corner { background: #121212; }
-.table-scroll-area::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
-
-.spreadsheet-table {
-  border-collapse: collapse;
-  min-width: 100%;
-  color: #ddd;
-  font-family: system-ui, sans-serif;
-  font-size: 0.85rem;
-}
-
-.spreadsheet-table td {
-  border: 1px solid #333;
-  padding: 6px 12px;
-  white-space: nowrap;
-  min-width: 80px;
-}
-
-/* Выделение первой ячейки (номер строки) как в Excel */
-.spreadsheet-table .row-index {
-  background: #252525;
-  color: #888;
-  text-align: center;
-  font-weight: 500;
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  border-right: 2px solid #444;
-  user-select: none;
-  width: 40px;
-  min-width: 40px;
-}
-
-/* Первая строка обычно содержит заголовки, сделаем их чуть ярче */
-.spreadsheet-table tr:first-child td:not(.row-index) {
-  font-weight: 600;
-  background: #1a1a1a;
-  color: #fff;
-  border-bottom: 2px solid #444;
-}
-
-.empty-table {
-  padding: 40px;
-  text-align: center;
-  color: #666;
-  font-style: italic;
-}
-
-
-/* ЛАЙТБОКС */
+/* --- ЛАЙТБОКС (ДЛЯ ИЗОБРАЖЕНИЙ) --- */
 .image-lightbox {
   position: fixed;
   inset: 0;
@@ -476,43 +511,37 @@ watch(() => props.viewingFile, () => {
   align-items: center;
   justify-content: center;
   padding: 40px;
-}
 
-.image-lightbox img {
-  max-width: 95vw;
-  max-height: 85vh;
-  object-fit: contain;
-  border-radius: 4px;
-  box-shadow: 0 0 40px rgba(0, 0, 0, 0.5);
-}
+  img {
+    max-width: 95vw;
+    max-height: 85vh;
+    object-fit: contain;
+    border-radius: 4px;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.5);
+  }
 
-.lightbox-close {
-  position: absolute;
-  top: 20px;
-  right: 20px;
-  background: none;
-  border: none;
-  color: white;
-  font-size: 40px;
-  cursor: pointer;
-  opacity: 0.5;
-  transition: opacity 0.2s;
-  line-height: 1;
-}
+  .lightbox-close {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    background: none;
+    border: none;
+    color: white;
+    font-size: 40px;
+    cursor: pointer;
+    opacity: 0.5;
+    transition: opacity 0.2s;
+    line-height: 1;
 
-.lightbox-close:hover { opacity: 1; }
+    &:hover {
+      opacity: 1;
+    }
+  }
 
-.lightbox-caption {
-  margin-top: 20px;
-  color: #888;
-  font-size: 0.9rem;
-}
-
-.fade-enter-active, .fade-leave-active {
-  transition: opacity 0.25s ease;
-}
-
-.fade-enter-from, .fade-leave-to {
-  opacity: 0;
+  .lightbox-caption {
+    margin-top: 20px;
+    color: #888;
+    font-size: 0.9rem;
+  }
 }
 </style>

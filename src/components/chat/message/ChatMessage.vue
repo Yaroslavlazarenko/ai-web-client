@@ -311,38 +311,35 @@ const goToSession = (sessionId: string) => {
   />
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
+// --- Анимации ---
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+// --- Аватарки ---
+.desktop-avatar {
+  display: flex;
+}
+
 .mobile-avatar {
   display: none;
 }
 
-.branch-links-container {
+// --- Заголовок и метаданные сообщения ---
+.header-row {
+  margin-bottom: 8px;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px dashed rgba(255, 255, 255, 0.1);
-}
-
-.branch-link {
-  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  width: fit-content;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 6px 12px;
-  border-radius: 8px;
-  color: #aaa;
-  font-size: 0.8rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
 }
 
-.branch-link svg {
-  opacity: 0.7;
+.role-name {
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: #fff;
+  text-transform: capitalize;
+  letter-spacing: 0.5px;
 }
 
 .generation-time {
@@ -350,9 +347,16 @@ const goToSession = (sessionId: string) => {
   color: #666;
   margin-left: 8px;
   font-weight: 500;
-  font-family: 'Fira Code', monospace; /* Моноширинный шрифт для красивых цифр */
+  font-family: 'Fira Code', monospace; // Моноширинный шрифт для красивых цифр
+
+  &::before {
+    content: '·';
+    margin-right: 8px;
+    color: #555;
+  }
 }
 
+// --- Источники (Sources) ---
 .sources-container {
   display: flex;
   flex-wrap: wrap;
@@ -360,6 +364,10 @@ const goToSession = (sessionId: string) => {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px dashed rgba(255, 255, 255, 0.05);
+
+  @media print {
+    display: none !important;
+  }
 }
 
 .source-pill {
@@ -376,53 +384,80 @@ const goToSession = (sessionId: string) => {
   font-weight: 500;
   transition: all 0.2s ease;
   box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+
+  &:hover {
+    background: rgba(var(--accent-rgb), 0.1);
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+    transform: translateY(-1px);
+  }
+
+  .source-title {
+    max-width: 180px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
-.source-pill:hover {
-  background: rgba(var(--accent-rgb), 0.1);
-  border-color: var(--accent-color);
-  color: var(--accent-color);
-  transform: translateY(-1px);
+// --- Ссылки на ветки (Branch Links) ---
+.branch-links-container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+
+  @media print {
+    display: none !important;
+  }
 }
 
-.source-title {
-  max-width: 180px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.branch-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 6px 12px;
+  border-radius: 8px;
+  color: #aaa;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  svg {
+    opacity: 0.7;
+  }
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+  }
+
+  &.link-back {
+    border-color: rgba(var(--accent-rgb), 0.2);
+    color: var(--accent-color);
+
+    &:hover {
+      background: rgba(var(--accent-rgb), 0.1);
+    }
+  }
+
+  &.link-forward {
+    border-color: rgba(156, 39, 176, 0.3);
+    color: #ce93d8;
+
+    &:hover {
+      background: rgba(156, 39, 176, 0.15);
+    }
+  }
 }
 
-@media print {
-  .sources-container { display: none !important; }
-}
-
-/* Декоративная точка перед временем */
-.generation-time::before {
-  content: '·';
-  margin-right: 8px;
-  color: #555;
-}
-
-.branch-link:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
-}
-
-.link-back {
-  border-color: rgba(var(--accent-rgb), 0.2);
-  color: var(--accent-color);
-}
-.link-back:hover {
-  background: rgba(var(--accent-rgb), 0.1);
-}
-
-.link-forward {
-  border-color: rgba(156, 39, 176, 0.3);
-  color: #ce93d8;
-}
-.link-forward:hover {
-  background: rgba(156, 39, 176, 0.15);
-}
+// --- ОСНОВНОЙ КОНТЕЙНЕР СООБЩЕНИЯ ---
 .message-wrapper {
   width: 100%;
   display: flex;
@@ -431,166 +466,159 @@ const goToSession = (sessionId: string) => {
   border-bottom: 1px solid rgba(255, 255, 255, 0.03);
   scroll-margin-top: 60px;
   transition: background 0.3s;
-}
 
-.message-wrapper.user { background: rgba(255, 255, 255, 0.02); }
-.message-content {
-  width: 100%;
-  /* Чуть увеличим максимальную ширину, чтобы на экранах 1280px текст дышал свободнее */
-  max-width: 840px;
-  display: flex;
-  gap: 20px;
+  // Модификаторы ролей для десктопа
+  &.user {
+    background: rgba(255, 255, 255, 0.02);
+  }
 
-  /* ИЗМЕНЕНО: Слева оставляем 20px (для аватарки), а справа убираем лишнее,
-     оставляя лишь 4px буфера до скроллбара */
-  padding: 0 4px 0 20px;
+  // Ховер-эффект для показа кнопок MessageActions
+  &:hover :deep(.action-buttons) {
+    opacity: 1;
+  }
 
-  position: relative;
-}
-.text-block {
-  flex: 1;
-  min-width: 0;
-  position: relative;
+  // Мигающий курсор для последнего сообщения в процессе генерации
+  &:last-child:not(:has(.generation-time)) :deep(.markdown-body > *:last-child::after) {
+    content: '▋';
+    display: inline-block;
+    margin-left: 4px;
+    color: var(--accent-color);
+    animation: blink 1s step-end infinite;
+    vertical-align: baseline;
+  }
 
-  /* ЗАРАНЕЕ выделяем 44px справа на всех экранах под колонку кнопок */
-  padding-right: 44px;
-}
-.header-row { margin-bottom: 8px; }
-.role-name { font-weight: 700; font-size: 0.85rem; color: #fff; text-transform: capitalize; letter-spacing: 0.5px; }
-.sticky-actions-container { position: absolute; top: 0; right: 0; height: 100%; pointer-events: none; z-index: 5; }
+  // --- Внутренние контейнеры десктопа ---
+  .message-content {
+    width: 100%;
+    max-width: 840px;
+    display: flex;
+    gap: 20px;
+    padding: 0 4px 0 20px;
+    position: relative;
+  }
 
-/* Прокидываем ховер-эффект на кнопки в MessageActions */
-.message-wrapper:hover :deep(.action-buttons) { opacity: 1; }
+  .text-block {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    padding-right: 44px; // Резерв под колонку кнопок
+  }
 
-.attachments-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+  .sticky-actions-container {
+    position: absolute;
+    top: 0;
+    right: 0;
+    height: 100%;
+    pointer-events: none;
+    z-index: 5;
+  }
 
-.message-wrapper:last-child:not(:has(.generation-time)) :deep(.markdown-body > *:last-child::after) {
-  content: '▋';
-  display: inline-block;
-  margin-left: 4px;
-  color: var(--accent-color);
-  animation: blink 1s step-end infinite;
-  vertical-align: baseline;
-}
+  .attachments-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 14px;
+  }
 
-@keyframes blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0; }
-}
-
-@media (max-width: 768px) {
-  /* Убираем рамки и фон на всю ширину */
-  .message-wrapper {
+  // ==========================================
+  // --- АДАПТИВ ДЛЯ МОБИЛЬНЫХ УСТРОЙСТВ ---
+  // ==========================================
+  @media (max-width: 768px) {
     padding: 8px 0;
     background: transparent !important;
     border-bottom: none;
+
+    .message-content {
+      padding: 0 12px;
+      gap: 0;
+      flex-direction: column;
+    }
+
+    .text-block {
+      padding-right: 0;
+      display: flex;
+      flex-direction: column;
+      max-width: 95%;
+      width: 100%;
+    }
+
+    // Переключение аватарок
+    .desktop-avatar { display: none; }
+    .mobile-avatar {
+      display: flex;
+      width: 22px;
+      height: 22px;
+      position: static;
+    }
+
+    .header-row {
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .sticky-actions-container {
+      position: relative;
+      height: auto;
+      pointer-events: auto;
+      margin-bottom: 6px;
+    }
+
+    // Базовый дизайн облачка на мобилке
+    .bubble-content {
+      padding: 12px 16px;
+      border-radius: 18px;
+      width: fit-content;
+      max-width: 100%;
+      overflow-x: auto;
+    }
+
+    // --- ЛОГИКА РАЗДЕЛЕНИЯ USER / MODEL НА МОБИЛКЕ ---
+    &.user {
+      .message-content { align-items: flex-end; }
+      .text-block { align-items: flex-end; }
+      .header-row { flex-direction: row-reverse; } // Имя слева от аватарки
+
+      .bubble-content {
+        background: rgba(var(--accent-rgb), 0.15);
+        border: 1px solid rgba(var(--accent-rgb), 0.3);
+        border-top-right-radius: 4px; // Острый уголок справа
+      }
+    }
+
+    &.model {
+      .message-content { align-items: flex-start; }
+      .text-block { align-items: flex-start; }
+
+      .bubble-content {
+        background: #1e1e1e;
+        border: 1px solid #2a2a2a;
+        border-top-left-radius: 4px; // Острый уголок слева
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      }
+    }
   }
 
-  .message-content {
-    padding: 0 12px;
-    gap: 0;
-    flex-direction: column;
-  }
-
-  /* Разводим сообщения по сторонам экрана */
-  .message-wrapper.user .message-content { align-items: flex-end; }
-  .message-wrapper.model .message-content { align-items: flex-start; }
-
-  .text-block {
-    padding-right: 0; /* Убираем резерв под боковые кнопки */
-    display: flex;
-    flex-direction: column;
-    max-width: 95%;
-    width: 100%;
-  }
-
-  /* Выравниваем элементы внутри блока */
-  .message-wrapper.user .text-block { align-items: flex-end; }
-  .message-wrapper.model .text-block { align-items: flex-start; }
-
-  /* Переключаем аватарки */
-  .desktop-avatar { display: none; }
-  .mobile-avatar {
-    display: flex;
-    width: 22px;
-    height: 22px;
-    position: static;
-  }
-
-  /* Строка с именем */
-  .header-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 4px;
-  }
-
-  /* Имя пользователя ставим слева от аватарки */
-  .message-wrapper.user .header-row {
-    flex-direction: row-reverse;
-  }
-
-  /* Контейнер с кнопками (теперь над текстом) */
-  .sticky-actions-container {
-    position: relative;
-    height: auto;
-    pointer-events: auto;
-    margin-bottom: 6px;
-  }
-
-  /* ДИЗАЙН ОБЛАЧКОВ */
-  .bubble-content {
-    padding: 12px 16px;
-    border-radius: 18px;
-    width: fit-content;
-    max-width: 100%;
-    overflow-x: auto; /* Чтобы длинный код не ломал верстку */
-  }
-
-  /* Облачко пользователя (цветное справа) */
-  .message-wrapper.user .bubble-content {
-    background: rgba(var(--accent-rgb), 0.15);
-    border: 1px solid rgba(var(--accent-rgb), 0.3);
-    border-top-right-radius: 4px; /* Острый уголок сверху справа */
-  }
-
-  /* Облачко модели (темное слева) */
-  .message-wrapper.model .bubble-content {
-    background: #1e1e1e;
-    border: 1px solid #2a2a2a;
-    border-top-left-radius: 4px; /* Острый уголок сверху слева */
-    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-  }
-}
-
-
-@media print {
-  .message-wrapper {
-    /* Разрешаем сообщениям свободно разрываться между страницами */
+  // ==========================================
+  // --- СТИЛИ ДЛЯ ПЕЧАТИ (PRINT) ---
+  // ==========================================
+  @media print {
     page-break-inside: auto !important;
     break-inside: auto !important;
-
     padding: 16px 0 !important;
     border-bottom: 1px solid #333 !important;
-  }
 
-  .message-content {
-    /* Делаем отступ справа (20px) точно таким же, как слева (20px),
-       вместо дефолтных 4px, которые были нужны для скроллбара */
-    padding: 0 20px !important;
+    .message-content {
+      padding: 0 20px !important; // Одинаковые отступы
+      max-width: 100% !important; // Текст на весь лист
+    }
 
-    /* Позволяем тексту занимать всю ширину бумажного листа */
-    max-width: 100% !important;
-  }
+    .text-block {
+      padding-right: 0 !important; // Убираем отступ для кнопок
+    }
 
-  .text-block {
-    /* Убираем жесткий отступ в 44px справа, который резервировался под кнопки */
-    padding-right: 0 !important;
-  }
-
-  /* Прячем всплывающие кнопки (Edit, Copy, Branch) и ссылки на другие ветки */
-  .sticky-actions-container, .branch-links-container {
-    display: none !important;
+    .sticky-actions-container {
+      display: none !important;
+    }
   }
 }
 </style>
