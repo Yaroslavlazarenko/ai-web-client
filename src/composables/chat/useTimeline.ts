@@ -1,10 +1,11 @@
+// src/composables/chat/useTimeline.ts
 import { ref, type Ref } from 'vue';
 
 export function useTimeline(
     containerRef: Ref<HTMLDivElement | null>,
     virtualizer: Ref<any>,
     chatStore: any,
-    isTeleporting: Ref<boolean> // <--- Флаг заморозки
+    isTeleporting: Ref<boolean> // Флаг заморозки
 ) {
     const activeMessageIndex = ref(0);
     const previewIndex = ref<number | null>(null);
@@ -50,17 +51,17 @@ export function useTimeline(
         previewIndex.value = null;
     };
 
-    // ТЕЛЕПОРТАЦИЯ: Мгновенный прыжок без прогрузки промежуточных элементов
+    // ТЕЛЕПОРТАЦИЯ: Мгновенный прыжок
     const handleTimelineScroll = (idx: number) => {
         previewIndex.value = null;
         activeMessageIndex.value = idx;
 
         isTeleporting.value = true;
 
-        // Первый прыжок (черновой, чтобы браузер понял примерную зону)
+        // Первый прыжок
         virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'auto' });
 
-        // Ждем отрисовки DOM, затем делаем точный контрольный выстрел
+        // Контрольный выстрел
         requestAnimationFrame(() => {
             virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'auto' });
 
@@ -73,21 +74,37 @@ export function useTimeline(
 
     const handleScrollToPrev = () => {
         handleTimelinePreviewEnd();
+        if (chatStore.messages.length === 0) return;
+
+        // Ищем предыдущее сообщение пользователя
         for (let i = activeMessageIndex.value - 1; i >= 0; i--) {
             if (chatStore.messages[i].role === 'user') {
                 handleTimelineScroll(i);
                 return;
             }
         }
+
+        // Если выше ничего нет, но мы еще не на самом первом сообщении - прыгаем в топ
+        if (activeMessageIndex.value > 0) {
+            handleTimelineScroll(0);
+        }
     };
 
     const handleScrollToNext = () => {
         handleTimelinePreviewEnd();
+        if (chatStore.messages.length === 0) return;
+
+        // Ищем следующее сообщение пользователя
         for (let i = activeMessageIndex.value + 1; i < chatStore.messages.length; i++) {
             if (chatStore.messages[i].role === 'user') {
                 handleTimelineScroll(i);
                 return;
             }
+        }
+
+        // Если ниже ничего нет, прыгаем в самый низ
+        if (activeMessageIndex.value < chatStore.messages.length - 1) {
+            handleTimelineScroll(chatStore.messages.length - 1);
         }
     };
 

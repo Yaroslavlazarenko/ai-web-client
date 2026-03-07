@@ -1,6 +1,6 @@
 <!-- src/components/chat/ChatTimeline.vue -->
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch, nextTick } from 'vue';
 import { useChatStore } from '../../stores/chat';
 
 // --- БАЗОВЫЕ КОМПОНЕНТЫ И ИКОНКИ ---
@@ -11,15 +11,19 @@ const props = defineProps<{
   activeIndex: number;
 }>();
 
+// ВОЗВРАЩАЕМ СОБЫТИЯ PREVIEW
 const emit = defineEmits<{
   (e: 'scrollTo', index: number): void;
   (e: 'preview', index: number): void;
-  (e: 'previewEnd'): void;
+  (e: 'preview-end'): void;
   (e: 'prev'): void;
   (e: 'next'): void;
 }>();
 
 const chat = useChatStore();
+
+// Ссылка на скролл-контейнер таймлайна
+const trackRef = ref<HTMLElement | null>(null);
 
 // --- ВЫЧИСЛЕНИЕ СЕГМЕНТОВ ---
 const timelineSegments = computed(() => {
@@ -40,6 +44,22 @@ const timelineSegments = computed(() => {
       });
 });
 
+// --- ЦЕНТРИРОВАНИЕ АКТИВНОГО СООБЩЕНИЯ В ТАЙМЛАЙНЕ ---
+// Срабатывает только когда вы реально скроллите чат или кликаете на элемент
+watch(() => props.activeIndex, async (newIdx) => {
+  await nextTick();
+  if (!trackRef.value) return;
+
+  const track = trackRef.value;
+  const activeHitbox = track.querySelector(`[data-index="${newIdx}"]`) as HTMLElement;
+
+  if (activeHitbox) {
+    // Вычисляем позицию так, чтобы активный элемент всегда был по центру шкалы
+    const targetScrollTop = activeHitbox.offsetTop - (track.clientHeight / 2) + (activeHitbox.clientHeight / 2);
+    track.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
+  }
+});
+
 // --- ТАЙМЕР ЗАДЕРЖКИ (INTENT DELAY) ---
 let hoverTimer: ReturnType<typeof setTimeout> | null = null;
 const HOVER_DELAY = 150;
@@ -47,6 +67,7 @@ const HOVER_DELAY = 150;
 const handleSegmentEnter = (index: number) => {
   if (hoverTimer) clearTimeout(hoverTimer);
   hoverTimer = setTimeout(() => {
+    // ПОКАЗЫВАЕМ ПРЕВЬЮ (Оверлей), а не прыгаем!
     emit('preview', index);
   }, HOVER_DELAY);
 };
@@ -57,17 +78,18 @@ const handleSegmentLeave = () => {
 
 const handleSegmentClick = (index: number) => {
   if (hoverTimer) clearTimeout(hoverTimer);
-  emit('scrollTo', index);
+  emit('preview-end'); // Убираем превью
+  emit('scrollTo', index); // Телепортируемся к сообщению
 };
 
 const handleArrowEnter = () => {
   if (hoverTimer) clearTimeout(hoverTimer);
-  emit('previewEnd');
+  emit('preview-end');
 };
 
 const handleTimelineLeave = () => {
   if (hoverTimer) clearTimeout(hoverTimer);
-  emit('previewEnd');
+  emit('preview-end');
 };
 </script>
 
@@ -88,11 +110,12 @@ const handleTimelineLeave = () => {
       </BaseButton>
 
       <!-- ШКАЛА -->
-      <div class="tl-track">
+      <div class="tl-track" ref="trackRef">
         <div
             v-for="seg in timelineSegments"
             :key="seg.id"
             class="tl-hitbox"
+            :data-index="seg.index"
             :style="{ height: seg.height + 'px' }"
             @mouseenter="handleSegmentEnter(seg.index)"
             @mouseleave="handleSegmentLeave"

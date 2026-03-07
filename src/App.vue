@@ -119,8 +119,8 @@ onUnmounted(() => {
     <p>Loading secure storage...</p>
   </div>
 
-  <div class="app-container" :style="{ '--left-width': ui.leftSidebarWidth + 'px' }">
-    <!-- Анимация появления модалки теперь отрабатывает корректно изнутри BaseModal -->
+  <!-- ДОБАВЛЕН v-else СЮДА -->
+  <div v-else class="app-container" :style="{ '--left-width': ui.leftSidebarWidth + 'px' }">
     <ApiKeyModal />
 
     <div v-if="sharedChatId" class="share-overlay">
