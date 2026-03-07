@@ -3,27 +3,50 @@ const STORE_NAME = 'keyval'; // Для сессий и конфигов
 const MSG_STORE_NAME = 'messages'; // НОВОЕ: Для сообщений
 const VERSION = 2; // Увеличили версию для миграции
 
+let dbPromise: Promise<IDBDatabase> | null = null;
+
 function getDB(): Promise<IDBDatabase> {
-    return new Promise((resolve, reject) => {
+    if (dbPromise) return dbPromise;
+
+    dbPromise = new Promise((resolve, reject) => {
         const request = indexedDB.open(DB_NAME, VERSION);
+
+        // ОБРАБОТКА БЛОКИРОВКИ: Если другая вкладка держит старую версию
+        request.onblocked = () => {
+            alert("Обновление базы данных заблокировано. Пожалуйста, закройте другие вкладки этого приложения и обновите страницу.");
+            reject(new Error("IndexedDB blocked"));
+        };
 
         request.onupgradeneeded = (event: any) => {
             const db = request.result;
-            // Старое хранилище ключ-значение
             if (!db.objectStoreNames.contains(STORE_NAME)) {
                 db.createObjectStore(STORE_NAME);
             }
-            // НОВОЕ ХРАНИЛИЩЕ СООБЩЕНИЙ (1 ко многим)
             if (!db.objectStoreNames.contains(MSG_STORE_NAME)) {
                 const msgStore = db.createObjectStore(MSG_STORE_NAME, { keyPath: 'id' });
-                // Создаем индекс для быстрого поиска сообщений по ID сессии
                 msgStore.createIndex('sessionId', 'sessionId', { unique: false });
             }
         };
 
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+            const db = request.result;
+
+            // Если в соседней вкладке произошло обновление БД, закрываем текущее соединение
+            db.onversionchange = () => {
+                db.close();
+                dbPromise = null;
+            };
+
+            resolve(db);
+        };
+
+        request.onerror = () => {
+            dbPromise = null;
+            reject(request.error);
+        };
     });
+
+    return dbPromise;
 }
 
 export async function requestPersistentStorage() {
