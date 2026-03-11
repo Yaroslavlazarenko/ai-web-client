@@ -32,19 +32,25 @@ export function parseCsv(text: string): string[][] {
 // Извлекает листы из нашего кастомного формата "--- Sheet: Name ---"
 export function extractSheets(content: string): Sheet[] {
     const sheets: Sheet[] = [];
-    const parts = content.split(/--- Sheet: (.*?) ---/).filter(Boolean);
 
-    if (parts.length === 1 && !content.includes('--- Sheet:')) {
-        sheets.push({ sheetName: 'Data', rows: parseCsv(parts[0]) });
-    } else {
-        for (let i = 0; i < parts.length; i += 2) {
-            const sheetName = parts[i].trim();
-            const sheetData = parts[i + 1] ? parts[i + 1].trim() : '';
-            sheets.push({ sheetName, rows: parseCsv(sheetData) });
-        }
+    // Регулярка ищет заголовок листа и захватывает всё содержимое до следующего листа или конца файла
+    const regex = /--- Sheet: (.*?) ---([\s\S]*?)(?=\n*--- Sheet:|$)/g;
+    let match;
+    let found = false;
+
+    while ((match = regex.exec(content)) !== null) {
+        found = true;
+        const sheetName = match[1].trim();
+        const sheetData = match[2].trim();
+        sheets.push({ sheetName, rows: parseCsv(sheetData) });
     }
 
-    // Выравниваем длину всех строк по максимальной колонке
+    // Если формат не содержит "--- Sheet:", значит это простой CSV или обычный текст
+    if (!found) {
+        sheets.push({ sheetName: 'Data', rows: parseCsv(content.trim()) });
+    }
+
+    // Выравниваем длину всех строк по максимальной колонке, чтобы таблица не ломалась визуально
     sheets.forEach(sheet => {
         let maxCols = 0;
         sheet.rows.forEach(row => { if (row.length > maxCols) maxCols = row.length; });
@@ -55,6 +61,17 @@ export function extractSheets(content: string): Sheet[] {
 
     return sheets;
 }
+
+export function getColumnLetter(index: number): string {
+    let letter = '';
+    let temp = index;
+    while (temp >= 0) {
+        letter = String.fromCharCode((temp % 26) + 65) + letter;
+        temp = Math.floor(temp / 26) - 1;
+    }
+    return letter;
+}
+
 
 // Собирает двумерные массивы обратно в строку для LLM
 export function serializeTable(sheets: Sheet[], isExcel: boolean): string {

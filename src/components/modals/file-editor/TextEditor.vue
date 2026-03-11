@@ -1,10 +1,12 @@
 <!-- src/components/modals/file-editor/TextEditor.vue -->
 <script setup lang="ts">
 import { ref, watch, onMounted, nextTick } from 'vue';
+import { useChatStore } from '../../../stores/chat';
 
 const props = defineProps<{ modelValue: string }>();
 const emit = defineEmits(['update:modelValue', 'save', 'save-regenerate']);
 
+const chat = useChatStore();
 const localContent = ref(props.modelValue);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
@@ -18,8 +20,11 @@ const onKeydown = (e: KeyboardEvent) => {
       emit('save');
     } else if (e.ctrlKey || e.metaKey) {
       e.preventDefault(); e.stopPropagation();
-      emit('update:modelValue', localContent.value);
-      emit('save-regenerate');
+      // Блокируем регенерацию, если модель сейчас отвечает
+      if (!chat.isGenerating) {
+        emit('update:modelValue', localContent.value);
+        emit('save-regenerate');
+      }
     }
   }
 };
@@ -42,13 +47,15 @@ onMounted(async () => {
         @keydown="onKeydown"
     ></textarea>
 
-    <!-- Подвал (только для текста) -->
     <div class="footer-bar">
       <div class="footer-left"><span class="char-count">{{ localContent.length }} chars</span></div>
       <div class="footer-right">
         <p class="hint">
           <span class="key">Alt</span>+<span class="key">Enter</span> save |
-          <span class="key">Ctrl</span>+<span class="key">Enter</span> save & run
+          <!-- Если идет генерация, показываем заблокированное состояние подсказки -->
+          <span :style="{ opacity: chat.isGenerating ? 0.3 : 1 }">
+            <span class="key">Ctrl</span>+<span class="key">Enter</span> save & run
+          </span>
         </p>
       </div>
     </div>

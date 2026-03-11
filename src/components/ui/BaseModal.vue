@@ -10,10 +10,8 @@ const props = defineProps<{
 
 const emit = defineEmits(['close']);
 
-// Если модалка открыта, закрываем по Esc
-useEscapeKey(() => {
-  if (props.isOpen) emit('close');
-});
+// ВАЖНО: второй аргумент - функция, возвращающая реактивное значение
+useEscapeKey(() => emit('close'), () => props.isOpen);
 </script>
 
 <template>

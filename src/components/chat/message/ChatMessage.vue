@@ -43,7 +43,6 @@ const handleResize = () => {
 };
 
 const handleStartEdit = () => {
-  if (chat.isGenerating) return;
   currentEditText.value = props.message.text || '';
   currentEditAttachments.value = props.message.attachments ? JSON.parse(JSON.stringify(props.message.attachments)) : [];
   isEditing.value = true;
@@ -77,20 +76,23 @@ const handleSaveAndRegenerateFile = () => {
 
       <div class="text-block">
         <!-- ШАПКА -->
-        <MessageHeader :role="message.role" :generation-time="message.generationTime" />
+        <div class="mobile-top-row">
+          <!-- ШАПКА -->
+          <MessageHeader :role="message.role" :generation-time="message.generationTime" />
 
-        <!-- КНОПКИ ДЕЙСТВИЙ (STICKY) -->
-        <div class="sticky-actions-container">
-          <MessageActions
-              :message-id="message.id"
-              :text="message.text || ''"
-              :html="message.html || ''"
-              :is-editing="isEditing"
-              :is-generating="chat.isGenerating"
-              :is-vertical="isTallEnough"
-              @edit="handleStartEdit"
-              @branch="chat.branchChat(message.id)"
-          />
+          <!-- КНОПКИ ДЕЙСТВИЙ (STICKY) -->
+          <div class="sticky-actions-container">
+            <MessageActions
+                :message-id="message.id"
+                :text="message.text || ''"
+                :html="message.html || ''"
+                :is-editing="isEditing"
+                :is-generating="chat.isGenerating"
+                :is-vertical="isTallEnough"
+                @edit="handleStartEdit"
+                @branch="chat.branchChat(message.id)"
+            />
+          </div>
         </div>
 
         <!-- РЕДАКТОР СООБЩЕНИЯ -->
@@ -180,20 +182,54 @@ const handleSaveAndRegenerateFile = () => {
   .sticky-actions-container { position: absolute; top: 0; right: 0; height: 100%; pointer-events: none; z-index: 5; }
 
   /* Адаптив (Мобилка) */
+  /* Адаптив (Мобилка) */
   @media (max-width: 768px) {
     padding: 8px 0; background: transparent !important; border-bottom: none;
     .message-content { padding: 0 12px; gap: 0; flex-direction: column; }
-    .text-block { padding-right: 0; display: flex; flex-direction: column; max-width: 95%; width: 100%; }
-    .sticky-actions-container { position: relative; height: auto; pointer-events: auto; margin-bottom: 6px; }
+    .text-block { padding-right: 0; display: flex; flex-direction: column; max-width: 100%; width: 100%; }
+
+    .mobile-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      margin-bottom: 6px;
+      gap: 8px;
+    }
+
+    .sticky-actions-container {
+      position: relative;
+      height: auto;
+      pointer-events: auto;
+
+      /* НОВЫЕ ПРАВИЛА: Защита от распирания страницы */
+      flex: 1;
+      min-width: 0;
+      display: flex;
+    }
 
     .bubble-content { padding: 12px 16px; border-radius: 18px; width: fit-content; max-width: 100%; overflow-x: auto; }
+
     &.user {
       .message-content, .text-block { align-items: flex-end; }
-      .bubble-content { background: rgba(var(--accent-rgb), 0.15); border: 1px solid rgba(var(--accent-rgb), 0.3); border-top-right-radius: 4px; }
+      .bubble-content {
+        background: rgba(var(--accent-rgb), 0.15);
+        border: 1px solid rgba(var(--accent-rgb), 0.3);
+        border-top-right-radius: 4px;
+      }
+
+      .mobile-top-row { flex-direction: row-reverse; }
+
+      /* ИЗМЕНЕНИЕ ЗДЕСЬ: Прижимаем кнопки вправо, к вашему аватару */
+      .sticky-actions-container { justify-content: flex-end; }
     }
+
     &.model {
       .message-content, .text-block { align-items: flex-start; }
       .bubble-content { background: #1e1e1e; border: 1px solid #2a2a2a; border-top-left-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+
+      .mobile-top-row { flex-direction: row; }
+      .sticky-actions-container { justify-content: flex-end; } /* Кнопки справа */
     }
   }
 

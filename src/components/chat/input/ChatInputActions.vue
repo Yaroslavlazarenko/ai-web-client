@@ -80,6 +80,7 @@ const config = useConfigStore();
   padding: 0;
   min-height: 40px;
   gap: 12px;
+  width: 100%; /* ВАЖНО: Заставляем строку не выходить за рамки */
 
   @media (max-width: 600px) { gap: 8px; }
 }
@@ -92,6 +93,7 @@ const config = useConfigStore();
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0; /* ВАЖНО: Запрещаем левой части (скрепке) сжиматься */
 
   .base-button.attach-btn {
     background: transparent !important;
@@ -122,12 +124,16 @@ const config = useConfigStore();
   gap: 16px;
   margin-left: auto;
 
+  /* НОВЫЕ ПРАВИЛА: Позволяем правому блоку сжиматься */
+  flex: 1;
+  justify-content: flex-end;
+  min-width: 0;
+
   @media (max-width: 600px) {
-    flex: 1;
     gap: 8px;
-    justify-content: flex-end;
   }
 }
+
 
 /* ЗАМЕНИ ЭТОТ БЛОК */
 .model-select-wrapper {

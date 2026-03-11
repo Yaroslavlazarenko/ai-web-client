@@ -1,14 +1,13 @@
 <!-- src/components/modals/media-viewer/ImageLightbox.vue -->
 <script setup lang="ts">
-import {Attachment} from "@/types/chat";
-import {useEscapeKey} from "@/composables/useEscapeKey";
+import {Attachment} from "../../../types/chat";
+import {useEscapeKey} from "../../../composables/useEscapeKey";
 
 const props = defineProps<{ image: Attachment | null }>();
 const emit = defineEmits(['close']);
 
-useEscapeKey(() => {
-  if (props.image) emit('close');
-});
+// Передаем отслеживание как функцию
+useEscapeKey(() => emit('close'), () => !!props.image);
 </script>
 
 <template>

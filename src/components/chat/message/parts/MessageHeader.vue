@@ -23,11 +23,30 @@ defineProps<{
 .mobile-avatar { display: none; }
 .header-row { margin-bottom: 8px; display: flex; align-items: center; }
 .role-name { font-weight: 700; font-size: 0.85rem; color: #fff; text-transform: capitalize; letter-spacing: 0.5px; }
-.generation-time { font-size: 0.7rem; color: #666; margin-left: 8px; font-weight: 500; font-family: 'Fira Code', monospace; }
-.generation-time::before { content: '·'; margin-right: 8px; color: #555; }
+.generation-time {
+  font-size: 0.7rem;
+  color: #666;
+  margin-left: 4px; /* Уменьшили с 8px до 4px */
+  font-weight: 500;
+  font-family: 'Fira Code', monospace;
+}
+.generation-time::before {
+  content: '·';
+  margin-right: 4px; /* Уменьшили с 8px до 4px */
+  color: #555;
+}
 
 @media (max-width: 768px) {
-  .mobile-avatar { display: flex; width: 22px; height: 22px; position: static; }
-  .header-row { gap: 8px; margin-bottom: 4px; }
+  .mobile-avatar {
+    display: flex;
+    width: 22px;
+    height: 22px;
+    position: static;
+  }
+  .header-row {
+    gap: 8px;
+    margin-bottom: 0;
+    flex-shrink: 0; /* Запрещаем шапке сплющиваться */
+  }
 }
 </style>

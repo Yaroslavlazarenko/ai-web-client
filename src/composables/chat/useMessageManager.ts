@@ -14,21 +14,23 @@ export function useMessageManager(
         if (!sessionStore.currentSession) return;
 
         const newMsgs = [...sessionStore.currentMessages];
-        const msg = newMsgs.find(m => m.id === messageId);
+        const msgIndex = newMsgs.findIndex(m => m.id === messageId);
 
-        if (msg) {
-            msg.text = newText;
+        if (msgIndex !== -1) {
+            // Создаем новый объект сообщения
+            const updatedMsg = { ...newMsgs[msgIndex], text: newText };
 
-            // Если при редактировании передали новый массив вложений, обновляем
             if (newAttachments !== undefined) {
-                msg.attachments = JSON.parse(JSON.stringify(newAttachments));
+                updatedMsg.attachments = JSON.parse(JSON.stringify(newAttachments));
             }
 
-            // При редактировании ответа модели нужно перерендерить HTML
-            if (msg.role === 'model') msg.html = renderMarkdown(newText);
+            if (updatedMsg.role === 'model') {
+                updatedMsg.html = renderMarkdown(newText);
+            }
 
+            newMsgs[msgIndex] = updatedMsg;
             sessionStore.currentMessages = newMsgs;
-            await db.putMessage(msg);
+            await db.putMessage(updatedMsg);
 
             sessionStore.touchSession(sessionStore.currentSession.id);
             updateSessionTokens();
@@ -52,29 +54,48 @@ export function useMessageManager(
 
     async function updateAttachment(messageId: string, attachmentId: string, newContent: string) {
         const newMsgs = [...sessionStore.currentMessages];
-        const msg = newMsgs.find(m => m.id === messageId);
-        const att = msg?.attachments?.find(a => a.id === attachmentId);
+        const msgIndex = newMsgs.findIndex(m => m.id === messageId);
 
-        if (msg && att) {
-            att.content = newContent;
-            sessionStore.currentMessages = newMsgs;
-            await db.putMessage(msg);
+        if (msgIndex !== -1) {
+            const msg = newMsgs[msgIndex];
+            const attachments = msg.attachments || [];
+            const attIndex = attachments.findIndex(a => a.id === attachmentId);
 
-            if (sessionStore.currentSession) {
-                sessionStore.touchSession(sessionStore.currentSession.id);
-                updateSessionTokens();
+            if (attIndex !== -1) {
+                // Копируем вложения и заменяем нужное
+                const updatedAttachments = [...attachments];
+                updatedAttachments[attIndex] = { ...updatedAttachments[attIndex], content: newContent };
+
+                // Создаем новый объект сообщения
+                const updatedMsg = { ...msg, attachments: updatedAttachments };
+
+                newMsgs[msgIndex] = updatedMsg;
+                sessionStore.currentMessages = newMsgs;
+                await db.putMessage(updatedMsg);
+
+                if (sessionStore.currentSession) {
+                    sessionStore.touchSession(sessionStore.currentSession.id);
+                    updateSessionTokens();
+                }
             }
         }
     }
 
     async function deleteAttachment(messageId: string, attachmentId: string) {
         const newMsgs = [...sessionStore.currentMessages];
-        const msg = newMsgs.find(m => m.id === messageId);
+        const msgIndex = newMsgs.findIndex(m => m.id === messageId);
 
-        if (msg?.attachments) {
-            msg.attachments = msg.attachments.filter(a => a.id !== attachmentId);
+        if (msgIndex !== -1 && newMsgs[msgIndex].attachments) {
+            // СОЗДАЕМ НОВЫЙ ОБЪЕКТ сообщения, чтобы сработала реактивность
+            const updatedMsg = {
+                ...newMsgs[msgIndex],
+                attachments: newMsgs[msgIndex].attachments.filter(a => a.id !== attachmentId)
+            };
+
+            newMsgs[msgIndex] = updatedMsg;
             sessionStore.currentMessages = newMsgs;
-            await db.putMessage(msg);
+
+            await db.putMessage(updatedMsg);
 
             if (sessionStore.currentSession) {
                 sessionStore.touchSession(sessionStore.currentSession.id);
