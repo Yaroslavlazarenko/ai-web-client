@@ -70,7 +70,11 @@ onMounted(() => {
   border: 1px solid #333;
   border-radius: 10px;
   transition: all 0.2s ease;
-  display: flex;
+
+  /* ИЗМЕНЕНО: Убрали display: flex, чтобы не ломать resize и вычисление высоты */
+  display: block;
+  position: relative;
+  box-sizing: border-box;
 
   &:focus-within {
     border-color: var(--accent-color);
@@ -80,8 +84,10 @@ onMounted(() => {
 }
 
 .base-textarea {
-  flex: 1;
+  /* ИЗМЕНЕНО: Убрали flex: 1, добавили блочное отображение */
+  display: block;
   width: 100%;
+  box-sizing: border-box;
   background: transparent;
   border: none;
   color: #ddd;
@@ -89,8 +95,12 @@ onMounted(() => {
   font-size: 0.85rem;
   font-family: inherit;
   line-height: 1.5;
-  resize: vertical; /* Разрешаем менять размер по вертикали */
+  resize: vertical;
   outline: none;
+
+  /* ИЗМЕНЕНО: Ставим лимит высоты (максимум 40% от высоты экрана),
+     чтобы поле никогда не перекрывало всё меню на телефоне */
+  max-height: 40vh;
 
   &::-webkit-scrollbar {
     width: 6px;

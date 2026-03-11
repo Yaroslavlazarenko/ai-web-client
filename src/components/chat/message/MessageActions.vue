@@ -122,8 +122,20 @@ const handleDelete = () => {
 
   @media (max-width: 768px) {
     &, &.is-vertical {
-      position: static; opacity: 1 !important; transform: none !important; flex-direction: row !important;
-      justify-content: flex-start; flex-wrap: wrap; gap: 8px; padding: 0;
+      position: static;
+      opacity: 1 !important;
+      transform: none !important;
+      flex-direction: row !important;
+      justify-content: flex-start;
+      align-items: center;
+      gap: 4px;
+      padding: 0;
+
+      /* ЗАЩИТА ОТ ПЕРЕНОСА */
+      flex-wrap: nowrap !important;
+      overflow-x: auto;
+      scrollbar-width: none; /* Прячем скроллбар в Firefox */
+      &::-webkit-scrollbar { display: none; } /* Прячем в Chrome/Safari */
     }
   }
 }
@@ -147,6 +159,23 @@ const handleDelete = () => {
     &.confirm-state { background: #442222 !important; color: #ff6b6b !important; border-color: #ff6b6b !important; animation: shake 0.3s ease-in-out; }
   }
 
-  @media (max-width: 768px) { min-width: 34px !important; height: 34px !important; background: #252525 !important; border-color: #333 !important; }
+  @media (max-width: 768px) {
+    &, &.is-vertical {
+      position: static;
+      opacity: 1 !important;
+      transform: none !important;
+      flex-direction: row !important;
+      align-items: center;
+      gap: 4px;
+      padding: 0;
+
+      /* ЗАПИРАЕМ СКРОЛЛ ВНУТРИ БЛОКА */
+      flex-wrap: nowrap !important;
+      overflow-x: auto;
+      max-width: 100%;
+      scrollbar-width: none;
+      &::-webkit-scrollbar { display: none; }
+    }
+  }
 }
 </style>
