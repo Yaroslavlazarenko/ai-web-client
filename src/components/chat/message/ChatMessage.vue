@@ -43,7 +43,6 @@ const handleResize = () => {
 };
 
 const handleStartEdit = () => {
-  if (chat.isGenerating) return;
   currentEditText.value = props.message.text || '';
   currentEditAttachments.value = props.message.attachments ? JSON.parse(JSON.stringify(props.message.attachments)) : [];
   isEditing.value = true;

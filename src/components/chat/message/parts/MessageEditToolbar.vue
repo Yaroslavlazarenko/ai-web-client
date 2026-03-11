@@ -3,6 +3,10 @@
 import BaseButton from '../../../ui/BaseButton.vue';
 import { Paperclip } from 'lucide-vue-next';
 
+defineProps<{
+  isGenerating?: boolean;
+}>();
+
 const emit = defineEmits(['attach', 'cancel', 'save', 'saveRegenerate']);
 </script>
 
@@ -15,7 +19,15 @@ const emit = defineEmits(['attach', 'cancel', 'save', 'saveRegenerate']);
     <div class="edit-actions">
       <BaseButton variant="ghost" size="sm" @click="emit('cancel')">Cancel</BaseButton>
       <BaseButton variant="secondary" size="sm" @click="emit('save')" title="Alt + Enter">Save</BaseButton>
-      <BaseButton variant="primary" size="sm" @click="emit('saveRegenerate')" title="Ctrl + Enter">Save & Run</BaseButton>
+      <BaseButton
+          variant="primary"
+          size="sm"
+          :disabled="isGenerating"
+          @click="emit('saveRegenerate')"
+          title="Ctrl + Enter"
+      >
+        Save & Run
+      </BaseButton>
     </div>
   </div>
 </template>

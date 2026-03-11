@@ -1,6 +1,7 @@
 <!-- src/components/chat/message/MessageEditForm.vue -->
 <script setup lang="ts">
-import { ref, onMounted, nextTick } from 'vue';
+import { ref, onMounted, nextTick, computed } from 'vue';
+import { useChatStore } from '../../../stores/chat';
 import type { Attachment } from '../../../types/chat';
 
 // --- COMPOSABLES ---
@@ -10,6 +11,8 @@ import { useEscapeKey } from '../../../composables/useEscapeKey';
 // --- КОМПОНЕНТЫ ---
 import ChatAttachmentGrid from '../input/ChatAttachmentGrid.vue';
 import MessageEditToolbar from './parts/MessageEditToolbar.vue';
+import FileEditorModal from '../../modals/FileEditorModal.vue';
+import ImageEditorModal from '../../modals/ImageEditorModal.vue';
 
 const props = defineProps<{
   initialText: string,
@@ -18,14 +21,23 @@ const props = defineProps<{
 
 const emit = defineEmits(['save', 'saveRegenerate', 'cancel', 'view']);
 
+const chat = useChatStore();
 const text = ref(props.initialText);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const isDraggingLocal = ref(false);
 
-const { attachments, addFiles, addTextAsFile, removeAttachment } = useAttachmentManager();
+const { attachments, addFiles, addTextAsFile, removeAttachment, updateAttachmentContent } = useAttachmentManager();
 
-// Глобальный перехват Esc для отмены редактирования
+// --- СОСТОЯНИЕ РЕДАКТОРОВ ФАЙЛОВ ---
+const editingAttachmentId = ref<string | null>(null);
+const editingImageFile = ref<Attachment | null>(null);
+
+const currentEditingDraft = computed(() =>
+    attachments.value.find(a => a.id === editingAttachmentId.value)
+);
+
+// Глобальный перехват Esc для отмены редактирования формы
 useEscapeKey(() => emit('cancel'));
 
 const adjustHeight = () => {
@@ -50,7 +62,9 @@ const onKeydown = (e: KeyboardEvent) => {
       emit('save', text.value, attachments.value);
     } else if (e.ctrlKey || e.metaKey) {
       e.preventDefault(); e.stopPropagation();
-      emit('saveRegenerate', text.value, attachments.value);
+      if (!chat.isGenerating) {
+        emit('saveRegenerate', text.value, attachments.value);
+      }
     }
   }
 };
@@ -126,6 +140,7 @@ const expandAttachment = (id: string) => {
           :attachments="attachments"
           @remove="removeAttachment"
           @view="file => emit('view', file)"
+          @edit="f => f.type === 'image' ? editingImageFile = f : editingAttachmentId = f.id"
           @expand="expandAttachment"
       />
     </div>
@@ -141,10 +156,34 @@ const expandAttachment = (id: string) => {
     ></textarea>
 
     <MessageEditToolbar
+        :is-generating="chat.isGenerating"
         @attach="fileInputRef?.click()"
         @cancel="emit('cancel')"
         @save="emit('save', text, attachments)"
         @save-regenerate="emit('saveRegenerate', text, attachments)"
+    />
+
+    <!-- --- МОДАЛКИ ДЛЯ ЛОКАЛЬНЫХ ФАЙЛОВ ФОРМЫ --- -->
+    <FileEditorModal
+        v-if="currentEditingDraft"
+        :model-value="currentEditingDraft.content"
+        @update:model-value="(val) => updateAttachmentContent(currentEditingDraft!.id, val)"
+        :title="currentEditingDraft.name"
+        :is-open="!!editingAttachmentId"
+        @close="editingAttachmentId = null"
+        @save-regenerate="() => {
+           if (!chat.isGenerating) emit('saveRegenerate', text, attachments);
+        }"
+    />
+
+    <ImageEditorModal
+        :is-open="!!editingImageFile"
+        :file="editingImageFile"
+        @close="editingImageFile = null"
+        @save="(updatedFile) => {
+           updateAttachmentContent(updatedFile.id, updatedFile.content);
+           editingImageFile = null;
+        }"
     />
   </div>
 </template>
