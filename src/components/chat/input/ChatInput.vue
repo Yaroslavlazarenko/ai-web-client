@@ -74,6 +74,17 @@ const handleFileUpload = async (e: Event) => {
   if (fileInputRef.value) fileInputRef.value.value = '';
 };
 
+const expandAttachment = async (id: string) => {
+  const idx = attachments.value.findIndex(a => a.id === id);
+  if (idx !== -1) {
+    text.value += (text.value ? '\n\n' : '') + attachments.value[idx].content;
+    removeAttachment(id);
+    await nextTick();
+    adjustHeight();
+    textareaRef.value?.focus();
+  }
+};
+
 const handleSend = () => {
   if (!canSend.value || chat.isGenerating) return;
 
@@ -149,14 +160,7 @@ onUnmounted(() => {
         @remove="removeAttachment"
         @edit="f => f.type === 'image' ? editingImageFile = f : editingAttachmentId = f.id"
         @view="f => f.type === 'image' ? fullScreenImage = f : viewingFile = f"
-        @expand="id => {
-          const idx = attachments.findIndex(a => a.id === id);
-          if (idx !== -1) {
-            text += (text ? '\n\n' : '') + attachments[idx].content;
-            removeAttachment(id);
-            textareaRef?.focus();
-          }
-        }"
+        @expand="expandAttachment"
     />
 
     <!-- Input Area Wrapper -->

@@ -107,11 +107,12 @@ const handleLocalPaste = (e: ClipboardEvent) => {
   }
 };
 
-const expandAttachment = (id: string) => {
+const expandAttachment = async (id: string) => {
   const idx = attachments.value.findIndex(a => a.id === id);
   if (idx !== -1) {
     text.value += (text.value ? '\n\n' : '') + attachments.value[idx].content;
     removeAttachment(id);
+    await nextTick();
     adjustHeight();
     textareaRef.value?.focus();
   }
