@@ -128,7 +128,13 @@ const imageSrc = computed(() => {
     <!-- Информация -->
     <div class="file-info">
       <span class="file-name" :title="file.name">{{ file.name }}</span>
-      <span class="file-meta">{{ fileLabel }} • {{ formattedSize }}</span>
+
+      <!-- ИЗМЕНЕНО: Разбиваем мету на 3 части -->
+      <div class="file-meta" :title="fileLabel + ' • ' + formattedSize">
+        <span class="meta-type">{{ fileLabel }}</span>
+        <span class="meta-dot">•</span>
+        <span class="meta-size">{{ formattedSize }}</span>
+      </div>
     </div>
 
     <!-- Кнопки действий (используем BaseButton!) -->
@@ -245,6 +251,7 @@ const imageSrc = computed(() => {
 .file-info {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   min-width: 0;
   flex: 1;
 
@@ -255,12 +262,31 @@ const imageSrc = computed(() => {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    line-height: 1.2;
   }
 
   .file-meta {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     font-size: 0.7rem;
     color: #777;
     margin-top: 2px;
+    width: 100%;
+
+    .meta-type {
+      /* Разрешаем типу файла сжиматься и обрезаться троеточием */
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex-shrink: 1;
+    }
+
+    .meta-dot, .meta-size {
+      /* Запрещаем точке и размеру сжиматься — они всегда будут видны полностью */
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
   }
 }
 

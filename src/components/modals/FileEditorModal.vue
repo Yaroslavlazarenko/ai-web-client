@@ -67,7 +67,7 @@ const handleCopy = async () => {
 </script>
 
 <template>
-  <BaseModal :is-open="isOpen" max-width="1000px" @close="$emit('close')">
+  <BaseModal :is-open="isOpen" :max-width="isTableMode ? '95vw' : '1000px'" @close="$emit('close')">
 
     <!-- ШАПКА -->
     <template #header>
@@ -114,7 +114,10 @@ const handleCopy = async () => {
 <!-- ГЛОБАЛЬНЫЕ СТИЛИ ДЛЯ МОДАЛКИ FULL-BLEED -->
 <style lang="scss">
 body.file-editor-active {
-  .modal-content { height: 85vh !important; max-height: 85vh !important; display: flex !important; flex-direction: column !important; border-radius: 16px !important; box-shadow: 0 30px 60px rgba(0, 0, 0, 0.5) !important; padding: 0 !important; background: #1e1e1e !important; overflow: hidden; }
+  .modal-content {
+    height: 90vh !important;
+    max-height: 90vh !important;
+    display: flex !important; flex-direction: column !important; border-radius: 16px !important; box-shadow: 0 30px 60px rgba(0, 0, 0, 0.5) !important; padding: 0 !important; background: #1e1e1e !important; overflow: hidden; }
   .modal-header { padding: 16px 20px !important; background: #252525 !important; border-bottom: 1px solid #333 !important; flex-shrink: 0 !important; }
   .modal-body { flex: 1 1 auto !important; display: flex !important; flex-direction: column !important; background: #171717 !important; padding: 0 !important; min-height: 0 !important; }
 }

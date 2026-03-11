@@ -59,7 +59,7 @@ onUnmounted(() => {
   <!-- Модалка для файлов (Текст, PDF, Таблицы) -->
   <BaseModal
       :is-open="!!viewingFile"
-      max-width="1000px"
+      :max-width="isTableFile ? '95vw' : '1000px'"
       @close="emit('closeFile')"
   >
     <template #header>
@@ -120,7 +120,17 @@ body.media-viewer-active {
 }
 
 body.media-viewer-flush {
-  .modal-body { padding: 0 !important; display: flex !important; flex-direction: column !important; overflow: hidden !important; }
+  .modal-content {
+    /* Добавили жесткую высоту для таблиц */
+    height: 95vh !important;
+    max-height: 95vh !important;
+  }
+  .modal-body {
+    padding: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important; /* Убрали скролл у самой модалки, отдаем его таблице */
+  }
 }
 </style>
 
