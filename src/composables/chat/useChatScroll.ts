@@ -8,18 +8,31 @@ export function useChatScroll(
     updateActiveMessageIndex: () => void,
     isTeleporting: Ref<boolean>
 ) {
-    const scrollMode = ref<'free' | 'bottom'>('free');
+    const scrollMode = ref<'free' | 'bottom'>('bottom');
 
-    // Блокировка: плавная поездка к началу сообщения
     let isSnappingToTop = false;
-
-    // Активное удержание: привязывает экран к началу генерируемого ответа
     let isParkedAtMessageTop = false;
 
-    // === ИММУНИТЕТ ===
     let isEscaping = false;
     let escapeTimer: ReturnType<typeof setTimeout> | null = null;
     let lastTouchY = 0;
+
+    // === ТАЙМЕР БЕЗДЕЙСТВИЯ ДЛЯ КНОПКИ СКРОЛЛА ===
+    const showScrollDownBtnInternal = ref(false);
+    const isUserIdle = ref(false);
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const resetIdleTimer = () => {
+        isUserIdle.value = false;
+        if (idleTimer) clearTimeout(idleTimer);
+        // Через 2.5 секунды бездействия скрываем кнопку
+        idleTimer = setTimeout(() => {
+            isUserIdle.value = true;
+        }, 2500);
+    };
+
+    // Итоговое состояние: кнопка активна И пользователь не AFK
+    const showScrollDownBtn = computed(() => showScrollDownBtnInternal.value && !isUserIdle.value);
 
     const triggerEscape = () => {
         scrollMode.value = 'free';
@@ -30,12 +43,9 @@ export function useChatScroll(
 
     const isAutoScrolling = computed(() => scrollMode.value === 'bottom');
     const isPinningAvatar = ref(false);
-    const showScrollDownBtn = ref(false);
-
     const isUserReadingHistory = ref(false);
-    const hasUnread = ref(false);
-    const unreadMessageIndex = ref<number | null>(null);
 
+    const firstUnreadIndices = ref<Record<string, number>>({});
     const isRestoring = ref(false);
     let scrollSaveTimer: ReturnType<typeof setTimeout> | null = null;
     let ignoreScrollTimer: ReturnType<typeof setTimeout> | null = null;
@@ -95,7 +105,6 @@ export function useChatScroll(
         }, 20);
     };
 
-    // === ДВИГАТЕЛЬ ГЕНЕРАЦИИ ===
     const loopDuringGeneration = () => {
         if (chatStore.isGenerating && containerRef.value) {
             if (scrollMode.value === 'bottom' && !isTeleporting.value && !isEscaping && !isSnappingToTop) {
@@ -119,21 +128,36 @@ export function useChatScroll(
             window.requestAnimationFrame(() => {
                 scrollTicking = false;
 
-                if (!containerRef.value || chatStore.messages.length === 0) return;
+                if (!containerRef.value) return;
+
+                if (chatStore.messages.length === 0) {
+                    showScrollDownBtnInternal.value = false;
+                    isUserReadingHistory.value = false;
+                    return;
+                }
+
                 if (isTeleporting.value || isRestoring.value) return;
 
                 updateActiveMessageIndex();
 
                 const { scrollTop, scrollHeight, clientHeight } = containerRef.value;
-                const distanceToBottom = scrollHeight - scrollTop - clientHeight;
-                const gravityZone = Math.max(80, clientHeight * 0.1);
 
-                isUserReadingHistory.value = distanceToBottom > gravityZone;
-                showScrollDownBtn.value = isUserReadingHistory.value || (chatStore.isGenerating && scrollMode.value === 'free' && distanceToBottom > 80);
+                if (scrollHeight <= clientHeight + 10) {
+                    isUserReadingHistory.value = false;
+                } else {
+                    const distanceToBottom = scrollHeight - scrollTop - clientHeight;
+                    const gravityZone = Math.max(80, clientHeight * 0.1);
+                    isUserReadingHistory.value = distanceToBottom > gravityZone;
+                }
+
+                const hasUnread = chatStore.currentSession?.unreadCount > 0;
+                showScrollDownBtnInternal.value = isUserReadingHistory.value || hasUnread || (chatStore.isGenerating && scrollMode.value === 'free' && isUserReadingHistory.value);
 
                 if (!isUserReadingHistory.value) {
-                    hasUnread.value = false;
-                    unreadMessageIndex.value = null;
+                    if (chatStore.currentSessionId && hasUnread) {
+                        chatStore.clearUnreadCount(chatStore.currentSessionId);
+                        delete firstUnreadIndices.value[chatStore.currentSessionId];
+                    }
 
                     if (chatStore.isGenerating && !isEscaping && !isSnappingToTop && !isParkedAtMessageTop) {
                         scrollMode.value = 'bottom';
@@ -151,28 +175,16 @@ export function useChatScroll(
 
     const handleInteraction = (e: Event) => {
         if (!e.isTrusted) return;
+        if (isParkedAtMessageTop) isParkedAtMessageTop = false;
 
-        if (isParkedAtMessageTop) {
-            isParkedAtMessageTop = false;
-        }
-
-        if (e.type === 'mousedown') {
-            triggerEscape();
-        }
-        else if (e.type === 'touchstart') {
-            lastTouchY = (e as TouchEvent).touches[0].clientY;
-        }
+        if (e.type === 'mousedown') triggerEscape();
+        else if (e.type === 'touchstart') lastTouchY = (e as TouchEvent).touches[0].clientY;
         else if (e.type === 'touchmove') {
             const currentY = (e as TouchEvent).touches[0].clientY;
-            const deltaY = lastTouchY - currentY;
+            if (lastTouchY - currentY < 0) triggerEscape();
             lastTouchY = currentY;
-
-            if (deltaY < 0) triggerEscape();
         }
-        else if (e.type === 'wheel') {
-            const wheelEv = e as WheelEvent;
-            if (wheelEv.deltaY < 0) triggerEscape();
-        }
+        else if (e.type === 'wheel' && (e as WheelEvent).deltaY < 0) triggerEscape();
     };
 
     const handleUserInteraction = () => {};
@@ -181,6 +193,14 @@ export function useChatScroll(
         if (!containerRef.value || chatStore.messages.length === 0) return;
         lockScrollSaving();
 
+        const currentId = chatStore.currentSessionId;
+        const unreadCount = currentId ? (chatStore.currentSession?.unreadCount || 0) : 0;
+
+        let targetIndex = currentId ? firstUnreadIndices.value[currentId] : undefined;
+        if (targetIndex === undefined && unreadCount > 0) {
+            targetIndex = Math.max(0, chatStore.messages.length - unreadCount);
+        }
+
         if (chatStore.isGenerating) {
             scrollMode.value = 'bottom';
             isEscaping = false;
@@ -188,33 +208,49 @@ export function useChatScroll(
             isParkedAtMessageTop = false;
             if (escapeTimer) clearTimeout(escapeTimer);
             teleportToBottom();
-        } else if (hasUnread.value && unreadMessageIndex.value !== null) {
+        } else if (unreadCount > 0 && targetIndex !== undefined) {
             scrollMode.value = 'free';
-            teleportToIndex(unreadMessageIndex.value, 'start');
+            teleportToIndex(targetIndex, 'start');
+            if (currentId) {
+                chatStore.clearUnreadCount(currentId);
+                delete firstUnreadIndices.value[currentId];
+            }
         } else {
             scrollMode.value = 'free';
             await nextTick();
             teleportToBottom();
         }
 
-        showScrollDownBtn.value = false;
-        hasUnread.value = false;
-        unreadMessageIndex.value = null;
+        showScrollDownBtnInternal.value = false;
     };
 
     const lastRenderedSessionId = ref<string | null>(null);
     const lastMessageId = ref<string | null>(null);
     const lastMessageCount = ref(0);
 
-    watch(() => chatStore.currentSessionId, (newId, oldId) => {
+    watch(() => chatStore.currentSessionId, async (newId, oldId) => {
         if (oldId && oldId !== newId && !isRestoring.value && !isTeleporting.value) {
             saveCurrentScroll(oldId);
         }
+
+        isUserReadingHistory.value = false;
+        scrollMode.value = 'bottom';
+        isSnappingToTop = false;
+        isParkedAtMessageTop = false;
+        showScrollDownBtnInternal.value = false;
+
+        await nextTick();
+        setTimeout(() => handleScroll(), 50);
     });
 
     watch(() => chatStore.messages, async (newMsgs) => {
         const currentId = chatStore.currentSessionId;
-        if (!currentId || newMsgs.length === 0) return;
+
+        if (!currentId || newMsgs.length === 0) {
+            showScrollDownBtnInternal.value = false;
+            isUserReadingHistory.value = false;
+            return;
+        }
 
         const currentCount = newMsgs.length;
         const lastMsg = newMsgs[newMsgs.length - 1];
@@ -246,8 +282,14 @@ export function useChatScroll(
                     await nextTick();
                     if (!chatStore.isGenerating) teleportToBottom();
                 } else {
-                    if (!hasUnread.value) unreadMessageIndex.value = currentCount - 1;
-                    hasUnread.value = true;
+                    if (currentId) {
+                        if (!chatStore.currentSession?.unreadCount) {
+                            firstUnreadIndices.value[currentId] = currentCount - 1;
+                        }
+                        chatStore.incrementUnreadCount(currentId);
+                        showScrollDownBtnInternal.value = true;
+                        resetIdleTimer(); // Будим кнопку при новом сообщении!
+                    }
                 }
             }
         }
@@ -256,34 +298,27 @@ export function useChatScroll(
         }
     }, { flush: 'post', immediate: true });
 
-    // === СТАРТ И СТОП ГЕНЕРАЦИИ ===
     watch(() => chatStore.isGenerating, (isGen, oldIsGen) => {
         if (isGen) {
             scrollMode.value = 'free';
             isSnappingToTop = true;
             isParkedAtMessageTop = true;
             isEscaping = false;
-
             let attempts = 0;
 
-            // Умный поллинг: ждем, пока DOM устаканится (особенно при Retry)
             const findAndPark = () => {
                 if (!chatStore.isGenerating || isEscaping) {
                     isSnappingToTop = false;
                     isParkedAtMessageTop = false;
                     return;
                 }
-
                 const activeEl = document.querySelector('.active-generation-item') as HTMLElement;
                 const container = containerRef.value;
 
                 if (activeEl && container) {
-                    // Вычисляем дистанцию до дна ПОСЛЕ перерисовки DOM
                     const { scrollTop, scrollHeight, clientHeight } = container;
                     const distanceToBottom = scrollHeight - scrollTop - clientHeight;
 
-                    // Если юзер находится далеко вверху (читает историю), отменяем парковку.
-                    // При Retry distanceToBottom будет ~0, поэтому парковка сработает успешно!
                     if (distanceToBottom > Math.max(200, clientHeight * 0.5)) {
                         isSnappingToTop = false;
                         isParkedAtMessageTop = false;
@@ -292,30 +327,20 @@ export function useChatScroll(
                         return;
                     }
 
-                    // Едем к сообщению
                     const targetY = Math.max(0, activeEl.offsetTop - 100);
                     container.scrollTo({ top: targetY, behavior: 'smooth' });
-
                     setTimeout(() => { isSnappingToTop = false; }, 800);
 
                     if (timerFrame) cancelAnimationFrame(timerFrame);
                     timerFrame = requestAnimationFrame(loopDuringGeneration);
-
                 } else {
                     attempts++;
-                    if (attempts < 15) { // Ищем элемент в течение ~250мс
-                        requestAnimationFrame(findAndPark);
-                    } else {
-                        isSnappingToTop = false;
-                        isParkedAtMessageTop = false;
-                    }
+                    if (attempts < 15) requestAnimationFrame(findAndPark);
+                    else { isSnappingToTop = false; isParkedAtMessageTop = false; }
                 }
             };
-
             requestAnimationFrame(findAndPark);
-
         } else if (oldIsGen) {
-            // === ПОЛЬЗОВАТЕЛЬ НАЖАЛ STOP ИЛИ ГЕНЕРАЦИЯ ЗАВЕРШИЛАСЬ ===
             if (timerFrame) cancelAnimationFrame(timerFrame);
 
             const wasParked = isParkedAtMessageTop;
@@ -331,40 +356,26 @@ export function useChatScroll(
 
                 nextTick(() => {
                     const lastIdx = chatStore.messages.length - 1;
-
-                    if (wasBottom) {
-                        teleportToBottom();
-                    } else if (wasParked && lastIdx >= 0) {
+                    if (wasBottom) teleportToBottom();
+                    else if (wasParked && lastIdx >= 0) {
                         let attempts = 0;
                         const fixScroll = () => {
                             attempts++;
                             virtualizer.value.scrollToIndex(lastIdx, { align: 'start' });
-
                             const el = containerRef.value?.querySelector(`[data-index="${lastIdx}"]`) as HTMLElement;
-                            if (el && containerRef.value) {
-                                containerRef.value.scrollTop = Math.max(0, el.offsetTop - 100);
-                            }
-
-                            if (attempts < 4) {
-                                requestAnimationFrame(fixScroll);
-                            } else {
-                                setTimeout(() => { isTeleporting.value = false; }, 50);
-                            }
+                            if (el && containerRef.value) containerRef.value.scrollTop = Math.max(0, el.offsetTop - 100);
+                            if (attempts < 4) requestAnimationFrame(fixScroll);
+                            else setTimeout(() => { isTeleporting.value = false; }, 50);
                         };
                         requestAnimationFrame(fixScroll);
-
                     } else {
                         let attempts = 0;
                         const fixOffset = () => {
                             attempts++;
                             virtualizer.value.scrollToOffset(oldScrollTop);
                             if (containerRef.value) containerRef.value.scrollTop = oldScrollTop;
-
-                            if (attempts < 4) {
-                                requestAnimationFrame(fixOffset);
-                            } else {
-                                setTimeout(() => { isTeleporting.value = false; }, 50);
-                            }
+                            if (attempts < 4) requestAnimationFrame(fixOffset);
+                            else setTimeout(() => { isTeleporting.value = false; }, 50);
                         };
                         requestAnimationFrame(fixOffset);
                     }
@@ -381,6 +392,13 @@ export function useChatScroll(
             el.addEventListener('touchmove', handleInteraction, { passive: true });
             el.addEventListener('mousedown', handleInteraction, { passive: true });
         }
+
+        // Слушатели активности для таймера простоя кнопки (глобальные, чтобы ловить движение везде)
+        window.addEventListener('mousemove', resetIdleTimer, { passive: true });
+        window.addEventListener('touchstart', resetIdleTimer, { passive: true });
+        window.addEventListener('keydown', resetIdleTimer, { passive: true });
+        window.addEventListener('wheel', resetIdleTimer, { passive: true });
+        resetIdleTimer();
     });
 
     onBeforeUnmount(() => {
@@ -388,6 +406,7 @@ export function useChatScroll(
         if (scrollSaveTimer) clearTimeout(scrollSaveTimer);
         if (ignoreScrollTimer) clearTimeout(ignoreScrollTimer);
         if (escapeTimer) clearTimeout(escapeTimer);
+        if (idleTimer) clearTimeout(idleTimer);
 
         if (containerRef.value) {
             const el = containerRef.value;
@@ -396,6 +415,11 @@ export function useChatScroll(
             el.removeEventListener('touchmove', handleInteraction);
             el.removeEventListener('mousedown', handleInteraction);
         }
+
+        window.removeEventListener('mousemove', resetIdleTimer);
+        window.removeEventListener('touchstart', resetIdleTimer);
+        window.removeEventListener('keydown', resetIdleTimer);
+        window.removeEventListener('wheel', resetIdleTimer);
 
         if (chatStore.currentSessionId && !isRestoring.value && !isTeleporting.value) {
             saveCurrentScroll(chatStore.currentSessionId);
@@ -406,7 +430,6 @@ export function useChatScroll(
         isAutoScrolling,
         isPinningAvatar,
         showScrollDownBtn,
-        hasUnread,
         handleScroll,
         handleUserInteraction,
         scrollToBottom,

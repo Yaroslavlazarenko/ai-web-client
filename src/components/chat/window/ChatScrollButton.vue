@@ -3,11 +3,11 @@
 import { ref, onMounted, onUnmounted } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import BaseButton from '../../ui/BaseButton.vue';
-import { ArrowDown } from 'lucide-vue-next'; // Заменили Chevron на более четкую стрелку
+import { ArrowDown } from 'lucide-vue-next';
 
 const props = defineProps<{
   show: boolean;
-  hasUnread: boolean;
+  unreadCount: number; // <--- ИЗМЕНЕНО НА ЧИСЛО
   isHiddenByPanels: boolean;
 }>();
 
@@ -46,7 +46,7 @@ onUnmounted(() => {
         ref="buttonRef"
         variant="secondary"
         class="scroll-down-btn"
-        :class="{ 'has-unread': hasUnread, 'hidden-by-panels': isHiddenByPanels }"
+        :class="{ 'has-unread': unreadCount > 0, 'hidden-by-panels': isHiddenByPanels }"
         :style="{ right: dynamicRightPosition }"
         @click="emit('click')"
         title="Scroll to bottom"
@@ -55,9 +55,10 @@ onUnmounted(() => {
         <ArrowDown :size="20" stroke-width="2.5" />
       </div>
 
-      <!-- Красивая точка с пульсацией -->
-      <span v-if="hasUnread" class="unread-dot">
+      <!-- Отображение количества непрочитанных -->
+      <span v-if="unreadCount > 0" class="unread-dot">
         <span class="pulse-ring"></span>
+        <span class="unread-num">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
       </span>
     </BaseButton>
   </Transition>
@@ -65,18 +66,10 @@ onUnmounted(() => {
 
 <style scoped lang="scss">
 /* --- Анимация появления (Пружина) --- */
-.pop-up-enter-active {
-  transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); /* Эффект пружинки */
-}
-.pop-up-leave-active {
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-}
-.pop-up-enter-from, .pop-up-leave-to {
-  opacity: 0;
-  transform: translateY(20px) scale(0.8);
-}
+.pop-up-enter-active { transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.pop-up-leave-active { transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); }
+.pop-up-enter-from, .pop-up-leave-to { opacity: 0; transform: translateY(20px) scale(0.8); }
 
-/* --- Основная кнопка --- */
 .scroll-down-btn {
   position: absolute;
   bottom: 24px;
@@ -85,90 +78,69 @@ onUnmounted(() => {
   padding: 0 !important;
   border-radius: 50% !important;
   z-index: 30;
-
-  /* Glassmorphism */
   background: rgba(30, 30, 30, 0.75) !important;
   backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   color: #aaa !important;
-
-  /* Красивые мягкие тени */
-  box-shadow:
-      0 4px 15px rgba(0, 0, 0, 0.3),
-      0 8px 30px rgba(0, 0, 0, 0.2);
-
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3), 0 8px 30px rgba(0, 0, 0, 0.2);
   transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
 
-  /* Обертка для иконки (чтобы анимировать при ховере) */
-  .icon-wrapper {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: transform 0.2s ease;
-  }
+  .icon-wrapper { display: flex; align-items: center; justify-content: center; transition: transform 0.2s ease; }
 
-  /* Ховер эффект */
   &:hover {
     background: rgba(45, 45, 45, 0.9) !important;
     color: #fff !important;
     border-color: rgba(255, 255, 255, 0.2) !important;
-    transform: translateY(-2px) scale(1.05); /* Чуть приподнимается и увеличивается */
-    box-shadow:
-        0 8px 20px rgba(0, 0, 0, 0.4),
-        0 12px 40px rgba(0, 0, 0, 0.3);
-
-    .icon-wrapper {
-      transform: translateY(2px); /* Иконка проваливается вниз, приглашая нажать */
-    }
+    transform: translateY(-2px) scale(1.05);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4), 0 12px 40px rgba(0, 0, 0, 0.3);
+    .icon-wrapper { transform: translateY(2px); }
   }
 
-  /* Состояние с непрочитанными (Свечение) */
   &.has-unread {
     color: var(--accent-color) !important;
     border-color: rgba(var(--accent-rgb), 0.4) !important;
-    box-shadow:
-        0 4px 15px rgba(0, 0, 0, 0.3),
-        0 0 20px rgba(var(--accent-rgb), 0.2); /* Цветное свечение */
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3), 0 0 20px rgba(var(--accent-rgb), 0.2);
   }
 
-  /* Скрытие на мобилках при открытых панелях */
   @media (max-width: 768px) {
-    &.hidden-by-panels {
-      opacity: 0 !important;
-      pointer-events: none !important;
-      transform: translateY(20px) scale(0.8) !important;
-    }
+    &.hidden-by-panels { opacity: 0 !important; pointer-events: none !important; transform: translateY(20px) scale(0.8) !important; }
   }
 }
 
-/* --- Индикатор непрочитанных --- */
+/* --- СТИЛИЗОВАННЫЙ ЗНАЧОК НЕПРОЧИТАННЫХ С ЦИФРОЙ --- */
 .unread-dot {
   position: absolute;
-  top: -2px;
-  right: -2px;
-  width: 14px;
-  height: 14px;
+  top: -4px;
+  right: -4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
   background-color: var(--accent-color);
-  border-radius: 50%;
-  border: 2px solid #222; /* Ободок в цвет фона, чтобы выглядело как вырез */
+  border-radius: 10px;
+  border: 2px solid #222;
   box-shadow: 0 0 10px var(--accent-color);
   z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 
-  /* Внешнее кольцо, которое расходится волнами */
+  .unread-num {
+    color: #fff;
+    font-size: 0.65rem;
+    font-weight: 800;
+    font-family: system-ui, sans-serif;
+  }
+
   .pulse-ring {
     position: absolute;
     inset: -2px;
-    border-radius: 50%;
+    border-radius: 10px;
     border: 2px solid var(--accent-color);
     animation: ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
   }
 }
 
 @keyframes ping {
-  75%, 100% {
-    transform: scale(2);
-    opacity: 0;
-  }
+  75%, 100% { transform: scale(1.6); opacity: 0; }
 }
 </style>

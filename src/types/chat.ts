@@ -29,7 +29,7 @@ export interface Message {
     attachments?: Attachment[];
     branchedTo?: string[];
     generationTime?: number;
-    sources?: Source[]; // <--- ДОБАВЛЕНО
+    sources?: Source[];
 }
 
 export interface ChatSession {
@@ -38,8 +38,8 @@ export interface ChatSession {
     model: string;
     systemInstruction?: string;
     useGoogleSearch?: boolean;
-    thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high'; // <--- ДОБАВЛЕНО
-    thinkingBudget?: number; // <--- ДОБАВЛЕНО
+    thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high';
+    thinkingBudget?: number;
     createdAt: number;
     lastMessageAt: number;
     lastScrollTop?: number;
@@ -48,17 +48,16 @@ export interface ChatSession {
         sessionId: string;
         messageId: string;
     };
-    driveFileId?: string; // ID файла в Google Drive
-    isCloudSynced?: boolean; // Флаг, что сессия синхронизирована
+    driveFileId?: string;
+    isCloudSynced?: boolean;
     driveOwnerEmail?: string;
     draftText?: string;
     draftAttachments?: Attachment[];
     messageCount?: number;
     sizeBytes?: number;
     cloudSync?: boolean;
+    unreadCount?: number; // <--- ДОБАВЛЕНО
 }
-
-
 
 export interface GeminiModel {
     name: string;

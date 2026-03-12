@@ -550,10 +550,29 @@ export const useSessionStore = defineStore('sessions', () => {
         else localStorage.removeItem(LS_CURRENT_ID_KEY);
     });
 
+    function clearUnreadCount(sessionId: string) {
+        const session = sessions.value.find(s => s.id === sessionId);
+        if (session && session.unreadCount) {
+            session.unreadCount = 0;
+            sessions.value = [...sessions.value]; // Обновляем реактивность
+            triggerSave(sessionId);
+        }
+    }
+
+    function incrementUnreadCount(sessionId: string, count: number = 1) {
+        const session = sessions.value.find(s => s.id === sessionId);
+        if (session) {
+            session.unreadCount = (session.unreadCount || 0) + count;
+            sessions.value = [...sessions.value]; // Обновляем реактивность
+            triggerSave(sessionId);
+        }
+    }
+
     return {
         sessions, currentSessionId, currentSession, currentMessages, isLoaded,
         initDB, createSession, switchSession, deleteSession, touchSession, toggleCloudSync,
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,
-        updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId
+        updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
+        clearUnreadCount, incrementUnreadCount
     };
 });
