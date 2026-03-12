@@ -132,6 +132,8 @@ export function useChatGenerator(
         // Добавляем пустой пузырь в чат
         if (sessionStore.currentSessionId === targetSessionId) {
             sessionStore.currentMessages =[...sessionStore.currentMessages, newMsg as Message];
+        } else {
+            sessionStore.incrementUnreadCount(targetSessionId);
         }
 
         // --- НОВОЕ: СОХРАНЯЕМ ПУСТОЙ БЛОК ОТВЕТА СРАЗУ В БД ---

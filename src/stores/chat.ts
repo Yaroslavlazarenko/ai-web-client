@@ -138,6 +138,8 @@ export const useChatStore = defineStore('chat', () => {
         clearChat: messageManager.clearChat,
         branchChat: messageManager.branchChat,
         clearDriveFileId: sessionStore.clearDriveFileId,
+        clearUnreadCount: sessionStore.clearUnreadCount,
+        incrementUnreadCount: sessionStore.incrementUnreadCount,
 
         // Generator
         isGenerating: chatGenerator.isGenerating,

@@ -57,12 +57,10 @@ const {
   isAutoScrolling,
   isPinningAvatar,
   showScrollDownBtn,
-  hasUnread,
   handleScroll,
   handleUserInteraction,
   scrollToBottom
 } = useChatScroll(containerRef, virtualizer, chat, updateActiveMessageIndex, isTeleporting);
-
 </script>
 
 <template>
@@ -153,7 +151,7 @@ const {
 
     <ChatScrollButton
         :show="showScrollDownBtn"
-        :has-unread="hasUnread"
+        :unread-count="chat.currentSession?.unreadCount || 0"
         :is-hidden-by-panels="ui.isLeftSidebarOpen || ui.isRightSidebarOpen"
         @click="scrollToBottom"
     />
