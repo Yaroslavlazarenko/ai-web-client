@@ -2,7 +2,7 @@ import { ref, computed, reactive, watch, nextTick } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
-import { generateResponseStream } from '../../api/gemini';
+import { generateResponseStream, countTokens } from '../../api/gemini'; // <--- Добавили countToken
 import { renderMarkdown } from '../../utils/markdown';
 import * as db from '../../utils/db';
 import type { Message, Attachment } from '../../types/chat';
@@ -25,10 +25,11 @@ interface GenerationState {
 
 export function useChatGenerator(
     callbacks: {
-        // Передаем 3 параметра: для UI, для денег (инпут), для денег (аутпут)
-        onTokensUpdate: (sessionId: string, historyTokens: number, billedInput: number, billedOutput: number) => void;
+        onTokensUpdate: (sessionId: string, historyTokens: number, billedInput: number, billedOutput: number, newUserTokens: number) => void;
         onPromptReset: () => void;
         onTokensRefresh: () => void;
+        // --- НОВАЯ СИНХРОННАЯ ФУНКЦИЯ ОЦЕНКИ ---
+        estimateMessageTokens: (text: string, attachments?: Attachment[]) => number;
     }
 ) {
     const auth = useAuthStore();
@@ -94,9 +95,12 @@ export function useChatGenerator(
         }
     }
 
-    async function _executeAI(targetSessionId: string) {
+    // Сигнатура должна быть такой:
+    async function _executeAI(targetSessionId: string, newUserTokens: number = 0) {
         const session = sessionStore.sessions.find(s => s.id === targetSessionId);
         if (!session) return;
+
+        // --- УДАЛИТЕ БЛОК с newUserTokensPromise и newlyAddedMessage ОТСЮДА ---
 
         const currentRunId = crypto.randomUUID();
         const startTime = Date.now();
@@ -295,22 +299,17 @@ export function useChatGenerator(
             } else {
                 newMsg.generationTime = Date.now() - startTime;
 
-                // 1. Сохраняем финальную версию в базу
                 await db.putMessage(newMsg);
                 sessionStore.touchSession(targetSessionId);
 
                 if (!isAborted && !hasError) {
                     if (finalUsage) {
-                        // 1. ТОКЕНЫ ДЛЯ ИНТЕРФЕЙСА (Только чистая история, которая пойдет в следующий запрос)
                         const historyTokens = finalUsage.historyPrompt + finalUsage.historyResponse;
-
-                        // 2. ТОКЕНЫ ДЛЯ БИЛЛИНГА (Инпут) = Промпт + Данные из интернета (Tools)
                         const billedInput = finalUsage.historyPrompt + finalUsage.toolTokens;
-
-                        // 3. ТОКЕНЫ ДЛЯ БИЛЛИНГА (Аутпут) = Чистый ответ + Размышления (Thoughts)
                         const billedOutput = finalUsage.historyResponse + finalUsage.thoughtTokens;
 
-                        callbacks.onTokensUpdate(targetSessionId, historyTokens, billedInput, billedOutput);
+                        // Просто прокидываем newUserTokens, которые пришли аргументом в функцию _executeAI
+                        callbacks.onTokensUpdate(targetSessionId, historyTokens, billedInput, billedOutput, newUserTokens);
                     } else {
                         if (sessionStore.currentSessionId === targetSessionId) {
                             callbacks.onTokensRefresh();
@@ -358,6 +357,8 @@ export function useChatGenerator(
 
         const cleanAttachments = attachments ? JSON.parse(JSON.stringify(attachments)) : undefined;
 
+        const newUserInputTokens = callbacks.estimateMessageTokens(text, cleanAttachments);
+
         const newMsg: Message = {
             id: crypto.randomUUID(),
             sessionId: session.id,
@@ -375,7 +376,8 @@ export function useChatGenerator(
 
         callbacks.onPromptReset();
 
-        _executeAI(session.id);
+        // --- ИЗМЕНЕНО: Передаем посчитанное число напрямую ---
+        _executeAI(session.id, newUserInputTokens);
     }
 
     async function retry(messageId: string) {
