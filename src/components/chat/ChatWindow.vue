@@ -4,6 +4,9 @@ import { useChatStore } from '../../stores/chat';
 import { useUIStore } from '../../stores/ui';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 
+import { watch } from 'vue'; // <-- Добавьте watch
+import SearchPreviewOverlay from './window/SearchPreviewOverlay.vue';
+
 import { useTimeline } from '../../composables/chat/useTimeline';
 import { useChatScroll } from '../../composables/chat/useChatScroll';
 
@@ -42,6 +45,24 @@ const measureElement = (el: Element | unknown | null) => {
   virtualizer.value.measureElement(el as Element | null);
 };
 
+watch(() => chat.targetScrollMessageId, async (targetId) => {
+  if (targetId) {
+    const targetIndex = chat.messages.findIndex(m => m.id === targetId);
+    if (targetIndex !== -1) {
+      handleTimelineScroll(targetIndex);
+
+      // Добавляем класс для мигания найденного сообщения
+      setTimeout(() => {
+        const el = document.querySelector(`[data-message-id="${targetId}"]`);
+        if (el) {
+          el.classList.add('search-highlight');
+          setTimeout(() => el.classList.remove('search-highlight'), 2000);
+        }
+      }, 300);
+    }
+  }
+});
+
 const {
   activeMessageIndex,
   previewIndex,
@@ -65,6 +86,8 @@ const {
 
 <template>
   <div class="chat-container-wrapper">
+    <SearchPreviewOverlay />
+
     <ChatTimeline
         v-if="chat.messages.length > 0 && !ui.isPrinting"
         :active-index="activeMessageIndex"
@@ -193,5 +216,14 @@ const {
   display: flex;
   flex-direction: column;
   padding-bottom: 40px; /* Немного места снизу, если оба сообщения длинные */
+}
+
+:global(.search-highlight) {
+  animation: search-flash 2s ease-out;
+}
+
+@keyframes search-flash {
+  0% { background: rgba(var(--accent-rgb), 0.3); }
+  100% { background: transparent; }
 }
 </style>

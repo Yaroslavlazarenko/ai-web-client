@@ -1,19 +1,41 @@
 <script setup lang="ts">
+import { ref } from 'vue';
 import SidebarHeader from './SidebarHeader.vue';
 import SidebarSessions from './SidebarSessions.vue';
 import SidebarStorage from './SidebarStorage.vue';
+import SidebarSearch from './SidebarSearch.vue';
+import BaseInput from '../../ui/BaseInput.vue';
+import { Search, X } from 'lucide-vue-next';
+
+const searchQuery = ref('');
 </script>
 
 <template>
   <aside class="sidebar-left">
-
     <div class="top-section">
       <SidebarHeader />
-      <SidebarSessions />
+
+      <!-- Поле поиска -->
+      <div class="search-container">
+        <BaseInput
+            v-model="searchQuery"
+            placeholder="Search messages..."
+        >
+          <template #prefix>
+            <Search :size="16" class="search-icon" />
+          </template>
+          <template #suffix v-if="searchQuery">
+            <button class="clear-btn" @click="searchQuery = ''"><X :size="14" /></button>
+          </template>
+        </BaseInput>
+      </div>
+
+      <!-- Переключение Списка чатов / Результатов поиска -->
+      <SidebarSearch v-if="searchQuery.trim()" :query="searchQuery" />
+      <SidebarSessions v-else />
     </div>
 
     <SidebarStorage />
-
   </aside>
 </template>
 
@@ -34,6 +56,32 @@ import SidebarStorage from './SidebarStorage.vue';
     display: flex;
     flex-direction: column;
     min-height: 0;
+  }
+}
+
+.search-container {
+  padding: 0 16px 12px;
+  flex-shrink: 0;
+
+  .search-icon {
+    color: #666;
+    margin-left: 12px;
+  }
+
+  .clear-btn {
+    background: none;
+    border: none;
+    color: #888;
+    margin-right: 12px;
+    cursor: pointer;
+    display: flex;
+    padding: 2px;
+    &:hover { color: #fff; }
+  }
+
+  :deep(.input-wrapper) {
+    background: #1e1e1e;
+    border-color: #333;
   }
 }
 </style>
