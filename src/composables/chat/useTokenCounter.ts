@@ -46,10 +46,13 @@ export function useTokenCounter() {
     }
 
     function updatePromptTokens(text: string, attachments: Attachment[]) {
-        if (!auth.apiKey || !config.selectedModelId) return;
+        if (!auth.apiKey || !config.selectedModelId) {
+            promptTokens.value = 0;
+            return 0; // <--- ДОБАВИТЬ ВОЗВРАТ
+        }
         if (!text.trim() && attachments.length === 0) {
             promptTokens.value = 0;
-            return;
+            return 0; // <--- ДОБАВИТЬ ВОЗВРАТ
         }
 
         let charsCount = text.length;
@@ -63,7 +66,10 @@ export function useTokenCounter() {
             }
         });
 
-        promptTokens.value = Math.ceil(charsCount / 4) + imageTokens;
+        const calculated = Math.ceil(charsCount / 4) + imageTokens;
+        promptTokens.value = calculated;
+
+        return calculated; // <--- ВОЗВРАЩАЕМ РЕЗУЛЬТАТ
     }
 
     return {

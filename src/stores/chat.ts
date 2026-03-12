@@ -37,40 +37,35 @@ export const useChatStore = defineStore('chat', () => {
 
     // 3. Генерация AI
     const chatGenerator = useChatGenerator({
-        onTokensUpdate: (sessionId, historyTokens, billedInput, billedOutput) => {
+        // --- ПРОКИДЫВАЕМ НАШ МЕТОД ЛОКАЛЬНОГО ПОДСЧЕТА ---
+        estimateMessageTokens: (text, attachments) => {
+            return tokenCounter.updatePromptTokens(text, attachments || []);
+        },
 
-            // 1. ОБНОВЛЯЕМ UI (Здесь только чистая история, без мыслей!)
+        onTokensUpdate: (sessionId, historyTokens, billedInput, billedOutput, newUserTokens) => {
             if (sessionStore.currentSessionId === sessionId) {
                 tokenCounter.totalSessionTokens.value = historyTokens;
             }
 
-            // 2. СЧИТАЕМ ДЕНЬГИ (Здесь учитываем всё: и мысли, и инструменты)
             const session = sessionStore.sessions.find(s => s.id === sessionId);
             if (session) {
-                // Берем размер предыдущей чистой истории для расчета кэша
-                const prevHistoryTokens = session.lastPromptTokens || 0;
                 const modelUsed = session.model || config.selectedModelId;
 
-                // Передаем платные токены в калькулятор
-                const cost = calculateCost(modelUsed, billedInput, prevHistoryTokens, billedOutput);
+                // newUserTokens — это локально рассчитанное число, которое мы прокинули!
+                const cost = calculateCost(modelUsed, billedInput, newUserTokens, billedOutput);
 
-                // ЗАПОМИНАЕМ historyTokens как базу для следующего хода
                 sessionStore.addSessionCost(sessionId, cost, historyTokens);
                 statsStore.addCost(modelUsed, cost);
             }
 
-            // Сохраняем токены UI в БД
             sessionStore.updateSessionTokenCount(sessionId, historyTokens);
         },
         onPromptReset: () => {
-            // ОПТИМИСТИЧНОЕ ОБНОВЛЕНИЕ:
-            // Прибавляем токены ввода к общему счетчику сразу после нажатия "Отправить"
             if (sessionStore.currentSessionId) {
                 const optimisticTotal = tokenCounter.totalSessionTokens.value + tokenCounter.promptTokens.value;
                 tokenCounter.totalSessionTokens.value = optimisticTotal;
                 sessionStore.updateSessionTokenCount(sessionStore.currentSessionId, optimisticTotal);
             }
-            // Сбрасываем токены текущего ввода
             tokenCounter.promptTokens.value = 0;
         },
         onTokensRefresh: () => {

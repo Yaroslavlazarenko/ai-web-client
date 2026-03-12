@@ -40,10 +40,10 @@ export const MODEL_PRICING: Record<string, ModelPricing> = {
 
 export function calculateCost(
     modelId: string,
-    currentPromptTokens: number,
-    previousPromptTokens: number,
+    billedInputTokens: number,
+    newUserTokens: number, // <--- Теперь мы принимаем размер НОВОГО куска текста
     outputTokens: number
-): CostBreakdown { // <--- Меняем тип возвращаемого значения
+): CostBreakdown {
     const normalizedId = modelId.replace('models/', '').toLowerCase();
 
     let pricing = MODEL_PRICING['gemini-2.5-flash'];
@@ -54,28 +54,34 @@ export function calculateCost(
         }
     }
 
-    const isOver200k = currentPromptTokens > 200000;
+    const isOver200k = billedInputTokens > 200000;
 
     const rateInput = (isOver200k && pricing.input1M_above200k) ? pricing.input1M_above200k : pricing.input1M;
     const rateOutput = (isOver200k && pricing.output1M_above200k) ? pricing.output1M_above200k : pricing.output1M;
     const rateCache = (isOver200k && pricing.cache1M_above200k) ? pricing.cache1M_above200k : pricing.cache1M;
 
-    let cachedTokens = 0;
-    let uncachedTokens = currentPromptTokens;
+    // --- НОВАЯ СУПЕР-ТОЧНАЯ ЛОГИКА ---
+    // Новые токены = То, что юзер только что написал + результаты поиска (если есть)
+    // Важно: мы не можем иметь "новых" токенов больше, чем весь инпут в принципе.
+    let uncachedTokens = Math.min(newUserTokens, billedInputTokens);
 
-    if (previousPromptTokens > 0) {
-        cachedTokens = Math.min(previousPromptTokens, currentPromptTokens);
-        uncachedTokens = Math.max(0, currentPromptTokens - previousPromptTokens);
+    // Всё остальное (предыдущая история) считается закэшированным
+    let cachedTokens = Math.max(0, billedInputTokens - uncachedTokens);
+
+    // Но кэш у Гугла работает только если токенов больше 32k.
+    // Если история меньше 32k, она тарифицируется по полному тарифу Input.
+    if (cachedTokens < 32768) {
+        uncachedTokens += cachedTokens;
+        cachedTokens = 0;
     }
 
     const costInput = (uncachedTokens / 1_000_000) * rateInput;
     const costCache = (cachedTokens / 1_000_000) * rateCache;
     const costOutput = (outputTokens / 1_000_000) * rateOutput;
 
-    // --- ИЗМЕНЕНО: Возвращаем объект ---
     return {
         total: costInput + costCache + costOutput,
-        input: costInput + costCache, // Объединяем чистый инпут и кэш в одну графу для удобства
+        input: costInput + costCache,
         output: costOutput
     };
 }
