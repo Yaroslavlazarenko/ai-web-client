@@ -26,16 +26,15 @@ const formatCost = (val?: number) => {
       <span v-if="chat.promptTokens > 0" class="token-plus">+{{ formatTokens(chat.promptTokens) }}</span>
     </div>
 
-    <!-- ОБНОВЛЕННЫЙ СЧЕТЧИК С МНОГОСТРОЧНЫМ TITLE -->
     <Transition name="pop">
       <div
-          v-if="chat.currentSession?.savedCostUSD && chat.currentSession.savedCostUSD > 0"
+          v-if="chat.currentSession"
           class="cost-saver-badge"
           @click="router.push('/stats')"
           :title="`Estimated Savings:\nTotal: $${formatCost(chat.currentSession.savedCostUSD)}\nInput (w/ cache): $${formatCost(chat.currentSession.savedCostInputUSD)}\nOutput: $${formatCost(chat.currentSession.savedCostOutputUSD)}\n\nClick to view global stats`"
-        >
-          <CircleDollarSign :size="14" />
-          <span class="cost-value">{{ formatCost(chat.currentSession.savedCostUSD) }}</span>
+      >
+        <CircleDollarSign :size="14" />
+        <span class="cost-value">{{ formatCost(chat.currentSession.savedCostUSD) }}</span>
       </div>
     </Transition>
   </div>

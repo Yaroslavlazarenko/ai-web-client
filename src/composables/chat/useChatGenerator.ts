@@ -25,7 +25,8 @@ interface GenerationState {
 
 export function useChatGenerator(
     callbacks: {
-        onTokensUpdate: (sessionId: string, tokens: number, promptTokens: number, responseTokens: number) => void;
+        // Передаем 3 параметра: для UI, для денег (инпут), для денег (аутпут)
+        onTokensUpdate: (sessionId: string, historyTokens: number, billedInput: number, billedOutput: number) => void;
         onPromptReset: () => void;
         onTokensRefresh: () => void;
     }
@@ -300,9 +301,16 @@ export function useChatGenerator(
 
                 if (!isAborted && !hasError) {
                     if (finalUsage) {
-                        const pureTokens = finalUsage.promptTokens + finalUsage.responseTokens + 1;
-                        // --- ИЗМЕНЕНО: передаем детальную статистику ---
-                        callbacks.onTokensUpdate(targetSessionId, pureTokens, finalUsage.promptTokens, finalUsage.responseTokens);
+                        // 1. ТОКЕНЫ ДЛЯ ИНТЕРФЕЙСА (Только чистая история, которая пойдет в следующий запрос)
+                        const historyTokens = finalUsage.historyPrompt + finalUsage.historyResponse;
+
+                        // 2. ТОКЕНЫ ДЛЯ БИЛЛИНГА (Инпут) = Промпт + Данные из интернета (Tools)
+                        const billedInput = finalUsage.historyPrompt + finalUsage.toolTokens;
+
+                        // 3. ТОКЕНЫ ДЛЯ БИЛЛИНГА (Аутпут) = Чистый ответ + Размышления (Thoughts)
+                        const billedOutput = finalUsage.historyResponse + finalUsage.thoughtTokens;
+
+                        callbacks.onTokensUpdate(targetSessionId, historyTokens, billedInput, billedOutput);
                     } else {
                         if (sessionStore.currentSessionId === targetSessionId) {
                             callbacks.onTokensRefresh();
