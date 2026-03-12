@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import ChatView from '../views/ChatView.vue';    // Создан на шаге 1
-import CookiesView from '../views/CookiesView.vue'; // Создан ранее
+import CookiesView from '../views/CookiesView.vue';
+import StatsView from "../views/StatsView.vue"; // Создан ранее
 
 const router = createRouter({
     history: createWebHistory(),
@@ -14,7 +15,8 @@ const router = createRouter({
             path: '/cookies',
             name: 'cookies',
             component: CookiesView
-        }
+        },
+        { path: '/stats', name: 'stats', component: StatsView }
     ]
 });
 
