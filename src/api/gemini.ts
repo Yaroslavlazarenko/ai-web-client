@@ -113,7 +113,12 @@ export async function* generateResponseStream(
     text: string;
     thought?: string;
     thoughtSignature?: string;
-    usage?: { promptTokens: number; responseTokens: number; totalTokens: number };
+    usage?: {
+        historyPrompt: number;
+        historyResponse: number;
+        toolTokens: number;
+        thoughtTokens: number;
+    };
     sources?: { uri: string; title: string }[];
     attachments?: Attachment[];
 }> {
@@ -240,10 +245,15 @@ export async function* generateResponseStream(
 
             let usage = undefined;
             if (chunk.usageMetadata) {
+                const meta = chunk.usageMetadata;
                 usage = {
-                    promptTokens: chunk.usageMetadata.promptTokenCount || 0,
-                    responseTokens: chunk.usageMetadata.candidatesTokenCount || 0,
-                    totalTokens: chunk.usageMetadata.totalTokenCount || 0
+                    // Токены, которые станут историей (база для следующего запроса)
+                    historyPrompt: meta.promptTokenCount || 0,
+                    historyResponse: meta.candidatesTokenCount || 0,
+
+                    // Дополнительные токены, за которые мы платим в ЭТОМ запросе
+                    toolTokens: meta.toolUsePromptTokenCount || 0,
+                    thoughtTokens: meta.thoughtsTokenCount || 0
                 };
             }
 

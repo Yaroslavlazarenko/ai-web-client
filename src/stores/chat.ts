@@ -37,25 +37,30 @@ export const useChatStore = defineStore('chat', () => {
 
     // 3. Генерация AI
     const chatGenerator = useChatGenerator({
-        onTokensUpdate: (sessionId, tokens, promptTokens, responseTokens) => {
+        onTokensUpdate: (sessionId, historyTokens, billedInput, billedOutput) => {
+
+            // 1. ОБНОВЛЯЕМ UI (Здесь только чистая история, без мыслей!)
             if (sessionStore.currentSessionId === sessionId) {
-                tokenCounter.totalSessionTokens.value = tokens;
+                tokenCounter.totalSessionTokens.value = historyTokens;
             }
 
+            // 2. СЧИТАЕМ ДЕНЬГИ (Здесь учитываем всё: и мысли, и инструменты)
             const session = sessionStore.sessions.find(s => s.id === sessionId);
             if (session) {
-                const prevPromptTokens = session.lastPromptTokens || 0;
+                // Берем размер предыдущей чистой истории для расчета кэша
+                const prevHistoryTokens = session.lastPromptTokens || 0;
                 const modelUsed = session.model || config.selectedModelId;
 
-                const cost = calculateCost(modelUsed, promptTokens, prevPromptTokens, responseTokens);
+                // Передаем платные токены в калькулятор
+                const cost = calculateCost(modelUsed, billedInput, prevHistoryTokens, billedOutput);
 
-                sessionStore.addSessionCost(sessionId, cost, promptTokens);
-
-                // --- ДОБАВИТЬ ЭТУ СТРОКУ (ЗАПИСЬ В ГЛОБАЛЬНУЮ СТАТИСТИКУ) ---
+                // ЗАПОМИНАЕМ historyTokens как базу для следующего хода
+                sessionStore.addSessionCost(sessionId, cost, historyTokens);
                 statsStore.addCost(modelUsed, cost);
             }
 
-            sessionStore.updateSessionTokenCount(sessionId, tokens);
+            // Сохраняем токены UI в БД
+            sessionStore.updateSessionTokenCount(sessionId, historyTokens);
         },
         onPromptReset: () => {
             // ОПТИМИСТИЧНОЕ ОБНОВЛЕНИЕ:
