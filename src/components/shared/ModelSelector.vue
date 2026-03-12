@@ -4,8 +4,8 @@ import type { GeminiModel } from '../../types/chat';
 import BaseSpinner from '../ui/BaseSpinner.vue';
 import BaseButton from '../ui/BaseButton.vue';
 
-// 1. ИМПОРТИРУЕМ ВСЕ НУЖНЫЕ ИКОНКИ
-import { Sparkles, Zap, ChevronDown, Check, RefreshCw } from 'lucide-vue-next';
+// 1. ИМПОРТИРУЕМ ВСЕ НУЖНЫЕ ИКОНКИ (Добавили Copy)
+import { Sparkles, Zap, ChevronDown, Check, RefreshCw, Copy } from 'lucide-vue-next';
 
 const props = defineProps<{
   modelValue: string;
@@ -20,6 +20,7 @@ const emit = defineEmits<{
 
 const isOpen = ref(false);
 const selectorRef = ref<HTMLElement | null>(null);
+const copiedModelId = ref<string | null>(null); // Стейт для скопированной модели
 
 const selectedModelData = computed(() =>
     props.models.find(m => m.name === props.modelValue)
@@ -34,6 +35,25 @@ const toggleDropdown = () => {
 const selectModel = (name: string) => {
   emit('update:modelValue', name);
   isOpen.value = false;
+};
+
+// Функция копирования
+const copyModelId = async (name: string) => {
+  try {
+    // Очищаем название от префикса 'models/' для удобства
+    const cleanName = name.replace('models/', '');
+    await navigator.clipboard.writeText(cleanName);
+
+    // Показываем галочку
+    copiedModelId.value = name;
+    setTimeout(() => {
+      if (copiedModelId.value === name) {
+        copiedModelId.value = null;
+      }
+    }, 2000);
+  } catch (err) {
+    console.error('Failed to copy model ID:', err);
+  }
 };
 
 const handleClickOutside = (event: MouseEvent) => {
@@ -120,7 +140,21 @@ onUnmounted(() => {
                 <span class="option-name">{{ model.displayName }}</span>
                 <Check v-if="model.name === modelValue" class="check-icon" :size="14" />
               </div>
-              <div class="option-id">{{ model.name.replace('models/', '') }}</div>
+
+              <!-- НИЖНЯЯ СТРОКА: ID и Кнопка Копирования -->
+              <div class="option-sub">
+                <div class="option-id">{{ model.name.replace('models/', '') }}</div>
+
+                <!-- Используем .stop чтобы клик не выбирал модель и не закрывал меню -->
+                <div
+                    class="copy-id-btn"
+                    title="Copy model ID"
+                    @click.stop="copyModelId(model.name)"
+                >
+                  <Check v-if="copiedModelId === model.name" :size="12" style="color: #4caf50" />
+                  <Copy v-else :size="12" />
+                </div>
+              </div>
             </div>
           </button>
         </div>
@@ -193,12 +227,44 @@ onUnmounted(() => {
 .model-option {
   width: 100%; text-align: left; background: transparent; border: none; border-radius: 8px;
   padding: 10px 12px; cursor: pointer; transition: background-color 0.2s; margin-bottom: 2px;
-  &:hover { background: #2a2a2a; } &.is-selected { background: rgba(var(--accent-rgb), 0.1); }
+
+  &:hover {
+    background: #2a2a2a;
+    .copy-id-btn { opacity: 1; } /* Показываем кнопку копирования при наведении */
+  }
+
+  &.is-selected { background: rgba(var(--accent-rgb), 0.1); }
 
   .option-main { display: flex; justify-content: space-between; align-items: center; }
   .option-name { color: #fff; font-size: 0.85rem; font-weight: 500; @media (max-width: 600px) { font-size: 0.8rem; } }
-  .option-id { font-size: 0.7rem; color: #666; margin-top: 2px; }
   .check-icon { color: var(--accent-color); display: flex; }
+
+  /* Новый блок для выравнивания ID и кнопки */
+  .option-sub {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 2px;
+  }
+
+  .option-id { font-size: 0.7rem; color: #666; }
+
+  /* Стили кнопки копирования */
+  .copy-id-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #888;
+    padding: 4px;
+    border-radius: 4px;
+    opacity: 0; /* Скрыта по умолчанию */
+    transition: all 0.2s ease;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+    }
+  }
 }
 
 /* --- Анимации --- */

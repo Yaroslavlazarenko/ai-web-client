@@ -1,4 +1,3 @@
-<!-- src/components/ui/BaseButton.vue -->
 <script setup lang="ts">
 withDefaults(defineProps<{
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -20,6 +19,7 @@ withDefaults(defineProps<{
       :disabled="disabled || loading"
   >
     <div v-if="loading" class="spinner"></div>
+    <!-- Обертка контента теперь будет flex-контейнером -->
     <span class="content" :class="{ 'hidden': loading }">
       <slot></slot>
     </span>
@@ -31,7 +31,7 @@ withDefaults(defineProps<{
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 8px; /* Этот gap будет унаследован внутрь .content */
   border-radius: 8px;
   font-weight: 600;
   cursor: pointer;
@@ -88,5 +88,16 @@ withDefaults(defineProps<{
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
-.content.hidden { opacity: 0; }
+
+/* --- ИСПРАВЛЕНИЕ ЦЕНТРОВКИ ИКОНОК --- */
+.content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit; /* Наследуем gap от .base-button (8px) */
+
+  &.hidden {
+    opacity: 0;
+  }
+}
 </style>

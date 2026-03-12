@@ -162,31 +162,87 @@ const handleSaveAndRegenerateFile = () => {
 </template>
 
 <style lang="scss" scoped>
-@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
 
-.desktop-avatar { display: flex; }
-@media (max-width: 768px) { .desktop-avatar { display: none; } }
+.desktop-avatar {
+  display: flex;
+}
+
+@media (max-width: 768px) {
+  .desktop-avatar { display: none; }
+}
 
 .message-wrapper {
-  width: 100%; display: flex; justify-content: center; padding: 24px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.03); scroll-margin-top: 60px; transition: background 0.3s;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 24px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  scroll-margin-top: 60px;
+  transition: background 0.3s;
+
   &.user { background: rgba(255, 255, 255, 0.02); }
+
+  /* Показываем кнопки при наведении на весь блок сообщения */
   &:hover :deep(.action-buttons) { opacity: 1; }
 
-  /* Мигающий курсор (Typewriter effect) */
+  /* Мигающий курсор (Typewriter effect) для генерируемого сообщения */
   &:last-child:not(:has(.generation-time)) :deep(.markdown-body > *:last-child::after) {
-    content: '▋'; display: inline-block; margin-left: 4px; color: var(--accent-color); animation: blink 1s step-end infinite; vertical-align: baseline;
+    content: '▋';
+    display: inline-block;
+    margin-left: 4px;
+    color: var(--accent-color);
+    animation: blink 1s step-end infinite;
+    vertical-align: baseline;
   }
 
-  .message-content { width: 100%; max-width: 840px; display: flex; gap: 20px; padding: 0 4px 0 20px; position: relative; }
-  .text-block { flex: 1; min-width: 0; position: relative; padding-right: 44px; }
-  .sticky-actions-container { position: absolute; top: 0; right: 0; height: 100%; pointer-events: none; z-index: 5; }
+  .message-content {
+    width: 100%;
+    max-width: 840px;
+    display: flex;
+    gap: 20px;
+    padding: 0 4px 0 20px;
+    position: relative;
+  }
 
-  /* Адаптив (Мобилка) */
-  /* Адаптив (Мобилка) */
+  .text-block {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    padding-right: 44px; /* Место под фиксированные кнопки (на десктопе) */
+  }
+
+  .sticky-actions-container {
+    position: absolute;
+    top: 0;
+    right: 0;
+    height: 100%;
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  /* --- АДАПТИВ (МОБИЛКА) --- */
   @media (max-width: 768px) {
-    padding: 8px 0; background: transparent !important; border-bottom: none;
-    .message-content { padding: 0 12px; gap: 0; flex-direction: column; }
-    .text-block { padding-right: 0; display: flex; flex-direction: column; max-width: 100%; width: 100%; }
+    padding: 8px 0;
+    background: transparent !important;
+    border-bottom: none;
+
+    .message-content {
+      padding: 0 12px;
+      gap: 0;
+      flex-direction: column;
+    }
+
+    .text-block {
+      padding-right: 0;
+      display: flex;
+      flex-direction: column;
+      max-width: 100%;
+      width: 100%;
+    }
 
     .mobile-top-row {
       display: flex;
@@ -201,17 +257,25 @@ const handleSaveAndRegenerateFile = () => {
       position: relative;
       height: auto;
       pointer-events: auto;
-
-      /* НОВЫЕ ПРАВИЛА: Защита от распирания страницы */
       flex: 1;
       min-width: 0;
       display: flex;
     }
 
-    .bubble-content { padding: 12px 16px; border-radius: 18px; width: fit-content; max-width: 100%; overflow-x: auto; }
+    /* Базовый стиль пузыря (используется только для юзера) */
+    .bubble-content {
+      padding: 12px 16px;
+      border-radius: 18px;
+      width: fit-content;
+      max-width: 100%;
+      overflow-x: auto;
+    }
 
+    /* --- СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ --- */
     &.user {
       .message-content, .text-block { align-items: flex-end; }
+
+      /* Оставляем розовый пузырь */
       .bubble-content {
         background: rgba(var(--accent-rgb), 0.15);
         border: 1px solid rgba(var(--accent-rgb), 0.3);
@@ -219,23 +283,35 @@ const handleSaveAndRegenerateFile = () => {
       }
 
       .mobile-top-row { flex-direction: row-reverse; }
-
-      /* ИЗМЕНЕНИЕ ЗДЕСЬ: Прижимаем кнопки вправо, к вашему аватару */
       .sticky-actions-container { justify-content: flex-end; }
     }
 
+    /* --- СООБЩЕНИЕ МОДЕЛИ (GEMINI) --- */
     &.model {
       .message-content, .text-block { align-items: flex-start; }
-      .bubble-content { background: #1e1e1e; border: 1px solid #2a2a2a; border-top-left-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+
+      /* Убираем пузырь, делаем на всю ширину */
+      .bubble-content {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        width: 100% !important;
+        padding: 0 !important;
+      }
 
       .mobile-top-row { flex-direction: row; }
-      .sticky-actions-container { justify-content: flex-end; } /* Кнопки справа */
+      .sticky-actions-container { justify-content: flex-end; }
     }
   }
 
-  /* Печать */
+  /* --- СТИЛИ ДЛЯ ПЕЧАТИ (ПДФ) --- */
   @media print {
-    page-break-inside: auto !important; break-inside: auto !important; padding: 16px 0 !important; border-bottom: 1px solid #333 !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+    padding: 16px 0 !important;
+    border-bottom: 1px solid #333 !important;
+
     .message-content { padding: 0 20px !important; max-width: 100% !important; }
     .text-block { padding-right: 0 !important; }
     .sticky-actions-container { display: none !important; }

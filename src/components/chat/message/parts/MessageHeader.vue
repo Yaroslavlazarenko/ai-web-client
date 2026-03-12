@@ -1,4 +1,3 @@
-<!-- src/components/chat/message/parts/MessageHeader.vue -->
 <script setup lang="ts">
 import MessageAvatar from '../MessageAvatar.vue';
 
@@ -26,27 +25,40 @@ defineProps<{
 .generation-time {
   font-size: 0.7rem;
   color: #666;
-  margin-left: 4px; /* Уменьшили с 8px до 4px */
+  margin-left: 4px;
   font-weight: 500;
   font-family: 'Fira Code', monospace;
 }
 .generation-time::before {
   content: '·';
-  margin-right: 4px; /* Уменьшили с 8px до 4px */
+  margin-right: 4px;
   color: #555;
 }
 
+/* --- МОБИЛЬНАЯ ВЕРСТКА --- */
 @media (max-width: 768px) {
+  /* Полностью скрываем аватар и имя */
   .mobile-avatar {
-    display: flex;
-    width: 22px;
-    height: 22px;
-    position: static;
+    display: none !important;
   }
+
+  .role-name {
+    display: none !important;
+  }
+
   .header-row {
-    gap: 8px;
+    gap: 0;
     margin-bottom: 0;
-    flex-shrink: 0; /* Запрещаем шапке сплющиваться */
+    flex-shrink: 0;
+  }
+
+  /* Убираем точку перед временем генерации, так как имени больше нет */
+  .generation-time::before {
+    display: none;
+  }
+
+  .generation-time {
+    margin-left: 0;
   }
 }
 </style>
