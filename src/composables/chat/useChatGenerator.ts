@@ -25,7 +25,7 @@ interface GenerationState {
 
 export function useChatGenerator(
     callbacks: {
-        onTokensUpdate: (sessionId: string, tokens: number) => void;
+        onTokensUpdate: (sessionId: string, tokens: number, promptTokens: number, responseTokens: number) => void;
         onPromptReset: () => void;
         onTokensRefresh: () => void;
     }
@@ -301,7 +301,8 @@ export function useChatGenerator(
                 if (!isAborted && !hasError) {
                     if (finalUsage) {
                         const pureTokens = finalUsage.promptTokens + finalUsage.responseTokens + 1;
-                        callbacks.onTokensUpdate(targetSessionId, pureTokens);
+                        // --- ИЗМЕНЕНО: передаем детальную статистику ---
+                        callbacks.onTokensUpdate(targetSessionId, pureTokens, finalUsage.promptTokens, finalUsage.responseTokens);
                     } else {
                         if (sessionStore.currentSessionId === targetSessionId) {
                             callbacks.onTokensRefresh();

@@ -568,11 +568,30 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
+    function addSessionCost(sessionId: string, cost: { total: number, input: number, output: number }, promptTokens: number) {
+        const index = sessions.value.findIndex(s => s.id === sessionId);
+        if (index !== -1) {
+            const updatedSession = { ...sessions.value[index] };
+
+            // Плюсуем все 3 показателя
+            updatedSession.savedCostUSD = (updatedSession.savedCostUSD || 0) + cost.total;
+            updatedSession.savedCostInputUSD = (updatedSession.savedCostInputUSD || 0) + cost.input;
+            updatedSession.savedCostOutputUSD = (updatedSession.savedCostOutputUSD || 0) + cost.output;
+
+            updatedSession.lastPromptTokens = promptTokens;
+
+            sessions.value[index] = updatedSession;
+            sessions.value = [...sessions.value];
+
+            triggerSave(sessionId);
+        }
+    }
+
     return {
         sessions, currentSessionId, currentSession, currentMessages, isLoaded,
         initDB, createSession, switchSession, deleteSession, touchSession, toggleCloudSync,
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,
         updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
-        clearUnreadCount, incrementUnreadCount
+        clearUnreadCount, incrementUnreadCount, addSessionCost
     };
 });

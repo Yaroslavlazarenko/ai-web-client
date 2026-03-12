@@ -2,14 +2,17 @@ import { defineStore } from 'pinia';
 import {computed, ref, watch} from 'vue';
 import { useConfigStore } from './config';
 import { useSessionStore } from './sessions';
+import { useStatsStore } from './stats';
 
 import { useTokenCounter } from '../composables/chat/useTokenCounter';
 import { useMessageManager } from '../composables/chat/useMessageManager';
 import { useChatGenerator } from '../composables/chat/useChatGenerator';
+import {calculateCost} from "../utils/pricing";
 
 export const useChatStore = defineStore('chat', () => {
     const config = useConfigStore();
     const sessionStore = useSessionStore();
+    const statsStore = useStatsStore();
 
     // 1. Токены
     const tokenCounter = useTokenCounter();
@@ -34,10 +37,24 @@ export const useChatStore = defineStore('chat', () => {
 
     // 3. Генерация AI
     const chatGenerator = useChatGenerator({
-        onTokensUpdate: (sessionId, tokens) => {
+        onTokensUpdate: (sessionId, tokens, promptTokens, responseTokens) => {
             if (sessionStore.currentSessionId === sessionId) {
                 tokenCounter.totalSessionTokens.value = tokens;
             }
+
+            const session = sessionStore.sessions.find(s => s.id === sessionId);
+            if (session) {
+                const prevPromptTokens = session.lastPromptTokens || 0;
+                const modelUsed = session.model || config.selectedModelId;
+
+                const cost = calculateCost(modelUsed, promptTokens, prevPromptTokens, responseTokens);
+
+                sessionStore.addSessionCost(sessionId, cost, promptTokens);
+
+                // --- ДОБАВИТЬ ЭТУ СТРОКУ (ЗАПИСЬ В ГЛОБАЛЬНУЮ СТАТИСТИКУ) ---
+                statsStore.addCost(modelUsed, cost);
+            }
+
             sessionStore.updateSessionTokenCount(sessionId, tokens);
         },
         onPromptReset: () => {

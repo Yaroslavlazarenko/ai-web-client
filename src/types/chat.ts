@@ -57,6 +57,10 @@ export interface ChatSession {
     sizeBytes?: number;
     cloudSync?: boolean;
     unreadCount?: number; // <--- ДОБАВЛЕНО
+    lastPromptTokens?: number; // Для расчета кэшированной дельты
+    savedCostUSD?: number;     // Накопленная сумма
+    savedCostInputUSD?: number;
+    savedCostOutputUSD?: number;
 }
 
 export interface GeminiModel {
