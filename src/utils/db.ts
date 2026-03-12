@@ -186,3 +186,31 @@ export async function deleteMessagesBySession(sessionId: string): Promise<void> 
         req.onerror = () => reject(tx.error);
     });
 }
+
+export async function searchMessages(query: string): Promise<any[]> {
+    const db = await getDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(MSG_STORE_NAME, 'readonly');
+        const store = tx.objectStore(MSG_STORE_NAME);
+        const req = store.openCursor();
+        const results: any[] =[];
+        const q = query.toLowerCase();
+
+        req.onsuccess = (e: any) => {
+            const cursor = e.target.result;
+            if (cursor) {
+                const msg = cursor.value;
+                // Ищем совпадения в тексте пользователя или ответе модели
+                if ((msg.text && msg.text.toLowerCase().includes(q)) ||
+                    (msg.thought && msg.thought.toLowerCase().includes(q))) {
+                    results.push(msg);
+                }
+                cursor.continue();
+            } else {
+                // Сортируем: сначала новые
+                resolve(results.sort((a, b) => b.timestamp - a.timestamp));
+            }
+        };
+        req.onerror = () => reject(tx.error);
+    });
+}

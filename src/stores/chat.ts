@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { computed, watch } from 'vue';
+import {computed, ref, watch} from 'vue';
 import { useConfigStore } from './config';
 import { useSessionStore } from './sessions';
 
@@ -16,6 +16,21 @@ export const useChatStore = defineStore('chat', () => {
 
     // 2. Управление сообщениями (CRUD)
     const messageManager = useMessageManager(tokenCounter.updateSessionTokens);
+
+    const targetScrollMessageId = ref<string | null>(null);
+    const searchPreviewMessageId = ref<string | null>(null);
+    const searchPreviewSessionId = ref<string | null>(null);
+
+    function triggerScrollToMessage(messageId: string) {
+        targetScrollMessageId.value = messageId;
+        // Сбрасываем через секунду, чтобы можно было кликнуть повторно
+        setTimeout(() => { targetScrollMessageId.value = null; }, 1000);
+    }
+
+    function setPreviewContext(sessionId: string | null, messageId: string | null) {
+        searchPreviewSessionId.value = sessionId;
+        searchPreviewMessageId.value = messageId;
+    }
 
     // 3. Генерация AI
     const chatGenerator = useChatGenerator({
@@ -149,5 +164,11 @@ export const useChatStore = defineStore('chat', () => {
         stopGeneration: chatGenerator.stopGeneration,
         retry: chatGenerator.retry,
         retryLastMessage: chatGenerator.retryLastMessage,
+
+        targetScrollMessageId,
+        searchPreviewMessageId,
+        searchPreviewSessionId,
+        triggerScrollToMessage,
+        setPreviewContext
     };
 });
