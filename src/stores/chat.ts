@@ -26,6 +26,14 @@ export const useChatStore = defineStore('chat', () => {
             sessionStore.updateSessionTokenCount(sessionId, tokens);
         },
         onPromptReset: () => {
+            // ОПТИМИСТИЧНОЕ ОБНОВЛЕНИЕ:
+            // Прибавляем токены ввода к общему счетчику сразу после нажатия "Отправить"
+            if (sessionStore.currentSessionId) {
+                const optimisticTotal = tokenCounter.totalSessionTokens.value + tokenCounter.promptTokens.value;
+                tokenCounter.totalSessionTokens.value = optimisticTotal;
+                sessionStore.updateSessionTokenCount(sessionStore.currentSessionId, optimisticTotal);
+            }
+            // Сбрасываем токены текущего ввода
             tokenCounter.promptTokens.value = 0;
         },
         onTokensRefresh: () => {
@@ -41,7 +49,6 @@ export const useChatStore = defineStore('chat', () => {
             config.systemPrompt = sessionStore.currentSession.systemInstruction || '';
             config.useGoogleSearch = sessionStore.currentSession.useGoogleSearch ?? false;
 
-            // НОВОЕ: Читаем настройки мышления
             config.thinkingLevel = sessionStore.currentSession.thinkingLevel || 'high';
             config.thinkingBudget = sessionStore.currentSession.thinkingBudget ?? -1;
 
