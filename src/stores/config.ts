@@ -14,6 +14,7 @@ const LS_USE_GOOGLE_SEARCH = 'gemini_use_google_search';
 const LS_THINKING_LEVEL = 'gemini_thinking_level';
 const LS_THINKING_BUDGET = 'gemini_thinking_budget';
 const LS_CLOUD_SYNC_MODE = 'gemini_cloud_sync_mode';
+const LS_TITLE_MODEL = 'gemini_title_model';
 
 
 export const useConfigStore = defineStore('config', () => {
@@ -43,6 +44,8 @@ export const useConfigStore = defineStore('config', () => {
     watch(cloudSyncMode, (val) =>
         localStorage.setItem(LS_CLOUD_SYNC_MODE, val));
 
+    const titleModelId = ref(localStorage.getItem(LS_TITLE_MODEL) || 'models/gemini-2.5-flash');
+    watch(titleModelId, (val) => localStorage.setItem(LS_TITLE_MODEL, val));
 
     const thinkingLevel = ref<'minimal'|'low'|'medium'|'high'>((localStorage.getItem(LS_THINKING_LEVEL) as any) || 'high');
     const thinkingBudget = ref<number>(Number(localStorage.getItem(LS_THINKING_BUDGET) || '-1'));
@@ -154,6 +157,7 @@ export const useConfigStore = defineStore('config', () => {
         selectedModelId,
         systemPrompt,
         isLoading,
+        titleModelId,
         modelUsageStats,
         useGoogleSearch,
         thinkingLevel,     // <--- ДОБАВИТЬ
