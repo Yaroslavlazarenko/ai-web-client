@@ -2,7 +2,8 @@
 import { ref, nextTick } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { useSessionStore } from '../../../stores/sessions';
-import { Edit2 } from 'lucide-vue-next';
+import { Edit2, Sparkles } from 'lucide-vue-next'; // <--- Добавили Sparkles
+import BaseSpinner from '../../ui/BaseSpinner.vue'; // <--- Добавили лоадер
 
 const chat = useChatStore();
 const sessionStore = useSessionStore();
@@ -26,15 +27,30 @@ const saveTitle = () => {
   if (newTitle) {
     chat.currentSession.title = newTitle.substring(0, 50);
     sessionStore.triggerSave(chat.currentSession.id);
+    sessionStore.triggerCloudSync(chat.currentSession.id); // <--- Добавлено, чтобы сразу синхронизировать переименование
   }
   isEditingTitle.value = false;
 };
 </script>
 
 <template>
-  <div v-if="!isEditingTitle" class="chat-title-container" @click="startEditTitle" title="Click to rename">
-    <span class="chat-title">{{ chat.currentSession?.title || 'New Chat' }}</span>
-    <Edit2 :size="12" class="edit-icon" />
+  <!-- Обернули в новый контейнер -->
+  <div v-if="!isEditingTitle" class="title-display-wrapper">
+    <div class="chat-title-container" @click="startEditTitle" title="Click to rename">
+      <span class="chat-title">{{ chat.currentSession?.title || 'New Chat' }}</span>
+      <Edit2 :size="12" class="edit-icon" />
+    </div>
+
+    <!-- НОВАЯ КНОПКА ГЕНЕРАЦИИ -->
+    <button
+        class="auto-gen-btn"
+        @click="chat.generateChatTitle(chat.currentSessionId!)"
+        :disabled="chat.isGeneratingTitle || chat.messages.length === 0"
+        title="Auto-generate title based on context"
+    >
+      <BaseSpinner v-if="chat.isGeneratingTitle" size="sm" />
+      <Sparkles v-else :size="14" />
+    </button>
   </div>
 
   <div v-else class="chat-title-edit">
@@ -52,6 +68,13 @@ const saveTitle = () => {
 </template>
 
 <style scoped lang="scss">
+.title-display-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
 .chat-title-container {
   display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 6px; cursor: pointer; transition: background 0.2s; min-width: 0; max-width: 350px;
   &:hover { background: rgba(255, 255, 255, 0.05); .edit-icon { opacity: 1; } }
@@ -59,6 +82,30 @@ const saveTitle = () => {
   .edit-icon { color: #888; opacity: 0; transition: opacity 0.2s; flex-shrink: 0; }
   @media (max-width: 768px) { max-width: 200px; }
   @media (max-width: 600px) { max-width: 150px; .chat-title { font-size: 0.9rem; } }
+}
+
+.auto-gen-btn {
+  background: transparent;
+  border: none;
+  color: #888;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+
+  &:hover:not(:disabled) {
+    background: rgba(var(--accent-rgb), 0.15);
+    color: var(--accent-color);
+  }
+
+  &:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
 }
 
 .chat-title-edit {

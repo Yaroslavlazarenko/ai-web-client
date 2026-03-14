@@ -3,6 +3,10 @@ import {computed, ref, watch} from 'vue';
 import { useConfigStore } from './config';
 import { useSessionStore } from './sessions';
 import { useStatsStore } from './stats';
+import { useAuthStore } from './auth'; // <--- НОВОЕ
+import { generateResponseStream } from '../api/gemini'; // <--- НОВОЕ
+import type { Message } from '../types/chat';
+import * as db from '../utils/db';
 
 import { useTokenCounter } from '../composables/chat/useTokenCounter';
 import { useMessageManager } from '../composables/chat/useMessageManager';
@@ -132,6 +136,78 @@ export const useChatStore = defineStore('chat', () => {
         }
     });
 
+    const isGeneratingTitle = ref(false);
+
+    async function generateChatTitle(sessionId: string) {
+        const session = sessionStore.sessions.find(s => s.id === sessionId);
+        if (!session) return;
+
+        // Явно указываем TypeScript, что мы получаем массив сообщений
+        const msgs = (await db.getMessagesBySession(sessionId)) as Message[];
+        if (!msgs || msgs.length === 0) return;
+
+        isGeneratingTitle.value = true;
+        const auth = useAuthStore();
+
+        try {
+            // Берем 3 первых и 3 последних сообщения, чтобы не тратить лишние токены
+            let contextMsgs: Message[] = msgs;
+            if (msgs.length > 6) {
+                contextMsgs = [
+                    ...msgs.slice(0, 3),
+                    { id: '...', sessionId, role: 'user', text: '[...пропущена середина диалога...]', timestamp: 0 } as Message,
+                    ...msgs.slice(-3)
+                ];
+            }
+
+            // Явно указываем тип (m: Message) для решения ошибки TS7006
+            const textContext = contextMsgs.map((m: Message) => `${m.role === 'user' ? 'User' : 'AI'}: ${m.text}`).join('\n').substring(0, 8000);
+
+            const prompt = `Provide a short, concise, and descriptive title for this conversation (maximum 3-5 words). Respond ONLY with the title. Do NOT wrap the title in quotes.\n\nConversation:\n${textContext}`;
+
+            const dummyHistory: Message[] = [{
+                id: 'dummy',
+                sessionId: 'dummy',
+                role: 'user',
+                text: prompt,
+                timestamp: Date.now()
+            }];
+
+            const modelId = config.titleModelId || 'models/gemini-2.5-flash';
+
+            const stream = generateResponseStream(
+                auth.apiKey,
+                auth.baseUrl,
+                dummyHistory,
+                modelId,
+                "You are an assistant that generates extremely concise chat titles.",
+                false,
+                undefined,
+                0
+            );
+
+            let generatedTitle = '';
+            for await (const chunk of stream) {
+                if (chunk.text) generatedTitle += chunk.text;
+            }
+
+            let cleanTitle = generatedTitle.replace(/^["']|["']$/g, '').trim();
+            cleanTitle = cleanTitle.replace(/\.$/, ''); // убираем точку в конце
+
+            if (cleanTitle) {
+                if (cleanTitle.length > 50) cleanTitle = cleanTitle.substring(0, 50) + '...';
+                session.title = cleanTitle;
+                sessionStore.triggerSave(sessionId);
+                sessionStore.triggerCloudSync(sessionId);
+            }
+
+        } catch (e) {
+            console.error("Failed to generate chat title", e);
+        } finally {
+            isGeneratingTitle.value = false;
+        }
+    }
+
     return {
         // Sessions
         sessions: computed(() => sessionStore.sessions),
@@ -186,6 +262,8 @@ export const useChatStore = defineStore('chat', () => {
         searchPreviewMessageId,
         searchPreviewSessionId,
         triggerScrollToMessage,
-        setPreviewContext
+        setPreviewContext,
+        isGeneratingTitle,
+        generateChatTitle
     };
 });

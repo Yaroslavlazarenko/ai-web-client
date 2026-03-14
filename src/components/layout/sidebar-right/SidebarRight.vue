@@ -6,6 +6,7 @@ import { useUIStore } from '../../../stores/ui';
 
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSwitch from '../../ui/BaseSwitch.vue';
+import PanelTitleModel from './PanelTitleModel.vue';
 import { X, Globe, Settings2 } from 'lucide-vue-next';
 
 // Импорт разбитых панелей
@@ -31,6 +32,8 @@ const ui = useUIStore();
 
     <!-- 1. System Prompt -->
     <PanelSystemPrompt />
+
+    <PanelTitleModel />
 
     <!-- 2. Reasoning (Thinking Process) -->
     <PanelReasoning />

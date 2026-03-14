@@ -18,43 +18,11 @@ export const useSessionStore = defineStore('sessions', () => {
     const cloudSyncTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
     let driveFolderIdCache: string | null = null;
 
-    // --- НОВОЕ: Канал связи между вкладками браузера ---
-    const bc = new BroadcastChannel('gemini_sync_channel');
-
-    bc.onmessage = async (e) => {
-        if (e.data.type === 'SESSION_UPDATED') {
-            const sid = e.data.sessionId;
-            const dbSession = await db.get<ChatSession>(`session_${sid}`);
-            if (dbSession) {
-                const idx = sessions.value.findIndex(s => s.id === sid);
-                if (idx !== -1) {
-                    sessions.value[idx] = dbSession;
-                } else {
-                    sessions.value.push(dbSession);
-                }
-                sessions.value = [...sessions.value].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
-            }
-
-            // Если открыт тот же чат, перезагружаем сообщения из БД
-            if (currentSessionId.value === sid) {
-                await loadMessagesForSession(sid);
-            }
-        } else if (e.data.type === 'SESSION_DELETED') {
-            const sid = e.data.sessionId;
-            sessions.value = sessions.value.filter(s => s.id !== sid);
-            if (currentSessionId.value === sid) {
-                const nextId = sessions.value[0]?.id || null;
-                currentSessionId.value = nextId;
-                if (nextId) await loadMessagesForSession(nextId);
-                else currentMessages.value =[];
-            }
-        }
-    };
+    // Синхронизация между вкладками убрана для стабильности базы данных
 
     function triggerCloudSync(sessionId: string) {
         if (!isLoaded.value) return;
 
-        // --- НОВОЕ: Не синхронизируем, если флаг отключен ---
         const session = sessions.value.find(s => s.id === sessionId);
         if (!session || !session.cloudSync) return;
 
@@ -142,18 +110,14 @@ export const useSessionStore = defineStore('sessions', () => {
                 deleteSession(session.id, true);
             });
 
-            // --- НОВАЯ ЛОГИКА ЗАГРУЗКИ (С УЧЕТОМ ОБНОВЛЕНИЙ ИЗ ДРУГИХ БРАУЗЕРОВ) ---
-            const filesToDownload =[];
+            const filesToDownload = [];
 
             for (const remoteFile of remoteFiles) {
                 const localSession = sessions.value.find(s => s.driveFileId === remoteFile.id);
                 if (!localSession) {
-                    // Файла нет локально - качаем
                     filesToDownload.push(remoteFile);
                 } else {
-                    // Файл есть. Проверяем, не обновили ли его из другого браузера
                     const remoteTime = new Date(remoteFile.modifiedTime).getTime();
-                    // Буфер 10 секунд защищает от ложных срабатываний при нашей собственной загрузке в облако
                     if (remoteTime > localSession.lastMessageAt + 10000) {
                         filesToDownload.push(remoteFile);
                     }
@@ -161,7 +125,7 @@ export const useSessionStore = defineStore('sessions', () => {
             }
 
             if (filesToDownload.length > 0) {
-                const newSessions: ChatSession[] =[];
+                const newSessions: ChatSession[] = [];
                 let currentChatNeedsRefresh = false;
 
                 for (const file of filesToDownload) {
@@ -175,7 +139,6 @@ export const useSessionStore = defineStore('sessions', () => {
 
                             const existingIndex = sessions.value.findIndex(s => s.id === sData.id);
 
-                            // Жестко перезаписываем локальную БД версией из облака
                             await db.set(`session_${sData.id}`, sData);
                             if (chatData.messages && chatData.messages.length > 0) {
                                 await db.deleteMessagesBySession(sData.id);
@@ -203,7 +166,6 @@ export const useSessionStore = defineStore('sessions', () => {
 
                 sessions.value = [...sessions.value].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
 
-                // Если мы обновили чат, который сейчас открыт на экране — перезагружаем его
                 if (currentChatNeedsRefresh && currentSessionId.value) {
                     await loadMessagesForSession(currentSessionId.value);
                 }
@@ -298,13 +260,12 @@ export const useSessionStore = defineStore('sessions', () => {
     async function initDB() {
         await db.requestPersistentStorage();
         const allData = await db.getAll<any>();
-        const loadedSessions: ChatSession[] =[];
+        const loadedSessions: ChatSession[] = [];
 
         for (const item of allData) {
             if (item && typeof item === 'object' && item.id && item.title) {
                 if ('messages' in item) delete item.messages;
 
-                // --- СОВМЕСТИМОСТЬ: Если флага нет, считаем, что синхронизация включена ---
                 if (item.cloudSync === undefined) item.cloudSync = false;
 
                 loadedSessions.push(item);
@@ -326,13 +287,10 @@ export const useSessionStore = defineStore('sessions', () => {
         if (session) {
             session.cloudSync = !session.cloudSync;
 
-            db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session)))
-                .then(() => bc.postMessage({ type: 'SESSION_UPDATED', sessionId }))
-                .catch(console.error);
+            db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(console.error);
 
-            sessions.value =[...sessions.value];
+            sessions.value = [...sessions.value];
 
-            // Сразу же принудительно сохраняем, если только что включили
             if (session.cloudSync) {
                 forceSyncToDrive(sessionId).catch(() => {});
             }
@@ -340,9 +298,9 @@ export const useSessionStore = defineStore('sessions', () => {
     }
 
     async function loadMessagesForSession(id: string) {
-        currentMessages.value =[];
+        currentMessages.value = [];
         const msgs = await db.getMessagesBySession(id);
-        currentMessages.value = msgs ||[];
+        currentMessages.value = msgs || [];
     }
 
     function triggerSave(sessionId: string) {
@@ -358,9 +316,7 @@ export const useSessionStore = defineStore('sessions', () => {
                 if (sessionId === currentSessionId.value) {
                     updateSessionMeta(sessionId);
                 } else {
-                    db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session)))
-                        .then(() => bc.postMessage({ type: 'SESSION_UPDATED', sessionId }))
-                        .catch(console.error);
+                    db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(console.error);
                 }
                 sessions.value = [...sessions.value];
             }
@@ -376,7 +332,7 @@ export const useSessionStore = defineStore('sessions', () => {
         useGoogleSearch: boolean = false,
         thinkingLevel: 'minimal' | 'low' | 'medium' | 'high' = 'high',
         thinkingBudget: number = -1,
-        cloudSync: boolean = true // <--- НОВЫЙ ПАРАМЕТР
+        cloudSync: boolean = true
     ): string {
         forceSaveCurrentSession();
 
@@ -388,7 +344,7 @@ export const useSessionStore = defineStore('sessions', () => {
             useGoogleSearch,
             thinkingLevel,
             thinkingBudget,
-            cloudSync, // <--- УСТАНАВЛИВАЕМ ФЛАГ
+            cloudSync,
             createdAt: Date.now(),
             lastMessageAt: Date.now(),
             tokenCount: 0,
@@ -397,10 +353,10 @@ export const useSessionStore = defineStore('sessions', () => {
         };
 
         sessions.value.unshift(newSession);
-        sessions.value =[...sessions.value];
+        sessions.value = [...sessions.value];
 
         currentSessionId.value = newSession.id;
-        currentMessages.value =[];
+        currentMessages.value = [];
 
         triggerSave(newSession.id);
         return newSession.id;
@@ -429,7 +385,7 @@ export const useSessionStore = defineStore('sessions', () => {
                 const nextId = sessions.value[0]?.id || null;
                 currentSessionId.value = nextId;
                 if (nextId) loadMessagesForSession(nextId);
-                else currentMessages.value =[];
+                else currentMessages.value = [];
             } else {
                 if (saveTimeouts.has(id)) {
                     clearTimeout(saveTimeouts.get(id)!);
@@ -439,9 +395,6 @@ export const useSessionStore = defineStore('sessions', () => {
 
             db.remove(`session_${id}`);
             db.deleteMessagesBySession(id);
-
-            // Сообщаем другим вкладкам, что чат удален
-            bc.postMessage({ type: 'SESSION_DELETED', sessionId: id });
 
             if (!localOnly) {
                 const auth = useAuthStore();
@@ -503,26 +456,19 @@ export const useSessionStore = defineStore('sessions', () => {
             });
             session.sizeBytes = size;
 
-            db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session)))
-                .then(() => bc.postMessage({ type: 'SESSION_UPDATED', sessionId }))
-                .catch(console.error);
+            db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(console.error);
         }
     }
 
-    // --- НОВАЯ ФУНКЦИЯ ДЛЯ ТУМБЛЕРА ---
     function setCloudSync(sessionId: string, enabled: boolean) {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session && session.cloudSync !== enabled) {
             session.cloudSync = enabled;
 
-            // Сохраняем в БД и уведомляем соседние вкладки
-            db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session)))
-                .then(() => bc.postMessage({ type: 'SESSION_UPDATED', sessionId }))
-                .catch(console.error);
+            db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(console.error);
 
-            sessions.value = [...sessions.value]; // Обновляем реактивность UI
+            sessions.value = [...sessions.value];
 
-            // Если включили - сразу форсируем отправку на диск
             if (enabled) {
                 forceSyncToDrive(sessionId).catch(() => {});
             }
@@ -554,7 +500,7 @@ export const useSessionStore = defineStore('sessions', () => {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session && session.unreadCount) {
             session.unreadCount = 0;
-            sessions.value = [...sessions.value]; // Обновляем реактивность
+            sessions.value = [...sessions.value];
             triggerSave(sessionId);
         }
     }
@@ -563,7 +509,7 @@ export const useSessionStore = defineStore('sessions', () => {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session) {
             session.unreadCount = (session.unreadCount || 0) + count;
-            sessions.value = [...sessions.value]; // Обновляем реактивность
+            sessions.value = [...sessions.value];
             triggerSave(sessionId);
         }
     }
@@ -573,7 +519,6 @@ export const useSessionStore = defineStore('sessions', () => {
         if (index !== -1) {
             const updatedSession = { ...sessions.value[index] };
 
-            // Плюсуем все 3 показателя
             updatedSession.savedCostUSD = (updatedSession.savedCostUSD || 0) + cost.total;
             updatedSession.savedCostInputUSD = (updatedSession.savedCostInputUSD || 0) + cost.input;
             updatedSession.savedCostOutputUSD = (updatedSession.savedCostOutputUSD || 0) + cost.output;
