@@ -2,9 +2,11 @@
 import { useUIStore } from '../../../stores/ui';
 import { useChatStore } from '../../../stores/chat';
 import { useAuthStore } from '../../../stores/auth';
+import { useSessionStore } from '../../../stores/sessions'; // <--- Добавили прямое подключение
 
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSwitch from '../../ui/BaseSwitch.vue';
+import BaseSpinner from '../../ui/BaseSpinner.vue';
 import { Cloud } from 'lucide-vue-next';
 
 import HeaderTitle from './HeaderTitle.vue';
@@ -14,11 +16,11 @@ import HeaderExportMenu from './HeaderExportMenu.vue';
 const ui = useUIStore();
 const chat = useChatStore();
 const auth = useAuthStore();
+const sessionStore = useSessionStore(); // <--- Инициализировали
 </script>
 
 <template>
   <header class="chat-header">
-    <!-- ЛЕВАЯ ЧАСТЬ -->
     <div class="header-left">
       <BaseButton class="toggle-sidebar-btn" @click="ui.toggleLeft" title="Toggle Sidebar">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -31,20 +33,39 @@ const auth = useAuthStore();
       <HeaderTokenCounter />
     </div>
 
-    <!-- ПРАВАЯ ЧАСТЬ -->
     <div class="header-right">
       <div v-if="chat.isGenerating" class="typing-indicator mobile-hide">Thinking...</div>
 
       <!-- Блок синхронизации с Google Drive -->
-      <div v-if="auth.googleToken && chat.currentSession" class="header-sync-toggle" :title="chat.currentSession.cloudSync ? 'Auto-syncing to Drive' : 'Sync paused'">
-        <Cloud
-            :size="18"
-            :class="{ 'synced-icon': chat.currentSession.cloudSync }"
-        />
+      <div v-if="auth.googleToken && chat.currentSession" class="header-sync-toggle">
+
+        <!-- КНОПКА РУЧНОГО СОХРАНЕНИЯ (КЛИКАБЕЛЬНОЕ ОБЛАКО) -->
+        <!-- Запрашиваем статус напрямую у sessionStore -->
+        <button
+            class="sync-icon-btn"
+            :disabled="sessionStore.isSessionSaving(chat.currentSessionId)"
+            @click="sessionStore.forceSyncToDrive(chat.currentSessionId!)"
+            title="Save to Drive now"
+        >
+          <BaseSpinner
+              v-if="sessionStore.isSessionSaving(chat.currentSessionId)"
+              size="sm"
+              class="active-sync-spinner"
+          />
+          <Cloud
+              v-else
+              :size="18"
+              :class="{ 'synced-icon': chat.currentSession.cloudSync }"
+          />
+        </button>
+
+        <div class="sync-divider"></div>
+
         <BaseSwitch
             :model-value="chat.currentSession.cloudSync || false"
-            @update:model-value="val => chat.setCloudSync(chat.currentSessionId!, val)"
+            @update:model-value="val => sessionStore.setCloudSync(chat.currentSessionId!, val)"
             size="sm"
+            title="Toggle Auto-sync"
         />
       </div>
 
@@ -73,12 +94,51 @@ const auth = useAuthStore();
 .typing-indicator { font-size: 0.8rem; color: #888; font-style: italic; white-space: nowrap; }
 
 .header-sync-toggle {
-  display: flex; align-items: center; gap: 8px; background: rgba(255, 255, 255, 0.03); padding: 4px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex; align-items: center; gap: 6px; background: rgba(255, 255, 255, 0.03); padding: 4px 8px 4px 4px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.08);
   &:hover { background: rgba(255, 255, 255, 0.08); }
+}
+
+.sync-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.2s;
+
+  &:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+    svg { color: #fff; }
+    .synced-icon { color: #81c784; }
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+
+  .active-sync-spinner {
+    color: var(--accent-color);
+    width: 14px;
+    height: 14px;
+  }
+
   svg {
     color: #888; transition: color 0.3s;
     &.synced-icon { color: #4caf50; }
   }
 }
+
+.sync-divider {
+  width: 1px;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.1);
+  margin: 0 2px;
+}
+
 .mobile-hide { @media (max-width: 600px) { display: none !important; } }
 </style>
