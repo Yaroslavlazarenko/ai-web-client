@@ -194,11 +194,20 @@ export function useChatScroll(
         lockScrollSaving();
 
         const currentId = chatStore.currentSessionId;
+        // Запоминаем кол-во непрочитанных ДО очистки, чтобы правильно отработала логика прыжков
         const unreadCount = currentId ? (chatStore.currentSession?.unreadCount || 0) : 0;
 
         let targetIndex = currentId ? firstUnreadIndices.value[currentId] : undefined;
         if (targetIndex === undefined && unreadCount > 0) {
             targetIndex = Math.max(0, chatStore.messages.length - unreadCount);
+        }
+
+        // === ИСПРАВЛЕНИЕ ТУТ ===
+        // Безусловно и мгновенно сбрасываем счетчик непрочитанных при клике на кнопку,
+        // не дожидаясь окончания анимации и ручного сдвига колесиком.
+        if (currentId && unreadCount > 0) {
+            chatStore.clearUnreadCount(currentId);
+            delete firstUnreadIndices.value[currentId];
         }
 
         if (chatStore.isGenerating) {
@@ -211,10 +220,6 @@ export function useChatScroll(
         } else if (unreadCount > 0 && targetIndex !== undefined) {
             scrollMode.value = 'free';
             teleportToIndex(targetIndex, 'start');
-            if (currentId) {
-                chatStore.clearUnreadCount(currentId);
-                delete firstUnreadIndices.value[currentId];
-            }
         } else {
             scrollMode.value = 'free';
             await nextTick();
@@ -222,6 +227,21 @@ export function useChatScroll(
         }
 
         showScrollDownBtnInternal.value = false;
+
+        // После того как телепортация (анимация) завершится, принудительно проверяем,
+        // на каком месте скролла мы оказались. Это нужно, если мы прыгнули к первому непрочитанному
+        // где-то в середине чата, чтобы кнопка "вниз" снова появилась (но уже без цифры).
+        setTimeout(() => {
+            if (containerRef.value) {
+                const { scrollTop, scrollHeight, clientHeight } = containerRef.value;
+                const distanceToBottom = scrollHeight - scrollTop - clientHeight;
+                isUserReadingHistory.value = distanceToBottom > Math.max(80, clientHeight * 0.1);
+
+                if (isUserReadingHistory.value) {
+                    showScrollDownBtnInternal.value = true;
+                }
+            }
+        }, 200); // 200ms достаточно, чтобы перекрыть 150ms анимации teleportToIndex
     };
 
     const lastRenderedSessionId = ref<string | null>(null);
