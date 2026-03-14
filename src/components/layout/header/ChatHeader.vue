@@ -35,8 +35,12 @@ const auth = useAuthStore();
     <div class="header-right">
       <div v-if="chat.isGenerating" class="typing-indicator mobile-hide">Thinking...</div>
 
+      <!-- Блок синхронизации с Google Drive -->
       <div v-if="auth.googleToken && chat.currentSession" class="header-sync-toggle" :title="chat.currentSession.cloudSync ? 'Auto-syncing to Drive' : 'Sync paused'">
-        <Cloud :size="18" :class="{ 'synced-icon': chat.currentSession.cloudSync }" />
+        <Cloud
+            :size="18"
+            :class="{ 'synced-icon': chat.currentSession.cloudSync }"
+        />
         <BaseSwitch
             :model-value="chat.currentSession.cloudSync || false"
             @update:model-value="val => chat.setCloudSync(chat.currentSessionId!, val)"
@@ -67,6 +71,14 @@ const auth = useAuthStore();
 
 .toggle-sidebar-btn { background: transparent !important; border: none !important; color: #888 !important; padding: 8px !important; border-radius: 8px !important; width: auto; height: auto; &:hover { background: rgba(255, 255, 255, 0.05) !important; color: #fff !important; } }
 .typing-indicator { font-size: 0.8rem; color: #888; font-style: italic; white-space: nowrap; }
-.header-sync-toggle { display: flex; align-items: center; gap: 8px; background: rgba(255, 255, 255, 0.03); padding: 4px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.08); &:hover { background: rgba(255, 255, 255, 0.08); } svg { color: #888; transition: color 0.3s; &.synced-icon { color: #4caf50; } } }
+
+.header-sync-toggle {
+  display: flex; align-items: center; gap: 8px; background: rgba(255, 255, 255, 0.03); padding: 4px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.08);
+  &:hover { background: rgba(255, 255, 255, 0.08); }
+  svg {
+    color: #888; transition: color 0.3s;
+    &.synced-icon { color: #4caf50; }
+  }
+}
 .mobile-hide { @media (max-width: 600px) { display: none !important; } }
 </style>
