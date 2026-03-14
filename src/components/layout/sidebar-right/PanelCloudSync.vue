@@ -1,4 +1,3 @@
-<!-- src/components/layout/sidebar-right/PanelCloudSync.vue -->
 <script setup lang="ts">
 import { useAuthStore } from '../../../stores/auth';
 import { useConfigStore } from '../../../stores/config';
@@ -9,7 +8,7 @@ import BaseBadge from '../../ui/BaseBadge.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
 import BaseDropdown from '../../ui/BaseDropdown.vue';
 
-import { Cloud, CheckCircle2, MonitorDown } from 'lucide-vue-next';
+import { Cloud, CheckCircle2, MonitorDown, RefreshCw } from 'lucide-vue-next';
 
 const auth = useAuthStore();
 const config = useConfigStore();
@@ -45,8 +44,6 @@ const syncModeOptions =[
           >
             <BaseSpinner v-if="auth.isGoogleSyncing" size="sm" color="#fff" />
             <template v-else>
-              <!-- Официальный логотип Google Drive -->
-              <!-- Идеальный SVG Google Drive с железобетонной защитой цветов -->
               <svg class="drive-logo" viewBox="0 0 87.3 78" xmlns="http://www.w3.org/2000/svg">
                 <path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/>
                 <path d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0 -1.2 4.5h27.5z" fill="#00ac47"/>
@@ -65,15 +62,15 @@ const syncModeOptions =[
       <template v-else>
         <div class="row-between mb-2">
 
-          <!-- Анимированный бейдж (в процессе синхронизации) -->
-          <BaseBadge v-if="sessionStore.isCloudSyncing" variant="accent" size="sm">
+          <!-- Анимированный бейдж -->
+          <BaseBadge v-if="sessionStore.isCloudSyncing || auth.isGoogleSyncing" variant="accent" size="sm">
             <template #icon>
               <BaseSpinner size="sm" />
             </template>
-            Syncing chats...
+            Syncing...
           </BaseBadge>
 
-          <!-- Статичный бейдж (синхронизировано) -->
+          <!-- Статичный бейдж -->
           <BaseBadge v-else variant="success" size="sm" class="drive-badge">
             <template #icon>
               <CheckCircle2 :size="14" />
@@ -92,13 +89,18 @@ const syncModeOptions =[
         </div>
 
         <div class="account-info">
-          <!-- Безопасный доступ через ?. (предотвращает краш, если email еще не загрузился) -->
-          <div class="avatar-placeholder">
-            {{ auth.googleEmail?.charAt(0)?.toUpperCase() || 'G' }}
-          </div>
           <div class="email-text" :title="auth.googleEmail">
             {{ auth.googleEmail || 'Loading...' }}
           </div>
+
+          <button
+              class="sync-now-btn"
+              title="Pull latest chats from Google Drive"
+              :disabled="sessionStore.isCloudSyncing"
+              @click="sessionStore.syncAllFromDrive()"
+          >
+            <RefreshCw :size="16" :class="{ 'spinning': sessionStore.isCloudSyncing }" />
+          </button>
         </div>
 
         <div class="sync-settings">
@@ -111,6 +113,10 @@ const syncModeOptions =[
 </template>
 
 <style scoped lang="scss">
+@keyframes spin {
+  100% { transform: rotate(360deg); }
+}
+
 .settings-group {
   display: flex;
   flex-direction: column;
@@ -158,7 +164,6 @@ const syncModeOptions =[
   }
 }
 
-/* Красивая кнопка Google Drive */
 .google-connect-btn {
   width: 100%;
   display: flex;
@@ -179,7 +184,6 @@ const syncModeOptions =[
   position: relative;
   overflow: hidden;
 
-  /* Легкое цветное свечение при наведении */
   &::before {
     content: '';
     position: absolute;
@@ -189,25 +193,14 @@ const syncModeOptions =[
     transition: opacity 0.3s;
   }
 
-  .drive-logo {
-    width: 20px;
-    height: 20px;
-    z-index: 1;
-  }
-
-  span {
-    z-index: 1;
-    letter-spacing: 0.3px;
-  }
+  .drive-logo { width: 20px; height: 20px; z-index: 1; }
+  span { z-index: 1; letter-spacing: 0.3px; }
 
   &:hover:not(:disabled) {
     border-color: #555;
     transform: translateY(-2px);
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
-
-    &::before {
-      opacity: 1;
-    }
+    &::before { opacity: 1; }
   }
 
   &:active:not(:disabled) {
@@ -234,7 +227,6 @@ const syncModeOptions =[
   margin-bottom: 12px;
 }
 
-/* Кастомные стили для бейджа поверх стандартных */
 .drive-badge {
   background: rgba(15, 157, 88, 0.15) !important;
   color: #0f9d58 !important;
@@ -253,23 +245,10 @@ const syncModeOptions =[
   align-items: center;
   gap: 10px;
   background: #171717;
-  padding: 8px 12px;
+  padding: 10px 14px;
   border-radius: 8px;
   border: 1px solid #2a2a2a;
   margin-bottom: 16px;
-
-  .avatar-placeholder {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, #1a73e8, #8ab4f8);
-    color: white;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.7rem;
-    font-weight: 700;
-  }
 
   .email-text {
     font-size: 0.85rem;
@@ -278,6 +257,37 @@ const syncModeOptions =[
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    flex: 1;
+  }
+
+  .sync-now-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    color: #888;
+    cursor: pointer;
+    padding: 6px;
+    margin: -6px; /* Увеличиваем кликабельную зону */
+    border-radius: 6px;
+    transition: all 0.2s;
+
+    &:hover:not(:disabled) {
+      color: var(--accent-color);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    /* ИСПРАВЛЕНИЕ ЗДЕСЬ */
+    .spinning {
+      animation: spin 1s linear infinite;
+      transform-origin: center;
+    }
   }
 }
 

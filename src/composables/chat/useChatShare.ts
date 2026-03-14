@@ -46,7 +46,10 @@ export function useChatShare() {
                 return;
             }
 
-            await shareDriveFile(auth.googleToken, fileId, role);
+            // ИСПОЛЬЗУЕМ УМНЫЙ ТОКЕН ТУТ:
+            const token = await auth.ensureValidToken();
+            await shareDriveFile(token, fileId, role);
+
             shareCache.value = { fileId, role };
             showSuccessState(role);
         };
@@ -57,9 +60,9 @@ export function useChatShare() {
             if (e.message === 'FILE_INACCESSIBLE') {
                 try { await attemptShare(true); }
                 catch (retryError) { alert('Failed to recreate and share file.'); }
-            } else if (e.message === '401_UNAUTHORIZED') {
+            } else if (e.message === '401_UNAUTHORIZED' || e.message === 'Not connected to Google Drive') {
                 auth.logoutGoogle();
-                alert('Your Google session has expired. Please reconnect in settings.');
+                alert('Your Google session has expired or is invalid. Please reconnect in settings.');
             } else {
                 alert('Failed to generate link. Check console.');
             }

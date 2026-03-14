@@ -18,8 +18,6 @@ export const useSessionStore = defineStore('sessions', () => {
     const cloudSyncTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
     let driveFolderIdCache: string | null = null;
 
-    // Синхронизация между вкладками убрана для стабильности базы данных
-
     function triggerCloudSync(sessionId: string) {
         if (!isLoaded.value) return;
 
@@ -43,15 +41,18 @@ export const useSessionStore = defineStore('sessions', () => {
         if (!session) return;
 
         try {
+            // ИСПОЛЬЗУЕМ УМНЫЙ ТОКЕН
+            const token = await auth.ensureValidToken();
+
             if (!driveFolderIdCache) {
-                driveFolderIdCache = await getOrCreateAppFolder(auth.googleToken);
+                driveFolderIdCache = await getOrCreateAppFolder(token);
             }
 
             const messages = await db.getMessagesBySession(sessionId);
             const exportData = { session, messages };
 
             const fileId = await saveChatToDrive(
-                auth.googleToken,
+                token,
                 driveFolderIdCache,
                 session.driveFileId,
                 session.title || 'Untitled Chat',
@@ -86,11 +87,17 @@ export const useSessionStore = defineStore('sessions', () => {
 
         isCloudSyncing.value = true;
         try {
+            // ДОБАВЛЕНО: Минимальная пауза для визуального фидбека (чтобы кнопка успела покрутиться)
+            await new Promise(resolve => setTimeout(resolve, 600));
+
+            // ИСПОЛЬЗУЕМ УМНЫЙ ТОКЕН
+            const token = await auth.ensureValidToken();
+
             if (!driveFolderIdCache) {
-                driveFolderIdCache = await getOrCreateAppFolder(auth.googleToken);
+                driveFolderIdCache = await getOrCreateAppFolder(token);
             }
 
-            const remoteFiles = await listDriveFiles(auth.googleToken, driveFolderIdCache);
+            const remoteFiles = await listDriveFiles(token, driveFolderIdCache);
             const remoteDriveIds = new Set(remoteFiles.map((f: any) => f.id));
             const currentUserEmail = auth.googleEmail;
 
@@ -130,7 +137,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
                 for (const file of filesToDownload) {
                     try {
-                        const { chatData } = await loadChatFromDrive(auth.googleToken, file.id);
+                        const { chatData } = await loadChatFromDrive(token, file.id);
                         if (chatData && chatData.session) {
                             const sData = chatData.session;
                             sData.driveFileId = file.id;
@@ -217,7 +224,9 @@ export const useSessionStore = defineStore('sessions', () => {
         if (!auth.googleToken) return;
 
         try {
-            const { chatData, canEdit } = await loadChatFromDrive(auth.googleToken, fileId);
+            // ИСПОЛЬЗУЕМ УМНЫЙ ТОКЕН
+            const token = await auth.ensureValidToken();
+            const { chatData, canEdit } = await loadChatFromDrive(token, fileId);
             const { session, messages } = chatData;
 
             const existingIndex = sessions.value.findIndex(s => s.id === session.id);
@@ -399,9 +408,12 @@ export const useSessionStore = defineStore('sessions', () => {
             if (!localOnly) {
                 const auth = useAuthStore();
                 if (auth.googleToken && fileIdToDelete) {
-                    deleteDriveFile(auth.googleToken, fileIdToDelete).catch(err => {
-                        console.error("Failed to delete chat from Google Drive:", err);
-                    });
+                    // Используем умный токен для удаления
+                    auth.ensureValidToken().then(token => {
+                        deleteDriveFile(token, fileIdToDelete).catch(err => {
+                            console.error("Failed to delete chat from Google Drive:", err);
+                        });
+                    }).catch(() => {});
                 }
             }
         }
@@ -537,6 +549,6 @@ export const useSessionStore = defineStore('sessions', () => {
         initDB, createSession, switchSession, deleteSession, touchSession, toggleCloudSync,
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,
         updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
-        clearUnreadCount, incrementUnreadCount, addSessionCost
+        clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive
     };
 });
