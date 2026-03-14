@@ -10,6 +10,7 @@ const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 export const useSessionStore = defineStore('sessions', () => {
     const sessions = shallowRef<ChatSession[]>([]);
     const isCloudSyncing = ref(false);
+
     const currentMessages = shallowRef<Message[]>([]);
     const currentSessionId = ref<string | null>(localStorage.getItem(LS_CURRENT_ID_KEY));
     const isLoaded = ref(false);
@@ -17,6 +18,13 @@ export const useSessionStore = defineStore('sessions', () => {
     const saveTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
     const cloudSyncTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
     let driveFolderIdCache: string | null = null;
+
+    const savingSessions = ref<Record<string, boolean>>({});
+
+    function isSessionSaving(id: string | null) {
+        if (!id) return false;
+        return !!savingSessions.value[id];
+    }
 
     function triggerCloudSync(sessionId: string) {
         if (!isLoaded.value) return;
@@ -40,8 +48,11 @@ export const useSessionStore = defineStore('sessions', () => {
         const session = sessions.value.find(s => s.id === sessionId);
         if (!session) return;
 
+        // Включаем спиннер (железобетонная реактивность)
+        savingSessions.value = { ...savingSessions.value, [sessionId]: true };
+
         try {
-            // ИСПОЛЬЗУЕМ УМНЫЙ ТОКЕН
+            const startTime = Date.now();
             const token = await auth.ensureValidToken();
 
             if (!driveFolderIdCache) {
@@ -65,6 +76,13 @@ export const useSessionStore = defineStore('sessions', () => {
                 session.driveOwnerEmail = auth.googleEmail;
                 db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
             }
+
+            // Искусственная задержка, чтобы юзер 100% успел увидеть крутилку (минимум 600мс)
+            const elapsed = Date.now() - startTime;
+            if (elapsed < 600) {
+                await new Promise(resolve => setTimeout(resolve, 600 - elapsed));
+            }
+
         } catch (e: any) {
             console.error('Google Drive Sync Error:', e);
             if (e.message === '401_UNAUTHORIZED') {
@@ -78,6 +96,9 @@ export const useSessionStore = defineStore('sessions', () => {
                 return;
             }
             throw e;
+        } finally {
+            // Выключаем спиннер
+            savingSessions.value = { ...savingSessions.value, [sessionId]: false };
         }
     }
 
@@ -549,6 +570,6 @@ export const useSessionStore = defineStore('sessions', () => {
         initDB, createSession, switchSession, deleteSession, touchSession, toggleCloudSync,
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,
         updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
-        clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive
+        clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive, isSessionSaving
     };
 });

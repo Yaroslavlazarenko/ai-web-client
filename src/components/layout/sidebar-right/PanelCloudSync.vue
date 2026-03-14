@@ -62,16 +62,8 @@ const syncModeOptions =[
       <template v-else>
         <div class="row-between mb-2">
 
-          <!-- Анимированный бейдж -->
-          <BaseBadge v-if="sessionStore.isCloudSyncing || auth.isGoogleSyncing" variant="accent" size="sm">
-            <template #icon>
-              <BaseSpinner size="sm" />
-            </template>
-            Syncing...
-          </BaseBadge>
-
-          <!-- Статичный бейдж -->
-          <BaseBadge v-else variant="success" size="sm" class="drive-badge">
+          <!-- Статичный бейдж (всегда зеленый) -->
+          <BaseBadge variant="success" size="sm" class="drive-badge">
             <template #icon>
               <CheckCircle2 :size="14" />
             </template>
@@ -93,13 +85,17 @@ const syncModeOptions =[
             {{ auth.googleEmail || 'Loading...' }}
           </div>
 
+          <!-- Единственная крутилка: крутится при скачивании чатов или при фоновом обновлении токена -->
           <button
               class="sync-now-btn"
               title="Pull latest chats from Google Drive"
-              :disabled="sessionStore.isCloudSyncing"
+              :disabled="sessionStore.isCloudSyncing || auth.isGoogleSyncing"
               @click="sessionStore.syncAllFromDrive()"
           >
-            <RefreshCw :size="16" :class="{ 'spinning': sessionStore.isCloudSyncing }" />
+            <RefreshCw
+                :size="16"
+                :class="{ 'spinning': sessionStore.isCloudSyncing || auth.isGoogleSyncing }"
+            />
           </button>
         </div>
 
@@ -269,7 +265,7 @@ const syncModeOptions =[
     color: #888;
     cursor: pointer;
     padding: 6px;
-    margin: -6px; /* Увеличиваем кликабельную зону */
+    margin: -6px;
     border-radius: 6px;
     transition: all 0.2s;
 
@@ -283,10 +279,9 @@ const syncModeOptions =[
       cursor: default;
     }
 
-    /* ИСПРАВЛЕНИЕ ЗДЕСЬ */
     .spinning {
       animation: spin 1s linear infinite;
-      transform-origin: center;
+      transform-origin: center; /* Чтобы иконка крутилась ровно по центру */
     }
   }
 }

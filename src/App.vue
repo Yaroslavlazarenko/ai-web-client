@@ -37,6 +37,22 @@ const handleShortcuts = (e: KeyboardEvent) => {
   if (e.key === 'Escape') {
     if (chat.isGenerating) chat.stopGeneration();
   }
+  if ((e.ctrlKey || e.metaKey) && code === 'KeyS' && !e.altKey && !e.shiftKey) {
+    e.preventDefault(); // Блокируем стандартное окно сохранения браузера
+
+    if (chat.currentSessionId) {
+      if (!auth.googleToken) {
+        // Если диск не подключен — вызываем всплывающее окно Google Auth
+        auth.loginWithGoogle().catch(err => console.warn('Google login cancelled', err));
+      } else {
+        // Если диск подключен — проверяем, не сохраняется ли он уже прямо сейчас, и принудительно синхронизируем
+        if (!sessionStore.isSessionSaving(chat.currentSessionId)) {
+          sessionStore.forceSyncToDrive(chat.currentSessionId);
+        }
+      }
+    }
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && code === 'KeyP' && !e.altKey && !e.shiftKey) {
     e.preventDefault();
     printChat(chat.messages, chat.currentSession?.title);
