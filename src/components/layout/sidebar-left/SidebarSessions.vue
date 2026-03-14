@@ -5,6 +5,7 @@ import { useRouter, useRoute } from 'vue-router';
 import { useChatStore } from '../../../stores/chat';
 import { useUIStore } from '../../../stores/ui';
 import { useStorageStats } from '../../../composables/useStorageStats';
+import { getMessagesBySession } from '../../../utils/db';
 import BaseButton from '../../ui/BaseButton.vue';
 
 const chat = useChatStore();
@@ -24,6 +25,8 @@ const handleSessionClick = (sessionId: string) => {
 
 const handleDeleteClick = (e: Event, id: string) => {
   e.stopPropagation();
+  handleMouseLeave(); // Скрываем тултип при клике
+
   if (confirmingDeleteId.value === id) {
     chat.deleteSession(id);
     confirmingDeleteId.value = null;
@@ -34,13 +37,68 @@ const handleDeleteClick = (e: Event, id: string) => {
     deleteTimeout = setTimeout(() => { confirmingDeleteId.value = null; }, 3000);
   }
 };
+
+// === ЖЕЛЕЗОБЕТОННАЯ ЛОГИКА ТУЛТИПА ===
+const hoveredSession = ref<any>(null);
+const fullTitle = ref('');
+const tooltipPos = ref({ top: 0, left: 0 });
+let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+
+const handleMouseEnter = (e: MouseEvent, session: any) => {
+  if (hoverTimer) clearTimeout(hoverTimer);
+
+  // 1. ЗАХВАТЫВАЕМ КООРДИНАТЫ СРАЗУ ЖЕ (иначе внутри setTimeout e.currentTarget станет null)
+  const target = e.currentTarget as HTMLElement;
+  const rect = target.getBoundingClientRect();
+
+  let top = rect.top;
+  const left = rect.right + 12; // Смещение вправо от сайдбара
+
+  // Защита: если элемент в самом низу экрана, поднимаем тултип выше
+  if (top + 150 > window.innerHeight) {
+    top = Math.max(10, window.innerHeight - 150);
+  }
+
+  // 2. ЗАПУСКАЕМ ТАЙМЕР ПОЯВЛЕНИЯ (400мс)
+  hoverTimer = setTimeout(async () => {
+    tooltipPos.value = { top, left };
+    fullTitle.value = session.title; // Сразу показываем то, что есть
+    hoveredSession.value = session;
+
+    // 3. ЕСЛИ ТЕКСТ ОБРЕЗАН (...) -> ИДЕМ В БАЗУ ЗА ОРИГИНАЛОМ
+    if (session.title.includes('...')) {
+      try {
+        const msgs = await getMessagesBySession(session.id);
+        // Проверяем, не убрал ли юзер мышку, пока мы ходили в базу
+        if (hoveredSession.value?.id === session.id && msgs && msgs.length > 0) {
+          fullTitle.value = msgs[0].text || session.title;
+        }
+      } catch (err) {
+        console.error("Tooltip DB fetch error:", err);
+      }
+    }
+  }, 400);
+};
+
+const handleMouseLeave = () => {
+  if (hoverTimer) clearTimeout(hoverTimer);
+  hoveredSession.value = null;
+  fullTitle.value = '';
+};
+
+// Скрываем тултип при скролле списка
+const handleScroll = () => {
+  if (hoveredSession.value || hoverTimer) {
+    handleMouseLeave();
+  }
+};
 </script>
 
 <template>
   <nav class="sessions-nav">
     <div class="nav-label">Recent Conversations</div>
-    <div class="sessions-scroll-area">
 
+    <div class="sessions-scroll-area" @scroll.passive="handleScroll">
       <div v-if="!chat.sessions || chat.sessions.length === 0" class="empty-nav">
         No chats yet
       </div>
@@ -50,8 +108,13 @@ const handleDeleteClick = (e: Event, id: string) => {
           :key="session.id"
           class="session-item"
           :class="{ 'is-active': chat.currentSessionId === session.id }"
+          :title="!hoveredSession ? session.title : ''"
           @click="handleSessionClick(session.id)"
+          @mouseenter="handleMouseEnter($event, session)"
+          @mouseleave="handleMouseLeave"
       >
+        <!-- Системный :title добавлен как запасной план, он скроется, когда появится наш красивый -->
+
         <div class="session-icon">
           <svg v-if="chat.isSessionGenerating(session.id)" class="spinner-mini" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
@@ -66,7 +129,6 @@ const handleDeleteClick = (e: Event, id: string) => {
           <span class="session-meta">{{ session.messageCount || 0 }} msgs • {{ formatBytes(session.sizeBytes || 0, 1) }}</span>
         </div>
 
-        <!-- ЗОНА ДЕЙСТВИЙ (Бейдж и кнопка удаления на одном месте) -->
         <div class="action-zone">
           <div
               v-if="session.unreadCount"
@@ -80,7 +142,7 @@ const handleDeleteClick = (e: Event, id: string) => {
               class="delete-session-btn"
               :class="{ 'confirm-state': confirmingDeleteId === session.id, 'has-unread': session.unreadCount }"
               @click="handleDeleteClick($event, session.id)"
-              :title="confirmingDeleteId === session.id ? 'Click again to delete' : 'Delete chat'"
+              title="Delete chat"
           >
             <svg v-if="confirmingDeleteId !== session.id" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="3 6 5 6 21 6"></polyline>
@@ -94,6 +156,21 @@ const handleDeleteClick = (e: Event, id: string) => {
 
       </div>
     </div>
+
+    <!-- КРАСИВЫЙ ТУЛТИП (Рендерится поверх всего приложения) -->
+    <Teleport to="body">
+      <Transition name="tooltip-fade">
+        <div
+            v-if="hoveredSession"
+            class="session-tooltip"
+            :style="{ top: tooltipPos.top + 'px', left: tooltipPos.left + 'px' }"
+        >
+          <h4>{{ fullTitle }}</h4>
+          <span class="tt-date">{{ new Date(hoveredSession.createdAt).toLocaleString() }}</span>
+        </div>
+      </Transition>
+    </Teleport>
+
   </nav>
 </template>
 
@@ -128,7 +205,6 @@ const handleDeleteClick = (e: Event, id: string) => {
         .session-meta { font-size: 0.7rem; color: #666; font-family: 'Fira Code', monospace; }
       }
 
-      /* === ЗОНА ДЕЙСТВИЙ === */
       .action-zone {
         position: absolute;
         right: 8px;
@@ -185,7 +261,6 @@ const handleDeleteClick = (e: Event, id: string) => {
           z-index: 5;
         }
 
-        /* На мобильных: если нет непрочитанных - показываем корзину сразу */
         @media (max-width: 768px) {
           &:not(.has-unread) {
             opacity: 1 !important;
@@ -193,7 +268,6 @@ const handleDeleteClick = (e: Event, id: string) => {
         }
       }
 
-      /* ХОВЕР НА ЭЛЕМЕНТ СПИСКА (Только на десктопах) */
       @media (hover: hover) {
         &:hover {
           background: #212121;
@@ -208,6 +282,64 @@ const handleDeleteClick = (e: Event, id: string) => {
         }
       }
     }
+  }
+}
+
+/* === СТИЛИ ТУЛТИПА === */
+.tooltip-fade-enter-active, .tooltip-fade-leave-active { transition: opacity 0.15s, transform 0.15s; }
+.tooltip-fade-enter-from, .tooltip-fade-leave-to { opacity: 0; transform: translateX(-5px) scale(0.98); }
+
+.session-tooltip {
+  position: fixed;
+  z-index: 999999;
+  max-width: 380px;
+  width: max-content;
+  background: rgba(25, 25, 25, 0.98);
+  backdrop-filter: blur(12px);
+  border: 1px solid #444;
+  border-radius: 10px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.7);
+  padding: 14px 18px;
+  pointer-events: none; /* ВАЖНО: не перехватывает клики и мышку */
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  /* Небольшой треугольничек-указатель слева */
+  &::before {
+    content: '';
+    position: absolute;
+    left: -6px;
+    top: 18px;
+    width: 10px;
+    height: 10px;
+    background: rgba(25, 25, 25, 0.98);
+    border-left: 1px solid #444;
+    border-bottom: 1px solid #444;
+    transform: rotate(45deg);
+  }
+
+  h4 {
+    margin: 0;
+    font-size: 0.9rem;
+    color: #fff;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+
+    /* Обрезаем, если текст ну ОЧЕНЬ длинный (больше 8 строк) */
+    display: -webkit-box;
+    -webkit-line-clamp: 8;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .tt-date {
+    font-size: 0.75rem;
+    color: #888;
+    border-top: 1px solid #333;
+    padding-top: 8px;
+    font-family: 'Fira Code', monospace;
   }
 }
 </style>
