@@ -362,7 +362,7 @@ export const useSessionStore = defineStore('sessions', () => {
         useGoogleSearch: boolean = false,
         thinkingLevel: 'minimal' | 'low' | 'medium' | 'high' = 'high',
         thinkingBudget: number = -1,
-        cloudSync: boolean = true
+        cloudSync: boolean = false
     ): string {
         forceSaveCurrentSession();
 

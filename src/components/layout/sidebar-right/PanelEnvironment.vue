@@ -13,9 +13,15 @@ const auth = useAuthStore();
     <label class="group-label">Environment</label>
     <div class="card-box p-0">
       <div class="env-row">
-        <span class="label">API Status</span>
+        <span class="label">Gemini API</span>
         <BaseBadge :variant="auth.apiKey ? 'success' : 'error'" size="sm">
           {{ auth.apiKey ? 'Authorized' : 'Missing' }}
+        </BaseBadge>
+      </div>
+      <div class="env-row">
+        <span class="label">Voice (Groq)</span>
+        <BaseBadge :variant="auth.groqApiKey ? 'success' : 'default'" size="sm">
+          {{ auth.groqApiKey ? 'Ready' : 'Not Configured' }}
         </BaseBadge>
       </div>
       <div class="env-row">

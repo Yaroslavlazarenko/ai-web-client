@@ -10,16 +10,18 @@ const auth = useAuthStore();
 const config = useConfigStore();
 const inputKey = ref(auth.apiKey);
 const inputBaseUrl = ref(auth.baseUrl);
+const inputGroqKey = ref(auth.groqApiKey);
 const localError = ref('');
 
 const handleSave = async () => {
   const key = inputKey.value.trim();
   const url = inputBaseUrl.value.trim();
+  const groqKey = inputGroqKey.value.trim(); // <--- Добавили
   if (!key) { localError.value = 'API Key is required to continue'; return; }
   localError.value = '';
   try {
-    auth.setCredentials(key, url);
-    await config.refreshModels();
+    auth.setCredentials(key, url, groqKey); // <--- Передаем 3-й аргумент
+    await config.refreshModels()
     if (config.models.length === 0) throw new Error('No models available for this key');
   } catch (err: any) {
     localError.value = 'Invalid API Key or Base URL. Please check your settings.';
@@ -46,6 +48,10 @@ const handleSave = async () => {
         <div class="input-group">
           <BaseInput v-model="inputKey" type="password" label="API Key" placeholder="AIzaSy..." />
           <a href="https://aistudio.google.com/app/apikey" target="_blank" class="helper-link">Get a free key from Google AI Studio →</a>
+        </div>
+        <div class="input-group">
+          <BaseInput v-model="inputGroqKey" type="password" label="Groq API Key (Voice Input)" placeholder="gsk_..." />
+          <a href="https://console.groq.com/keys" target="_blank" class="helper-link">Optional. Get a free key from Groq for Whisper voice input →</a>
         </div>
         <div class="input-group">
           <BaseInput v-model="inputBaseUrl" type="text" label="Base URL (Optional)" placeholder="https://generativelanguage.googleapis.com" />

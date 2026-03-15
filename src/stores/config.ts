@@ -30,7 +30,7 @@ export const useConfigStore = defineStore('config', () => {
     const systemPrompt = ref(localStorage.getItem(LS_SYSTEM_PROMPT) || '');
     const useGoogleSearch = ref(localStorage.getItem(LS_USE_GOOGLE_SEARCH) === 'true');
 
-    const cloudSyncMode = ref<'auto'|'manual'>((localStorage.getItem(LS_CLOUD_SYNC_MODE) as any) || 'auto');
+    const cloudSyncMode = ref<'auto'|'manual'>((localStorage.getItem(LS_CLOUD_SYNC_MODE) as any) || 'manual');
 
     // Статистика использования моделей: { 'models/gemini-1.5-flash': 12, ... }
     const modelUsageStats = ref<Record<string, number>>(

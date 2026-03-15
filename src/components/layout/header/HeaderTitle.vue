@@ -112,4 +112,11 @@ const saveTitle = () => {
   flex-shrink: 0; width: 250px;
   input { width: 100%; background: #252525; border: 1px solid var(--accent-color); color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 0.95rem; outline: none; box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15); }
 }
+
+@media (max-width: 768px) {
+  .title-display-wrapper,
+  .chat-title-edit {
+    display: none !important;
+  }
+}
 </style>

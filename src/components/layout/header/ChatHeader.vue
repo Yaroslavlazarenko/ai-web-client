@@ -84,9 +84,8 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
 <style scoped lang="scss">
 .chat-header {
   height: 60px; min-height: 60px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; background-color: rgba(33, 33, 33, 0.8); backdrop-filter: blur(10px); border-bottom: 1px solid #333; z-index: 10;
-  @media (max-width: 600px) { padding: 0 10px; }
-  @media print { display: none !important; }
 }
+
 .header-left { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding-right: 16px; }
 .header-right { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 
@@ -99,46 +98,33 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
 }
 
 .sync-icon-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  background: transparent;
-  border: none;
-  padding: 0;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: background 0.2s;
-
-  &:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.1);
-    svg { color: #fff; }
-    .synced-icon { color: #81c784; }
-  }
-
-  &:disabled {
-    cursor: default;
-  }
-
-  .active-sync-spinner {
-    color: var(--accent-color);
-    width: 14px;
-    height: 14px;
-  }
-
-  svg {
-    color: #888; transition: color 0.3s;
-    &.synced-icon { color: #4caf50; }
-  }
+  display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; background: transparent; border: none; padding: 0; border-radius: 6px; cursor: pointer; transition: background 0.2s;
+  &:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); svg { color: #fff; } .synced-icon { color: #81c784; } }
+  &:disabled { cursor: default; }
+  .active-sync-spinner { color: var(--accent-color); width: 14px; height: 14px; }
+  svg { color: #888; transition: color 0.3s; &.synced-icon { color: #4caf50; } }
 }
 
-.sync-divider {
-  width: 1px;
-  height: 14px;
-  background: rgba(255, 255, 255, 0.1);
-  margin: 0 2px;
-}
-
+.sync-divider { width: 1px; height: 14px; background: rgba(255, 255, 255, 0.1); margin: 0 2px; }
 .mobile-hide { @media (max-width: 600px) { display: none !important; } }
+
+/* --- ЖЕСТКИЙ АДАПТИВ ДЛЯ МОБИЛОК --- */
+@media (max-width: 600px) {
+  /* Убираем лишние боковые отступы у самой шапки */
+  .chat-header { padding: 0 6px; }
+
+  /* Прижимаем элементы левой и правой части друг к другу */
+  .header-left { gap: 4px; padding-right: 4px; }
+  .header-right { gap: 4px; }
+
+  /* Уменьшаем невидимые отступы у прозрачных кнопок (меню, настройки, экспорт) */
+  .toggle-sidebar-btn { padding: 4px !important; }
+
+  /* Уменьшаем блок синхронизации пропорционально на 15% */
+  .header-sync-toggle {
+    transform: scale(0.85);
+    transform-origin: center right;
+    margin: 0 -4px; /* Компенсируем сдвиг от скейла */
+  }
+}
 </style>

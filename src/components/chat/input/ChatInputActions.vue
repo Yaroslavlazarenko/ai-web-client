@@ -1,18 +1,24 @@
+<!-- src/components/chat/input/ChatInputActions.vue -->
 <script setup lang="ts">
 import { useConfigStore } from '../../../stores/config';
 import ModelSelector from '../../shared/ModelSelector.vue';
 import BaseButton from '../../ui/BaseButton.vue';
+import BaseSpinner from '../../ui/BaseSpinner.vue';
+import { Mic, Square } from 'lucide-vue-next';
 
 const props = defineProps<{
   isGenerating: boolean;
   attachmentCount: number;
   canSend: boolean;
+  isRecording: boolean;
+  isTranscribing: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'send'): void;
   (e: 'stop'): void;
   (e: 'attach'): void;
+  (e: 'toggle-mic'): void;
 }>();
 
 const config = useConfigStore();
@@ -22,7 +28,7 @@ const config = useConfigStore();
   <div class="controls-row">
     <!-- ЛЕВАЯ ЧАСТЬ: Скрепка + Инфо о файлах -->
     <div class="actions-left">
-      <BaseButton class="attach-btn" @click="emit('attach')" title="Attach file or image">
+      <BaseButton class="action-icon-btn" @click="emit('attach')" title="Attach file or image">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
         </svg>
@@ -33,7 +39,7 @@ const config = useConfigStore();
       </p>
     </div>
 
-    <!-- ПРАВАЯ ЧАСТЬ: Выбор модели + Кнопка -->
+    <!-- ПРАВАЯ ЧАСТЬ: Выбор модели + Микрофон + Кнопка Run -->
     <div class="actions-right">
       <div class="model-select-wrapper">
         <ModelSelector
@@ -44,11 +50,24 @@ const config = useConfigStore();
         />
       </div>
 
+      <!-- КНОПКА МИКРОФОНА (Теперь здесь) -->
+      <BaseButton
+          class="action-icon-btn mic-btn"
+          :class="{ 'is-recording': isRecording, 'is-transcribing': isTranscribing }"
+          @click="emit('toggle-mic')"
+          :disabled="isTranscribing"
+          :title="isRecording ? 'Stop recording' : 'Voice input (Whisper)'"
+      >
+        <BaseSpinner v-if="isTranscribing" size="sm" />
+        <Square v-else-if="isRecording" :size="18" fill="currentColor" />
+        <Mic v-else :size="20" />
+      </BaseButton>
+
       <!-- Динамическая кнопка Run / Stop -->
       <BaseButton
           class="send-btn"
           :class="{ 'generating': isGenerating }"
-          :disabled="!canSend && !isGenerating"
+          :disabled="!canSend && !isGenerating && !isRecording"
           @click="isGenerating ? emit('stop') : emit('send')"
       >
         <div v-if="isGenerating" class="btn-content">
@@ -80,7 +99,7 @@ const config = useConfigStore();
   padding: 0;
   min-height: 40px;
   gap: 12px;
-  width: 100%; /* ВАЖНО: Заставляем строку не выходить за рамки */
+  width: 100%;
 
   @media (max-width: 600px) { gap: 8px; }
 }
@@ -93,21 +112,7 @@ const config = useConfigStore();
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-shrink: 0; /* ВАЖНО: Запрещаем левой части (скрепке) сжиматься */
-
-  .base-button.attach-btn {
-    background: transparent !important;
-    border: none !important;
-    color: #888 !important;
-    padding: 8px !important;
-    border-radius: 8px !important;
-    width: auto; height: auto;
-
-    &:hover {
-      color: #ececec !important;
-      background: rgba(255, 255, 255, 0.08) !important;
-    }
-  }
+  flex-shrink: 0;
 
   .info-text {
     font-size: 0.75rem;
@@ -121,27 +126,58 @@ const config = useConfigStore();
 .actions-right {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px; /* Сделали gap чуть меньше, чтобы группа справа смотрелась монолитнее */
   margin-left: auto;
-
-  /* НОВЫЕ ПРАВИЛА: Позволяем правому блоку сжиматься */
   flex: 1;
   justify-content: flex-end;
   min-width: 0;
 
   @media (max-width: 600px) {
-    gap: 8px;
+    gap: 6px;
   }
 }
 
+/* Общий стиль для кнопок-иконок (скрепка и микрофон) */
+.base-button.action-icon-btn {
+  background: transparent !important;
+  border: none !important;
+  color: #888 !important;
+  padding: 8px !important;
+  border-radius: 8px !important;
+  width: auto; height: auto;
+  transition: all 0.2s ease;
 
-/* ЗАМЕНИ ЭТОТ БЛОК */
+  &:hover:not(:disabled) {
+    color: #ececec !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+  }
+
+  /* Специфичные стили для микрофона */
+  &.mic-btn {
+    flex-shrink: 0; /* Защита от сжатия на мобилках */
+
+    &.is-recording {
+      color: #ff4d4f !important;
+      animation: pulse-red 1.5s infinite;
+    }
+    &.is-transcribing {
+      color: var(--accent-color) !important;
+    }
+  }
+}
+
+@keyframes pulse-red {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 77, 79, 0.4); }
+  70% { transform: scale(1.05); box-shadow: 0 0 0 8px rgba(255, 77, 79, 0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 77, 79, 0); }
+}
+
 .model-select-wrapper {
-  flex: 1; /* Занимает доступное свободное пространство */
-  max-width: 280px; /* Позволяем кнопке стать шире на десктопе */
-  min-width: 0; /* ВАЖНО: Разрешаем контейнеру сжиматься на мобилках */
+  flex: 1;
+  max-width: 280px;
+  min-width: 0;
   display: flex;
-  justify-content: flex-end; /* Прижимаем к правой кнопке Send */
+  justify-content: flex-end;
 
   :deep(.model-selector) {
     width: 100%;
