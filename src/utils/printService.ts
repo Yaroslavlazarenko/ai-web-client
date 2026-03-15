@@ -1,3 +1,4 @@
+// src/utils/printService.ts
 import type { Message } from '../types/chat';
 
 export const printChat = (messages: Message[], sessionTitle?: string) => {
@@ -11,6 +12,9 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
       <html>
       <head>
         <title>${title}</title>
+        <!-- ПОДКЛЮЧАЕМ СТИЛИ KATEX ДЛЯ ИДЕАЛЬНЫХ ФОРМУЛ В PDF -->
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+        
         <style>
           /* Базовые стили */
           body { 
@@ -25,12 +29,14 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
           a { color: #0366d6; text-decoration: none; }
           blockquote { border-left: 4px solid #ced4da; padding-left: 15px; color: #6c757d; font-style: italic; }
           
+          /* --- ИСПРАВЛЕНИЕ ДУБЛИРОВАНИЯ ФОРМУЛ --- */
+          .katex-mathml { display: none !important; }
+          
           /* --- СООБЩЕНИЯ --- */
           .message { 
             margin-bottom: 24px; 
             padding-bottom: 24px; 
             border-bottom: 1px solid #ddd; 
-            /* ИЗМЕНЕНО: разрешаем резать сообщения на страницы */
             page-break-inside: auto; 
             break-inside: auto;
           }
@@ -39,7 +45,6 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
             font-weight: bold; 
             margin-bottom: 8px; 
             font-size: 1.1em; 
-            /* Имя не должно отрываться от текста на другую страницу */
             page-break-after: avoid; 
             break-after: avoid;
           }
@@ -47,18 +52,14 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
           .model .role { color: #188038; }
           .content { font-size: 1rem; }
           
-          /* --- БЛОКИ КОДА (Адаптировано для разрывов) --- */
+          /* --- БЛОКИ КОДА --- */
           .code-wrapper { 
             background: #f8f9fa; 
             border: 1px solid #dee2e6; 
             border-radius: 8px; 
             margin: 16px 0; 
-            
-            /* Разрешаем резать блок кода */
             page-break-inside: auto; 
             break-inside: auto;
-            
-            /* Клонируем рамки на разрывах (сверху и снизу разрыва будет рамка) */
             -webkit-box-decoration-break: clone;
             box-decoration-break: clone;
           }
@@ -71,7 +72,6 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
             border-bottom: 1px solid #dee2e6; 
             font-size: 0.85em; 
             color: #495057; 
-            /* Шапка не отрывается от кода */
             page-break-after: avoid;
             break-after: avoid;
           }
@@ -82,12 +82,8 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
             margin: 0; 
             padding: 16px; 
             background: transparent;
-            
-            /* ВАЖНО: Разрешаем резать сам текст кода */
             page-break-inside: auto;
             break-inside: auto;
-            
-            /* ВАЖНО: Перенос длинных строк */
             white-space: pre-wrap !important;
             word-wrap: break-word !important;
             overflow-wrap: anywhere !important;
@@ -132,7 +128,6 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
         if (m.role === 'model' && m.html) {
             printHtml += m.html;
         } else {
-            // Текст пользователя (экранируем HTML-теги)
             const escapedText = m.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
             printHtml += escapedText;
 
@@ -162,11 +157,12 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
         printWindow.document.write(printHtml);
         printWindow.document.close();
 
+        // Увеличили таймаут до 500мс, чтобы стили KaTeX успели загрузиться по сети перед печатью
         setTimeout(() => {
             printWindow.focus();
             printWindow.print();
             printWindow.onafterprint = () => printWindow.close();
-        }, 300); // Даем 300мс на рендер длинных чатов
+        }, 500);
     }
 };
 
@@ -176,8 +172,10 @@ export const printSingleMessageAsPdf = (htmlContent: string) => {
       <html>
       <head>
         <title>Message Export</title>
+        <!-- ПОДКЛЮЧАЕМ СТИЛИ KATEX -->
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+        
         <style>
-          /* Базовые стили для документа */
           body { 
             font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; 
             line-height: 1.6; 
@@ -187,27 +185,23 @@ export const printSingleMessageAsPdf = (htmlContent: string) => {
             padding: 40px 20px; 
           }
           
+          /* --- ИСПРАВЛЕНИЕ ДУБЛИРОВАНИЯ ФОРМУЛ --- */
+          .katex-mathml { display: none !important; }
+          
           h1, h2, h3, h4 { color: #111; margin-top: 1.5em; margin-bottom: 0.5em; page-break-after: avoid; }
           p { margin-bottom: 1em; page-break-inside: avoid; }
           a { color: #0366d6; text-decoration: none; }
           blockquote { border-left: 4px solid #ced4da; padding-left: 15px; color: #6c757d; font-style: italic; }
           
-          /* --- ИСПРАВЛЕННЫЕ СТИЛИ ДЛЯ РАЗРЫВА КОДА МЕЖДУ СТРАНИЦАМИ --- */
           .code-wrapper { 
             background: #f8f9fa; 
             border: 1px solid #dee2e6; 
             border-radius: 8px; 
             margin: 16px 0; 
-            
-            /* Разрешаем браузеру резать блок на несколько страниц */
             page-break-inside: auto; 
             break-inside: auto;
-            
-            /* При разрыве блока рамка и скругления будут нарисованы на обеих страницах */
             -webkit-box-decoration-break: clone;
             box-decoration-break: clone;
-            
-            /* Убрано overflow: hidden, так как он блокирует разрыв страниц в Chrome! */
           }
           
           .code-header { 
@@ -218,43 +212,26 @@ export const printSingleMessageAsPdf = (htmlContent: string) => {
             border-bottom: 1px solid #dee2e6; 
             font-size: 0.85em; 
             color: #495057;
-            /* Шапка кода не должна отрываться от самого кода */
             page-break-after: avoid;
             break-after: avoid;
           }
           
-          /* Прячем кнопки копирования из интерфейса */
           .copy-btn { display: none !important; }
           
           pre { 
             margin: 0; 
             padding: 16px; 
             background: transparent;
-            
-            /* Разрешаем резать текст внутри pre */
             page-break-inside: auto;
             break-inside: auto;
-            
-            /* Сохраняем пробелы, но переносим длинные строки */
             white-space: pre-wrap !important;
             word-wrap: break-word !important;
             overflow-wrap: anywhere !important;
           }
           
-          code { 
-            font-family: 'Fira Code', Consolas, Monaco, monospace; 
-            font-size: 13px; 
-          }
+          code { font-family: 'Fira Code', Consolas, Monaco, monospace; font-size: 13px; }
+          p code, li code { background: #f1f3f5; padding: 2px 5px; border-radius: 4px; color: #d63384; }
           
-          /* Строчный код */
-          p code, li code { 
-            background: #f1f3f5; 
-            padding: 2px 5px; 
-            border-radius: 4px; 
-            color: #d63384; 
-          }
-          
-          /* Таблицы */
           table { width: 100%; border-collapse: collapse; margin-bottom: 1em; page-break-inside: auto; }
           tr { page-break-inside: avoid; page-break-after: auto; }
           th, td { border: 1px solid #dee2e6; padding: 8px 12px; text-align: left; }
@@ -273,10 +250,11 @@ export const printSingleMessageAsPdf = (htmlContent: string) => {
         printWindow.document.write(printHtml);
         printWindow.document.close();
 
+        // Увеличили таймаут
         setTimeout(() => {
             printWindow.focus();
             printWindow.print();
             printWindow.onafterprint = () => printWindow.close();
-        }, 250);
+        }, 500);
     }
 };
