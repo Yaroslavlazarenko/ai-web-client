@@ -8,11 +8,13 @@ const LS_BASE_URL = 'gemini_base_url';
 const LS_GOOGLE_TOKEN = 'google_drive_token';
 const LS_GOOGLE_EMAIL = 'google_user_email';
 const LS_GOOGLE_EXPIRY = 'google_token_expiry';
+const LS_GROQ_KEY = 'groq_api_key';
 
 declare var google: any;
 
 export const useAuthStore = defineStore('auth', () => {
     const apiKey = ref(localStorage.getItem(LS_KEY) || '');
+    const groqApiKey = ref(localStorage.getItem(LS_GROQ_KEY) || import.meta.env.VITE_GROQ_API_KEY || '');
     const baseUrl = ref(localStorage.getItem(LS_BASE_URL) || DEFAULT_BASE_URL);
     const showAuthModal = ref(!apiKey.value);
 
@@ -26,9 +28,11 @@ export const useAuthStore = defineStore('auth', () => {
         else localStorage.removeItem(LS_GOOGLE_EMAIL);
     });
 
-    watch([apiKey, baseUrl], () => {
+    watch([apiKey, baseUrl, groqApiKey], () => { // <--- Добавили groqApiKey в watch
         localStorage.setItem(LS_KEY, apiKey.value);
         localStorage.setItem(LS_BASE_URL, baseUrl.value);
+        // Сохраняем кастомный ключ Groq в LS
+        if (groqApiKey.value) localStorage.setItem(LS_GROQ_KEY, groqApiKey.value);
     });
 
     watch(googleToken, (newVal) => {
@@ -41,9 +45,10 @@ export const useAuthStore = defineStore('auth', () => {
         else localStorage.removeItem(LS_GOOGLE_EXPIRY);
     });
 
-    function setCredentials(key: string, url: string) {
+    function setCredentials(key: string, url: string, groqKey: string) {
         apiKey.value = key;
         baseUrl.value = url.trim() || DEFAULT_BASE_URL;
+        if (groqKey !== undefined) groqApiKey.value = groqKey.trim();
         showAuthModal.value = false;
     }
 
@@ -138,6 +143,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     function logout() {
         apiKey.value = '';
+        groqApiKey.value = import.meta.env.VITE_GROQ_API_KEY || ''; // Сброс к дефолту
         baseUrl.value = DEFAULT_BASE_URL;
         logoutGoogle();
         localStorage.clear();
@@ -146,7 +152,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     return {
-        apiKey, baseUrl, showAuthModal, setCredentials, logout,
+        apiKey, groqApiKey, baseUrl, showAuthModal, setCredentials, logout,
         googleToken, googleEmail, isGoogleSyncing,
         loginWithGoogle, logoutGoogle, ensureValidToken
     };

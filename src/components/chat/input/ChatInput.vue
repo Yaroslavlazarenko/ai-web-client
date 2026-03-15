@@ -3,6 +3,7 @@
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import type { Attachment } from '../../../types/chat';
+import { useAudioRecorder } from '../../../composables/input/useAudioRecorder'; // <--- НОВОЕ
 
 // --- ИКОНКИ ---
 import { FileUp } from 'lucide-vue-next';
@@ -57,6 +58,25 @@ const { isDragging, handlePaste } = useFileHandlers({
   onTextPasted: addTextAsFile,
   pasteThreshold: 1000
 });
+
+// --- 5. AUDIO RECORDER ---
+const { isRecording, isTranscribing, startRecording, stopRecording } = useAudioRecorder();
+
+const handleToggleMic = async () => {
+  if (isRecording.value) {
+    const transcribedText = await stopRecording();
+    if (transcribedText) {
+      // Добавляем текст в поле ввода
+      text.value = text.value
+          ? `${text.value} ${transcribedText.trim()}`
+          : transcribedText.trim();
+      nextTick(adjustHeight);
+      textareaRef.value?.focus();
+    }
+  } else {
+    await startRecording();
+  }
+};
 
 // --- COMPUTED ---
 const canSend = computed(() => text.value.trim().length > 0 || attachments.value.length > 0);
@@ -189,9 +209,12 @@ onUnmounted(() => {
           :is-generating="chat.isGenerating"
           :attachment-count="attachments.length"
           :can-send="canSend"
+          :is-recording="isRecording"
+          :is-transcribing="isTranscribing"
           @send="handleSend"
           @stop="chat.stopGeneration"
           @attach="triggerFileInput"
+          @toggle-mic="handleToggleMic"
       />
     </div>
 
