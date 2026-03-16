@@ -66,12 +66,24 @@ const adjustHeight = () => {
     return;
   }
 
-  // 2. Запускаем плавную пружинистую анимацию самого поля
-  el.style.transition = 'height 0.35s cubic-bezier(0.34, 1.56, 0.64, 1)';
+  // --- ФИКС АНИМАЦИИ ПЕРВОГО ENTER ---
+  // Если inline-стиль высоты еще не задан, задаем его как стартовую точку
+  if (!el.style.height) {
+    el.style.height = `${currentHeight}px`;
+  }
+
+  // 2. Задаем параметры анимации
+  el.style.transition = 'height 0.5s cubic-bezier(0.4, 1.8, 0.2, 1)';
+  
+  // Принудительный reflow (flush). Это заставляет браузер применить 
+  // стартовую высоту и transition ДО того, как мы назначим targetHeight
+  void el.offsetHeight; 
+
+  // 3. Запускаем плавную пружинистую анимацию самого поля к целевой высоте
   el.style.height = `${targetHeight}px`;
   el.style.overflowY = 'hidden';
 
-  // 3. Блокируем нативный прыжок скролла браузера 60 раз в секунду
+  // 4. Блокируем нативный прыжок скролла браузера 60 раз в секунду
   if (scrollLockId) cancelAnimationFrame(scrollLockId);
   if (scrollUnlockTimer) clearTimeout(scrollUnlockTimer);
 
@@ -83,7 +95,7 @@ const adjustHeight = () => {
   };
   lockScroll();
 
-  // 4. Снимаем блокировку после завершения анимации
+  // 5. Снимаем блокировку после завершения анимации
   scrollUnlockTimer = setTimeout(() => {
     if (scrollLockId) cancelAnimationFrame(scrollLockId);
     if (el) {
@@ -367,7 +379,7 @@ onUnmounted(() => {
   background: #2f2f2f;
   border: 1px solid #424242;
   border-radius: 16px;
-  padding: 12px 14px 8px 14px;
+  padding: 7px 14px 8px 14px;
   margin-bottom: 10px;
   transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
