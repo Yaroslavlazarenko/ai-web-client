@@ -3,7 +3,7 @@
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import type { Attachment } from '../../../types/chat';
-import { useAudioRecorder } from '../../../composables/input/useAudioRecorder'; // <--- НОВОЕ
+import { useAudioRecorder } from '../../../composables/input/useAudioRecorder';
 
 // --- ИКОНКИ ---
 import { FileUp } from 'lucide-vue-next';
@@ -25,6 +25,7 @@ const chat = useChatStore();
 // --- UI REFS ---
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
+const measurerRef = ref<HTMLTextAreaElement | null>(null); // Невидимый измеритель
 
 // --- MODAL STATES ---
 const editingAttachmentId = ref<string | null>(null);
@@ -42,15 +43,58 @@ const {
   clearAttachments
 } = useAttachmentManager();
 
-// --- 2. TEXT & TEXTAREA UI LOGIC ---
+// --- 2. TEXT & TEXTAREA UI LOGIC (МОНОЛИТНАЯ АНИМАЦИЯ) ---
+let scrollLockId: number | null = null;
+let scrollUnlockTimer: ReturnType<typeof setTimeout> | null = null;
+
 const adjustHeight = () => {
-  if (!textareaRef.value) return;
-  textareaRef.value.style.height = 'auto';
-  textareaRef.value.style.height = Math.min(textareaRef.value.scrollHeight, 200) + 'px';
+  const el = textareaRef.value;
+  const measurer = measurerRef.value;
+  if (!el || !measurer) return;
+
+  // 1. Синхронно копируем текст в измеритель и узнаем точную высоту
+  measurer.value = el.value;
+  const contentHeight = measurer.scrollHeight;
+  // 36px - это базовая высота (24px line-height + 12px padding)
+  const targetHeight = Math.min(Math.max(contentHeight, 36), 200);
+  const currentHeight = el.offsetHeight || 36;
+
+  // Если высота не изменилась, просто поправляем скролл
+  if (Math.abs(currentHeight - targetHeight) <= 1) {
+    if (targetHeight < 200) el.scrollTop = 0;
+    el.style.overflowY = contentHeight > 200 ? 'auto' : 'hidden';
+    return;
+  }
+
+  // 2. Запускаем плавную пружинистую анимацию самого поля
+  el.style.transition = 'height 0.35s cubic-bezier(0.34, 1.56, 0.64, 1)';
+  el.style.height = `${targetHeight}px`;
+  el.style.overflowY = 'hidden';
+
+  // 3. Блокируем нативный прыжок скролла браузера 60 раз в секунду
+  if (scrollLockId) cancelAnimationFrame(scrollLockId);
+  if (scrollUnlockTimer) clearTimeout(scrollUnlockTimer);
+
+  const lockScroll = () => {
+    if (el && targetHeight < 200) {
+      el.scrollTop = 0;
+      scrollLockId = requestAnimationFrame(lockScroll);
+    }
+  };
+  lockScroll();
+
+  // 4. Снимаем блокировку после завершения анимации
+  scrollUnlockTimer = setTimeout(() => {
+    if (scrollLockId) cancelAnimationFrame(scrollLockId);
+    if (el) {
+      el.scrollTop = 0;
+      el.style.overflowY = contentHeight > 200 ? 'auto' : 'hidden';
+    }
+  }, 360);
 };
 
 // --- 3. DRAFT SYSTEM (Syncs text & attachments with Store) ---
-const { text, clearDraft } = useDraftSystem(attachments, adjustHeight);
+const { text, clearDraft } = useDraftSystem(attachments, () => nextTick(adjustHeight));
 
 // --- 4. GLOBAL EVENT HANDLERS (Paste & Drop) ---
 const { isDragging, handlePaste } = useFileHandlers({
@@ -66,7 +110,6 @@ const handleToggleMic = async () => {
   if (isRecording.value) {
     const transcribedText = await stopRecording();
     if (transcribedText) {
-      // Добавляем текст в поле ввода
       text.value = text.value
           ? `${text.value} ${transcribedText.trim()}`
           : transcribedText.trim();
@@ -108,11 +151,9 @@ const expandAttachment = async (id: string) => {
 const handleSend = () => {
   if (!canSend.value || chat.isGenerating) return;
 
-  // Отправляем копию массива вложений
   chat.sendMessage(text.value.trim(), [...attachments.value]);
   clearDraft();
 
-  // Убираем фокус, чтобы браузер не прокручивал страницу
   if (textareaRef.value) {
     textareaRef.value.blur();
   }
@@ -195,7 +236,18 @@ onUnmounted(() => {
             @change="handleFileUpload"
         />
 
+        <!-- НЕВИДИМЫЙ ИЗМЕРИТЕЛЬ -->
         <textarea
+            class="measurer"
+            ref="measurerRef"
+            rows="1"
+            tabindex="-1"
+            aria-hidden="true"
+        ></textarea>
+
+        <!-- РЕАЛЬНОЕ ПОЛЕ -->
+        <textarea
+            class="real-input"
             ref="textareaRef"
             v-model="text"
             placeholder="Message Gemini..."
@@ -204,7 +256,7 @@ onUnmounted(() => {
         ></textarea>
       </div>
 
-      <!-- Панель кнопок скрепки, выбора модели и отправки -->
+      <!-- Панель кнопок -->
       <ChatInputActions
           :is-generating="chat.isGenerating"
           :attachment-count="attachments.length"
@@ -317,10 +369,9 @@ onUnmounted(() => {
   border-radius: 16px;
   padding: 12px 14px 8px 14px;
   margin-bottom: 10px;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 
-  /* Эффект фокуса всей области ввода */
   &:focus-within {
     border-color: #555;
     background: #353535;
@@ -330,26 +381,47 @@ onUnmounted(() => {
   .input-box {
     display: flex;
     padding-bottom: 12px;
+    position: relative; /* Для позиционирования измерителя */
   }
 
-  textarea {
-    flex: 1;
+  /* ОБЩИЕ СТИЛИ ДЛЯ ИЗМЕРИТЕЛЯ И РЕАЛЬНОГО ПОЛЯ */
+  .measurer,
+  .real-input {
+    flex: 1; /* Поле растягивается на всю доступную ширину */
+    width: 100%;
+    box-sizing: border-box;
     background: transparent;
     border: none;
     color: #ececec;
     font-family: inherit;
     font-size: 1rem;
-    line-height: 1.5;
-    padding: 0;
+    line-height: 24px;
+    padding: 6px 0; /* Отступы сверху и снизу */
     resize: none;
     outline: none;
-    max-height: 200px;
-    min-height: 24px;
-    overflow-y: auto;
+    min-height: 36px; /* line-height(24) + padding(12) */
+    overflow-x: hidden;
+    word-break: break-word;
+    white-space: pre-wrap;
+  }
+
+  /* НЕВИДИМЫЙ ИЗМЕРИТЕЛЬ */
+  .measurer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    visibility: hidden;
+    pointer-events: none;
+    z-index: -1;
+    height: 1px !important;
+    overflow-y: hidden !important;
+  }
+
+  /* РЕАЛЬНОЕ ПОЛЕ */
+  .real-input {
+    overflow-y: hidden;
 
     &::placeholder { color: #777; }
-
-    /* Кастомный скроллбар для длинных текстов */
     &::-webkit-scrollbar { width: 5px; }
     &::-webkit-scrollbar-track { background: transparent; }
     &::-webkit-scrollbar-thumb { background: #555; border-radius: 10px; }
