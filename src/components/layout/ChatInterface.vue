@@ -31,7 +31,7 @@ import ChatInput from '../chat/input/ChatInput.vue';
   width: 100%;
   background-color: #212121;
   overflow: hidden;
-  position: relative; /* Добавлено для абсолютного позиционирования инпута */
+  position: relative;
 
   @media print {
     display: block !important;
@@ -46,7 +46,7 @@ import ChatInput from '../chat/input/ChatInput.vue';
   flex-grow: 1;
   position: relative;
   overflow: hidden;
-  height: 100%; /* Чат теперь занимает всю высоту экрана */
+  height: 100%;
 
   @media print {
     display: block !important;
@@ -62,15 +62,16 @@ import ChatInput from '../chat/input/ChatInput.vue';
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 0 24px 14px 24px;
+  /* Убрали огромный верхний отступ, вернули 0 */
+  padding: 0 24px 12px 24px;
   display: flex;
   justify-content: center;
   background: transparent;
   pointer-events: none;
   z-index: 20;
 
-  @media (max-width: 768px) { padding: 12px 12px 16px 12px; }
-  @media (max-width: 600px) { padding: 0 10px 16px 10px; }
+  @media (max-width: 768px) { padding: 0 12px 8px 12px; }
+  @media (max-width: 600px) { padding: 0 10px 8px 10px; }
   @media print { display: none !important; }
 
   .input-wrapper {
@@ -79,7 +80,38 @@ import ChatInput from '../chat/input/ChatInput.vue';
     display: flex;
     flex-direction: column;
     gap: 12px;
-    pointer-events: auto; /* Возвращаем кликабельность самому инпуту и его кнопкам */
+    pointer-events: auto;
+    position: relative;
+
+    /* ФОН СТРОГО ПОД ИНПУТОМ И ВЛОЖЕНИЯМИ */
+    &::before {
+      content: '';
+      position: absolute;
+      /* Начинается ровно от верхнего края инпута (или вложений), ни пикселя выше! */
+      top: 0;
+      bottom: -12px;
+      left: -24px;
+      right: -24px;
+      z-index: -1;
+      pointer-events: none;
+
+      /* Никаких градиентов сверху-вниз, просто сплошной цвет фона чата */
+      background: #212121;
+
+      /* Горизонтальное размытие по бокам оставляем, чтобы края не были квадратными */
+      mask-image: linear-gradient(to right, transparent 0%, black 24px, black calc(100% - 24px), transparent 100%);
+      -webkit-mask-image: linear-gradient(to right, transparent 0%, black 24px, black calc(100% - 24px), transparent 100%);
+    }
+
+    @media (max-width: 768px) {
+      &::before {
+        bottom: -8px;
+        left: -12px;
+        right: -12px;
+        mask-image: none;
+        -webkit-mask-image: none;
+      }
+    }
   }
 }
 </style>

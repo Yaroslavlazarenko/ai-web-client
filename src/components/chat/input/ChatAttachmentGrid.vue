@@ -40,7 +40,16 @@ const emit = defineEmits<{
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 4px 0;
+
+  /* Фон и отступы */
+  background: rgba(30, 30, 30, 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  padding: 12px;
+
+  /* УДАЛИЛИ: box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.6); */
+
   max-height: 160px;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -57,13 +66,14 @@ const emit = defineEmits<{
   }
 
   &::-webkit-scrollbar-thumb {
-    background: #333;
+    background: #444;
     border-radius: 10px;
     transition: background 0.2s;
 
     &:hover {
-      background: #444;
+      background: #555;
     }
   }
 }
+
 </style>
