@@ -38,6 +38,7 @@ jobs:
             VITE_GOOGLE_CLIENT_ID=${{ secrets.VITE_GOOGLE_CLIENT_ID }}
             VITE_GOOGLE_API_KEY=${{ secrets.VITE_GOOGLE_API_KEY }}
             VITE_GROQ_API_KEY=${{ secrets.VITE_GROQ_API_KEY }}
+            VITE_YT_API_BASE_URL=${{ secrets.VITE_YT_API_BASE_URL }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -64,7 +65,7 @@ jobs:
             
             if [ -n "$IS_RUNNING" ]; then
                 echo "Контейнер работает. Пересоздаем с новым образом..."
-                
+            
                 docker compose up -d frontend-chat
                 docker compose restart nginx
             else
@@ -77,11 +78,11 @@ jobs:
 
   notify:
     needs: [build-and-push, deploy-to-server]
-    if: always() 
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Send Success Message
-        if: success() 
+        if: success()
         uses: appleboy/telegram-action@master
         with:
           to: ${{ secrets.TELEGRAM_CHAT_IDS }}
@@ -95,7 +96,7 @@ jobs:
             📝 Коммит: `${{ github.event.head_commit.message }}`
 
       - name: Send Failure Message
-        if: failure() 
+        if: failure()
         uses: appleboy/telegram-action@master
         with:
           to: ${{ secrets.TELEGRAM_CHAT_IDS }}

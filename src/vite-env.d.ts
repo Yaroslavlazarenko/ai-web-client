@@ -11,6 +11,7 @@ interface ImportMetaEnv {
     readonly VITE_GOOGLE_CLIENT_ID: string
     readonly VITE_GOOGLE_API_KEY: string // <--- Добавили
     readonly VITE_GROQ_API_KEY: string
+    readonly VITE_YT_API_BASE_URL: string
 }
 
 interface ImportMeta {

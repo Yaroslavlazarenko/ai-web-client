@@ -4,7 +4,7 @@ import { useConfigStore } from '../../../stores/config';
 import ModelSelector from '../../shared/ModelSelector.vue';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Mic, Square } from 'lucide-vue-next';
+import { Mic, Square, Youtube } from 'lucide-vue-next';
 
 const props = defineProps<{
   isGenerating: boolean;
@@ -18,6 +18,7 @@ const emit = defineEmits<{
   (e: 'send'): void;
   (e: 'stop'): void;
   (e: 'attach'): void;
+  (e: 'youtube'): void; // <--- ДОБАВИТЬ ЭТОТ EMIT
   (e: 'toggle-mic'): void;
 }>();
 
@@ -32,6 +33,10 @@ const config = useConfigStore();
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
         </svg>
+      </BaseButton>
+
+      <BaseButton class="action-icon-btn" @click="emit('youtube')" title="Import YouTube Subtitles">
+        <Youtube :size="22" stroke-width="1.5" />
       </BaseButton>
 
       <p v-if="attachmentCount > 0" class="info-text mobile-hide">
