@@ -19,12 +19,14 @@ import ChatAttachmentGrid from './ChatAttachmentGrid.vue';
 import ChatInputActions from './ChatInputActions.vue';
 import ImageEditorModal from '../../modals/ImageEditorModal.vue';
 import MessageMediaViewer from '../../modals/MessageMediaViewer.vue';
+import YoutubeSubtitlesModal from '../../modals/YoutubeSubtitlesModal.vue';
 
 const chat = useChatStore();
 
 // --- UI REFS ---
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
+const isYoutubeModalOpen = ref(false);
 const measurerRef = ref<HTMLTextAreaElement | null>(null); // Невидимый измеритель
 
 // --- MODAL STATES ---
@@ -131,6 +133,16 @@ const handleToggleMic = async () => {
   } else {
     await startRecording();
   }
+};
+
+const handleYoutubeAttach = (data: { text: string, filename: string }) => {
+  // Используем ваш готовый метод из useAttachmentManager!
+  // Он сам создаст .txt файл, сгенерирует UUID и прикрепит его к черновику.
+  addTextAsFile(data.text, data.filename);
+  isYoutubeModalOpen.value = false;
+
+  // Возвращаем фокус в поле ввода, чтобы можно было сразу нажать Enter
+  nextTick(() => textareaRef.value?.focus());
 };
 
 // --- COMPUTED ---
@@ -278,6 +290,7 @@ onUnmounted(() => {
           @send="handleSend"
           @stop="chat.stopGeneration"
           @attach="triggerFileInput"
+          @youtube="isYoutubeModalOpen = true"
           @toggle-mic="handleToggleMic"
       />
     </div>
@@ -308,6 +321,12 @@ onUnmounted(() => {
          updateAttachmentContent(updatedFile.id, updatedFile.content);
          editingImageFile = null;
       }"
+    />
+
+    <YoutubeSubtitlesModal
+        :is-open="isYoutubeModalOpen"
+        @close="isYoutubeModalOpen = false"
+        @attach="handleYoutubeAttach"
     />
   </div>
 </template>
