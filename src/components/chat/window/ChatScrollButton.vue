@@ -7,7 +7,7 @@ import { ArrowDown } from 'lucide-vue-next';
 
 const props = defineProps<{
   show: boolean;
-  unreadCount: number; // <--- ИЗМЕНЕНО НА ЧИСЛО
+  unreadCount: number;
   isHiddenByPanels: boolean;
 }>();
 
@@ -15,12 +15,16 @@ const emit = defineEmits(['click']);
 
 const buttonRef = ref<ComponentPublicInstance | null>(null);
 const dynamicRightPosition = ref('24px');
+const dynamicBottomPosition = ref('120px'); // Новая переменная для высоты
 let resizeObserver: ResizeObserver | null = null;
 
 onMounted(() => {
   const container = document.querySelector('.chat-container-wrapper');
-  if (container) {
-    resizeObserver = new ResizeObserver(() => {
+  const inputArea = document.querySelector('.input-area');
+
+  resizeObserver = new ResizeObserver(() => {
+    // 1. Логика смещения по горизонтали (центрирование)
+    if (container) {
       const wrapperWidth = container.clientWidth;
       const contentMaxWidth = 840;
       let newRight = 24;
@@ -29,9 +33,19 @@ onMounted(() => {
         newRight = ((wrapperWidth - contentMaxWidth) / 2) + 24;
       }
       dynamicRightPosition.value = `${newRight}px`;
-    });
-    resizeObserver.observe(container);
-  }
+    }
+
+    // 2. Логика смещения по вертикали (поднимаем над инпутом)
+    if (inputArea) {
+      // Берем фактическую высоту всего блока ввода (с вложениями и отступами)
+      const inputHeight = inputArea.getBoundingClientRect().height;
+      // Добавляем 16px зазора над инпутом
+      dynamicBottomPosition.value = `${inputHeight + 16}px`;
+    }
+  });
+
+  if (container) resizeObserver.observe(container);
+  if (inputArea) resizeObserver.observe(inputArea); // Следим за изменениями инпута
 });
 
 onUnmounted(() => {
@@ -47,16 +61,15 @@ onUnmounted(() => {
         variant="secondary"
         class="scroll-down-btn"
         :class="{ 'has-unread': unreadCount > 0, 'hidden-by-panels': isHiddenByPanels }"
-        :style="{ right: dynamicRightPosition }"
+        :style="{ right: dynamicRightPosition, bottom: dynamicBottomPosition }"
         @click="emit('click')"
         title="Scroll to bottom"
     >
-      <div class="icon-wrapper">
-        <ArrowDown :size="20" stroke-width="2.5" />
-      </div>
+    <div class="icon-wrapper">
+      <ArrowDown :size="20" stroke-width="2.5" />
+    </div>
 
-      <!-- Отображение количества непрочитанных -->
-      <span v-if="unreadCount > 0" class="unread-dot">
+    <span v-if="unreadCount > 0" class="unread-dot">
         <span class="pulse-ring"></span>
         <span class="unread-num">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
       </span>
@@ -72,7 +85,6 @@ onUnmounted(() => {
 
 .scroll-down-btn {
   position: absolute;
-  bottom: 120px; /* Было 24px, подняли над полем ввода */
   width: 44px !important;
   height: 44px !important;
   padding: 0 !important;
@@ -103,7 +115,6 @@ onUnmounted(() => {
   }
 
   @media (max-width: 768px) {
-    bottom: 100px; /* На мобилках чуть ниже */
     &.hidden-by-panels { opacity: 0 !important; pointer-events: none !important; transform: translateY(20px) scale(0.8) !important; }
   }
 }

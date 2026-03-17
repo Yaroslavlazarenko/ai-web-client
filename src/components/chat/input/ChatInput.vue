@@ -336,7 +336,6 @@ onUnmounted(() => {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
   position: relative;
 }
 
@@ -383,14 +382,15 @@ onUnmounted(() => {
   margin-bottom: 0;
   transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 
-  /* Тень сдвинута на 16px вниз, размыта на 32px, и втянута на -8px (чтобы не вылезать наверх) */
-  box-shadow: 0 16px 32px -8px rgba(0, 0, 0, 0.6);
+  /* СТАЛО: Легкая, мягкая тень для придания объема (непрозрачность всего 0.3) */
+  box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.3);
 
   &:focus-within {
-    border-color: #555; /* Возвращаем нейтральную серую рамку */
+    border-color: #555;
     background: #353535;
-    /* При фокусе тень становится чуть глубже и темнее */
-    box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.8);
+
+    /* При фокусе тень становится чуть шире и на каплю глубже (0.4) */
+    box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.4);
   }
 
   .input-box {
