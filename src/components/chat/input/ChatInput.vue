@@ -380,14 +380,17 @@ onUnmounted(() => {
   border: 1px solid #424242;
   border-radius: 16px;
   padding: 7px 14px 8px 14px;
-  margin-bottom: 10px;
+  margin-bottom: 0;
   transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+
+  /* Тень сдвинута на 16px вниз, размыта на 32px, и втянута на -8px (чтобы не вылезать наверх) */
+  box-shadow: 0 16px 32px -8px rgba(0, 0, 0, 0.6);
 
   &:focus-within {
-    border-color: #555;
+    border-color: #555; /* Возвращаем нейтральную серую рамку */
     background: #353535;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    /* При фокусе тень становится чуть глубже и темнее */
+    box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.8);
   }
 
   .input-box {

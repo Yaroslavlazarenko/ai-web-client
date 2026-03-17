@@ -189,7 +189,7 @@ const {
 .virtual-row-item { box-sizing: border-box; overflow-anchor: none; }
 .chat-lists-container { width: 100%; position: relative; display: flex; flex-direction: column; }
 .active-generation-item { width: 100%; flex-shrink: 0; }
-.bottom-spacer { height: 20px; min-height: 20px; flex-shrink: 0; }
+.bottom-spacer { height: 160px; min-height: 160px; flex-shrink: 0; }
 @media print { .chat-container-wrapper, .chat-window { display: block !important; height: auto !important; overflow: visible !important; position: static !important; padding: 0 !important; } .bottom-spacer { display: none !important; } .print-only-list { display: block !important; width: 100% !important; } }
 
 /* --- ПРЕВЬЮ ТАЙМЛАЙНА --- */

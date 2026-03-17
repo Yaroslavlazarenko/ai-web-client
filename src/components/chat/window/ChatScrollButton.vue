@@ -72,7 +72,7 @@ onUnmounted(() => {
 
 .scroll-down-btn {
   position: absolute;
-  bottom: 24px;
+  bottom: 120px; /* Было 24px, подняли над полем ввода */
   width: 44px !important;
   height: 44px !important;
   padding: 0 !important;
@@ -103,6 +103,7 @@ onUnmounted(() => {
   }
 
   @media (max-width: 768px) {
+    bottom: 100px; /* На мобилках чуть ниже */
     &.hidden-by-panels { opacity: 0 !important; pointer-events: none !important; transform: translateY(20px) scale(0.8) !important; }
   }
 }
