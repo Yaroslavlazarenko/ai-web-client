@@ -7,20 +7,73 @@ export function useAttachmentManager() {
     const attachments = ref<Attachment[]>([]);
 
     const processImageFile = (file: File): Promise<Attachment> => {
-        return new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onload = (event) => {
-                const base64String = (event.target?.result as string).split(',')[1];
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            const objectUrl = URL.createObjectURL(file);
+
+            img.onload = () => {
+                URL.revokeObjectURL(objectUrl); // Очищаем память
+
+                let { width, height } = img;
+                const MAX_WIDTH = 1920;
+                const MAX_HEIGHT = 1080;
+
+                // Проверяем, нужно ли сжимать изображение
+                if (width > MAX_WIDTH || height > MAX_HEIGHT) {
+                    const widthRatio = MAX_WIDTH / width;
+                    const heightRatio = MAX_HEIGHT / height;
+                    // Берем минимальный коэффициент, чтобы картинка вписалась в рамки 1920x1080
+                    const ratio = Math.min(widthRatio, heightRatio);
+
+                    width = Math.round(width * ratio);
+                    height = Math.round(height * ratio);
+                }
+
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+
+                const ctx = canvas.getContext('2d');
+                if (!ctx) {
+                    reject(new Error('Failed to get canvas context'));
+                    return;
+                }
+
+                // Заливаем фон белым (важно для PNG с прозрачностью при конвертации в JPEG)
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(0, 0, width, height);
+
+                // Отрисовываем картинку на canvas (ЭТО АВТОМАТИЧЕСКИ УДАЛЯЕТ ВСЕ МЕТАДАННЫЕ / EXIF)
+                ctx.drawImage(img, 0, 0, width, height);
+
+                // Экспортируем в JPEG с качеством 85% (хороший баланс размера и качества)
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                const base64String = dataUrl.split(',')[1];
+
+                // Формируем новое имя файла с расширением .jpg
+                let newName = file.name;
+                if (newName.includes('image') || newName.includes('pasted')) {
+                    newName = `pasted_img_${Date.now()}.jpg`;
+                } else {
+                    newName = newName.replace(/\.[^/.]+$/, "") + ".jpg"; // Меняем расширение оригинала на .jpg
+                }
+
                 resolve({
                     id: crypto.randomUUID(),
-                    name: file.name.includes('image') ? `pasted_img_${Date.now()}.png` : file.name,
+                    name: newName,
                     content: base64String,
                     type: 'image',
-                    mimeType: file.type,
-                    url: URL.createObjectURL(file)
+                    mimeType: 'image/jpeg',
+                    url: dataUrl
                 });
             };
-            reader.readAsDataURL(file);
+
+            img.onerror = () => {
+                URL.revokeObjectURL(objectUrl);
+                reject(new Error('Failed to load image'));
+            };
+
+            img.src = objectUrl;
         });
     };
 

@@ -31,6 +31,7 @@ import ChatInput from '../chat/input/ChatInput.vue';
   width: 100%;
   background-color: #212121;
   overflow: hidden;
+  position: relative; /* Добавлено для абсолютного позиционирования инпута */
 
   @media print {
     display: block !important;
@@ -45,6 +46,7 @@ import ChatInput from '../chat/input/ChatInput.vue';
   flex-grow: 1;
   position: relative;
   overflow: hidden;
+  height: 100%; /* Чат теперь занимает всю высоту экрана */
 
   @media print {
     display: block !important;
@@ -56,13 +58,19 @@ import ChatInput from '../chat/input/ChatInput.vue';
 }
 
 .input-area {
-  padding: 0 24px 6px 24px;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 0 24px 14px 24px;
   display: flex;
   justify-content: center;
-  background: linear-gradient(to top, #212121 80%, transparent);
+  background: transparent;
+  pointer-events: none;
+  z-index: 20;
 
-  @media (max-width: 768px) { padding: 12px; }
-  @media (max-width: 600px) { padding: 0 10px 10px; }
+  @media (max-width: 768px) { padding: 12px 12px 16px 12px; }
+  @media (max-width: 600px) { padding: 0 10px 16px 10px; }
   @media print { display: none !important; }
 
   .input-wrapper {
@@ -71,6 +79,7 @@ import ChatInput from '../chat/input/ChatInput.vue';
     display: flex;
     flex-direction: column;
     gap: 12px;
+    pointer-events: auto; /* Возвращаем кликабельность самому инпуту и его кнопкам */
   }
 }
 </style>
