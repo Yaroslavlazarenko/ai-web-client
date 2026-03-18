@@ -5,6 +5,7 @@ import { useChatStore } from '../../../stores/chat';
 import { stripMarkdown } from '../../../utils/textUtils';
 import { printSingleMessageAsPdf } from '../../../utils/printService';
 import BaseButton from '../../ui/BaseButton.vue';
+import { NotebookPen, Check } from 'lucide-vue-next';
 
 const props = defineProps<{
   messageId: string;
@@ -13,9 +14,10 @@ const props = defineProps<{
   isEditing: boolean;
   isGenerating: boolean;
   isVertical?: boolean;
+  isNotes?: boolean; // <--- ДОБАВЛЕНО
 }>();
 
-const emit = defineEmits(['edit', 'branch']);
+const emit = defineEmits(['edit', 'branch', 'to-notes']);
 const chat = useChatStore();
 
 // ВЫЧИСЛЯЕМ: является ли ИМЕННО ЭТО сообщение тем, которое сейчас генерируется
@@ -24,6 +26,7 @@ const isThisMessageGenerating = computed(() => {
 });
 
 const copyState = ref<0 | 1 | 2 | 3>(0);
+const notesState = ref(false);
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 const showDeleteConfirm = ref(false);
 let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -46,6 +49,12 @@ const handleSmartCopy = async () => {
   }
 };
 
+const handleToNotes = () => {
+  emit('to-notes');
+  notesState.value = true;
+  setTimeout(() => { notesState.value = false; }, 2000);
+};
+
 const handleDelete = () => {
   // Защита: нельзя удалить то, что сейчас генерируется
   if (isThisMessageGenerating.value) return;
@@ -63,6 +72,10 @@ const handleDelete = () => {
 
 <template>
   <div v-if="!isEditing" class="action-buttons" :class="{ 'is-vertical': isVertical }">
+    <BaseButton v-if="!isNotes" class="action-btn" @click="handleToNotes" title="Save to Notes">
+      <Check v-if="notesState" :size="14" style="color: #4caf50;" />
+      <NotebookPen v-else :size="14" />
+    </BaseButton>
     <!-- Copy Button (Доступна всегда) -->
     <BaseButton class="action-btn copy-smart-btn" :class="{ 'copied-clean': copyState === 1, 'copied-raw': copyState === 2, 'copied-pdf': copyState === 3 }" @click="handleSmartCopy">
       <svg v-if="copyState === 0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -92,14 +105,14 @@ const handleDelete = () => {
     </BaseButton>
 
     <!-- Branch Button (Блокируем ТОЛЬКО у генерируемого) -->
-    <BaseButton class="action-btn" @click="emit('branch')" title="Branch from here" :disabled="isThisMessageGenerating">
+    <BaseButton v-if="!isNotes" class="action-btn" @click="emit('branch')" title="Branch from here" :disabled="isThisMessageGenerating">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M6 3v12"></path><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path>
       </svg>
     </BaseButton>
 
     <!-- Retry Button (Блокируем ВЕЗДЕ, так как ретрай ломает текущую генерацию) -->
-    <BaseButton class="action-btn" @click="chat.retry(messageId)" :disabled="isGenerating">
+    <BaseButton v-if="!isNotes" class="action-btn" @click="chat.retry(messageId)" :disabled="isGenerating">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M23 4v6h-6M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
       </svg>

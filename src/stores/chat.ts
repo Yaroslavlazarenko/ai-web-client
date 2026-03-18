@@ -136,6 +136,38 @@ export const useChatStore = defineStore('chat', () => {
         }
     });
 
+    const isNotesSession = computed(() => sessionStore.currentSession?.isNotes || false);
+
+    async function openNotes() {
+        const id = sessionStore.getOrCreateNotesSession();
+        await sessionStore.switchSession(id);
+    }
+
+    async function copyToNotes(originalMsg: Message) {
+        const notesId = sessionStore.getOrCreateNotesSession();
+
+        // Создаем полную независимую копию оригинального сообщения
+        const newMsg: Message = JSON.parse(JSON.stringify(originalMsg));
+
+        // Меняем системные поля для новой сессии
+        newMsg.id = crypto.randomUUID();
+        newMsg.sessionId = notesId;
+        newMsg.timestamp = Date.now(); // Ставим свежее время добавления
+
+        // Очищаем лишние связи (например, ветвления), они в заметках не нужны
+        delete newMsg.branchedTo;
+
+        // Сохраняем в БД и обновляем счетчики
+        await db.putMessage(newMsg);
+        sessionStore.incrementUnreadCount(notesId, 1);
+        sessionStore.touchSession(notesId);
+
+        // Если чат заметок сейчас открыт у пользователя, сразу показываем сообщение
+        if (sessionStore.currentSessionId === notesId) {
+            sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg];
+        }
+    }
+
     const isGeneratingTitle = ref(false);
 
     async function generateChatTitle(sessionId: string) {
@@ -220,7 +252,8 @@ export const useChatStore = defineStore('chat', () => {
             config.useGoogleSearch,
             config.thinkingLevel,
             config.thinkingBudget,
-            config.cloudSyncMode === 'auto'
+            config.cloudSyncMode === 'auto',
+            false // <--- Явно указываем isNotes = false
         ),
         switchSession: sessionStore.switchSession,
         deleteSession: sessionStore.deleteSession,
@@ -265,6 +298,9 @@ export const useChatStore = defineStore('chat', () => {
         triggerScrollToMessage,
         setPreviewContext,
         isGeneratingTitle,
-        generateChatTitle
+        generateChatTitle,
+        isNotesSession,
+        openNotes,
+        copyToNotes,
     };
 });

@@ -362,13 +362,15 @@ export const useSessionStore = defineStore('sessions', () => {
         useGoogleSearch: boolean = false,
         thinkingLevel: 'minimal' | 'low' | 'medium' | 'high' = 'high',
         thinkingBudget: number = -1,
-        cloudSync: boolean = false
+        cloudSync: boolean = false,
+        isNotes: boolean = false // <--- ДОБАВЛЕНО
     ): string {
         forceSaveCurrentSession();
 
         const newSession: ChatSession = {
             id: crypto.randomUUID(),
-            title: 'New Chat',
+            title: isNotes ? '📝 Notes' : 'New Chat', // <--- ИЗМЕНЕНО
+            isNotes, // <--- ДОБАВЛЕНО
             model: initialModel,
             systemInstruction,
             useGoogleSearch,
@@ -565,11 +567,17 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
+    function getOrCreateNotesSession(): string {
+        const existing = sessions.value.find(s => s.isNotes);
+        if (existing) return existing.id;
+        return createSession('notes', '', false, 'high', -1, false, true);
+    }
+
     return {
         sessions, currentSessionId, currentSession, currentMessages, isLoaded,
         initDB, createSession, switchSession, deleteSession, touchSession, toggleCloudSync,
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,
         updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
-        clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive, isSessionSaving
+        clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive, isSessionSaving, getOrCreateNotesSession
     };
 });

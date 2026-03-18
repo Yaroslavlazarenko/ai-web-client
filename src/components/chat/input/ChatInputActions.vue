@@ -12,6 +12,7 @@ const props = defineProps<{
   canSend: boolean;
   isRecording: boolean;
   isTranscribing: boolean;
+  isNotes?: boolean; // <--- ДОБАВЛЕНО
 }>();
 
 const emit = defineEmits<{
@@ -46,7 +47,7 @@ const config = useConfigStore();
 
     <!-- ПРАВАЯ ЧАСТЬ: Выбор модели + Микрофон + Кнопка Run -->
     <div class="actions-right">
-      <div class="model-select-wrapper">
+      <div class="model-select-wrapper" v-if="!isNotes">
         <ModelSelector
             v-model="config.selectedModelId"
             :models="config.sortedModels"

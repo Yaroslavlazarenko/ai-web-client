@@ -5,6 +5,7 @@ import { Paperclip } from 'lucide-vue-next';
 
 defineProps<{
   isGenerating?: boolean;
+  isNotes?: boolean; // <--- ДОБАВЛЕНО
 }>();
 
 const emit = defineEmits(['attach', 'cancel', 'save', 'saveRegenerate']);
@@ -18,8 +19,9 @@ const emit = defineEmits(['attach', 'cancel', 'save', 'saveRegenerate']);
 
     <div class="edit-actions">
       <BaseButton variant="ghost" size="sm" @click="emit('cancel')">Cancel</BaseButton>
-      <BaseButton variant="secondary" size="sm" @click="emit('save')" title="Alt + Enter">Save</BaseButton>
+      <BaseButton variant="secondary" size="sm" @click="emit('save')" :title="isNotes ? 'Ctrl + Enter' : 'Alt + Enter'">Save</BaseButton>
       <BaseButton
+          v-if="!isNotes"
           variant="primary"
           size="sm"
           :disabled="isGenerating"

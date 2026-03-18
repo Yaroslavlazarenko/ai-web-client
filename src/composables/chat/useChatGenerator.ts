@@ -376,12 +376,17 @@ export function useChatGenerator(
 
         callbacks.onPromptReset();
 
+        if (session.isNotes) {
+            return; // <--- ВЫХОДИМ, НЕ ЗАПУСКАЯ ГЕНЕРАЦИЮ!
+        }
+
         // --- ИЗМЕНЕНО: Передаем посчитанное число напрямую ---
         _executeAI(session.id, newUserInputTokens);
     }
 
     async function retry(messageId: string) {
         if (!sessionStore.currentSession || activeGenerations.value[sessionStore.currentSession.id]) return;
+        if (sessionStore.currentSession.isNotes) return;
 
         const idx = sessionStore.currentMessages.findIndex(m => m.id === messageId);
         if (idx === -1) return;

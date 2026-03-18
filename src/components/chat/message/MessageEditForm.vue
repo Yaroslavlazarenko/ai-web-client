@@ -62,7 +62,9 @@ const onKeydown = (e: KeyboardEvent) => {
       emit('save', text.value, attachments.value);
     } else if (e.ctrlKey || e.metaKey) {
       e.preventDefault(); e.stopPropagation();
-      if (!chat.isGenerating) {
+      if (chat.isNotesSession) {
+        emit('save', text.value, attachments.value); // В заметках - просто Save
+      } else if (!chat.isGenerating) {
         emit('saveRegenerate', text.value, attachments.value);
       }
     }
@@ -158,6 +160,7 @@ const expandAttachment = async (id: string) => {
 
     <MessageEditToolbar
         :is-generating="chat.isGenerating"
+        :is-notes="chat.isNotesSession"
         @attach="fileInputRef?.click()"
         @cancel="emit('cancel')"
         @save="emit('save', text, attachments)"
