@@ -81,13 +81,15 @@ export function useChatGenerator(
             // 1. УБИВАЕМ СЕТЕВОЙ ЗАПРОС НЕМЕДЛЕННО
             genState.abortController.abort();
 
-            // Проверяем, успела ли нейронка написать хоть слово
+            // Проверяем, успела ли нейронка написать хоть слово или прикрепить файл
             const msg = genState.generatingMessage;
-            const isEmpty = !msg.text.trim() && (!msg.thought || !msg.thought.trim());
+            const isEmpty = !msg.text.trim() && (!msg.thought || !msg.thought.trim()) && (!msg.attachments || msg.attachments.length === 0);
 
-            // Если сообщение пустое — УДАЛЯЕМ ЕГО НЕМЕДЛЕННО из интерфейса
+            // Если сообщение пустое — УДАЛЯЕМ ЕГО НЕМЕДЛЕННО из интерфейса и БД
             if (isEmpty) {
                 sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== msg.id);
+                // ИСПРАВЛЕНИЕ: Удаляем "пустышку" из локальной БД
+                db.deleteMessage(msg.id).catch(console.error);
             }
 
             // Удаляем статус генерации
@@ -281,7 +283,8 @@ export function useChatGenerator(
 
             // Проверяем статус: была ли отмена?
             const isAborted = activeGenerations.value[targetSessionId]?.runId !== currentRunId;
-            const isEmpty = !targetText.trim() && !targetThought.trim();
+            // ИСПРАВЛЕНИЕ: учитываем вложения (картинки) при проверке на пустоту
+            const isEmpty = !targetText.trim() && !targetThought.trim() && (!newMsg.attachments || newMsg.attachments.length === 0);
 
             // Применяем финальный текст
             newMsg.text = targetText;
@@ -296,6 +299,8 @@ export function useChatGenerator(
                 if (sessionStore.currentSessionId === targetSessionId) {
                     sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== newMsg.id);
                 }
+                // ИСПРАВЛЕНИЕ: Обязательно удаляем из БД, иначе шаг №4 (ниже) вернет его обратно
+                await db.deleteMessage(newMsg.id);
             } else {
                 newMsg.generationTime = Date.now() - startTime;
 
@@ -328,8 +333,6 @@ export function useChatGenerator(
             await nextTick();
 
             // 4. ЖЕЛЕЗОБЕТОННОЕ ОБНОВЛЕНИЕ ИНТЕРФЕЙСА
-            // Загружаем кристально чистые объекты из базы данных.
-            // Это решает проблему "мелькания" и пропажи сообщений в виртуальном скролле.
             if (sessionStore.currentSessionId === targetSessionId) {
                 const freshMessages = await db.getMessagesBySession(targetSessionId);
                 sessionStore.currentMessages = freshMessages || [];
