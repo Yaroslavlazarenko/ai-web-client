@@ -89,8 +89,10 @@ const handleSaveAndRegenerateFile = () => {
                 :is-editing="isEditing"
                 :is-generating="chat.isGenerating"
                 :is-vertical="isTallEnough"
+                :is-notes="chat.isNotesSession"
                 @edit="handleStartEdit"
                 @branch="chat.branchChat(message.id)"
+                @to-notes="chat.copyToNotes(message)"
             />
           </div>
         </div>

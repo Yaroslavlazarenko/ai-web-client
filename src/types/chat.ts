@@ -35,6 +35,7 @@ export interface Message {
 export interface ChatSession {
     id: string;
     title: string;
+    isNotes?: boolean;
     model: string;
     systemInstruction?: string;
     useGoogleSearch?: boolean;

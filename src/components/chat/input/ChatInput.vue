@@ -287,6 +287,7 @@ onUnmounted(() => {
           :can-send="canSend"
           :is-recording="isRecording"
           :is-transcribing="isTranscribing"
+          :is-notes="chat.isNotesSession"
           @send="handleSend"
           @stop="chat.stopGeneration"
           @attach="triggerFileInput"
