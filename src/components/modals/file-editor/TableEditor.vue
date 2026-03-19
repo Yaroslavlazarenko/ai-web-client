@@ -12,7 +12,7 @@ const activeSheetIndex = ref(0);
 
 // Парсим данные при монтировании/обновлении
 watch(() => props.modelValue, (newVal) => {
-  parsedSheets.value = extractSheets(newVal);
+  parsedSheets.value = extractSheets(newVal || ''); // <--- Добавили || ''
   if (activeSheetIndex.value >= parsedSheets.value.length) activeSheetIndex.value = 0;
 }, { immediate: true });
 

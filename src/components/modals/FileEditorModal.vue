@@ -1,6 +1,6 @@
 <!-- src/components/modals/FileEditorModal.vue -->
 <script setup lang="ts">
-import { ref, watch, onUnmounted, computed } from 'vue';
+import { ref, watch, computed } from 'vue';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseButton from '../ui/BaseButton.vue';
 
@@ -20,7 +20,13 @@ const emit = defineEmits<{
   (e: 'save-regenerate'): void;
 }>();
 
-const localContent = ref('');
+// ВСЕГДА жестко синхронизируем локальный контент с пришедшими данными
+const localContent = ref(props.modelValue || '');
+
+watch(() => props.modelValue, (newVal) => {
+  localContent.value = newVal || '';
+}, { immediate: true });
+
 const isCopied = ref(false);
 
 const isTableMode = computed(() => {
@@ -30,11 +36,6 @@ const isTableMode = computed(() => {
 
 const isExcel = computed(() => {
   return /\.(xlsx|xlsm|xlsb|xls|ods)$/.test(props.title.toLowerCase());
-});
-
-
-onUnmounted(() => {
-  document.body.classList.remove('file-editor-active');
 });
 
 const handleSave = () => {
