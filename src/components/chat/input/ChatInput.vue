@@ -185,10 +185,20 @@ const handleSend = () => {
 };
 
 const isFocusInOtherInput = () => {
-  const active = document.activeElement;
-  return active &&
-      ['INPUT', 'TEXTAREA'].includes(active.tagName) &&
-      active !== textareaRef.value;
+  const active = document.activeElement as HTMLElement;
+  if (!active) return false;
+
+  // Проверяем стандартные элементы ввода
+  if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(active.tagName)) {
+    return active !== textareaRef.value;
+  }
+
+  // Проверяем элементы с contenteditable (ячейки нашей таблицы)
+  if (active.isContentEditable) {
+    return true;
+  }
+
+  return false;
 };
 
 const handleGlobalKeydown = (e: KeyboardEvent) => {

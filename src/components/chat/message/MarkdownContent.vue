@@ -9,18 +9,43 @@ const props = defineProps<{
 }>();
 
 /**
- * Обработка кликов (через mousedown для мгновенного отклика) внутри отрендеренного HTML.
- * Позволяет копировать блоки кода и LaTeX формулы без сброса DOM-дерева.
+ * Функция конвертации HTML таблицы в TSV (значения, разделенные табуляцией).
+ * Идеально подходит для копирования и вставки прямо в Excel или Google Sheets.
  */
+const extractTableToTSV = (table: HTMLTableElement): string => {
+  const rows = Array.from(table.querySelectorAll('tr'));
+  return rows.map(row => {
+    const cells = Array.from(row.querySelectorAll('th, td'));
+    return cells.map(cell => {
+      let text = (cell.textContent || '').trim();
+      // Если текст содержит перенос строки, табуляцию или кавычки - экранируем его (CSV/TSV стандарт)
+      if (text.includes('\t') || text.includes('\n') || text.includes('"')) {
+        text = `"${text.replace(/"/g, '""')}"`;
+      }
+      return text;
+    }).join('\t');
+  }).join('\n');
+};
+
 const handleContentClick = (event: MouseEvent) => {
   const target = event.target as HTMLElement;
 
-  // 1. Проверка клика по кнопке "Copy" в блоке кода
+  // 1. Проверка клика по кнопке "Copy" в блоке кода ИЛИ таблице
   const btn = target.closest('.copy-btn') as HTMLElement;
   if (btn) {
-    // Замораживаем чат на 1.5 сек, чтобы Vue не перерисовал кнопку и анимация сработала
     window.dispatchEvent(new CustomEvent('pause-typewriter', { detail: 1500 }));
 
+    // --- НОВОЕ: Обработка копирования таблицы ---
+    if (btn.classList.contains('copy-table-btn')) {
+      const table = btn.closest('.table-wrapper')?.querySelector('table');
+      if (table) {
+        const tsv = extractTableToTSV(table);
+        copyToClipboard(tsv, btn);
+      }
+      return;
+    }
+
+    // Обработка копирования обычного кода
     const code = btn.getAttribute('data-clipboard-code');
     if (code) copyToClipboard(decodeURIComponent(code), btn);
     return;
@@ -112,7 +137,6 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 </script>
 
 <template>
-  <!-- ИСПОЛЬЗУЕМ @mousedown вместо @click для обхода ререндера -->
   <div class="content-body" @mousedown="handleContentClick" @copy="handleCopy">
     <ThoughtBlock v-if="thoughtHtml" :thought-html="thoughtHtml" />
 
@@ -135,6 +159,11 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
       background: #555;
     }
   }
+}
+
+@mixin custom-scrollbar {
+  &::-webkit-scrollbar { height: 6px; }
+  &::-webkit-scrollbar-thumb { background: #444; border-radius: 10px; &:hover { background: #555; } }
 }
 
 // --- ТЕКСТ ПОЛЬЗОВАТЕЛЯ ---
@@ -176,6 +205,47 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 
     li {
       margin-bottom: 0.5em;
+    }
+
+    .table-wrapper {
+      // Контейнер использует базу .code-wrapper из markdown.ts
+      margin: 18px 0;
+    }
+
+    .table-scroll-area {
+      width: 100%;
+      overflow-x: auto;
+      background: transparent;
+      @include custom-scrollbar;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0;
+      font-size: 0.9rem;
+      min-width: 400px; /* Предотвращает сильное сжатие колонок */
+
+      th, td {
+        border: 1px solid #30363d;
+        padding: 10px 14px;
+        text-align: left;
+      }
+
+      th {
+        background: rgba(255, 255, 255, 0.05);
+        font-weight: 600;
+        color: #fff;
+        white-space: nowrap; /* Шапка таблицы не переносится */
+      }
+
+      tr:nth-child(even) {
+        background: rgba(255, 255, 255, 0.015);
+      }
+
+      tr:hover {
+        background: rgba(255, 255, 255, 0.04);
+      }
     }
 
     // Строчный код внутри текста

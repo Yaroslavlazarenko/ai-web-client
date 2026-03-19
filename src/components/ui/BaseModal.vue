@@ -2,6 +2,10 @@
 <script setup lang="ts">
 import { useEscapeKey } from '../../composables/useEscapeKey';
 
+defineOptions({
+  inheritAttrs: false
+});
+
 const props = defineProps<{
   isOpen: boolean;
   title?: string;
@@ -17,7 +21,7 @@ useEscapeKey(() => emit('close'), () => props.isOpen);
 <template>
   <Teleport to="body">
     <Transition name="modal-fade">
-      <div v-if="isOpen" class="modal-overlay" @click.self="emit('close')">
+      <div v-if="isOpen" class="modal-overlay" v-bind="$attrs" @click.self="emit('close')">
         <div class="modal-content" :style="{ maxWidth: maxWidth || '500px' }">
 
           <!-- Шапка -->
