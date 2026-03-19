@@ -31,7 +31,7 @@ const copyFileContent = async (content: string) => {
 const isTableFile = computed(() => {
   if (!props.viewingFile) return false;
   const name = props.viewingFile.name.toLowerCase();
-  return name.endsWith('.csv') || name.endsWith('.xlsx');
+  return /\.(csv|xlsx|xlsm|xlsb|xls|ods)$/.test(name);
 });
 
 // Добавляем глобальный класс для модалки, чтобы она растянулась

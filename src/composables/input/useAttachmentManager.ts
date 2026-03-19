@@ -300,7 +300,7 @@ export function useAttachmentManager() {
                 promises.push(processDocxFile(file));
             } else if (name.endsWith('.pptx')) {
                 promises.push(processPptxFile(file)); // PPTX
-            } else if (name.endsWith('.xlsx')) {
+            } else if (/\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name)) {
                 promises.push(processXlsxFile(file)); // EXCEL
             } else if (name.endsWith('.epub')) {
                 promises.push(processEpubFile(file)); // EPUB

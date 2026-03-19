@@ -25,10 +25,13 @@ const isCopied = ref(false);
 
 const isTableMode = computed(() => {
   const name = props.title.toLowerCase();
-  return name.endsWith('.csv') || name.endsWith('.xlsx');
+  return /\.(csv|xlsx|xlsm|xlsb|xls|ods)$/.test(name);
 });
 
-const isExcel = computed(() => props.title.toLowerCase().endsWith('.xlsx'));
+const isExcel = computed(() => {
+  return /\.(xlsx|xlsm|xlsb|xls|ods)$/.test(props.title.toLowerCase());
+});
+
 
 onUnmounted(() => {
   document.body.classList.remove('file-editor-active');

@@ -38,7 +38,9 @@ const fileLabel = computed(() => {
 
   const name = props.file.name.toLowerCase();
   if (name.endsWith('.csv')) return 'CSV Table';
-  if (name.endsWith('.xlsx')) return 'Excel Table';
+  // ИЗМЕНЕНО ТУТ:
+  if (/\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name)) return 'Spreadsheet';
+
   if (name.endsWith('.pptx')) return 'Presentation';
   if (name.endsWith('.epub')) return 'E-Book';
   if (name.endsWith('.docx')) return 'Word Document';
@@ -50,7 +52,9 @@ const fileIconComponent = computed(() => {
   const name = props.file.name.toLowerCase();
 
   if (props.file.type === 'pdf' || name.endsWith('.pdf')) return FileBox;
-  if (name.endsWith('.xlsx') || name.endsWith('.csv')) return FileSpreadsheet;
+  // ИЗМЕНЕНО ТУТ:
+  if (/\.(xlsx|xlsm|xlsb|xls|ods|csv)$/.test(name)) return FileSpreadsheet;
+
   if (name.endsWith('.docx')) return FileCheck;
   if (name.endsWith('.pptx')) return Presentation;
   if (name.endsWith('.epub')) return BookOpen;
