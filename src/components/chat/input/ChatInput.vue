@@ -185,10 +185,20 @@ const handleSend = () => {
 };
 
 const isFocusInOtherInput = () => {
-  const active = document.activeElement;
-  return active &&
-      ['INPUT', 'TEXTAREA'].includes(active.tagName) &&
-      active !== textareaRef.value;
+  const active = document.activeElement as HTMLElement;
+  if (!active) return false;
+
+  // Проверяем стандартные элементы ввода
+  if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(active.tagName)) {
+    return active !== textareaRef.value;
+  }
+
+  // Проверяем элементы с contenteditable (ячейки нашей таблицы)
+  if (active.isContentEditable) {
+    return true;
+  }
+
+  return false;
 };
 
 const handleGlobalKeydown = (e: KeyboardEvent) => {
@@ -256,7 +266,7 @@ onUnmounted(() => {
             ref="fileInputRef"
             style="display: none"
             multiple
-            accept="image/*,text/plain,.ts,.js,.vue,.py,.md,.pdf,application/pdf,.doc,.docx,.csv,.xlsx,.epub,.pptx"
+            accept="image/*,text/plain,.ts,.js,.vue,.py,.md,.pdf,application/pdf,.doc,.docx,.csv,.xlsx,.xlsm,.xlsb,.xls,.ods,.epub,.pptx"
             @change="handleFileUpload"
         />
 

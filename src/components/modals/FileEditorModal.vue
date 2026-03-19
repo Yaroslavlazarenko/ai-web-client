@@ -1,6 +1,6 @@
 <!-- src/components/modals/FileEditorModal.vue -->
 <script setup lang="ts">
-import { ref, watch, onUnmounted, computed } from 'vue';
+import { ref, watch, computed } from 'vue';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseButton from '../ui/BaseButton.vue';
 
@@ -20,27 +20,22 @@ const emit = defineEmits<{
   (e: 'save-regenerate'): void;
 }>();
 
-const localContent = ref('');
+// ВСЕГДА жестко синхронизируем локальный контент с пришедшими данными
+const localContent = ref(props.modelValue || '');
+
+watch(() => props.modelValue, (newVal) => {
+  localContent.value = newVal || '';
+}, { immediate: true });
+
 const isCopied = ref(false);
 
 const isTableMode = computed(() => {
   const name = props.title.toLowerCase();
-  return name.endsWith('.csv') || name.endsWith('.xlsx');
+  return /\.(csv|xlsx|xlsm|xlsb|xls|ods)$/.test(name);
 });
 
-const isExcel = computed(() => props.title.toLowerCase().endsWith('.xlsx'));
-
-watch(() => props.isOpen, (open) => {
-  if (open) {
-    localContent.value = props.modelValue;
-    document.body.classList.add('file-editor-active');
-  } else {
-    document.body.classList.remove('file-editor-active');
-  }
-}, { immediate: true });
-
-onUnmounted(() => {
-  document.body.classList.remove('file-editor-active');
+const isExcel = computed(() => {
+  return /\.(xlsx|xlsm|xlsb|xls|ods)$/.test(props.title.toLowerCase());
 });
 
 const handleSave = () => {
@@ -67,8 +62,12 @@ const handleCopy = async () => {
 </script>
 
 <template>
-  <BaseModal :is-open="isOpen" :max-width="isTableMode ? '95vw' : '1000px'" @close="$emit('close')">
-
+  <BaseModal
+      class="file-editor-overlay"
+      :is-open="isOpen"
+      :max-width="isTableMode ? '95vw' : '1000px'"
+      @close="$emit('close')"
+  >
     <!-- ШАПКА -->
     <template #header>
       <div class="title-group">
@@ -113,11 +112,12 @@ const handleCopy = async () => {
 
 <!-- ГЛОБАЛЬНЫЕ СТИЛИ ДЛЯ МОДАЛКИ FULL-BLEED -->
 <style lang="scss">
-body.file-editor-active {
+.file-editor-overlay {
   .modal-content {
     height: 90vh !important;
     max-height: 90vh !important;
-    display: flex !important; flex-direction: column !important; border-radius: 16px !important; box-shadow: 0 30px 60px rgba(0, 0, 0, 0.5) !important; padding: 0 !important; background: #1e1e1e !important; overflow: hidden; }
+    display: flex !important; flex-direction: column !important; border-radius: 16px !important; box-shadow: 0 30px 60px rgba(0, 0, 0, 0.5) !important; padding: 0 !important; background: #1e1e1e !important; overflow: hidden;
+  }
   .modal-header { padding: 16px 20px !important; background: #252525 !important; border-bottom: 1px solid #333 !important; flex-shrink: 0 !important; }
   .modal-body { flex: 1 1 auto !important; display: flex !important; flex-direction: column !important; background: #171717 !important; padding: 0 !important; min-height: 0 !important; }
 }

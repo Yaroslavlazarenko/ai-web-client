@@ -134,7 +134,7 @@ const expandAttachment = async (id: string) => {
         ref="fileInputRef"
         style="display: none"
         multiple
-        accept="image/*,text/plain,.ts,.js,.vue,.py,.md,.pdf,application/pdf,.doc,.docx,.csv,.xlsx,.epub,.pptx"
+        accept="image/*,text/plain,.ts,.js,.vue,.py,.md,.pdf,application/pdf,.doc,.docx,.csv,.xlsx,.xlsm,.xlsb,.xls,.ods,.epub,.pptx"
         @change="handleFileUpload"
     />
 

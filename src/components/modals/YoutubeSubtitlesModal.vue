@@ -1,6 +1,6 @@
 <!-- src/components/modals/YoutubeSubtitlesModal.vue -->
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from 'vue';
+import { ref, computed, watch } from 'vue';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseInput from '../ui/BaseInput.vue';
 import BaseButton from '../ui/BaseButton.vue';
@@ -35,19 +35,8 @@ watch(() => props.isOpen, (open) => {
     selectedLang.value = 'orig';
     errorMsg.value = '';
     updateSuccess.value = false;
-
-    // ДОБАВЛЕНО: Глобальный класс
-    document.body.classList.add('yt-modal-active');
-  } else {
-    // ДОБАВЛЕНО: Убираем класс при закрытии
-    document.body.classList.remove('yt-modal-active');
   }
 });
-
-onUnmounted(() => {
-  document.body.classList.remove('yt-modal-active');
-});
-
 
 const dropdownOptions = computed(() => {
   const options = [
@@ -240,7 +229,7 @@ const handleUpdate = async () => {
 </style>
 
 <style lang="scss">
-body.yt-modal-active {
+.yt-modal-override {
   .modal-content, .modal-body {
     overflow: visible !important;
   }

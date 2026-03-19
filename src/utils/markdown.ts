@@ -66,6 +66,47 @@ md.use(tm, {
 // --- КАСТОМНЫЕ РЕНДЕРЕРЫ ---
 
 /**
+ * 0. Рендерер для ТАБЛИЦ (добавление скролла и кнопки копирования)
+ */
+const defaultTableOpen = md.renderer.rules.table_open || function(tokens, idx, options, env, self) {
+    return self.renderToken(tokens, idx, options);
+};
+const defaultTableClose = md.renderer.rules.table_close || function(tokens, idx, options, env, self) {
+    return self.renderToken(tokens, idx, options);
+};
+
+md.renderer.rules.table_open = function(tokens, idx, options, env, self) {
+    // Мы используем классы code-wrapper и code-header, так как они уже
+    // имеют идеальные стили контейнера для нашего приложения
+    return `
+        <div class="code-wrapper table-wrapper">
+            <div class="code-header">
+                <span class="code-lang">Table</span>
+                <button class="copy-btn copy-table-btn" title="Copy as TSV (for Excel/Sheets)">
+                    <span class="copy-default">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <span>Copy</span>
+                    </span>
+                    <span class="copy-success">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span>Copied!</span>
+                    </span>
+                </button>
+            </div>
+            <div class="table-scroll-area">` + defaultTableOpen(tokens, idx, options, env, self);
+};
+
+md.renderer.rules.table_close = function(tokens, idx, options, env, self) {
+    return defaultTableClose(tokens, idx, options, env, self) + `</div></div>`;
+};
+
+
+/**
  * 1. Рендерер для блоков кода (fence)
  */
 const defaultFenceRender = md.renderer.rules.fence;

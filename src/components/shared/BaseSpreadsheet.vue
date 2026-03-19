@@ -70,6 +70,7 @@ const updateCell = (e: Event, rIdx: number, cIdx: number) => {
               :class="{ 'is-editable': !readonly }"
               :contenteditable="!readonly"
               @blur="updateCell($event, rIdx, cIdx)"
+              @keydown.enter.prevent="($event.target as HTMLElement).blur()"
           >{{ cell }}</td>
         </tr>
         </tbody>

@@ -31,7 +31,7 @@ const copyFileContent = async (content: string) => {
 const isTableFile = computed(() => {
   if (!props.viewingFile) return false;
   const name = props.viewingFile.name.toLowerCase();
-  return name.endsWith('.csv') || name.endsWith('.xlsx');
+  return /\.(csv|xlsx|xlsm|xlsb|xls|ods)$/.test(name);
 });
 
 // Добавляем глобальный класс для модалки, чтобы она растянулась
@@ -58,6 +58,8 @@ onUnmounted(() => {
 <template>
   <!-- Модалка для файлов (Текст, PDF, Таблицы) -->
   <BaseModal
+      class="media-viewer-overlay"
+      :class="{ 'media-viewer-flush': viewingFile?.type === 'pdf' || isTableFile }"
       :is-open="!!viewingFile"
       :max-width="isTableFile ? '95vw' : '1000px'"
       @close="emit('closeFile')"
@@ -113,23 +115,22 @@ onUnmounted(() => {
 
 <!-- 1. ГЛОБАЛЬНЫЕ СТИЛИ (ПРОБИВАЮТ TELEPORT) -->
 <style lang="scss">
-body.media-viewer-active {
+.media-viewer-overlay {
   .modal-content { max-height: 85vh !important; display: flex !important; flex-direction: column !important; border-radius: 16px !important; padding: 0 !important; overflow: hidden !important; }
   .modal-header { padding: 16px 24px !important; background: #252525 !important; border-bottom: 1px solid #333 !important; flex-shrink: 0 !important; }
   .modal-body { padding: 24px !important; background: #171717 !important; flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; }
-}
 
-body.media-viewer-flush {
-  .modal-content {
-    /* Добавили жесткую высоту для таблиц */
-    height: 95vh !important;
-    max-height: 95vh !important;
-  }
-  .modal-body {
-    padding: 0 !important;
-    display: flex !important;
-    flex-direction: column !important;
-    overflow: hidden !important; /* Убрали скролл у самой модалки, отдаем его таблице */
+  &.media-viewer-flush {
+    .modal-content {
+      height: 95vh !important;
+      max-height: 95vh !important;
+    }
+    .modal-body {
+      padding: 0 !important;
+      display: flex !important;
+      flex-direction: column !important;
+      overflow: hidden !important;
+    }
   }
 }
 </style>
