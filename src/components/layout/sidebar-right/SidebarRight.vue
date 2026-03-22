@@ -56,12 +56,18 @@ const ui = useUIStore();
     <!-- 4. Proxies -->
     <div class="settings-group">
       <label class="group-label">Proxy Settings</label>
-      <BaseButton variant="secondary" size="md" @click="router.push({ name: 'cookies' })" style="justify-content: space-between; width: 100%;">
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <Settings2 :size="16" />
-          Manage Cookie Accounts
-        </div>
-      </BaseButton>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <BaseButton variant="secondary" size="md" @click="router.push({ name: 'cookies' })" style="justify-content: space-between; width: 100%;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <Settings2 :size="16" /> Manage Cookie Accounts
+          </div>
+        </BaseButton>
+        <BaseButton variant="ghost" size="md" @click="router.push({ name: 'metrics' })" style="justify-content: space-between; width: 100%;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <Activity :size="16" /> View Telemetry
+          </div>
+        </BaseButton>
+      </div>
     </div>
 
     <!-- 5. Cloud Sync -->
