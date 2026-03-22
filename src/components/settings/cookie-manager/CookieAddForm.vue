@@ -5,32 +5,32 @@ import BaseInput from '../../ui/BaseInput.vue';
 import BaseCheckbox from '../../ui/BaseCheckbox.vue';
 import BaseButton from '../../ui/BaseButton.vue';
 import { Plus } from 'lucide-vue-next';
-import type { NewCookiePayload } from '../../../composables/useCookieManager';
+import type { AddAccountPayload } from '../../../composables/useCookieManager';
 
 defineProps<{ isSubmitting: boolean }>();
 
 const emit = defineEmits<{
-  (e: 'submit', payload: NewCookiePayload, onSuccess: () => void): void
+  (e: 'submit', payload: AddAccountPayload, onSuccess: () => void): void
 }>();
 
-const formName = ref('');
+const formEmail = ref('');
 const formPapisid = ref('');
 const formPsid = ref('');
-const formIsActive = ref(true);
+const formIsActivated = ref(true);
 
 const handleSubmit = () => {
-  if (!formName.value || !formPapisid.value || !formPsid.value) return;
+  if (!formEmail.value || !formPapisid.value || !formPsid.value) return;
 
-  const payload: NewCookiePayload = {
-    name: formName.value.trim(),
-    google_papisid: formPapisid.value.trim(),
-    google_psid: formPsid.value.trim(),
-    is_active: formIsActive.value
+  const payload: AddAccountPayload = {
+    email: formEmail.value.trim(),
+    papisid: formPapisid.value.trim(),
+    psid: formPsid.value.trim(),
+    isActivated: formIsActivated.value
   };
 
   emit('submit', payload, () => {
     // Этот коллбэк вызовется из родителя при успешном ответе от сервера
-    formName.value = '';
+    formEmail.value = '';
     formPapisid.value = '';
     formPsid.value = '';
   });
@@ -45,12 +45,12 @@ const handleSubmit = () => {
     </div>
 
     <div class="form-grid">
-      <BaseInput v-model="formName" label="Account Name" placeholder="e.g. account@gmail.com" />
+      <BaseInput v-model="formEmail" label="Account Email" placeholder="e.g. account@gmail.com" />
       <BaseInput v-model="formPapisid" type="password" label="PAPISID" placeholder="Secure-1PAPISID" />
       <BaseInput v-model="formPsid" type="password" label="PSID" placeholder="Secure-1PSID" />
 
       <div class="input-group align-bottom pb-2">
-        <BaseCheckbox v-model="formIsActive" label="Enabled by default" />
+        <BaseCheckbox v-model="formIsActivated" label="Activate immediately" />
       </div>
 
       <div class="input-group align-bottom">
@@ -58,7 +58,7 @@ const handleSubmit = () => {
             variant="primary"
             size="lg"
             :loading="isSubmitting"
-            :disabled="!formName || !formPapisid || !formPsid"
+            :disabled="!formEmail || !formPapisid || !formPsid"
             @click="handleSubmit"
             style="width: 100%;"
         >
