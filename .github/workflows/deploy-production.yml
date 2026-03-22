@@ -12,6 +12,7 @@ concurrency:
 
 jobs:
   build-and-push:
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message || '', '[skip-deploy]') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -44,6 +45,7 @@ jobs:
           cache-to: type=gha,mode=max
 
   deploy-to-server:
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message || '', '[skip-deploy]') }}
     needs: build-and-push
     runs-on: ubuntu-latest
     steps:
@@ -67,8 +69,8 @@ jobs:
             if [ -n "$IS_RUNNING" ]; then
                 echo "Контейнер работает. Пересоздаем с новым образом..."
             
-                docker compose up -d frontend-chat
-                docker compose restart nginx
+                docker compose -f docker-compose.prod.yml up -d frontend-chat
+                docker compose -f docker-compose.prod.yml restart nginx
             else
                 echo "Контейнер frontend-chat сейчас остановлен."
                 echo "Новый образ скачан, но контейнер НЕ будет запущен автоматически."
@@ -78,8 +80,8 @@ jobs:
             docker image prune -f
 
   notify:
+    if: ${{ always() && (github.event_name != 'push' || !contains(github.event.head_commit.message || '', '[skip-deploy]')) }}
     needs: [build-and-push, deploy-to-server]
-    if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Send Success Message
