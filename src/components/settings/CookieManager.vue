@@ -5,14 +5,15 @@ import CookieAddForm from './cookie-manager/CookieAddForm.vue';
 import CookieList from './cookie-manager/CookieList.vue';
 
 const {
-  cookies,
+  accounts,
   isLoading,
   isSubmitting,
   errorMsg,
-  fetchCookies,
-  addCookie,
+  fetchAccounts,
+  addAccount,
+  updateCookies,
   toggleActive,
-  deleteCookie
+  deleteAccount
 } = useCookieManager();
 </script>
 
@@ -27,16 +28,18 @@ const {
     <!-- Форма добавления -->
     <CookieAddForm
         :is-submitting="isSubmitting"
-        @submit="addCookie"
+        @submit="addAccount"
     />
 
     <!-- Список аккаунтов -->
     <CookieList
-        :cookies="cookies"
+        :accounts="accounts"
         :is-loading="isLoading"
-        @refresh="fetchCookies"
+        :is-submitting="isSubmitting"
+        @refresh="fetchAccounts"
         @toggle="toggleActive"
-        @delete="deleteCookie"
+        @delete="deleteAccount"
+        @update-cookies="updateCookies"
     />
 
   </div>
