@@ -4,7 +4,7 @@ import { useAuthStore } from '../stores/auth';
 import { useRouter } from 'vue-router';
 import CookieManager from '../components/settings/CookieManager.vue';
 import BaseButton from '../components/ui/BaseButton.vue';
-import { ArrowLeft, LockKeyhole, Info } from 'lucide-vue-next';
+import { ArrowLeft, LockKeyhole, Info, Activity } from 'lucide-vue-next';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -14,15 +14,25 @@ const router = useRouter();
   <div class="page-layout">
     <header class="page-header">
       <div class="header-container">
-        <BaseButton variant="ghost" class="back-link" @click="router.push('/')">
-          <ArrowLeft :size="16" />
-          <span>Back to Chat</span>
+
+        <div class="header-left">
+          <BaseButton variant="ghost" class="back-link" @click="router.push('/')">
+            <ArrowLeft :size="16" />
+            <span>Back to Chat</span>
+          </BaseButton>
+
+          <div class="title-section">
+            <h1>Proxy Configuration</h1>
+            <p class="subtitle">Manage Gemini Cookie Accounts</p>
+          </div>
+        </div>
+
+        <!-- КНОПКА ПЕРЕХОДА К СТАТИСТИКЕ -->
+        <BaseButton variant="secondary" class="metrics-btn" @click="router.push('/metrics')">
+          <Activity :size="16" style="color: var(--accent-color)" />
+          <span>View Telemetry</span>
         </BaseButton>
 
-        <div class="title-section">
-          <h1>Proxy Configuration</h1>
-          <p class="subtitle">Manage Gemini Cookie Accounts for specialized requests</p>
-        </div>
       </div>
     </header>
 
@@ -72,6 +82,7 @@ const router = useRouter();
   display: flex;
   flex-direction: row;
   align-items: center;
+  justify-content: space-between; /* Разносит заголовок и кнопку по краям */
   gap: 24px;
 
   @media (max-width: 768px) {
@@ -79,6 +90,18 @@ const router = useRouter();
     align-items: flex-start;
     gap: 16px;
     padding: 0 20px;
+  }
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+
+  @media (max-width: 768px) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
   }
 }
 
@@ -125,6 +148,12 @@ const router = useRouter();
       border-left: none;
       padding-left: 0;
     }
+  }
+}
+
+.metrics-btn {
+  @media (max-width: 768px) {
+    width: 100%;
   }
 }
 

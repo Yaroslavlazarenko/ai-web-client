@@ -1,6 +1,7 @@
 <!-- src/components/settings/cookie-manager/CookieList.vue -->
 <script setup lang="ts">
 import { ref, computed } from 'vue';
+import { useRouter } from 'vue-router';
 import { type AccountItem, type UpdateAccountPayload, BuildStatus } from '../../../composables/useCookieManager';
 
 import BaseButton from '../../ui/BaseButton.vue';
@@ -17,7 +18,8 @@ import {
   Trash2,
   Edit2,
   ChevronUp,
-  ChevronDown
+  ChevronDown,
+  Activity
 } from 'lucide-vue-next';
 
 const props = defineProps<{
@@ -32,6 +34,13 @@ const emit = defineEmits<{
   (e: 'delete', id: number): void;
   (e: 'update-cookies', id: number, payload: UpdateAccountPayload, onSuccess: () => void): void;
 }>();
+
+const router = useRouter();
+
+// --- ЛОГИКА ПЕРЕХОДА НА МЕТРИКИ ---
+const viewAccountMetrics = (accountId: number) => {
+  router.push({ name: 'metrics', query: { account: accountId.toString() } });
+};
 
 // --- ЛОГИКА УДАЛЕНИЯ ---
 const confirmingAccountId = ref<number | null>(null);
@@ -176,6 +185,17 @@ const sortedAccounts = computed(() => {
 
           <td class="col-actions" data-label="">
             <div class="actions-group">
+
+              <!-- НОВАЯ КНОПКА ТЕЛЕМЕТРИИ -->
+              <BaseButton
+                  variant="ghost"
+                  size="sm"
+                  @click="viewAccountMetrics(account.id)"
+                  title="View Telemetry"
+              >
+                <Activity :size="16" style="color: var(--accent-color);" />
+              </BaseButton>
+
               <BaseButton
                   variant="ghost"
                   size="sm"
@@ -315,7 +335,7 @@ const sortedAccounts = computed(() => {
   .col-name { width: 40%; }
   .col-status { width: 150px; }
   .col-activity { width: 120px; }
-  .col-actions { width: 100px; }
+  .col-actions { width: 130px; } /* РАСШИРЕНО С 100px до 130px ДЛЯ НОВОЙ КНОПКИ */
 
   @media (max-width: 768px) {
     display: block; width: 100%; thead { display: none; } tbody { display: block; width: 100%; }

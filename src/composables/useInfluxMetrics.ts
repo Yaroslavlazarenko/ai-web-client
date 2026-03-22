@@ -60,7 +60,7 @@ export function useInfluxMetrics() {
     };
 
     // --- ОСНОВНОЙ ЗАПРОС (АГРЕГАЦИЯ) ---
-    const fetchMetrics = async (timeRangeSql: string = "interval '24 hours'") => {
+    const fetchMetrics = async (timeRangeSql: string = "interval '24 hours'", targetAccountId?: string) => {
         if (!auth.apiKey) {
             errorMsg.value = "Missing API Key. Please configure it in settings.";
             return;
@@ -70,7 +70,11 @@ export function useInfluxMetrics() {
         errorMsg.value = '';
 
         try {
-            const query = `
+            // Динамически добавляем фильтр по аккаунту, если он передан
+            const accountFilter = targetAccountId ? `AND account_id = '${targetAccountId}'` : '';
+
+            // Строгий стандартный SQL (DataFusion) для InfluxDB v3
+            const sqlQuery = `
                 SELECT 
                     account_id, 
                     status_code, 
@@ -79,19 +83,27 @@ export function useInfluxMetrics() {
                     COUNT(*) as cnt
                 FROM proxy_requests
                 WHERE time >= now() - ${timeRangeSql}
+                ${accountFilter}
                 GROUP BY account_id, status_code, error_type, success
             `;
 
+            // Делаем прямой запрос на отдельный сервис метрик
             const res = await fetch(getEndpoint(), {
                 method: 'POST',
                 headers: getHeaders(),
-                body: JSON.stringify({ query })
+                body: JSON.stringify({
+                    query: sqlQuery
+                })
             });
 
-            if (!res.ok) throw new Error(`Metrics API Error: ${await res.text()}`);
+            if (!res.ok) {
+                const text = await res.text();
+                throw new Error(`Metrics API Error (${res.status}): ${text}`);
+            }
 
             const csvData = await res.text();
             const rows = parseCsv(csvData);
+
             const accMap: Record<string, AccountMetric> = {};
 
             rows.forEach(row => {
@@ -99,28 +111,41 @@ export function useInfluxMetrics() {
                 if (!accId) return;
 
                 if (!accMap[accId]) {
-                    accMap[accId] = { accountId: accId, total: 0, success: 0, errors: 0, statusCodes: {}, errorTypes: {} };
+                    accMap[accId] = {
+                        accountId: accId,
+                        total: 0,
+                        success: 0,
+                        errors: 0,
+                        statusCodes: {},
+                        errorTypes: {}
+                    };
                 }
 
+                // Парсим количество запросов
                 const count = parseInt(row.cnt || '0', 10);
                 accMap[accId].total += count;
 
+                // DataFusion может вернуть 'true' / 'false' строкой в CSV
                 if (String(row.success).toLowerCase() === 'true') {
                     accMap[accId].success += count;
                 } else {
                     accMap[accId].errors += count;
                 }
 
+                // Группируем статус-коды (игнорируем null)
                 if (row.status_code && row.status_code !== 'null' && row.status_code !== '') {
                     accMap[accId].statusCodes[row.status_code] = (accMap[accId].statusCodes[row.status_code] || 0) + count;
                 }
 
+                // Группируем типы ошибок (игнорируем null)
                 if (row.error_type && row.error_type !== 'null' && row.error_type !== '') {
                     accMap[accId].errorTypes[row.error_type] = (accMap[accId].errorTypes[row.error_type] || 0) + count;
                 }
             });
 
+            // Сортируем: сверху самые нагруженные аккаунты
             metrics.value = Object.values(accMap).sort((a, b) => b.total - a.total);
+
         } catch (e: any) {
             console.error("Metrics fetch error:", e);
             errorMsg.value = e.message;

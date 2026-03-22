@@ -1,7 +1,7 @@
 <!-- src/views/MetricsView.vue -->
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
+import { ref, onMounted, computed, watch } from 'vue';
+import { useRouter, useRoute } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useInfluxMetrics } from '../composables/useInfluxMetrics';
 
@@ -10,9 +10,10 @@ import BaseBadge from '../components/ui/BaseBadge.vue';
 import BaseDropdown from '../components/ui/BaseDropdown.vue';
 import BaseModal from '../components/ui/BaseModal.vue';
 import BaseSpinner from '../components/ui/BaseSpinner.vue';
-import { ArrowLeft, Activity, AlertTriangle, RefreshCw, LockKeyhole, Clock } from 'lucide-vue-next';
+import { ArrowLeft, Activity, AlertTriangle, RefreshCw, LockKeyhole, Clock, X } from 'lucide-vue-next';
 
 const router = useRouter();
+const route = useRoute();
 const auth = useAuthStore();
 
 const {
@@ -27,8 +28,23 @@ const timeRanges = [
   { value: "interval '7 days'", label: 'Last 7 Days' },
 ];
 
+// Вычисляем, есть ли фильтр по аккаунту в URL
+const activeAccountFilter = computed(() => route.query.account as string | undefined);
+
 const handleRefresh = () => {
-  if (auth.apiKey) fetchMetrics(selectedTimeRange.value);
+  if (auth.apiKey) {
+    fetchMetrics(selectedTimeRange.value, activeAccountFilter.value);
+  }
+};
+
+// Реактивно обновляем данные, если URL (фильтр) изменился
+watch(() => route.query.account, () => {
+  handleRefresh();
+});
+
+// Функция для сброса фильтра и показа всех аккаунтов
+const clearFilter = () => {
+  router.replace({ name: 'metrics' });
 };
 
 // --- ЛОГИКА МОДАЛКИ С ЛОГАМИ ---
@@ -41,7 +57,7 @@ const openErrorLogs = (accountId: string) => {
   fetchErrorDetails(accountId, selectedTimeRange.value);
 };
 
-// Форматирование даты из Influx (ISO string)
+// Форматирование даты: заставляем JS понимать, что из БД приходит UTC
 const formatDate = (influxTimeString: string) => {
   if (!influxTimeString) return 'Unknown time';
 
@@ -59,7 +75,7 @@ const formatDate = (influxTimeString: string) => {
 
   const date = new Date(safeString);
 
-  // toLocaleString автоматически переведет UTC в вашу локальную таймзону!
+  // toLocaleString автоматически переведет UTC в вашу локальную таймзону
   return date.toLocaleString(undefined, {
     month: 'short', day: 'numeric',
     hour: '2-digit', minute: '2-digit', second: '2-digit'
@@ -99,6 +115,17 @@ onMounted(() => {
                   @update:modelValue="handleRefresh"
               />
             </div>
+
+            <!-- ПЛАШКА АКТИВНОГО ФИЛЬТРА -->
+            <Transition name="fade">
+              <div v-if="activeAccountFilter" class="active-filter-badge">
+                <span class="filter-label">Filtering by Account:</span>
+                <span class="filter-value">#{{ activeAccountFilter }}</span>
+                <button class="filter-clear-btn" @click="clearFilter" title="Clear filter">
+                  <X :size="14" />
+                </button>
+              </div>
+            </Transition>
           </div>
 
           <div v-if="errorMsg" class="error-banner">
@@ -142,7 +169,7 @@ onMounted(() => {
                   <td class="font-mono text-red">{{ metric.errors > 0 ? metric.errors : '-' }}</td>
                   <td>
                     <div class="badges-row">
-                      <!-- ДЕЛАЕМ БЕЙДЖИ КЛИКАБЕЛЬНЫМИ -->
+                      <!-- КЛИКАБЕЛЬНЫЕ БЕЙДЖИ ОШИБОК -->
                       <div
                           v-for="(count, type) in metric.errorTypes"
                           :key="type"
@@ -163,7 +190,8 @@ onMounted(() => {
 
               <div v-if="metrics.length === 0 && !isLoading" class="empty-list">
                 <Activity :size="40" style="color: #444; margin-bottom: 10px;" />
-                <p>No telemetry data found for this time range.</p>
+                <p v-if="activeAccountFilter">No telemetry data found for Account #{{ activeAccountFilter }} in this time range.</p>
+                <p v-else>No telemetry data found for this time range.</p>
               </div>
             </div>
           </div>
@@ -179,37 +207,39 @@ onMounted(() => {
       </div>
     </main>
 
-    <!-- МОДАЛЬНОЕ ОКНО С ЛОГАМИ ОШИБОК -->
+    <!-- МОДАЛЬНОЕ ОКНО СО СКРОЛЛОМ -->
     <BaseModal :is-open="isLogModalOpen" max-width="600px" @close="isLogModalOpen = false">
       <template #header>
         <h3 style="margin: 0; color: #fff;">Error History (Account #{{ activeLogAccountId }})</h3>
       </template>
 
       <template #default>
-        <div v-if="isLogsLoading" class="logs-loading">
-          <BaseSpinner size="md" color="var(--accent-color)" />
-          <span>Fetching error timeline...</span>
-        </div>
+        <div class="logs-scroll-area">
+          <div v-if="isLogsLoading" class="logs-loading">
+            <BaseSpinner size="md" color="var(--accent-color)" />
+            <span>Fetching error timeline...</span>
+          </div>
 
-        <div v-else-if="errorLogs.length === 0" class="logs-empty">
-          No detailed errors found for the selected time range.
-        </div>
+          <div v-else-if="errorLogs.length === 0" class="logs-empty">
+            No detailed errors found for the selected time range.
+          </div>
 
-        <div v-else class="logs-timeline">
-          <div v-for="(log, idx) in errorLogs" :key="idx" class="log-item">
-            <div class="log-time">
-              <Clock :size="14" class="time-icon" />
-              <span>{{ formatDate(log.time) }}</span>
-            </div>
-
-            <div class="log-content">
-              <div class="log-header">
-                <BaseBadge variant="error" size="sm">{{ log.errorType }}</BaseBadge>
-                <span class="status-code">HTTP {{ log.statusCode }}</span>
+          <div v-else class="logs-timeline">
+            <div v-for="(log, idx) in errorLogs" :key="idx" class="log-item">
+              <div class="log-time">
+                <Clock :size="14" class="time-icon" />
+                <span>{{ formatDate(log.time) }}</span>
               </div>
 
-              <div v-if="log.errorMessage" class="log-message">
-                {{ log.errorMessage }}
+              <div class="log-content">
+                <div class="log-header">
+                  <BaseBadge variant="error" size="sm">{{ log.errorType }}</BaseBadge>
+                  <span class="status-code">HTTP {{ log.statusCode }}</span>
+                </div>
+
+                <div v-if="log.errorMessage" class="log-message">
+                  {{ log.errorMessage }}
+                </div>
               </div>
             </div>
           </div>
@@ -238,7 +268,34 @@ onMounted(() => {
 .page-content { flex: 1; overflow-y: auto; padding: 32px 0; }
 .content-container { max-width: 1000px; margin: 0 auto; padding: 0 32px; display: flex; flex-direction: column; gap: 24px; }
 
-.controls-row { display: flex; align-items: center; justify-content: space-between; .time-filter { width: 250px; } }
+.controls-row { display: flex; align-items: center; .time-filter { width: 250px; } }
+
+/* --- ПЛАШКА АКТИВНОГО ФИЛЬТРА --- */
+.active-filter-badge {
+  display: flex;
+  align-items: center;
+  background: rgba(var(--accent-rgb), 0.1);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  padding: 6px 12px;
+  border-radius: 8px;
+  gap: 8px;
+  margin-left: 16px;
+
+  .filter-label { font-size: 0.75rem; color: #aaa; text-transform: uppercase; font-weight: 600; }
+  .filter-value { font-size: 0.85rem; color: var(--accent-color); font-weight: 700; font-family: 'Fira Code', monospace; }
+
+  .filter-clear-btn {
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(255, 107, 107, 0.1); color: #ff6b6b;
+    border: none; border-radius: 4px; padding: 4px; margin-left: 4px; cursor: pointer;
+    transition: all 0.2s;
+    &:hover { background: rgba(255, 107, 107, 0.3); color: #fff; }
+  }
+}
+
+.fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+
 .card { background: #1e1e1e; border: 1px solid #2a2a2a; border-radius: 16px; padding: 24px; box-shadow: 0 8px 24px rgba(0,0,0,0.2); }
 .error-banner { background: rgba(255, 107, 107, 0.1); color: #ff6b6b; padding: 14px 20px; border-radius: 12px; border: 1px solid rgba(255, 107, 107, 0.2); display: flex; align-items: center; gap: 12px; }
 
@@ -283,7 +340,17 @@ onMounted(() => {
 .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 80px 20px; background: #1a1a1a; border-radius: 20px; border: 1px dashed #333; .empty-icon { color: #444; margin-bottom: 20px; } h2 { margin: 0 0 10px; color: #fff; } p { color: #666; max-width: 320px; margin-bottom: 24px; } }
 .empty-list { text-align: center; padding: 60px 20px; color: #666; display: flex; flex-direction: column; align-items: center; }
 
-/* --- СТИЛИ ДЛЯ ТАЙМЛАЙНА ОШИБОК В МОДАЛКЕ --- */
+/* --- СКРОЛЛ ДЛЯ ИСТОРИИ ОШИБОК В МОДАЛКЕ --- */
+.logs-scroll-area {
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-right: 8px;
+  margin-right: -8px;
+
+  &::-webkit-scrollbar { width: 6px; }
+  &::-webkit-scrollbar-thumb { background: #444; border-radius: 10px; &:hover { background: #666; } }
+}
+
 .logs-loading { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px; color: #888; }
 .logs-empty { text-align: center; padding: 30px; color: #666; font-style: italic; }
 
@@ -327,7 +394,7 @@ onMounted(() => {
     .status-code {
       font-size: 0.8rem;
       font-weight: 600;
-      color: #ffc107; /* Желтый для HTTP статусов */
+      color: #ffc107;
       background: rgba(255, 193, 7, 0.1);
       padding: 2px 6px;
       border-radius: 4px;
