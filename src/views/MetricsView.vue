@@ -1,0 +1,350 @@
+<!-- src/views/MetricsView.vue -->
+<script setup lang="ts">
+import { ref, onMounted } from 'vue';
+import { useRouter } from 'vue-router';
+import { useAuthStore } from '../stores/auth';
+import { useInfluxMetrics } from '../composables/useInfluxMetrics';
+
+import BaseButton from '../components/ui/BaseButton.vue';
+import BaseBadge from '../components/ui/BaseBadge.vue';
+import BaseDropdown from '../components/ui/BaseDropdown.vue';
+import BaseModal from '../components/ui/BaseModal.vue';
+import BaseSpinner from '../components/ui/BaseSpinner.vue';
+import { ArrowLeft, Activity, AlertTriangle, RefreshCw, LockKeyhole, Clock } from 'lucide-vue-next';
+
+const router = useRouter();
+const auth = useAuthStore();
+
+const {
+  metrics, isLoading, errorMsg, fetchMetrics,
+  errorLogs, isLogsLoading, fetchErrorDetails
+} = useInfluxMetrics();
+
+const selectedTimeRange = ref("interval '24 hours'");
+const timeRanges = [
+  { value: "interval '1 hour'", label: 'Last 1 Hour' },
+  { value: "interval '24 hours'", label: 'Last 24 Hours' },
+  { value: "interval '7 days'", label: 'Last 7 Days' },
+];
+
+const handleRefresh = () => {
+  if (auth.apiKey) fetchMetrics(selectedTimeRange.value);
+};
+
+// --- ЛОГИКА МОДАЛКИ С ЛОГАМИ ---
+const isLogModalOpen = ref(false);
+const activeLogAccountId = ref('');
+
+const openErrorLogs = (accountId: string) => {
+  activeLogAccountId.value = accountId;
+  isLogModalOpen.value = true;
+  fetchErrorDetails(accountId, selectedTimeRange.value);
+};
+
+// Форматирование даты из Influx (ISO string)
+const formatDate = (influxTimeString: string) => {
+  if (!influxTimeString) return 'Unknown time';
+
+  let safeString = influxTimeString;
+
+  // InfluxDB SQL может вернуть "2024-03-22 23:26:44.123" (пробел вместо T)
+  if (safeString.includes(' ') && !safeString.includes('T')) {
+    safeString = safeString.replace(' ', 'T');
+  }
+
+  // Если на конце нет 'Z' (признака UTC), добавляем его принудительно
+  if (!safeString.endsWith('Z') && !safeString.match(/[+-]\d{2}:?\d{2}$/)) {
+    safeString += 'Z';
+  }
+
+  const date = new Date(safeString);
+
+  // toLocaleString автоматически переведет UTC в вашу локальную таймзону!
+  return date.toLocaleString(undefined, {
+    month: 'short', day: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit'
+  });
+};
+
+onMounted(() => {
+  handleRefresh();
+});
+</script>
+
+<template>
+  <div class="page-layout">
+    <header class="page-header">
+      <div class="header-container">
+        <BaseButton variant="ghost" class="back-link" @click="router.push('/cookies')">
+          <ArrowLeft :size="16" />
+          <span>Back to Accounts</span>
+        </BaseButton>
+
+        <div class="title-section">
+          <h1>Proxy Metrics</h1>
+          <p class="subtitle">System Telemetry Dashboard</p>
+        </div>
+      </div>
+    </header>
+
+    <main class="page-content">
+      <div class="content-container">
+
+        <template v-if="auth.apiKey">
+          <div class="controls-row">
+            <div class="time-filter">
+              <BaseDropdown
+                  v-model="selectedTimeRange"
+                  :options="timeRanges"
+                  @update:modelValue="handleRefresh"
+              />
+            </div>
+          </div>
+
+          <div v-if="errorMsg" class="error-banner">
+            <AlertTriangle :size="18" />
+            <span>{{ errorMsg }}</span>
+          </div>
+
+          <div class="card list-card">
+            <div class="card-header">
+              <h3>Account Usage Metrics</h3>
+              <BaseButton variant="secondary" size="sm" :disabled="isLoading" @click="handleRefresh">
+                <RefreshCw :size="16" :class="{ 'spinning': isLoading }" /> Refresh
+              </BaseButton>
+            </div>
+
+            <div class="table-container">
+              <table class="data-table">
+                <thead>
+                <tr>
+                  <th>Account ID</th>
+                  <th>Total Requests</th>
+                  <th>Success Rate</th>
+                  <th>Errors</th>
+                  <th>Error Details (Click to view)</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr v-for="metric in metrics" :key="metric.accountId">
+                  <td class="font-bold">#{{ metric.accountId }}</td>
+                  <td class="font-mono">{{ metric.total }}</td>
+                  <td>
+                    <div class="success-rate">
+                        <span class="rate-text" :class="{'text-green': metric.success > 0}">
+                          {{ ((metric.success / metric.total) * 100).toFixed(1) }}%
+                        </span>
+                      <div class="mini-progress">
+                        <div class="mini-fill" :style="{ width: `${(metric.success / metric.total) * 100}%` }"></div>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="font-mono text-red">{{ metric.errors > 0 ? metric.errors : '-' }}</td>
+                  <td>
+                    <div class="badges-row">
+                      <!-- ДЕЛАЕМ БЕЙДЖИ КЛИКАБЕЛЬНЫМИ -->
+                      <div
+                          v-for="(count, type) in metric.errorTypes"
+                          :key="type"
+                          class="clickable-badge-wrapper"
+                          @click="openErrorLogs(metric.accountId)"
+                          title="Click to view error history"
+                      >
+                        <BaseBadge variant="error" size="sm" class="hover-badge">
+                          {{ type }}: {{ count }}
+                        </BaseBadge>
+                      </div>
+                      <span v-if="Object.keys(metric.errorTypes).length === 0" class="text-dim">None</span>
+                    </div>
+                  </td>
+                </tr>
+                </tbody>
+              </table>
+
+              <div v-if="metrics.length === 0 && !isLoading" class="empty-list">
+                <Activity :size="40" style="color: #444; margin-bottom: 10px;" />
+                <p>No telemetry data found for this time range.</p>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <div v-else class="empty-state">
+          <LockKeyhole class="empty-icon" :size="48" />
+          <h2>Authentication Required</h2>
+          <p>Please configure your API Key in the main chat settings to view metrics.</p>
+          <BaseButton variant="primary" size="lg" @click="router.push('/')">Go to Chat</BaseButton>
+        </div>
+
+      </div>
+    </main>
+
+    <!-- МОДАЛЬНОЕ ОКНО С ЛОГАМИ ОШИБОК -->
+    <BaseModal :is-open="isLogModalOpen" max-width="600px" @close="isLogModalOpen = false">
+      <template #header>
+        <h3 style="margin: 0; color: #fff;">Error History (Account #{{ activeLogAccountId }})</h3>
+      </template>
+
+      <template #default>
+        <div v-if="isLogsLoading" class="logs-loading">
+          <BaseSpinner size="md" color="var(--accent-color)" />
+          <span>Fetching error timeline...</span>
+        </div>
+
+        <div v-else-if="errorLogs.length === 0" class="logs-empty">
+          No detailed errors found for the selected time range.
+        </div>
+
+        <div v-else class="logs-timeline">
+          <div v-for="(log, idx) in errorLogs" :key="idx" class="log-item">
+            <div class="log-time">
+              <Clock :size="14" class="time-icon" />
+              <span>{{ formatDate(log.time) }}</span>
+            </div>
+
+            <div class="log-content">
+              <div class="log-header">
+                <BaseBadge variant="error" size="sm">{{ log.errorType }}</BaseBadge>
+                <span class="status-code">HTTP {{ log.statusCode }}</span>
+              </div>
+
+              <div v-if="log.errorMessage" class="log-message">
+                {{ log.errorMessage }}
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <template #footer>
+        <BaseButton variant="secondary" @click="isLogModalOpen = false">Close</BaseButton>
+      </template>
+    </BaseModal>
+
+  </div>
+</template>
+
+<style scoped lang="scss">
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinning { animation: spin 1.5s linear infinite; }
+
+.page-layout { display: flex; flex-direction: column; height: 100%; width: 100%; background-color: #121212; color: #fff; overflow: hidden; }
+.page-header { background-color: #171717; border-bottom: 1px solid #2a2a2a; padding: 16px 0; flex-shrink: 0; }
+.header-container { max-width: 1000px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px; }
+.back-link { color: #888; padding: 8px 16px 8px 12px; border-radius: 8px; white-space: nowrap; &:hover { color: #fff; background: rgba(255, 255, 255, 0.1); } }
+.title-section h1 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #fff; }
+.title-section .subtitle { margin: 0; color: #666; font-size: 0.85rem; border-left: 1px solid #333; padding-left: 16px; display: inline-block; margin-left: 16px; }
+
+.page-content { flex: 1; overflow-y: auto; padding: 32px 0; }
+.content-container { max-width: 1000px; margin: 0 auto; padding: 0 32px; display: flex; flex-direction: column; gap: 24px; }
+
+.controls-row { display: flex; align-items: center; justify-content: space-between; .time-filter { width: 250px; } }
+.card { background: #1e1e1e; border: 1px solid #2a2a2a; border-radius: 16px; padding: 24px; box-shadow: 0 8px 24px rgba(0,0,0,0.2); }
+.error-banner { background: rgba(255, 107, 107, 0.1); color: #ff6b6b; padding: 14px 20px; border-radius: 12px; border: 1px solid rgba(255, 107, 107, 0.2); display: flex; align-items: center; gap: 12px; }
+
+.card-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #2a2a2a; padding-bottom: 16px; margin-bottom: 16px; h3 { margin: 0; color: #fff; } }
+
+.table-container { overflow-x: auto; }
+.data-table {
+  width: 100%; border-collapse: collapse;
+  th { text-align: left; padding: 12px 16px; color: #777; font-size: 0.75rem; text-transform: uppercase; border-bottom: 1px solid #333; }
+  td { padding: 16px; border-bottom: 1px solid #252525; }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+}
+
+.font-bold { font-weight: bold; color: #ececec; }
+.font-mono { font-family: 'Fira Code', monospace; }
+.text-red { color: #ff6b6b; }
+.text-green { color: #4caf50; }
+.text-dim { color: #555; }
+
+.success-rate {
+  display: flex; flex-direction: column; gap: 6px; width: 120px;
+  .rate-text { font-size: 0.85rem; font-weight: 600; color: #888; }
+  .mini-progress { height: 4px; background: #333; border-radius: 2px; overflow: hidden; }
+  .mini-fill { height: 100%; background: #4caf50; transition: width 0.3s ease; }
+}
+
+.badges-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Кликабельные бейджи ошибок */
+.clickable-badge-wrapper {
+  cursor: pointer;
+  .hover-badge {
+    transition: all 0.2s ease;
+    &:hover {
+      background: rgba(255, 107, 107, 0.25);
+      border-color: rgba(255, 107, 107, 0.6);
+      transform: translateY(-1px);
+    }
+  }
+}
+
+.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 80px 20px; background: #1a1a1a; border-radius: 20px; border: 1px dashed #333; .empty-icon { color: #444; margin-bottom: 20px; } h2 { margin: 0 0 10px; color: #fff; } p { color: #666; max-width: 320px; margin-bottom: 24px; } }
+.empty-list { text-align: center; padding: 60px 20px; color: #666; display: flex; flex-direction: column; align-items: center; }
+
+/* --- СТИЛИ ДЛЯ ТАЙМЛАЙНА ОШИБОК В МОДАЛКЕ --- */
+.logs-loading { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px; color: #888; }
+.logs-empty { text-align: center; padding: 30px; color: #666; font-style: italic; }
+
+.logs-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 10px 0;
+
+  .log-item {
+    background: rgba(255, 255, 255, 0.03);
+    border-left: 3px solid #ff6b6b;
+    border-radius: 4px 8px 8px 4px;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .log-time {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    color: #888;
+    font-family: 'Fira Code', monospace;
+    .time-icon { color: #666; }
+  }
+
+  .log-content {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .log-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    .status-code {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #ffc107; /* Желтый для HTTP статусов */
+      background: rgba(255, 193, 7, 0.1);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: 'Fira Code', monospace;
+    }
+  }
+
+  .log-message {
+    font-size: 0.85rem;
+    color: #ccc;
+    background: #171717;
+    padding: 8px 12px;
+    border-radius: 6px;
+    border: 1px solid #333;
+    font-family: 'Fira Code', monospace;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+}
+</style>
