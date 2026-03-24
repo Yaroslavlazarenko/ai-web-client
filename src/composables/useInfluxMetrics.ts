@@ -9,6 +9,7 @@ export interface AccountMetric {
     errors: number;
     statusCodes: Record<string, number>;
     errorTypes: Record<string, number>;
+    lastRequestTime: string; // <--- ДОБАВЛЕНО ВРЕМЯ
 }
 
 export interface ErrorLog {
@@ -49,7 +50,6 @@ export function useInfluxMetrics() {
         const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
 
         return lines.slice(1).map(line => {
-            // Регулярка для безопасного сплита CSV (игнорирует запятые внутри кавычек)
             const values = line.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
             const obj: any = {};
             headers.forEach((h, i) => {
@@ -59,7 +59,7 @@ export function useInfluxMetrics() {
         });
     };
 
-    // --- ОСНОВНОЙ ЗАПРОС (АГРЕГАЦИЯ) ---
+    // --- ОСНОВНОЙ ЗАПРОС (АГРЕГАЦИЯ + ВРЕМЯ) ---
     const fetchMetrics = async (timeRangeSql: string = "interval '24 hours'", targetAccountId?: string) => {
         if (!auth.apiKey) {
             errorMsg.value = "Missing API Key. Please configure it in settings.";
@@ -70,30 +70,27 @@ export function useInfluxMetrics() {
         errorMsg.value = '';
 
         try {
-            // Динамически добавляем фильтр по аккаунту, если он передан
             const accountFilter = targetAccountId ? `AND account_id = '${targetAccountId}'` : '';
 
-            // Строгий стандартный SQL (DataFusion) для InfluxDB v3
+            // ДОБАВЛЕНО: MAX(time) as last_request
             const sqlQuery = `
                 SELECT 
                     account_id, 
                     status_code, 
                     error_type, 
                     success, 
-                    COUNT(*) as cnt
+                    COUNT(*) as cnt,
+                    MAX(time) as last_request
                 FROM proxy_requests
                 WHERE time >= now() - ${timeRangeSql}
                 ${accountFilter}
                 GROUP BY account_id, status_code, error_type, success
             `;
 
-            // Делаем прямой запрос на отдельный сервис метрик
             const res = await fetch(getEndpoint(), {
                 method: 'POST',
                 headers: getHeaders(),
-                body: JSON.stringify({
-                    query: sqlQuery
-                })
+                body: JSON.stringify({ query: sqlQuery })
             });
 
             if (!res.ok) {
@@ -117,34 +114,37 @@ export function useInfluxMetrics() {
                         success: 0,
                         errors: 0,
                         statusCodes: {},
-                        errorTypes: {}
+                        errorTypes: {},
+                        lastRequestTime: ''
                     };
                 }
 
-                // Парсим количество запросов
                 const count = parseInt(row.cnt || '0', 10);
                 accMap[accId].total += count;
 
-                // DataFusion может вернуть 'true' / 'false' строкой в CSV
                 if (String(row.success).toLowerCase() === 'true') {
                     accMap[accId].success += count;
                 } else {
                     accMap[accId].errors += count;
                 }
 
-                // Группируем статус-коды (игнорируем null)
                 if (row.status_code && row.status_code !== 'null' && row.status_code !== '') {
                     accMap[accId].statusCodes[row.status_code] = (accMap[accId].statusCodes[row.status_code] || 0) + count;
                 }
 
-                // Группируем типы ошибок (игнорируем null)
                 if (row.error_type && row.error_type !== 'null' && row.error_type !== '') {
                     accMap[accId].errorTypes[row.error_type] = (accMap[accId].errorTypes[row.error_type] || 0) + count;
                 }
+
+                // ДОБАВЛЕНО: Ищем самую свежую дату из всех сгруппированных строк для этого аккаунта
+                if (row.last_request) {
+                    if (!accMap[accId].lastRequestTime || new Date(row.last_request) > new Date(accMap[accId].lastRequestTime)) {
+                        accMap[accId].lastRequestTime = row.last_request;
+                    }
+                }
             });
 
-            // Сортируем: сверху самые нагруженные аккаунты
-            metrics.value = Object.values(accMap).sort((a, b) => b.total - a.total);
+            metrics.value = Object.values(accMap);
 
         } catch (e: any) {
             console.error("Metrics fetch error:", e);
@@ -160,13 +160,8 @@ export function useInfluxMetrics() {
         errorLogs.value = [];
 
         try {
-            // ИСПРАВЛЕНИЕ: Ищем по наличию error_type, так как поле success при ошибке равно NULL
             const query = `
-                SELECT
-                    time,
-                    status_code,
-                    error_type,
-                    error_message
+                SELECT time, status_code, error_type, error_message
                 FROM proxy_requests
                 WHERE account_id = '${accountId}'
                   AND error_type IS NOT NULL
@@ -201,14 +196,13 @@ export function useInfluxMetrics() {
         }
     };
 
-
     return {
         metrics,
         isLoading,
         errorMsg,
         fetchMetrics,
-        errorLogs,         // <--- НОВОЕ
-        isLogsLoading,     // <--- НОВОЕ
-        fetchErrorDetails  // <--- НОВОЕ
+        errorLogs,
+        isLogsLoading,
+        fetchErrorDetails
     };
 }
