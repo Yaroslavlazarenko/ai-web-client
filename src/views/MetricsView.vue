@@ -10,7 +10,7 @@ import BaseBadge from '../components/ui/BaseBadge.vue';
 import BaseDropdown from '../components/ui/BaseDropdown.vue';
 import BaseModal from '../components/ui/BaseModal.vue';
 import BaseSpinner from '../components/ui/BaseSpinner.vue';
-import { ArrowLeft, Activity, AlertTriangle, RefreshCw, LockKeyhole, Clock, X } from 'lucide-vue-next';
+import { ArrowLeft, Activity, AlertTriangle, RefreshCw, LockKeyhole, Clock, X, ArrowDown, ArrowUp } from 'lucide-vue-next';
 
 const router = useRouter();
 const route = useRoute();
@@ -28,7 +28,6 @@ const timeRanges = [
   { value: "interval '7 days'", label: 'Last 7 Days' },
 ];
 
-// Вычисляем, есть ли фильтр по аккаунту в URL
 const activeAccountFilter = computed(() => route.query.account as string | undefined);
 
 const handleRefresh = () => {
@@ -37,15 +36,41 @@ const handleRefresh = () => {
   }
 };
 
-// Реактивно обновляем данные, если URL (фильтр) изменился
 watch(() => route.query.account, () => {
   handleRefresh();
 });
 
-// Функция для сброса фильтра и показа всех аккаунтов
 const clearFilter = () => {
   router.replace({ name: 'metrics' });
 };
+
+// --- ЛОГИКА СОРТИРОВКИ (НОВОЕ) ---
+type SortKey = 'requests' | 'time';
+type SortOrder = 'asc' | 'desc';
+
+const sortKey = ref<SortKey>('time'); // По умолчанию сортируем по времени
+const sortOrder = ref<SortOrder>('desc');
+
+const toggleSort = (key: SortKey) => {
+  if (sortKey.value === key) {
+    sortOrder.value = sortOrder.value === 'asc' ? 'desc' : 'asc';
+  } else {
+    sortKey.value = key;
+    sortOrder.value = 'desc';
+  }
+};
+
+const sortedMetrics = computed(() => {
+  return [...metrics.value].sort((a, b) => {
+    if (sortKey.value === 'requests') {
+      return sortOrder.value === 'asc' ? a.total - b.total : b.total - a.total;
+    } else { // time
+      const timeA = a.lastRequestTime ? new Date(a.lastRequestTime).getTime() : 0;
+      const timeB = b.lastRequestTime ? new Date(b.lastRequestTime).getTime() : 0;
+      return sortOrder.value === 'asc' ? timeA - timeB : timeB - timeA;
+    }
+  });
+});
 
 // --- ЛОГИКА МОДАЛКИ С ЛОГАМИ ---
 const isLogModalOpen = ref(false);
@@ -57,25 +82,16 @@ const openErrorLogs = (accountId: string) => {
   fetchErrorDetails(accountId, selectedTimeRange.value);
 };
 
-// Форматирование даты: заставляем JS понимать, что из БД приходит UTC
 const formatDate = (influxTimeString: string) => {
   if (!influxTimeString) return 'Unknown time';
-
   let safeString = influxTimeString;
-
-  // InfluxDB SQL может вернуть "2024-03-22 23:26:44.123" (пробел вместо T)
   if (safeString.includes(' ') && !safeString.includes('T')) {
     safeString = safeString.replace(' ', 'T');
   }
-
-  // Если на конце нет 'Z' (признака UTC), добавляем его принудительно
   if (!safeString.endsWith('Z') && !safeString.match(/[+-]\d{2}:?\d{2}$/)) {
     safeString += 'Z';
   }
-
   const date = new Date(safeString);
-
-  // toLocaleString автоматически переведет UTC в вашу локальную таймзону
   return date.toLocaleString(undefined, {
     month: 'short', day: 'numeric',
     hour: '2-digit', minute: '2-digit', second: '2-digit'
@@ -116,7 +132,6 @@ onMounted(() => {
               />
             </div>
 
-            <!-- ПЛАШКА АКТИВНОГО ФИЛЬТРА -->
             <Transition name="fade">
               <div v-if="activeAccountFilter" class="active-filter-badge">
                 <span class="filter-label">Filtering by Account:</span>
@@ -146,30 +161,62 @@ onMounted(() => {
                 <thead>
                 <tr>
                   <th>Account ID</th>
-                  <th>Total Requests</th>
+
+                  <!-- КЛИКАБЕЛЬНЫЙ ЗАГОЛОВОК СОРТИРОВКИ (ВРЕМЯ) -->
+                  <th class="sortable-th" @click="toggleSort('time')" title="Sort by Time">
+                    <div class="th-content">
+                      Last Request
+                      <ArrowUp v-if="sortKey === 'time' && sortOrder === 'asc'" :size="14" class="sort-icon"/>
+                      <ArrowDown v-else-if="sortKey === 'time' && sortOrder === 'desc'" :size="14" class="sort-icon"/>
+                      <ArrowDown v-else :size="14" class="sort-icon inactive"/>
+                    </div>
+                  </th>
+
+                  <!-- КЛИКАБЕЛЬНЫЙ ЗАГОЛОВОК СОРТИРОВКИ (ЗАПРОСЫ) -->
+                  <th class="sortable-th" @click="toggleSort('requests')" title="Sort by Total Requests">
+                    <div class="th-content">
+                      Total Requests
+                      <ArrowUp v-if="sortKey === 'requests' && sortOrder === 'asc'" :size="14" class="sort-icon"/>
+                      <ArrowDown v-else-if="sortKey === 'requests' && sortOrder === 'desc'" :size="14" class="sort-icon"/>
+                      <ArrowDown v-else :size="14" class="sort-icon inactive"/>
+                    </div>
+                  </th>
+
                   <th>Success Rate</th>
                   <th>Errors</th>
-                  <th>Error Details (Click to view)</th>
+                  <th>Error Details</th>
                 </tr>
                 </thead>
                 <tbody>
-                <tr v-for="metric in metrics" :key="metric.accountId">
+
+                <!-- ИСПОЛЬЗУЕМ sortedMetrics ВМЕСТО metrics -->
+                <tr v-for="metric in sortedMetrics" :key="metric.accountId">
                   <td class="font-bold">#{{ metric.accountId }}</td>
+
+                  <!-- НОВАЯ ЯЧЕЙКА ВРЕМЕНИ -->
+                  <td>
+                    <div class="time-cell" v-if="metric.lastRequestTime">
+                      <Clock :size="14" class="text-dim" />
+                      <span>{{ formatDate(metric.lastRequestTime) }}</span>
+                    </div>
+                    <span v-else class="text-dim">-</span>
+                  </td>
+
                   <td class="font-mono">{{ metric.total }}</td>
+
                   <td>
                     <div class="success-rate">
                         <span class="rate-text" :class="{'text-green': metric.success > 0}">
-                          {{ ((metric.success / metric.total) * 100).toFixed(1) }}%
+                          {{ metric.total > 0 ? ((metric.success / metric.total) * 100).toFixed(1) : 0 }}%
                         </span>
                       <div class="mini-progress">
-                        <div class="mini-fill" :style="{ width: `${(metric.success / metric.total) * 100}%` }"></div>
+                        <div class="mini-fill" :style="{ width: `${metric.total > 0 ? (metric.success / metric.total) * 100 : 0}%` }"></div>
                       </div>
                     </div>
                   </td>
                   <td class="font-mono text-red">{{ metric.errors > 0 ? metric.errors : '-' }}</td>
                   <td>
                     <div class="badges-row">
-                      <!-- КЛИКАБЕЛЬНЫЕ БЕЙДЖИ ОШИБОК -->
                       <div
                           v-for="(count, type) in metric.errorTypes"
                           :key="type"
@@ -198,6 +245,7 @@ onMounted(() => {
         </template>
 
         <div v-else class="empty-state">
+          <!-- Оставили как было -->
           <LockKeyhole class="empty-icon" :size="48" />
           <h2>Authentication Required</h2>
           <p>Please configure your API Key in the main chat settings to view metrics.</p>
@@ -207,7 +255,7 @@ onMounted(() => {
       </div>
     </main>
 
-    <!-- МОДАЛЬНОЕ ОКНО СО СКРОЛЛОМ -->
+    <!-- МОДАЛЬНОЕ ОКНО ОШИБОК -->
     <BaseModal :is-open="isLogModalOpen" max-width="600px" @close="isLogModalOpen = false">
       <template #header>
         <h3 style="margin: 0; color: #fff;">Error History (Account #{{ activeLogAccountId }})</h3>
@@ -230,13 +278,11 @@ onMounted(() => {
                 <Clock :size="14" class="time-icon" />
                 <span>{{ formatDate(log.time) }}</span>
               </div>
-
               <div class="log-content">
                 <div class="log-header">
                   <BaseBadge variant="error" size="sm">{{ log.errorType }}</BaseBadge>
                   <span class="status-code">HTTP {{ log.statusCode }}</span>
                 </div>
-
                 <div v-if="log.errorMessage" class="log-message">
                   {{ log.errorMessage }}
                 </div>
@@ -260,41 +306,23 @@ onMounted(() => {
 
 .page-layout { display: flex; flex-direction: column; height: 100%; width: 100%; background-color: #121212; color: #fff; overflow: hidden; }
 .page-header { background-color: #171717; border-bottom: 1px solid #2a2a2a; padding: 16px 0; flex-shrink: 0; }
-.header-container { max-width: 1000px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px; }
+.header-container { max-width: 1100px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px; }
 .back-link { color: #888; padding: 8px 16px 8px 12px; border-radius: 8px; white-space: nowrap; &:hover { color: #fff; background: rgba(255, 255, 255, 0.1); } }
 .title-section h1 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #fff; }
 .title-section .subtitle { margin: 0; color: #666; font-size: 0.85rem; border-left: 1px solid #333; padding-left: 16px; display: inline-block; margin-left: 16px; }
 
 .page-content { flex: 1; overflow-y: auto; padding: 32px 0; }
-.content-container { max-width: 1000px; margin: 0 auto; padding: 0 32px; display: flex; flex-direction: column; gap: 24px; }
+.content-container { max-width: 1100px; margin: 0 auto; padding: 0 32px; display: flex; flex-direction: column; gap: 24px; }
 
 .controls-row { display: flex; align-items: center; .time-filter { width: 250px; } }
 
-/* --- ПЛАШКА АКТИВНОГО ФИЛЬТРА --- */
 .active-filter-badge {
-  display: flex;
-  align-items: center;
-  background: rgba(var(--accent-rgb), 0.1);
-  border: 1px solid rgba(var(--accent-rgb), 0.3);
-  padding: 6px 12px;
-  border-radius: 8px;
-  gap: 8px;
-  margin-left: 16px;
-
+  display: flex; align-items: center; background: rgba(var(--accent-rgb), 0.1); border: 1px solid rgba(var(--accent-rgb), 0.3); padding: 6px 12px; border-radius: 8px; gap: 8px; margin-left: 16px;
   .filter-label { font-size: 0.75rem; color: #aaa; text-transform: uppercase; font-weight: 600; }
   .filter-value { font-size: 0.85rem; color: var(--accent-color); font-weight: 700; font-family: 'Fira Code', monospace; }
-
-  .filter-clear-btn {
-    display: flex; align-items: center; justify-content: center;
-    background: rgba(255, 107, 107, 0.1); color: #ff6b6b;
-    border: none; border-radius: 4px; padding: 4px; margin-left: 4px; cursor: pointer;
-    transition: all 0.2s;
-    &:hover { background: rgba(255, 107, 107, 0.3); color: #fff; }
-  }
+  .filter-clear-btn { display: flex; align-items: center; justify-content: center; background: rgba(255, 107, 107, 0.1); color: #ff6b6b; border: none; border-radius: 4px; padding: 4px; margin-left: 4px; cursor: pointer; transition: all 0.2s; &:hover { background: rgba(255, 107, 107, 0.3); color: #fff; } }
 }
-
-.fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
+.fade-enter-active, .fade-leave-active { transition: opacity 0.2s; } .fade-enter-from, .fade-leave-to { opacity: 0; }
 
 .card { background: #1e1e1e; border: 1px solid #2a2a2a; border-radius: 16px; padding: 24px; box-shadow: 0 8px 24px rgba(0,0,0,0.2); }
 .error-banner { background: rgba(255, 107, 107, 0.1); color: #ff6b6b; padding: 14px 20px; border-radius: 12px; border: 1px solid rgba(255, 107, 107, 0.2); display: flex; align-items: center; gap: 12px; }
@@ -309,11 +337,46 @@ onMounted(() => {
   tr:hover td { background: rgba(255,255,255,0.02); }
 }
 
+/* --- СТИЛИ ДЛЯ СОРТИРОВКИ --- */
+.sortable-th {
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.2s, color 0.2s;
+  border-radius: 6px 6px 0 0;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: #ccc;
+    .sort-icon.inactive { opacity: 0.5; }
+  }
+
+  .th-content {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .sort-icon {
+    color: var(--accent-color);
+    &.inactive { color: #555; opacity: 0; transition: opacity 0.2s; }
+  }
+}
+
+/* СТИЛЬ ВРЕМЕНИ В ЯЧЕЙКЕ */
+.time-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.85rem;
+  color: #ccc;
+}
+
 .font-bold { font-weight: bold; color: #ececec; }
-.font-mono { font-family: 'Fira Code', monospace; }
+.font-mono { font-family: 'Fira Code', monospace; font-size: 0.9rem; }
 .text-red { color: #ff6b6b; }
 .text-green { color: #4caf50; }
-.text-dim { color: #555; }
+.text-dim { color: #666; }
 
 .success-rate {
   display: flex; flex-direction: column; gap: 6px; width: 120px;
@@ -323,95 +386,25 @@ onMounted(() => {
 }
 
 .badges-row { display: flex; flex-wrap: wrap; gap: 6px; }
-
-/* Кликабельные бейджи ошибок */
 .clickable-badge-wrapper {
   cursor: pointer;
-  .hover-badge {
-    transition: all 0.2s ease;
-    &:hover {
-      background: rgba(255, 107, 107, 0.25);
-      border-color: rgba(255, 107, 107, 0.6);
-      transform: translateY(-1px);
-    }
-  }
+  .hover-badge { transition: all 0.2s ease; &:hover { background: rgba(255, 107, 107, 0.25); border-color: rgba(255, 107, 107, 0.6); transform: translateY(-1px); } }
 }
 
 .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 80px 20px; background: #1a1a1a; border-radius: 20px; border: 1px dashed #333; .empty-icon { color: #444; margin-bottom: 20px; } h2 { margin: 0 0 10px; color: #fff; } p { color: #666; max-width: 320px; margin-bottom: 24px; } }
 .empty-list { text-align: center; padding: 60px 20px; color: #666; display: flex; flex-direction: column; align-items: center; }
 
-/* --- СКРОЛЛ ДЛЯ ИСТОРИИ ОШИБОК В МОДАЛКЕ --- */
-.logs-scroll-area {
-  max-height: 60vh;
-  overflow-y: auto;
-  padding-right: 8px;
-  margin-right: -8px;
-
-  &::-webkit-scrollbar { width: 6px; }
-  &::-webkit-scrollbar-thumb { background: #444; border-radius: 10px; &:hover { background: #666; } }
-}
-
+/* СКРОЛЛ ДЛЯ ИСТОРИИ ОШИБОК */
+.logs-scroll-area { max-height: 60vh; overflow-y: auto; padding-right: 8px; margin-right: -8px; &::-webkit-scrollbar { width: 6px; } &::-webkit-scrollbar-thumb { background: #444; border-radius: 10px; &:hover { background: #666; } } }
 .logs-loading { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px; color: #888; }
 .logs-empty { text-align: center; padding: 30px; color: #666; font-style: italic; }
 
 .logs-timeline {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 10px 0;
-
-  .log-item {
-    background: rgba(255, 255, 255, 0.03);
-    border-left: 3px solid #ff6b6b;
-    border-radius: 4px 8px 8px 4px;
-    padding: 12px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .log-time {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.8rem;
-    color: #888;
-    font-family: 'Fira Code', monospace;
-    .time-icon { color: #666; }
-  }
-
-  .log-content {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .log-header {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-
-    .status-code {
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: #ffc107;
-      background: rgba(255, 193, 7, 0.1);
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-family: 'Fira Code', monospace;
-    }
-  }
-
-  .log-message {
-    font-size: 0.85rem;
-    color: #ccc;
-    background: #171717;
-    padding: 8px 12px;
-    border-radius: 6px;
-    border: 1px solid #333;
-    font-family: 'Fira Code', monospace;
-    white-space: pre-wrap;
-    word-break: break-all;
-  }
+  display: flex; flex-direction: column; gap: 16px; padding: 10px 0;
+  .log-item { background: rgba(255, 255, 255, 0.03); border-left: 3px solid #ff6b6b; border-radius: 4px 8px 8px 4px; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .log-time { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: #888; font-family: 'Fira Code', monospace; .time-icon { color: #666; } }
+  .log-content { display: flex; flex-direction: column; gap: 8px; }
+  .log-header { display: flex; align-items: center; gap: 12px; .status-code { font-size: 0.8rem; font-weight: 600; color: #ffc107; background: rgba(255, 193, 7, 0.1); padding: 2px 6px; border-radius: 4px; font-family: 'Fira Code', monospace; } }
+  .log-message { font-size: 0.85rem; color: #ccc; background: #171717; padding: 8px 12px; border-radius: 6px; border: 1px solid #333; font-family: 'Fira Code', monospace; white-space: pre-wrap; word-break: break-all; }
 }
 </style>
