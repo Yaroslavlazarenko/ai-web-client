@@ -120,21 +120,24 @@ const { isDragging, handlePaste } = useFileHandlers({
   pasteThreshold: 1000
 });
 
-// --- 5. AUDIO RECORDER ---
-const { isRecording, isTranscribing, startRecording, stopRecording } = useAudioRecorder();
+// --- 5. AUDIO RECORDER (REALTIME) ---
+const { isRecording, isTranscribing, startRecording, stopRecording } = useAudioRecorder((deltaText) => {
+  // Добавляем кусочек текста по мере распознавания
+  text.value += deltaText;
+  nextTick(adjustHeight);
+});
 
 const handleToggleMic = async () => {
   if (isRecording.value) {
-    const transcribedText = await stopRecording();
-    if (transcribedText) {
-      text.value = text.value
-          ? `${text.value} ${transcribedText.trim()}`
-          : transcribedText.trim();
-      nextTick(adjustHeight);
-      textareaRef.value?.focus();
-    }
+    stopRecording();
+    textareaRef.value?.focus();
   } else {
+    // Автоматически ставим пробел перед новым голосовым вводом, если там уже есть текст
+    if (text.value && !text.value.endsWith(' ') && !text.value.endsWith('\n')) {
+      text.value += ' ';
+    }
     await startRecording();
+    textareaRef.value?.focus();
   }
 };
 

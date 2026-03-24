@@ -1,20 +1,17 @@
 import { defineStore } from 'pinia';
 import { ref, watch } from 'vue';
-import { getUserEmail } from '../utils/drive';
 
 const DEFAULT_BASE_URL = import.meta.env.VITE_GEMINI_API_BASE_URL;
 const LS_KEY = 'gemini_api_key';
 const LS_BASE_URL = 'gemini_base_url';
+
 const LS_GOOGLE_TOKEN = 'google_drive_token';
 const LS_GOOGLE_EMAIL = 'google_user_email';
 const LS_GOOGLE_EXPIRY = 'google_token_expiry';
-const LS_GROQ_KEY = 'groq_api_key';
-
-declare var google: any;
+const LS_CLIENT_ID = 'gemini_client_id'; // <--- НОВОЕ
 
 export const useAuthStore = defineStore('auth', () => {
     const apiKey = ref(localStorage.getItem(LS_KEY) || '');
-    const groqApiKey = ref(localStorage.getItem(LS_GROQ_KEY) || import.meta.env.VITE_GROQ_API_KEY || '');
     const baseUrl = ref(localStorage.getItem(LS_BASE_URL) || DEFAULT_BASE_URL);
     const showAuthModal = ref(!apiKey.value);
 
@@ -23,16 +20,20 @@ export const useAuthStore = defineStore('auth', () => {
     const tokenExpiry = ref(Number(localStorage.getItem(LS_GOOGLE_EXPIRY)) || 0);
     const isGoogleSyncing = ref(false);
 
+    // --- НОВОЕ: Генерируем уникальный ID браузера, если его нет ---
+    const clientId = ref(localStorage.getItem(LS_CLIENT_ID) || crypto.randomUUID());
+    if (!localStorage.getItem(LS_CLIENT_ID)) {
+        localStorage.setItem(LS_CLIENT_ID, clientId.value);
+    }
+
     watch(googleEmail, (newVal) => {
         if (newVal) localStorage.setItem(LS_GOOGLE_EMAIL, newVal);
         else localStorage.removeItem(LS_GOOGLE_EMAIL);
     });
 
-    watch([apiKey, baseUrl, groqApiKey], () => { // <--- Добавили groqApiKey в watch
+    watch([apiKey, baseUrl], () => {
         localStorage.setItem(LS_KEY, apiKey.value);
         localStorage.setItem(LS_BASE_URL, baseUrl.value);
-        // Сохраняем кастомный ключ Groq в LS
-        if (groqApiKey.value) localStorage.setItem(LS_GROQ_KEY, groqApiKey.value);
     });
 
     watch(googleToken, (newVal) => {
@@ -45,105 +46,91 @@ export const useAuthStore = defineStore('auth', () => {
         else localStorage.removeItem(LS_GOOGLE_EXPIRY);
     });
 
-    function setCredentials(key: string, url: string, groqKey: string) {
+    function setCredentials(key: string, url: string) {
         apiKey.value = key;
         baseUrl.value = url.trim() || DEFAULT_BASE_URL;
-        if (groqKey !== undefined) groqApiKey.value = groqKey.trim();
         showAuthModal.value = false;
     }
 
-    // --- ПЕРВИЧНЫЙ ВХОД (С ОКНОМ) ---
+    function getBackendUrl() {
+        let base = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
+        return base.replace(/\/$/, '').replace('0.0.0.0', 'localhost');
+    }
+
     function loginWithGoogle(): Promise<void> {
         return new Promise((resolve, reject) => {
             isGoogleSyncing.value = true;
-            try {
-                const client = google.accounts.oauth2.initTokenClient({
-                    client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
-                    scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email',
-                    callback: async (response: any) => {
-                        if (response.error) {
-                            isGoogleSyncing.value = false;
-                            reject(response.error);
-                        } else {
-                            googleToken.value = response.access_token;
-                            tokenExpiry.value = Date.now() + (response.expires_in * 1000);
 
-                            if (!googleEmail.value) {
-                                const email = await getUserEmail(response.access_token);
-                                if (email) googleEmail.value = email;
-                            }
-                            isGoogleSyncing.value = false;
-                            resolve();
-                        }
-                    },
-                    error_callback: (error: any) => {
-                        isGoogleSyncing.value = false;
-                        reject(error);
+            // --- ДОБАВЛЯЕМ client_id В URL ---
+            const authUrl = `${getBackendUrl()}/auth/google/login?client_id=${clientId.value}`;
+
+            const popup = window.open(authUrl, 'Google Auth', 'width=500,height=600');
+
+            const timer = setInterval(async () => {
+                if (popup?.closed) {
+                    clearInterval(timer);
+                    isGoogleSyncing.value = false;
+                    try {
+                        await ensureValidToken(true);
+                        resolve();
+                    } catch(e) {
+                        reject(new Error("Auth cancelled or failed"));
                     }
-                });
-                client.requestAccessToken();
-            } catch (err) {
-                isGoogleSyncing.value = false;
-                reject(err);
-            }
+                }
+            }, 1000);
         });
     }
 
-    // --- АВТОМАТИЧЕСКОЕ ОБНОВЛЕНИЕ ТОКЕНА (БЕЗ ОКОН) ---
-    async function ensureValidToken(): Promise<string> {
-        if (!googleToken.value) throw new Error('Not connected to Google Drive');
-
-        // Оставляем запас в 2 минуты (120 000 мс). Если токен еще жив - просто отдаем его.
-        if (Date.now() < tokenExpiry.value - 120000) {
+    async function ensureValidToken(forceRefresh = false): Promise<string> {
+        if (!forceRefresh && googleToken.value && Date.now() < tokenExpiry.value - 300000) {
             return googleToken.value;
         }
 
-        console.log('Google token expired. Refreshing silently...');
         isGoogleSyncing.value = true;
+        try {
+            const res = await fetch(`${getBackendUrl()}/auth/google/token`, {
+                headers: {
+                    'X-API-Key': apiKey.value,
+                    'X-Client-ID': clientId.value // <--- ПЕРЕДАЕМ ID БРАУЗЕРА В ЗАГОЛОВКЕ
+                }
+            });
 
-        return new Promise((resolve, reject) => {
-            try {
-                const client = google.accounts.oauth2.initTokenClient({
-                    client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
-                    scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email',
-                    hint: googleEmail.value, // КРИТИЧНО ВАЖНО: передаем email, чтобы Гугл не спрашивал "Какой аккаунт?"
-                    prompt: '', // КРИТИЧНО ВАЖНО: пустая строка означает "не показывать окно подтверждения"
-                    callback: (response: any) => {
-                        isGoogleSyncing.value = false;
-                        if (response.error) {
-                            reject(response.error);
-                        } else {
-                            googleToken.value = response.access_token;
-                            tokenExpiry.value = Date.now() + (response.expires_in * 1000);
-                            resolve(response.access_token);
-                        }
-                    },
-                    error_callback: (err: any) => {
-                        isGoogleSyncing.value = false;
-                        // Если Гугл жестко отклонил тихий запрос (например, юзер отозвал права)
-                        if (err.type === 'token_failed') {
-                            logoutGoogle();
-                        }
-                        reject(err);
-                    }
-                });
-                client.requestAccessToken({ prompt: '' });
-            } catch (err) {
-                isGoogleSyncing.value = false;
-                reject(err);
-            }
-        });
+            if (!res.ok) throw new Error('Not connected to Google Drive');
+
+            const data = await res.json();
+            googleToken.value = data.access_token;
+            googleEmail.value = data.email;
+            tokenExpiry.value = Date.now() + (50 * 60 * 1000);
+
+            return data.access_token;
+        } catch (err) {
+            logoutGoogle(false);
+            throw err;
+        } finally {
+            isGoogleSyncing.value = false;
+        }
     }
 
-    function logoutGoogle() {
+    async function logoutGoogle(notifyBackend = true) {
         googleToken.value = '';
         googleEmail.value = '';
         tokenExpiry.value = 0;
+
+        if (notifyBackend) {
+            try {
+                await fetch(`${getBackendUrl()}/auth/google/disconnect`, {
+                    method: 'POST',
+                    headers: {
+                        'X-API-Key': apiKey.value,
+                        'X-Client-ID': clientId.value // <--- ПЕРЕДАЕМ ID ДЛЯ УДАЛЕНИЯ
+                    }
+                });
+            } catch (e) {}
+        }
     }
 
     function logout() {
         apiKey.value = '';
-        groqApiKey.value = import.meta.env.VITE_GROQ_API_KEY || ''; // Сброс к дефолту
         baseUrl.value = DEFAULT_BASE_URL;
         logoutGoogle();
         localStorage.clear();
@@ -152,7 +139,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     return {
-        apiKey, groqApiKey, baseUrl, showAuthModal, setCredentials, logout,
+        apiKey, baseUrl, showAuthModal, setCredentials, logout,
         googleToken, googleEmail, isGoogleSyncing,
         loginWithGoogle, logoutGoogle, ensureValidToken
     };

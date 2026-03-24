@@ -19,9 +19,9 @@ const auth = useAuthStore();
         </BaseBadge>
       </div>
       <div class="env-row">
-        <span class="label">Voice (Groq)</span>
-        <BaseBadge :variant="auth.groqApiKey ? 'success' : 'default'" size="sm">
-          {{ auth.groqApiKey ? 'Ready' : 'Not Configured' }}
+        <span class="label">Voice (Mistral)</span>
+        <BaseBadge variant="success" size="sm">
+          Backend Stream
         </BaseBadge>
       </div>
       <div class="env-row">
