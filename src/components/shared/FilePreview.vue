@@ -7,11 +7,11 @@ import type { Attachment } from '../../types/chat';
 import BaseButton from '../ui/BaseButton.vue';
 import BaseBadge from '../ui/BaseBadge.vue';
 
-// Импортируем иконки вместо мусорных SVG-кодов
+// Импортируем иконки
 import {
   FileText, FileCode, FileSpreadsheet, FileCheck,
   Presentation, BookOpen, FileBox, Eye, Edit2,
-  Maximize2, Trash2, Check
+  Maximize2, Trash2, Check, Link
 } from 'lucide-vue-next';
 
 const props = withDefaults(defineProps<{
@@ -33,12 +33,12 @@ let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
 
 // --- ОПРЕДЕЛЕНИЕ ТИПА ФАЙЛА ---
 const fileLabel = computed(() => {
+  if (props.file.type === 'link') return 'Cloud Link';
   if (props.file.type === 'image') return 'Image';
   if (props.file.type === 'pdf') return 'PDF Document';
 
   const name = props.file.name.toLowerCase();
   if (name.endsWith('.csv')) return 'CSV Table';
-  // ИЗМЕНЕНО ТУТ:
   if (/\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name)) return 'Spreadsheet';
 
   if (name.endsWith('.pptx')) return 'Presentation';
@@ -49,10 +49,11 @@ const fileLabel = computed(() => {
 });
 
 const fileIconComponent = computed(() => {
+  if (props.file.type === 'link') return Link;
+
   const name = props.file.name.toLowerCase();
 
   if (props.file.type === 'pdf' || name.endsWith('.pdf')) return FileBox;
-  // ИЗМЕНЕНО ТУТ:
   if (/\.(xlsx|xlsm|xlsb|xls|ods|csv)$/.test(name)) return FileSpreadsheet;
 
   if (name.endsWith('.docx')) return FileCheck;
@@ -83,12 +84,14 @@ const handleDeleteClick = () => {
 
 // --- РАЗМЕР И ПРЕВЬЮ ---
 const formattedSize = computed(() => {
+  if (props.file.type === 'link') return 'Remote';
   if (!props.file.content) return '0 B';
+
   const len = props.file.content.length;
   const bytes = (props.file.type === 'image' || props.file.type === 'pdf') ? len * 0.75 : len;
   if (bytes < 1024) return bytes.toFixed(0) + ' B';
   const k = 1024;
-  const sizes =['B', 'KB', 'MB', 'GB'];
+  const sizes = ['B', 'KB', 'MB', 'GB'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 });
@@ -118,22 +121,28 @@ const imageSrc = computed(() => {
   }
   return '';
 });
+
+// --- Логика клика (открываем ссылки в новой вкладке) ---
+const handleView = () => {
+  if (props.file.type === 'link' && props.file.url) {
+    window.open(props.file.url, '_blank', 'noopener,noreferrer');
+  } else {
+    emit('view', props.file);
+  }
+};
 </script>
 
 <template>
   <div class="file-card" :class="[mode, { 'is-image': file.type === 'image' }]">
 
-    <!-- Иконка / Превью (Кликабельно для View) -->
-    <div class="icon-box clickable" @click="emit('view', file)">
+    <div class="icon-box clickable" @click="handleView">
       <img v-if="file.type === 'image'" :src="imageSrc" class="preview-img" alt="preview" />
       <component v-else :is="fileIconComponent" :size="20" :stroke-width="1.5" />
     </div>
 
-    <!-- Информация -->
     <div class="file-info">
       <span class="file-name" :title="file.name">{{ file.name }}</span>
 
-      <!-- ИЗМЕНЕНО: Разбиваем мету на 3 части -->
       <div class="file-meta" :title="fileLabel + ' • ' + formattedSize">
         <span class="meta-type">{{ fileLabel }}</span>
         <span class="meta-dot">•</span>
@@ -141,13 +150,13 @@ const imageSrc = computed(() => {
       </div>
     </div>
 
-    <!-- Кнопки действий (используем BaseButton!) -->
     <div class="actions-group">
 
-      <BaseButton variant="ghost" size="icon" @click="emit('view', file)" title="View">
+      <BaseButton variant="ghost" size="icon" @click="handleView" title="View">
         <Eye :size="16" />
       </BaseButton>
 
+      <!-- Исправлено: убрано && file.type !== 'link' -->
       <BaseButton
           v-if="file.type === 'text-file' || file.type === 'image'"
           variant="ghost"

@@ -20,16 +20,18 @@ import ChatInputActions from './ChatInputActions.vue';
 import ImageEditorModal from '../../modals/ImageEditorModal.vue';
 import MessageMediaViewer from '../../modals/MessageMediaViewer.vue';
 import YoutubeSubtitlesModal from '../../modals/YoutubeSubtitlesModal.vue';
+import AttachLinkModal from '../../modals/AttachLinkModal.vue'; // <--- ДОБАВЛЕНО: Модалка ссылок
 
 const chat = useChatStore();
 
 // --- UI REFS ---
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
-const isYoutubeModalOpen = ref(false);
 const measurerRef = ref<HTMLTextAreaElement | null>(null); // Невидимый измеритель
 
 // --- MODAL STATES ---
+const isYoutubeModalOpen = ref(false);
+const isLinkModalOpen = ref(false); // <--- ДОБАВЛЕНО: Стейт модалки ссылок
 const editingAttachmentId = ref<string | null>(null);
 const fullScreenImage = ref<Attachment | null>(null);
 const editingImageFile = ref<Attachment | null>(null);
@@ -40,6 +42,7 @@ const {
   attachments,
   addFiles,
   addTextAsFile,
+  addLinkAsAttachment, // <--- ДОБАВЛЕНО: Функция добавления ссылки
   removeAttachment,
   updateAttachmentContent,
   clearAttachments
@@ -76,10 +79,10 @@ const adjustHeight = () => {
 
   // 2. Задаем параметры анимации
   el.style.transition = 'height 0.5s cubic-bezier(0.4, 1.8, 0.2, 1)';
-  
-  // Принудительный reflow (flush). Это заставляет браузер применить 
+
+  // Принудительный reflow (flush). Это заставляет браузер применить
   // стартовую высоту и transition ДО того, как мы назначим targetHeight
-  void el.offsetHeight; 
+  void el.offsetHeight;
 
   // 3. Запускаем плавную пружинистую анимацию самого поля к целевой высоте
   el.style.height = `${targetHeight}px`;
@@ -136,12 +139,15 @@ const handleToggleMic = async () => {
 };
 
 const handleYoutubeAttach = (data: { text: string, filename: string }) => {
-  // Используем ваш готовый метод из useAttachmentManager!
-  // Он сам создаст .txt файл, сгенерирует UUID и прикрепит его к черновику.
   addTextAsFile(data.text, data.filename);
   isYoutubeModalOpen.value = false;
+  nextTick(() => textareaRef.value?.focus());
+};
 
-  // Возвращаем фокус в поле ввода, чтобы можно было сразу нажать Enter
+// --- ДОБАВЛЕНО: Обработчик прикрепления облачной ссылки ---
+const handleLinkAttach = (data: { url: string, mimeType: string }) => {
+  addLinkAsAttachment(data.url, data.mimeType);
+  isLinkModalOpen.value = false;
   nextTick(() => textareaRef.value?.focus());
 };
 
@@ -188,12 +194,10 @@ const isFocusInOtherInput = () => {
   const active = document.activeElement as HTMLElement;
   if (!active) return false;
 
-  // Проверяем стандартные элементы ввода
   if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(active.tagName)) {
     return active !== textareaRef.value;
   }
 
-  // Проверяем элементы с contenteditable (ячейки нашей таблицы)
   if (active.isContentEditable) {
     return true;
   }
@@ -204,13 +208,9 @@ const isFocusInOtherInput = () => {
 const handleGlobalKeydown = (e: KeyboardEvent) => {
   if (isFocusInOtherInput()) return;
 
-  // === НОВАЯ ЛОГИКА ОТПРАВКИ (СТРОГО ПО ОС) ===
   if (e.key === 'Enter') {
-    // Определяем, Mac ли это
     const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform) || /Mac OS X/.test(navigator.userAgent);
 
-    // Если Mac — ждем только Cmd (metaKey) и блокируем Ctrl.
-    // Если Windows/Linux — ждем только Ctrl и блокируем Meta (Win/Cmd).
     const isValidModifier = isMac
         ? e.metaKey && !e.ctrlKey
         : e.ctrlKey && !e.metaKey;
@@ -222,7 +222,6 @@ const handleGlobalKeydown = (e: KeyboardEvent) => {
     }
   }
 
-  // Быстрый фокус на инпут при печати
   if ((e.key.length === 1 || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey) {
     if (document.activeElement !== textareaRef.value) {
       textareaRef.value?.focus();
@@ -315,6 +314,7 @@ onUnmounted(() => {
           @stop="chat.stopGeneration"
           @attach="triggerFileInput"
           @youtube="isYoutubeModalOpen = true"
+          @link="isLinkModalOpen = true"
           @toggle-mic="handleToggleMic"
       />
     </div>
@@ -352,8 +352,17 @@ onUnmounted(() => {
         @close="isYoutubeModalOpen = false"
         @attach="handleYoutubeAttach"
     />
+
+    <!-- ДОБАВЛЕНО: Модалка для ссылок -->
+    <AttachLinkModal
+        :is-open="isLinkModalOpen"
+        @close="isLinkModalOpen = false"
+        @attach-link="(data) => { addLinkAsAttachment(data.url, data.mimeType); isLinkModalOpen = false; }"
+        @attach-text="(data) => { addTextAsFile(data.text, data.filename); isLinkModalOpen = false; }"
+    />
   </div>
 </template>
+
 
 <style lang="scss" scoped>
 /* --- АНИМАЦИИ --- */

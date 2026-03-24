@@ -5,7 +5,7 @@ import { useConfigStore } from '../../../stores/config';
 import ModelSelector from '../../shared/ModelSelector.vue';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Mic, Square, Youtube } from 'lucide-vue-next';
+import { Mic, Square } from 'lucide-vue-next'; // Убрали Youtube
 
 const props = defineProps<{
   isGenerating: boolean;
@@ -20,23 +20,20 @@ const emit = defineEmits<{
   (e: 'send'): void;
   (e: 'stop'): void;
   (e: 'attach'): void;
-  (e: 'youtube'): void;
+  (e: 'link'): void; // Оставили только link
   (e: 'toggle-mic'): void;
 }>();
 
 const config = useConfigStore();
-
-// === ОПРЕДЕЛЯЕМ ПЛАТФОРМУ (MAC ИЛИ НЕТ) ===
 const isMac = ref(false);
 onMounted(() => {
-  // Надежная проверка на устройства Apple
   isMac.value = /Mac|iPod|iPhone|iPad/.test(navigator.platform) || /Mac OS X/.test(navigator.userAgent);
 });
 </script>
 
 <template>
   <div class="controls-row">
-    <!-- ЛЕВАЯ ЧАСТЬ: Скрепка + Инфо о файлах -->
+    <!-- ЛЕВАЯ ЧАСТЬ -->
     <div class="actions-left">
       <BaseButton class="action-icon-btn" @click="emit('attach')" title="Attach file or image">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -44,8 +41,12 @@ onMounted(() => {
         </svg>
       </BaseButton>
 
-      <BaseButton class="action-icon-btn" @click="emit('youtube')" title="Import YouTube Subtitles">
-        <Youtube :size="22" stroke-width="1.5" />
+      <!-- КНОПКА ССЫЛКИ -->
+      <BaseButton class="action-icon-btn" @click="emit('link')" title="Attach Cloud Link or YouTube">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+        </svg>
       </BaseButton>
 
       <p v-if="attachmentCount > 0" class="info-text mobile-hide">
@@ -53,7 +54,7 @@ onMounted(() => {
       </p>
     </div>
 
-    <!-- ПРАВАЯ ЧАСТЬ: Выбор модели + Микрофон + Кнопка Run -->
+    <!-- ПРАВАЯ ЧАСТЬ -->
     <div class="actions-right">
       <div class="model-select-wrapper" v-if="!isNotes">
         <ModelSelector
@@ -64,7 +65,6 @@ onMounted(() => {
         />
       </div>
 
-      <!-- КНОПКА МИКРОФОНА -->
       <BaseButton
           class="action-icon-btn mic-btn"
           :class="{ 'is-recording': isRecording, 'is-transcribing': isTranscribing }"
@@ -77,7 +77,6 @@ onMounted(() => {
         <Mic v-else :size="20" />
       </BaseButton>
 
-      <!-- Динамическая кнопка Run / Stop -->
       <BaseButton
           class="send-btn"
           :class="{ 'generating': isGenerating }"
@@ -96,7 +95,6 @@ onMounted(() => {
         <div v-else class="btn-content">
           <span class="run-text">Run</span>
           <div class="shortcut-keys">
-            <!-- ДИНАМИЧЕСКИЙ ТЕКСТ КНОПКИ (⌘ ДЛЯ MAC, Ctrl ДЛЯ ОСТАЛЬНЫХ) -->
             <span class="key" :class="{ 'mac-key': isMac }">{{ isMac ? '⌘' : 'Ctrl' }}</span>
             <span class="key icon">↵</span>
           </div>
@@ -105,6 +103,7 @@ onMounted(() => {
     </div>
   </div>
 </template>
+
 
 <style lang="scss" scoped>
 /* Добавляем небольшой фикс шрифта для значка ⌘, чтобы он смотрелся ровно */

@@ -1,12 +1,12 @@
+// src/api/gemini.ts
 import { GoogleGenAI } from '@google/genai';
-import type {Attachment, GeminiModel, Message} from '../types/chat';
-import {getModelCapabilities} from "../utils/modelUtils";
+import type { Attachment, GeminiModel, Message } from '../types/chat';
+import { getModelCapabilities } from "../utils/modelUtils";
 
 // Кэш для инстанса
 let genAIInstance: GoogleGenAI | null = null;
 let currentApiKey: string = '';
 let currentBaseUrl: string = '';
-
 
 export async function countTokens(
     apiKey: string,
@@ -20,17 +20,27 @@ export async function countTokens(
 
     const ai = getClient(apiKey, baseUrl);
 
-    // ... (код сбора contents из history такой же, как был) ...
     const contents = history
         .filter(m => m.role !== 'error')
         .map(m => {
-            // ... (логика маппинга) ...
             const parts: any[] = [{ text: m.text }];
             if (m.attachments) {
                 m.attachments.forEach(att => {
-                    if (att.type === 'image' || att.type === 'pdf') {
+                    // --- НОВОЕ: Обработка облачных ссылок ---
+                    if (att.type === 'link' && att.url) {
+                        parts.push({
+                            fileData: {
+                                fileUri: att.url,
+                                mimeType: att.mimeType || 'application/octet-stream'
+                            }
+                        });
+                    }
+                    // --- СТАРОЕ: Обработка локальных бинарников ---
+                    else if (att.type === 'image' || att.type === 'pdf') {
                         parts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });
-                    } else {
+                    }
+                    // --- СТАРОЕ: Обработка текста ---
+                    else {
                         parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                     }
                 });
@@ -38,15 +48,25 @@ export async function countTokens(
             return { role: m.role === 'user' ? 'user' : 'model', parts };
         });
 
-    // ... (код добавления текущего ввода такой же) ...
     if (currentUserText || currentUserAttachments?.length) {
-        // ... (логика userParts) ...
         const userParts: any[] = [{ text: currentUserText || '' }];
         if (currentUserAttachments) {
             currentUserAttachments.forEach(att => {
-                if (att.type === 'image' || att.type === 'pdf') {
+                // --- НОВОЕ: Обработка облачных ссылок ---
+                if (att.type === 'link' && att.url) {
+                    userParts.push({
+                        fileData: {
+                            fileUri: att.url,
+                            mimeType: att.mimeType || 'application/octet-stream'
+                        }
+                    });
+                }
+                // --- СТАРОЕ: Обработка локальных бинарников ---
+                else if (att.type === 'image' || att.type === 'pdf') {
                     userParts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });
-                } else {
+                }
+                // --- СТАРОЕ: Обработка текста ---
+                else {
                     userParts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                 }
             });
@@ -54,8 +74,6 @@ export async function countTokens(
         contents.push({ role: 'user', parts: userParts });
     }
 
-    // --- ВАЖНОЕ ИСПРАВЛЕНИЕ ---
-    // Если контента нет вообще (пустой чат и пустой инпут), не шлем запрос
     if (contents.length === 0) {
         return 0;
     }
@@ -67,26 +85,22 @@ export async function countTokens(
         });
         return response.totalTokens || 0;
     } catch (error) {
-        // Тихо подавляем ошибку подсчета, возвращаем 0
         console.warn("Gemini countTokens Warning:", error);
         return 0;
     }
 }
 
 function getClient(apiKey: string, baseUrl: string, signal?: AbortSignal): GoogleGenAI {
-    // Если передан сигнал отмены, создаем инстанс с перехватом встроенного fetch
     if (signal) {
         return new GoogleGenAI({
             apiKey: apiKey,
             httpOptions: {
                 baseUrl: baseUrl ? baseUrl : undefined,
-                // Явно указываем типы (any), чтобы исправить TS7006
                 fetch: (url: any, init: any) => fetch(url, { ...init, signal })
-            } as any // <--- Обходим строгую типизацию SDK (исправляет TS2353)
+            } as any
         });
     }
 
-    // Для обычных запросов (без отмены) используем глобальный кэшированный клиент
     if (!genAIInstance || currentApiKey !== apiKey || currentBaseUrl !== baseUrl) {
         genAIInstance = new GoogleGenAI({
             apiKey: apiKey,
@@ -98,7 +112,6 @@ function getClient(apiKey: string, baseUrl: string, signal?: AbortSignal): Googl
     return genAIInstance;
 }
 
-// Обновляем интерфейс возвращаемого значения
 export async function* generateResponseStream(
     apiKey: string,
     baseUrl: string,
@@ -122,7 +135,7 @@ export async function* generateResponseStream(
     sources?: { uri: string; title: string }[];
     attachments?: Attachment[];
 }> {
-    const ai = getClient(apiKey, baseUrl);
+    const ai = getClient(apiKey, baseUrl, signal); // Прокидываем signal для отмены!
 
     const contents = history
         .filter(m => m.role !== 'error')
@@ -139,9 +152,21 @@ export async function* generateResponseStream(
 
             if (m.attachments) {
                 m.attachments.forEach(att => {
-                    if (att.type === 'image' || att.type === 'pdf') {
+                    // --- НОВОЕ: Обработка облачных ссылок ---
+                    if (att.type === 'link' && att.url) {
+                        parts.push({
+                            fileData: {
+                                fileUri: att.url,
+                                mimeType: att.mimeType || 'application/octet-stream'
+                            }
+                        });
+                    }
+                    // --- СТАРОЕ: Обработка локальных бинарников ---
+                    else if (att.type === 'image' || att.type === 'pdf') {
                         parts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });
-                    } else {
+                    }
+                    // --- СТАРОЕ: Обработка текста ---
+                    else {
                         parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                     }
                 });
@@ -161,30 +186,21 @@ export async function* generateResponseStream(
         const thinkingConfig: any = {};
 
         if (thinkingType === 'level' && thinkingLevel) {
-            // ПРЕДОХРАНИТЕЛЬ 1: Gemini 3 Pro не поддерживает уровни 'minimal' и 'medium'
             let safeLevel = thinkingLevel;
             if (modelName.includes('-pro') && (thinkingLevel === 'minimal' || thinkingLevel === 'medium')) {
-                safeLevel = 'high'; // Спасательный дефолт
+                safeLevel = 'high';
             }
-
-            // ПРЕДОХРАНИТЕЛЬ 2: Баг регистра на стороне Google API
-            // API часто падает с 400 INVALID_ARGUMENT, если отправлять значения в нижнем регистре
             thinkingConfig.thinkingLevel = safeLevel.toUpperCase();
             thinkingConfig.includeThoughts = true;
-
         } else if (thinkingType === 'budget' && thinkingBudget !== undefined) {
-            // Если бюджет -1 (Dynamic), параметр в API не передаем
             if (thinkingBudget >= 0) {
                 thinkingConfig.thinkingBudget = thinkingBudget;
             }
-
-            // Запрашиваем сводку мыслей только если мышление не выключено
             if (thinkingBudget !== 0) {
                 thinkingConfig.includeThoughts = true;
             }
         }
 
-        // Если конфиг не пустой, добавляем его к запросу
         if (Object.keys(thinkingConfig).length > 0) {
             requestConfig.thinkingConfig = thinkingConfig;
         }
@@ -202,7 +218,7 @@ export async function* generateResponseStream(
             let thoughtOutput = '';
             let signatureOutput = '';
             let chunkSources: {uri: string, title: string}[] | undefined = undefined;
-            let chunkAttachments: Attachment[] | undefined = undefined; // <--- 2. ПЕРЕМЕННАЯ ДЛЯ КАРТИНОК
+            let chunkAttachments: Attachment[] | undefined = undefined;
 
             const candidate = chunk.candidates?.[0];
 
@@ -216,20 +232,18 @@ export async function* generateResponseStream(
                     signatureOutput = part.thoughtSignature as string;
                 }
 
-                // === 3. НОВЫЙ БЛОК: ИЗВЛЕЧЕНИЕ СГЕНЕРИРОВАННЫХ ИЗОБРАЖЕНИЙ ===
                 if ('inlineData' in part && part.inlineData) {
                     if (!chunkAttachments) chunkAttachments = [];
                     chunkAttachments.push({
                         id: crypto.randomUUID(),
                         name: `generated_image_${Date.now()}.png`,
-                        content: part.inlineData.data, // Base64
+                        content: part.inlineData.data,
                         type: 'image',
                         mimeType: part.inlineData.mimeType || 'image/png'
                     });
                 }
             });
 
-            // ИЗВЛЕКАЕМ ИСТОЧНИКИ
             const groundingChunks = candidate?.groundingMetadata?.groundingChunks;
             if (groundingChunks && groundingChunks.length > 0) {
                 const webs = groundingChunks
@@ -237,7 +251,6 @@ export async function* generateResponseStream(
                     .filter((web: any) => !!web?.uri && !!web?.title);
 
                 if (webs.length > 0) {
-                    // Дедупликация (как в вашем React примере)
                     const unique = Array.from(new Map(webs.map((s: any) => [s.uri, s])).values());
                     chunkSources = unique as {uri: string, title: string}[];
                 }
@@ -247,11 +260,8 @@ export async function* generateResponseStream(
             if (chunk.usageMetadata) {
                 const meta = chunk.usageMetadata;
                 usage = {
-                    // Токены, которые станут историей (база для следующего запроса)
                     historyPrompt: meta.promptTokenCount || 0,
                     historyResponse: meta.candidatesTokenCount || 0,
-
-                    // Дополнительные токены, за которые мы платим в ЭТОМ запросе
                     toolTokens: meta.toolUsePromptTokenCount || 0,
                     thoughtTokens: meta.thoughtsTokenCount || 0
                 };
@@ -263,7 +273,7 @@ export async function* generateResponseStream(
                 thoughtSignature: signatureOutput,
                 usage,
                 sources: chunkSources,
-                attachments: chunkAttachments // <--- 4. ОТДАЕМ КАРТИНКИ В ГЕНЕРАТОР
+                attachments: chunkAttachments
             };
         }
     } catch (error: any) {
