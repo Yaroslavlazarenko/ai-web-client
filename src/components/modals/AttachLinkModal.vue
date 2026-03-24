@@ -8,7 +8,7 @@ import BaseDropdown from '../ui/BaseDropdown.vue';
 import BaseSpinner from '../ui/BaseSpinner.vue';
 import { Link2, FileType, AlertTriangle, Info, CheckCircle2, Youtube, RefreshCw } from 'lucide-vue-next';
 
-// Подключаем функционал Youtube
+// Подключаем API (включая новую checkMimeType)
 import { useYoutubeApi, type YoutubeLanguage } from '../../composables/useYoutubeApi';
 
 const props = defineProps<{ isOpen: boolean }>();
@@ -16,7 +16,7 @@ const emit = defineEmits(['close', 'attach-link', 'attach-text']);
 
 const linkUrl = ref('');
 
-// Стейт стандартных ссылок
+// --- Стейт стандартных ссылок ---
 const mimeMode = ref('preset');
 const selectedMime = ref('application/octet-stream');
 const customMime = ref('');
@@ -26,8 +26,12 @@ const urlWarning = ref('');
 const urlSuccess = ref(false);
 let validationTimeout: ReturnType<typeof setTimeout> | null = null;
 
-// Стейт YouTube
-const { isLoadingLangs, isFetchingText, isUpdating, errorMsg: ytError, fetchLanguages, getSubtitlesText, updateServerLib } = useYoutubeApi();
+// --- Стейт YouTube ---
+const {
+  isLoadingLangs, isFetchingText, isUpdating, errorMsg: ytError,
+  fetchLanguages, getSubtitlesText, updateServerLib, checkMimeType
+} = useYoutubeApi();
+
 const ytMode = ref<'native' | 'subtitles'>('native');
 const availableLangs = ref<YoutubeLanguage[]>([]);
 const selectedLang = ref('orig');
@@ -58,6 +62,7 @@ const ytDropdownOptions = computed(() => {
   return options;
 });
 
+// Локальное определение (на случай, если бэк лежит или это gs:// ссылка)
 const detectMimeType = (url: string) => {
   const cleanUrl = url.split('?')[0].split('#')[0].toLowerCase();
   if (cleanUrl.endsWith('.pdf')) return 'application/pdf';
@@ -71,6 +76,7 @@ const detectMimeType = (url: string) => {
   return 'application/octet-stream';
 };
 
+// --- УМНАЯ ВАЛИДАЦИЯ ССЫЛОК (ЧЕРЕЗ ВАШ БЭКЕНД) ---
 const validateUrl = async (url: string) => {
   urlError.value = '';
   urlWarning.value = '';
@@ -79,14 +85,15 @@ const validateUrl = async (url: string) => {
   const cleanUrl = url.trim().toLowerCase();
   if (!cleanUrl) return;
 
-  // Если это Youtube, пропускаем валидацию
   if (isYoutubeUrl.value) {
     urlSuccess.value = true;
     return;
   }
 
+  // Облачные ссылки gs:// не проверяем через HTTP-бэкенд
   if (cleanUrl.startsWith('gs://')) {
     urlSuccess.value = true;
+    if (mimeMode.value === 'preset') selectedMime.value = detectMimeType(cleanUrl);
     return;
   }
 
@@ -95,6 +102,7 @@ const validateUrl = async (url: string) => {
     return;
   }
 
+  // Оставляем локальный черный список для экономии запросов на сервер
   const blocklist = [
     { domain: 'drive.google.com', msg: 'Google Drive viewer links are not supported by Gemini API. Use a direct download link or gs:// URI.' },
     { domain: 'dropbox.com', msg: 'Dropbox web links are not supported. You need a direct download link.' },
@@ -115,34 +123,36 @@ const validateUrl = async (url: string) => {
 
   isValidating.value = true;
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
-    const response = await fetch(url, { method: 'HEAD', signal: controller.signal });
-    clearTimeout(timeoutId);
+    // 🚀 СТУЧИМСЯ К ВАМ НА БЭКЕНД
+    const returnedMime = await checkMimeType(url);
 
-    const contentType = response.headers.get('content-type') || '';
-    if (contentType.includes('text/html')) {
+    if (returnedMime && returnedMime.includes('text/html')) {
       urlError.value = "This link points to a Webpage (HTML), not a direct file. Gemini API cannot read webpages.";
-    } else {
+    } else if (returnedMime) {
       urlSuccess.value = true;
-      if (mimeMode.value === 'preset' && contentType) {
-        const baseMime = contentType.split(';')[0].trim();
-        const exists = mimeOptions.find(opt => opt.value === baseMime);
-        if (exists) selectedMime.value = baseMime;
+
+      const baseMime = returnedMime.split(';')[0].trim();
+
+      // Ищем полученный MIME в нашем коротком списке
+      const exists = mimeOptions.find(opt => opt.value === baseMime);
+
+      if (exists) {
+        mimeMode.value = 'preset';
+        selectedMime.value = baseMime;
+      } else {
+        // Если бэкенд вернул что-то экзотическое (например 'image/webp'),
+        // сами переключаем на ручной ввод и подставляем значение!
+        mimeMode.value = 'custom';
+        customMime.value = baseMime;
       }
     }
   } catch (error: any) {
-    if (error.name === 'AbortError') {
-      urlWarning.value = "The server took too long to respond. You can still try to attach it.";
-    } else {
-      const urlWithoutParams = cleanUrl.split('?')[0].split('#')[0];
-      const validExtensions = ['.pdf', '.mp4', '.mp3', '.wav', '.png', '.jpg', '.jpeg', '.csv', '.txt'];
-      if (validExtensions.some(ext => urlWithoutParams.endsWith(ext))) {
-        urlWarning.value = "Cannot verify link due to server security (CORS), but the file extension looks correct. You can try it.";
-      } else {
-        urlWarning.value = "Cannot verify link. It does not end in a standard file extension. It might fail in Gemini.";
-      }
-    }
+    console.warn("Backend MIME check failed:", error);
+    // Фолбэк, если ваш сервер недоступен или вернул ошибку
+    const localMime = detectMimeType(cleanUrl);
+    if (mimeMode.value === 'preset') selectedMime.value = localMime;
+
+    urlWarning.value = `Server check failed (${error.message}). Relying on local extension detection.`;
   } finally {
     isValidating.value = false;
   }
@@ -153,15 +163,10 @@ watch(linkUrl, (newUrl) => {
   urlError.value = '';
   urlWarning.value = '';
   urlSuccess.value = false;
-
-  // Сбрасываем стейт YT при смене URL
   availableLangs.value = [];
   selectedLang.value = 'orig';
 
   if (!newUrl.trim()) return;
-
-  const detected = detectMimeType(newUrl);
-  if (mimeMode.value === 'preset') selectedMime.value = detected;
 
   validationTimeout = setTimeout(() => validateUrl(newUrl), 500);
 });
@@ -174,6 +179,9 @@ watch(() => props.isOpen, (open) => {
     customMime.value = '';
     ytMode.value = 'native';
     availableLangs.value = [];
+    urlError.value = '';
+    urlWarning.value = '';
+    urlSuccess.value = false;
   }
 });
 
@@ -198,15 +206,12 @@ const handleAttach = async () => {
 
   if (isYoutubeUrl.value) {
     if (ytMode.value === 'native') {
-      // Нативная отправка YT в Gemini (Используем video/mp4 как рекомендует документация)
       emit('attach-link', { url, mimeType: 'video/mp4' });
     } else {
-      // Извлечение субтитров
       const result = await getSubtitlesText(url, selectedLang.value);
       if (result && result.text) emit('attach-text', result);
     }
   } else {
-    // Обычная ссылка
     const finalMime = mimeMode.value === 'custom' && customMime.value.trim()
         ? customMime.value.trim()
         : selectedMime.value;
@@ -294,7 +299,6 @@ const handleAttach = async () => {
                 Load Language Tracks
               </BaseButton>
 
-              <!-- Кнопка админа yt-dlp -->
               <BaseButton variant="ghost" size="icon" :disabled="isUpdating" @click="handleAdminUpdate" title="Update yt-dlp on server">
                 <CheckCircle2 v-if="updateSuccess" :size="16" style="color: #4caf50;" />
                 <RefreshCw v-else :size="16" :class="{ 'spinning': isUpdating }" style="color: #666;" />
@@ -330,7 +334,7 @@ const handleAttach = async () => {
             />
             <div class="status-hint">
               <span v-if="linkUrl && selectedMime !== 'application/octet-stream' && !urlError" class="status-success">
-                ✓ MIME Type detected
+                ✓ Validated by server
               </span>
             </div>
           </div>
