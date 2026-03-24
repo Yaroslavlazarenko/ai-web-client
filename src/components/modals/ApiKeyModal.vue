@@ -50,10 +50,6 @@ const handleSave = async () => {
           <a href="https://aistudio.google.com/app/apikey" target="_blank" class="helper-link">Get a free key from Google AI Studio →</a>
         </div>
         <div class="input-group">
-          <BaseInput v-model="inputGroqKey" type="password" label="Groq API Key (Voice Input)" placeholder="gsk_..." />
-          <a href="https://console.groq.com/keys" target="_blank" class="helper-link">Optional. Get a free key from Groq for Whisper voice input →</a>
-        </div>
-        <div class="input-group">
           <BaseInput v-model="inputBaseUrl" type="text" label="Base URL (Optional)" placeholder="https://generativelanguage.googleapis.com" />
           <small>Change this only if you use a proxy or a local bridge.</small>
         </div>
