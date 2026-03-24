@@ -347,12 +347,6 @@ onUnmounted(() => {
       }"
     />
 
-    <YoutubeSubtitlesModal
-        :is-open="isYoutubeModalOpen"
-        @close="isYoutubeModalOpen = false"
-        @attach="handleYoutubeAttach"
-    />
-
     <!-- ДОБАВЛЕНО: Модалка для ссылок -->
     <AttachLinkModal
         :is-open="isLinkModalOpen"

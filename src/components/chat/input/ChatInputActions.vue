@@ -104,7 +104,6 @@ onMounted(() => {
   </div>
 </template>
 
-
 <style lang="scss" scoped>
 /* Добавляем небольшой фикс шрифта для значка ⌘, чтобы он смотрелся ровно */
 .key.mac-key {
