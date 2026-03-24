@@ -328,6 +328,21 @@ export function useAttachmentManager() {
         });
     };
 
+    const addLinkAsAttachment = (url: string, mimeType: string) => {
+        // Пытаемся вытащить имя файла из URL (убираем query параметры)
+        let name = url.split('?')[0].split('/').pop() || url;
+        if (name.length > 30) name = name.substring(0, 30) + '...';
+
+        attachments.value.push({
+            id: crypto.randomUUID(),
+            name: name,
+            content: url, // Для ссылок контент не нужен, но оставим для совместимости
+            type: 'link',
+            mimeType: mimeType,
+            url: url
+        });
+    };
+
     const removeAttachment = (id: string) => {
         attachments.value = attachments.value.filter(a => a.id !== id);
     };
@@ -347,6 +362,7 @@ export function useAttachmentManager() {
         attachments,
         addFiles,
         addTextAsFile,
+        addLinkAsAttachment,
         removeAttachment,
         updateAttachmentContent,
         clearAttachments
