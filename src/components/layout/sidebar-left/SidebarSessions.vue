@@ -140,7 +140,7 @@ const handleScroll = () => {
 
           <BaseButton
               class="delete-session-btn"
-              :class="{ 'confirm-state': confirmingDeleteId === session.id, 'has-unread': session.unreadCount }"
+              :class="{ 'confirm-state': confirmingDeleteId === session.id }"
               @click="handleDeleteClick($event, session.id)"
               title="Delete chat"
           >
@@ -200,21 +200,20 @@ const handleScroll = () => {
       .session-icon { color: #555; flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 20px; }
 
       .session-info {
-        flex: 1; min-width: 0; display: flex; flex-direction: column; padding-right: 32px;
+        flex: 1; min-width: 0; display: flex; flex-direction: column;
+        /* padding-right удален, flexbox теперь сам рассчитывает отступы */
+
         .session-title { font-size: 0.85rem; color: #ddd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
         .session-meta { font-size: 0.7rem; color: #666; font-family: 'Fira Code', monospace; }
       }
 
       .action-zone {
-        position: absolute;
-        right: 8px;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 28px;
-        height: 28px;
+        /* Теперь элементы стоят в ряд и не наслаиваются */
         display: flex;
         align-items: center;
-        justify-content: center;
+        justify-content: flex-end;
+        gap: 6px;
+        flex-shrink: 0;
       }
 
       .unread-badge {
@@ -240,43 +239,45 @@ const handleScroll = () => {
 
       .delete-session-btn {
         opacity: 0 !important;
-        position: absolute !important;
-        inset: 0 !important;
-        width: 100% !important;
-        height: 100% !important;
+        position: relative !important;
+        width: 28px !important;
+        height: 28px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
         background: transparent !important;
         border: none !important;
         color: #666 !important;
         padding: 0 !important;
         border-radius: 6px !important;
         transition: all 0.2s ease !important;
+        pointer-events: none; /* Запрет клика, пока скрыта на ПК */
 
         &:hover { color: #ff6b6b !important; background: rgba(255, 255, 255, 0.05) !important; }
 
         &.confirm-state {
           opacity: 1 !important;
+          pointer-events: auto !important;
           color: #ff6b6b !important;
           background: rgba(255, 107, 107, 0.15) !important;
           animation: shake 0.3s ease-in-out !important;
           z-index: 5;
         }
 
-        @media (max-width: 768px) {
-          &:not(.has-unread) {
-            opacity: 1 !important;
-          }
+        /* МАГИЯ ЗДЕСЬ: на мобильных устройствах или тач-скринах кнопка видна всегда */
+        @media (max-width: 768px), (hover: none) {
+          opacity: 1 !important;
+          pointer-events: auto !important;
         }
       }
 
       @media (hover: hover) {
         &:hover {
           background: #212121;
-          .unread-badge {
-            opacity: 0;
-            transform: scale(0.8);
-          }
+          /* Больше не скрываем бейдж наведения, кнопка просто появляется рядом */
           .delete-session-btn {
             opacity: 1 !important;
+            pointer-events: auto !important;
             z-index: 10;
           }
         }

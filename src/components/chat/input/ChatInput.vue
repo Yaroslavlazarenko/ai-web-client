@@ -204,12 +204,25 @@ const isFocusInOtherInput = () => {
 const handleGlobalKeydown = (e: KeyboardEvent) => {
   if (isFocusInOtherInput()) return;
 
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-    e.preventDefault();
-    handleSend();
-    return;
+  // === НОВАЯ ЛОГИКА ОТПРАВКИ (СТРОГО ПО ОС) ===
+  if (e.key === 'Enter') {
+    // Определяем, Mac ли это
+    const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform) || /Mac OS X/.test(navigator.userAgent);
+
+    // Если Mac — ждем только Cmd (metaKey) и блокируем Ctrl.
+    // Если Windows/Linux — ждем только Ctrl и блокируем Meta (Win/Cmd).
+    const isValidModifier = isMac
+        ? e.metaKey && !e.ctrlKey
+        : e.ctrlKey && !e.metaKey;
+
+    if (isValidModifier) {
+      e.preventDefault();
+      handleSend();
+      return;
+    }
   }
 
+  // Быстрый фокус на инпут при печати
   if ((e.key.length === 1 || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey) {
     if (document.activeElement !== textareaRef.value) {
       textareaRef.value?.focus();

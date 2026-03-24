@@ -1,5 +1,6 @@
 <!-- src/components/chat/input/ChatInputActions.vue -->
 <script setup lang="ts">
+import { ref, onMounted } from 'vue';
 import { useConfigStore } from '../../../stores/config';
 import ModelSelector from '../../shared/ModelSelector.vue';
 import BaseButton from '../../ui/BaseButton.vue';
@@ -12,18 +13,25 @@ const props = defineProps<{
   canSend: boolean;
   isRecording: boolean;
   isTranscribing: boolean;
-  isNotes?: boolean; // <--- ДОБАВЛЕНО
+  isNotes?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'send'): void;
   (e: 'stop'): void;
   (e: 'attach'): void;
-  (e: 'youtube'): void; // <--- ДОБАВИТЬ ЭТОТ EMIT
+  (e: 'youtube'): void;
   (e: 'toggle-mic'): void;
 }>();
 
 const config = useConfigStore();
+
+// === ОПРЕДЕЛЯЕМ ПЛАТФОРМУ (MAC ИЛИ НЕТ) ===
+const isMac = ref(false);
+onMounted(() => {
+  // Надежная проверка на устройства Apple
+  isMac.value = /Mac|iPod|iPhone|iPad/.test(navigator.platform) || /Mac OS X/.test(navigator.userAgent);
+});
 </script>
 
 <template>
@@ -56,7 +64,7 @@ const config = useConfigStore();
         />
       </div>
 
-      <!-- КНОПКА МИКРОФОНА (Теперь здесь) -->
+      <!-- КНОПКА МИКРОФОНА -->
       <BaseButton
           class="action-icon-btn mic-btn"
           :class="{ 'is-recording': isRecording, 'is-transcribing': isTranscribing }"
@@ -88,7 +96,8 @@ const config = useConfigStore();
         <div v-else class="btn-content">
           <span class="run-text">Run</span>
           <div class="shortcut-keys">
-            <span class="key">Ctrl</span>
+            <!-- ДИНАМИЧЕСКИЙ ТЕКСТ КНОПКИ (⌘ ДЛЯ MAC, Ctrl ДЛЯ ОСТАЛЬНЫХ) -->
+            <span class="key" :class="{ 'mac-key': isMac }">{{ isMac ? '⌘' : 'Ctrl' }}</span>
             <span class="key icon">↵</span>
           </div>
         </div>
@@ -98,6 +107,13 @@ const config = useConfigStore();
 </template>
 
 <style lang="scss" scoped>
+/* Добавляем небольшой фикс шрифта для значка ⌘, чтобы он смотрелся ровно */
+.key.mac-key {
+  font-size: 0.75rem !important;
+  padding: 0px 4px !important;
+}
+
+/* === ВЕСЬ ОСТАЛЬНОЙ ВАШ CSS ИЗ ФАЙЛА БЕЗ ИЗМЕНЕНИЙ === */
 .controls-row {
   display: flex;
   justify-content: space-between;
@@ -132,7 +148,7 @@ const config = useConfigStore();
 .actions-right {
   display: flex;
   align-items: center;
-  gap: 10px; /* Сделали gap чуть меньше, чтобы группа справа смотрелась монолитнее */
+  gap: 10px;
   margin-left: auto;
   flex: 1;
   justify-content: flex-end;
@@ -143,7 +159,6 @@ const config = useConfigStore();
   }
 }
 
-/* Общий стиль для кнопок-иконок (скрепка и микрофон) */
 .base-button.action-icon-btn {
   background: transparent !important;
   border: none !important;
@@ -158,9 +173,8 @@ const config = useConfigStore();
     background: rgba(255, 255, 255, 0.08) !important;
   }
 
-  /* Специфичные стили для микрофона */
   &.mic-btn {
-    flex-shrink: 0; /* Защита от сжатия на мобилках */
+    flex-shrink: 0;
 
     &.is-recording {
       color: #ff4d4f !important;
