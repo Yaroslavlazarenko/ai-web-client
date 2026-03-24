@@ -128,6 +128,27 @@ export function useYoutubeApi() {
         }
     };
 
+    const checkMimeType = async (url: string): Promise<string | null> => {
+        if (!API_BASE) throw new Error('API configuration is missing');
+        try {
+            // Указываем правильный путь /get-mime-type
+            const res = await fetch(`${API_BASE}/get-mime-type?url=${encodeURIComponent(url)}`, {
+                headers: getHeaders() // Функция getHeaders уже передает X-API-Key, который ждет ваш verify_api_key
+            });
+
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.detail || errData.error || `HTTP Error ${res.status}`);
+            }
+
+            const data = await res.json();
+            // Возвращаем именно поле mime_type из вашего JSON-ответа
+            return data.mime_type;
+        } catch (e: any) {
+            throw e;
+        }
+    };
+
     return {
         isLoadingLangs,
         isFetchingText,
@@ -135,6 +156,7 @@ export function useYoutubeApi() {
         errorMsg,
         fetchLanguages,
         getSubtitlesText,
-        updateServerLib
+        updateServerLib,
+        checkMimeType
     };
 }
