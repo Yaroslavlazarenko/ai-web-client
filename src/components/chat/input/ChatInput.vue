@@ -120,25 +120,63 @@ const { isDragging, handlePaste } = useFileHandlers({
   pasteThreshold: 1000
 });
 
-// --- 5. AUDIO RECORDER (REALTIME) ---
+// --- 5. AUDIO RECORDER (REALTIME С УМНЫМ КУРСОРОМ) ---
+
+// Вспомогательная функция для вставки текста по курсору
+const insertTextAtCursor = (textToInsert: string) => {
+  const el = textareaRef.value;
+  if (!el) {
+    // Резервный вариант, если DOM-элемента нет
+    text.value += textToInsert;
+    return;
+  }
+
+  // Берем текущую позицию курсора
+  const start = el.selectionStart;
+  const end = el.selectionEnd;
+
+  // Разрезаем строку на ДО курсора и ПОСЛЕ курсора, вставляем текст между ними
+  text.value = text.value.substring(0, start) + textToInsert + text.value.substring(end);
+
+  // Вычисляем новую позицию курсора (сдвигаем его вправо на длину вставленного текста)
+  const newPos = start + textToInsert.length;
+
+  // Ждем обновления DOM и принудительно ставим курсор на новое место
+  nextTick(() => {
+    el.selectionStart = newPos;
+    el.selectionEnd = newPos;
+    adjustHeight();
+  });
+};
+
 const { isRecording, isTranscribing, startRecording, stopRecording } = useAudioRecorder((deltaText) => {
-  // Добавляем кусочек текста по мере распознавания
-  text.value += deltaText;
-  nextTick(adjustHeight);
+  insertTextAtCursor(deltaText);
 });
 
 const handleToggleMic = async () => {
   if (isRecording.value) {
     stopRecording();
-    textareaRef.value?.focus();
   } else {
-    // Автоматически ставим пробел перед новым голосовым вводом, если там уже есть текст
-    if (text.value && !text.value.endsWith(' ') && !text.value.endsWith('\n')) {
+    // Проверяем, нужен ли пробел перед началом записи
+    const el = textareaRef.value;
+    if (el && text.value.length > 0) {
+      const start = el.selectionStart;
+      if (start > 0) {
+        // Смотрим на символ прямо перед курсором
+        const prevChar = text.value[start - 1];
+        if (prevChar !== ' ' && prevChar !== '\n') {
+          insertTextAtCursor(' ');
+        }
+      }
+    } else if (text.value && !text.value.endsWith(' ') && !text.value.endsWith('\n')) {
       text.value += ' ';
     }
+
     await startRecording();
-    textareaRef.value?.focus();
   }
+
+  // Возвращаем фокус в поле ввода, чтобы было видно мигающий курсор
+  nextTick(() => textareaRef.value?.focus());
 };
 
 const handleYoutubeAttach = (data: { text: string, filename: string }) => {
