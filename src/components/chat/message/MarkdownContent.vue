@@ -207,15 +207,73 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
       margin-bottom: 0.5em;
     }
 
+    /* === БАЗОВЫЕ СТИЛИ MARKDOWN (ЖИРНЫЙ, КУРСИВ, ССЫЛКИ И Т.Д.) === */
+    strong, b {
+      font-weight: 600;
+      color: #fff; /* Делаем жирный текст белым, чтобы он контрастировал с серым текстом */
+    }
+
+    em, i {
+      font-style: italic;
+      color: #dedede;
+    }
+
+    a {
+      color: #58a6ff; /* Приятный синий цвет (как в GitHub Dark) */
+      text-decoration: none;
+      transition: color 0.2s ease, text-decoration 0.2s ease;
+
+      &:hover {
+        text-decoration: underline;
+        color: #79c0ff;
+      }
+    }
+
+    blockquote {
+      margin: 1.5em 0;
+      padding: 10px 16px;
+      border-left: 3px solid #444; /* Линия слева для цитат */
+      background: rgba(255, 255, 255, 0.02);
+      border-radius: 0 6px 6px 0;
+      color: #8b949e;
+      font-style: italic;
+
+      p:last-child {
+        margin-bottom: 0;
+      }
+    }
+
+    hr {
+      height: 1px;
+      background-color: rgba(255, 255, 255, 0.1);
+      border: none;
+      margin: 24px 0;
+    }
+
+    img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 8px;
+      margin: 1em 0;
+    }
+
+    /* Исправление отступов для вложенных списков */
+    ul ul, ol ol, ul ol, ol ul {
+      margin-top: 0.5em;
+      margin-bottom: 0;
+    }
+    /* ========================================================== */
+
     .table-wrapper {
-      // Контейнер использует базу .code-wrapper из markdown.ts
       margin: 18px 0;
+      max-width: 100%; /* Ограничиваем ширину обертки экраном */
     }
 
     .table-scroll-area {
       width: 100%;
       overflow-x: auto;
       background: transparent;
+      -webkit-overflow-scrolling: touch; /* Плавный скролл таблиц на iOS */
       @include custom-scrollbar;
     }
 
@@ -224,7 +282,10 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
       border-collapse: collapse;
       margin: 0;
       font-size: 0.9rem;
-      min-width: 400px; /* Предотвращает сильное сжатие колонок */
+      /* ЗАМЕНА ЗДЕСЬ: вместо жестких 400px используем max-content.
+         Это заставит колонки подстраиваться под текст (не сжимая его)
+         и активирует горизонтальный скролл в родителе */
+      min-width: max-content;
 
       th, td {
         border: 1px solid #30363d;
@@ -236,7 +297,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
         background: rgba(255, 255, 255, 0.05);
         font-weight: 600;
         color: #fff;
-        white-space: nowrap; /* Шапка таблицы не переносится */
+        white-space: nowrap;
       }
 
       tr:nth-child(even) {
