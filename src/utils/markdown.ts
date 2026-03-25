@@ -63,6 +63,33 @@ md.use(tm, {
     }
 });
 
+/**
+ * Подключение плагина LaTeX (texmath)
+ */
+md.use(tm, {
+    engine: katex,
+    delimiters: 'dollars',
+    katexOptions: {
+        macros: { "\\RR": "\\mathbb{R}" },
+        throwOnError: false
+    }
+});
+
+// --- НОВОЕ: Заставляем ссылки открываться в новой вкладке ---
+const defaultLinkRender = md.renderer.rules.link_open || function(tokens, idx, options, env, self) {
+    return self.renderToken(tokens, idx, options);
+};
+
+md.renderer.rules.link_open = function (tokens, idx, options, env, self) {
+    // Добавляем target="_blank"
+    tokens[idx].attrSet('target', '_blank');
+    // Добавляем rel="noopener noreferrer" для безопасности
+    tokens[idx].attrSet('rel', 'noopener noreferrer');
+
+    return defaultLinkRender(tokens, idx, options, env, self);
+};
+// -----------------------------------------------------------
+
 // --- КАСТОМНЫЕ РЕНДЕРЕРЫ ---
 
 /**

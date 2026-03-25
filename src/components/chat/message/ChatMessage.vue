@@ -294,12 +294,13 @@ const handleSaveAndRegenerateFile = () => {
 
       /* Убираем пузырь, делаем на всю ширину */
       .bubble-content {
-        background: transparent !important;
-        border: none !important;
-        box-shadow: none !important;
-        border-radius: 0 !important;
-        width: 100% !important;
-        padding: 0 !important;
+        padding: 12px 16px;
+        border-radius: 18px;
+        width: fit-content;
+        max-width: 100%;
+        min-width: 0; /* ДОБАВИТЬ: Критически важно, чтобы контейнер мог сжиматься */
+        overflow-wrap: break-word; /* ДОБАВИТЬ: чтобы длинные ссылки переносились */
+        overflow-x: clip; /* ИЗМЕНИТЬ: скроллиться должна только таблица или код, а не весь пузырь */
       }
 
       .mobile-top-row { flex-direction: row; }
