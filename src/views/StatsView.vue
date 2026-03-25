@@ -1,25 +1,156 @@
 <!-- src/views/StatsView.vue -->
 <script setup lang="ts">
-import { computed } from 'vue';
+import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useStatsStore } from '../stores/stats';
 import BaseButton from '../components/ui/BaseButton.vue';
 import { ArrowLeft, TrendingUp, Download, Upload, Calendar } from 'lucide-vue-next';
+
+// --- Импорты для графика (Line Chart) ---
+import { Line } from 'vue-chartjs';
+import {
+  Chart as ChartJS,
+  Title,
+  Tooltip,
+  Legend,
+  LineElement,
+  PointElement,
+  CategoryScale,
+  LinearScale,
+  Filler,
+  type ChartOptions
+} from 'chart.js';
+
+ChartJS.register(Title, Tooltip, Legend, LineElement, PointElement, CategoryScale, LinearScale, Filler);
 
 const router = useRouter();
 const statsStore = useStatsStore();
 
 const formatCost = (val: number) => '$' + val.toFixed(4);
 
-// Сортируем дни по убыванию (сначала новые)
-const sortedDays = computed(() => {
-  return Object.keys(statsStore.dailyStats)
-      .sort((a, b) => b.localeCompare(a))
-      .map(date => ({
-        date,
-        data: statsStore.dailyStats[date]
-      }));
+// --- СОСТОЯНИЕ ФИЛЬТРА ---
+const timeFilter = ref<'7d' | '30d' | 'all'>('all');
+
+const hasAnyData = computed(() => Object.keys(statsStore.dailyStats).length > 0);
+
+// --- ЛОГИКА ФИЛЬТРАЦИИ ДАТ ---
+const filteredDates = computed(() => {
+  // Получаем все даты из стора, сортируем по убыванию (от новых к старым)
+  const dates = Object.keys(statsStore.dailyStats).sort((a, b) => b.localeCompare(a));
+
+  if (timeFilter.value === 'all') return dates;
+
+  // Определяем дату отсечения (7 или 30 дней назад)
+  const daysToKeep = timeFilter.value === '7d' ? 7 : 30;
+  const cutoffDate = new Date();
+  cutoffDate.setDate(cutoffDate.getDate() - daysToKeep);
+
+  // Приводим к формату YYYY-MM-DD для корректного сравнения строк
+  const cutoffString = cutoffDate.toISOString().split('T')[0];
+
+  // Возвращаем только те даты, которые больше или равны дате отсечения
+  return dates.filter(date => date >= cutoffString);
 });
+
+// --- ДИНАМИЧЕСКИЕ ДАННЫЕ ДЛЯ КАРТОЧЕК ---
+// Суммируем деньги только за отфильтрованный период
+const displayTotals = computed(() => {
+  if (timeFilter.value === 'all') return statsStore.totalSaved;
+
+  return filteredDates.value.reduce((acc, date) => {
+    const day = statsStore.dailyStats[date];
+    acc.total += day.total;
+    acc.input += day.input;
+    acc.output += day.output;
+    return acc;
+  }, { total: 0, input: 0, output: 0 });
+});
+
+// --- ДАННЫЕ ДЛЯ ТАБЛИЦЫ ---
+const sortedDays = computed(() => {
+  return filteredDates.value.map(date => ({
+    date,
+    data: statsStore.dailyStats[date]
+  }));
+});
+
+// --- ДАННЫЕ ДЛЯ ГРАФИКА ---
+const chartData = computed(() => {
+  // Для графика нужен порядок по возрастанию (слева направо),
+  // поэтому переворачиваем отфильтрованный массив.
+  const datesAsc = [...filteredDates.value].reverse();
+
+  return {
+    labels: datesAsc,
+    datasets: [
+      {
+        label: 'Daily Total',
+        data: datesAsc.map(date => statsStore.dailyStats[date].total),
+        borderColor: '#2ecc71',
+        backgroundColor: 'rgba(46, 204, 113, 0.1)',
+        borderWidth: 2,
+        pointBackgroundColor: '#1e1e1e',
+        pointBorderColor: '#2ecc71',
+        pointHoverBackgroundColor: '#2ecc71',
+        pointHoverBorderColor: '#fff',
+        pointRadius: 4,
+        pointHoverRadius: 6,
+        fill: true,
+        tension: 0.3
+      }
+    ]
+  };
+});
+
+// --- НАСТРОЙКИ ГРАФИКА ---
+const chartOptions = computed<ChartOptions<'line'>>(() => ({
+  responsive: true,
+  maintainAspectRatio: false,
+  interaction: {
+    mode: 'index',
+    intersect: false,
+  },
+  scales: {
+    x: { grid: { color: '#2a2a2a' }, ticks: { color: '#888' } },
+    y: {
+      beginAtZero: true,
+      grid: { color: '#2a2a2a' },
+      ticks: {
+        color: '#888',
+        callback: (value: string | number) => '$' + Number(value).toFixed(3)
+      }
+    }
+  },
+  plugins: {
+    legend: { display: false },
+    tooltip: {
+      backgroundColor: 'rgba(20, 20, 20, 0.9)',
+      titleColor: '#fff',
+      bodyColor: '#ccc',
+      borderColor: '#333',
+      borderWidth: 1,
+      padding: 12,
+      titleFont: { size: 14, family: "'Fira Code', monospace" },
+      bodyFont: { size: 13, family: "'Fira Code', monospace" },
+      displayColors: false,
+      callbacks: {
+        title: (context: any) => context[0].label,
+        label: (context: any) => `Total : $${Number(context.raw).toFixed(4)}`,
+        afterLabel: (context: any) => {
+          const date = context.label;
+          const dayData = statsStore.dailyStats[date];
+          if (dayData) {
+            return [
+              `Input : $${dayData.input.toFixed(4)}`,
+              `Output: $${dayData.output.toFixed(4)}`
+            ];
+          }
+          return '';
+        }
+      }
+    }
+  }
+}));
 </script>
 
 <template>
@@ -33,7 +164,11 @@ const sortedDays = computed(() => {
 
         <div class="title-section">
           <h1>API Savings Dashboard</h1>
-          <p class="subtitle">Global cost estimation over all time</p>
+          <p class="subtitle">
+            <span v-if="timeFilter === 'all'">Global cost estimation over all time</span>
+            <span v-else-if="timeFilter === '30d'">Cost estimation for the last 30 days</span>
+            <span v-else>Cost estimation for the last 7 days</span>
+          </p>
         </div>
       </div>
     </header>
@@ -41,70 +176,101 @@ const sortedDays = computed(() => {
     <main class="page-content">
       <div class="content-container">
 
-        <!-- ГЛОБАЛЬНЫЕ СУММЫ (КРУПНЫЕ КАРТОЧКИ) -->
+        <!-- ДИНАМИЧЕСКИЕ КАРТОЧКИ СУММЫ -->
         <div class="overview-grid">
           <div class="stat-card highlight">
             <div class="card-icon"><TrendingUp :size="24" /></div>
             <div class="card-info">
               <span class="label">Total Saved</span>
-              <span class="value">{{ formatCost(statsStore.totalSaved.total) }}</span>
+              <span class="value">{{ formatCost(displayTotals.total) }}</span>
             </div>
           </div>
           <div class="stat-card">
             <div class="card-icon input-icon"><Upload :size="24" /></div>
             <div class="card-info">
               <span class="label">Input & Cache</span>
-              <span class="value">{{ formatCost(statsStore.totalSaved.input) }}</span>
+              <span class="value">{{ formatCost(displayTotals.input) }}</span>
             </div>
           </div>
           <div class="stat-card">
             <div class="card-icon output-icon"><Download :size="24" /></div>
             <div class="card-info">
               <span class="label">Output</span>
-              <span class="value">{{ formatCost(statsStore.totalSaved.output) }}</span>
+              <span class="value">{{ formatCost(displayTotals.output) }}</span>
             </div>
           </div>
         </div>
 
-        <!-- ДЕТАЛИЗАЦИЯ ПО ДНЯМ -->
-        <h2 class="section-title">Daily Breakdown</h2>
-
-        <div v-if="sortedDays.length === 0" class="empty-state">
+        <!-- ГЛОБАЛЬНАЯ ПРОВЕРКА ДАННЫХ -->
+        <div v-if="!hasAnyData" class="empty-state">
           No data yet. Start chatting to see your savings!
         </div>
 
-        <div class="days-list">
-          <div v-for="day in sortedDays" :key="day.date" class="day-block">
-            <div class="day-header">
-              <div class="day-title">
-                <Calendar :size="16" />
-                <span>{{ day.date }}</span>
-              </div>
-              <div class="day-total">{{ formatCost(day.data.total) }}</div>
-            </div>
-
-            <div class="table-wrapper">
-              <table class="stats-table">
-                <thead>
-                <tr>
-                  <th>Model</th>
-                  <th class="num-col">Input</th>
-                  <th class="num-col">Output</th>
-                  <th class="num-col">Total</th>
-                </tr>
-                </thead>
-                <tbody>
-                <tr v-for="(modelData, modelName) in day.data.models" :key="modelName">
-                  <td class="model-name-col">{{ modelName }}</td>
-                  <td class="num-col text-dim">{{ formatCost(modelData.input) }}</td>
-                  <td class="num-col text-dim">{{ formatCost(modelData.output) }}</td>
-                  <td class="num-col font-bold">{{ formatCost(modelData.total) }}</td>
-                </tr>
-                </tbody>
-              </table>
+        <template v-else>
+          <!-- ЗАГОЛОВОК С ФИЛЬТРАМИ -->
+          <div class="section-header">
+            <h2 class="section-title">Cost Trend</h2>
+            <div class="time-filters">
+              <button
+                  class="filter-btn"
+                  :class="{ active: timeFilter === '7d' }"
+                  @click="timeFilter = '7d'">7 Days</button>
+              <button
+                  class="filter-btn"
+                  :class="{ active: timeFilter === '30d' }"
+                  @click="timeFilter = '30d'">30 Days</button>
+              <button
+                  class="filter-btn"
+                  :class="{ active: timeFilter === 'all' }"
+                  @click="timeFilter = 'all'">All Time</button>
             </div>
           </div>
-        </div>
+
+          <!-- ЕСЛИ ДЛЯ ВЫБРАННОГО ПЕРИОДА НЕТ ДАННЫХ -->
+          <div v-if="sortedDays.length === 0" class="empty-state">
+            No data found for the selected period.
+          </div>
+
+          <!-- БЛОК С ГРАФИКОМ (Line Chart) -->
+          <div v-if="sortedDays.length > 0" class="chart-wrapper">
+            <Line :data="chartData" :options="chartOptions" />
+          </div>
+
+          <!-- ДЕТАЛИЗАЦИЯ ПО ДНЯМ -->
+          <h2 v-if="sortedDays.length > 0" class="section-title mt-40">Daily Breakdown</h2>
+          <div v-if="sortedDays.length > 0" class="days-list">
+            <div v-for="day in sortedDays" :key="day.date" class="day-block">
+              <div class="day-header">
+                <div class="day-title">
+                  <Calendar :size="16" />
+                  <span>{{ day.date }}</span>
+                </div>
+                <div class="day-total">{{ formatCost(day.data.total) }}</div>
+              </div>
+
+              <div class="table-wrapper">
+                <table class="stats-table">
+                  <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th class="num-col">Input</th>
+                    <th class="num-col">Output</th>
+                    <th class="num-col">Total</th>
+                  </tr>
+                  </thead>
+                  <tbody>
+                  <tr v-for="(modelData, modelName) in day.data.models" :key="modelName">
+                    <td class="model-name-col">{{ modelName }}</td>
+                    <td class="num-col text-dim">{{ formatCost(modelData.input) }}</td>
+                    <td class="num-col text-dim">{{ formatCost(modelData.output) }}</td>
+                    <td class="num-col font-bold">{{ formatCost(modelData.total) }}</td>
+                  </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </template>
 
       </div>
     </main>
@@ -177,13 +343,42 @@ const sortedDays = computed(() => {
   }
 }
 
+/* --- БЛОК ЗАГОЛОВКА С ФИЛЬТРАМИ --- */
+.section-header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 20px; border-bottom: 1px solid #333; padding-bottom: 10px;
+
+  .section-title { margin: 0; border: none; padding: 0; }
+}
+
+.time-filters {
+  display: flex; gap: 4px; background: #1a1a1a; padding: 4px;
+  border-radius: 8px; border: 1px solid #333;
+}
+
+.filter-btn {
+  background: transparent; border: none; color: #888;
+  padding: 6px 12px; border-radius: 6px; font-size: 0.8rem;
+  font-weight: 600; cursor: pointer; transition: all 0.2s;
+
+  &.active { background: #333; color: #fff; }
+  &:hover:not(.active) { color: #ccc; }
+}
+
+/* --- ГРАФИК --- */
+.chart-wrapper {
+  background: #1e1e1e; border: 1px solid #2a2a2a; border-radius: 16px;
+  padding: 20px; margin-bottom: 40px; height: 280px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+}
+
 /* --- СПИСОК ПО ДНЯМ --- */
 .section-title {
   font-size: 1.1rem; color: #fff; margin-bottom: 20px; border-bottom: 1px solid #333; padding-bottom: 10px;
 }
 
+.mt-40 { margin-top: 40px; }
 .empty-state { text-align: center; padding: 40px; color: #666; font-style: italic; }
-
 .days-list { display: flex; flex-direction: column; gap: 24px; }
 
 .day-block {
@@ -219,5 +414,7 @@ const sortedDays = computed(() => {
   .content-container { padding: 0 16px; }
   .title-section .subtitle { border-left: none; padding-left: 0; }
   .stats-table { th, td { padding: 10px 12px; } }
+  .chart-wrapper { height: 220px; }
+  .section-header { flex-direction: column; align-items: flex-start; gap: 16px; }
 }
 </style>
