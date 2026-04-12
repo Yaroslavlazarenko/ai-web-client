@@ -1,11 +1,16 @@
+// src/stores/ui.ts
 import { defineStore } from 'pinia';
 import { ref, watch } from 'vue';
+import type { Attachment } from '../types/chat'; // <-- Добавили импорт
 
 export const useUIStore = defineStore('ui', () => {
+    // ==========================================
+    // 1. ТВОЯ СУЩЕСТВУЮЩАЯ ЛОГИКА САЙДБАРОВ
+    // ==========================================
     const LS_LEFT_KEY = 'ui_left_sidebar_open';
     const LS_RIGHT_KEY = 'ui_right_sidebar_open';
-    const LS_LEFT_WIDTH = 'ui_left_sidebar_width';   // <--- НОВОЕ
-    const LS_RIGHT_WIDTH = 'ui_right_sidebar_width'; // <--- НОВОЕ
+    const LS_LEFT_WIDTH = 'ui_left_sidebar_width';
+    const LS_RIGHT_WIDTH = 'ui_right_sidebar_width';
 
     const isMobile = window.innerWidth < 768;
 
@@ -20,7 +25,6 @@ export const useUIStore = defineStore('ui', () => {
     const isLeftSidebarOpen = ref(getStoredState(LS_LEFT_KEY, true));
     const isRightSidebarOpen = ref(getStoredState(LS_RIGHT_KEY, true));
 
-    // --- НОВОЕ: Состояние ширины (с дефолтными значениями 260 и 320) ---
     const leftSidebarWidth = ref(Number(localStorage.getItem(LS_LEFT_WIDTH)) || 260);
     const rightSidebarWidth = ref(Number(localStorage.getItem(LS_RIGHT_WIDTH)) || 320);
 
@@ -60,14 +64,69 @@ export const useUIStore = defineStore('ui', () => {
         }
     }
 
+    // ==========================================
+    // 2. НОВАЯ ЛОГИКА ДЛЯ ГЛОБАЛЬНЫХ МОДАЛОК
+    // ==========================================
+    const viewingFile = ref<Attachment | null>(null);
+    const fullScreenImage = ref<Attachment | null>(null);
+
+    const editingFile = ref<Attachment | null>(null);
+    const onFileSave = ref<((content: string, regenerate: boolean) => void) | null>(null);
+
+    const editingImageFile = ref<Attachment | null>(null);
+    const onImageSave = ref<((content: string) => void) | null>(null);
+
+    const isLinkModalOpen = ref(false);
+    const onLinkAttach = ref<((data: any) => void) | null>(null);
+
+    function viewMedia(file: Attachment) {
+        if (file.type === 'image') fullScreenImage.value = file;
+        else viewingFile.value = file;
+    }
+
+    function openFileEditor(file: Attachment, onSaveCb: (content: string, regenerate: boolean) => void) {
+        editingFile.value = file;
+        onFileSave.value = onSaveCb;
+    }
+
+    function openImageEditor(file: Attachment, onSaveCb: (content: string) => void) {
+        editingImageFile.value = file;
+        onImageSave.value = onSaveCb;
+    }
+
+    function openLinkModal(onAttachCb: (data: any) => void) {
+        isLinkModalOpen.value = true;
+        onLinkAttach.value = onAttachCb;
+    }
+
+    // ==========================================
+    // 3. ЭКСПОРТ ВСЕХ ПЕРЕМЕННЫХ И ФУНКЦИЙ
+    // ==========================================
     return {
+        // UI Layout
         isLeftSidebarOpen,
         isRightSidebarOpen,
         leftSidebarWidth,
         rightSidebarWidth,
-        isPrinting, // <--- ЭКСПОРТ
+        isPrinting,
         toggleLeft,
         toggleRight,
-        closeAll
+        closeAll,
+
+        // Modals State
+        viewingFile,
+        fullScreenImage,
+        editingFile,
+        onFileSave,
+        editingImageFile,
+        onImageSave,
+        isLinkModalOpen,
+        onLinkAttach,
+
+        // Modals Actions
+        viewMedia,
+        openFileEditor,
+        openImageEditor,
+        openLinkModal
     };
 });

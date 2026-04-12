@@ -1,18 +1,22 @@
-<!-- src/components/shared/FilePreview.vue -->
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch, inject } from 'vue';
 import type { Attachment } from '../../types/chat';
 
-// Подключаем наши UI-атомы
 import BaseButton from '../ui/BaseButton.vue';
 import BaseBadge from '../ui/BaseBadge.vue';
-
-// Импортируем иконки
 import {
   FileText, FileCode, FileSpreadsheet, FileCheck,
   Presentation, BookOpen, FileBox, Eye, Edit2,
   Maximize2, Trash2, Check, Link
 } from 'lucide-vue-next';
+
+// Интерфейс контекста (то, что мы получаем от родителей)
+export interface AttachmentContext {
+  remove: (id: string) => void;
+  expand?: (id: string) => void;
+  edit: (file: Attachment) => void;
+  view: (file: Attachment) => void;
+}
 
 const props = withDefaults(defineProps<{
   file: Attachment;
@@ -21,59 +25,48 @@ const props = withDefaults(defineProps<{
   mode: 'message'
 });
 
-const emit = defineEmits<{
-  (e: 'remove', id: string): void;
-  (e: 'edit', file: Attachment): void;
-  (e: 'view', file: Attachment): void;
-  (e: 'expand', id: string): void;
-}>();
+// БОЛЬШЕ НЕТ defineEmits!
+// Забираем функции из Provide текущего контекста (ChatInput или ChatMessage)
+const context = inject<AttachmentContext>('attachmentContext');
 
 const showConfirm = ref(false);
 let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
 
-// --- ОПРЕДЕЛЕНИЕ ТИПА ФАЙЛА ---
+// --- ОПРЕДЕЛЕНИЕ ТИПА ФАЙЛА (Без изменений) ---
 const fileLabel = computed(() => {
   if (props.file.type === 'link') return 'Cloud Link';
   if (props.file.type === 'image') return 'Image';
   if (props.file.type === 'pdf') return 'PDF Document';
-
   const name = props.file.name.toLowerCase();
   if (name.endsWith('.csv')) return 'CSV Table';
   if (/\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name)) return 'Spreadsheet';
-
   if (name.endsWith('.pptx')) return 'Presentation';
   if (name.endsWith('.epub')) return 'E-Book';
   if (name.endsWith('.docx')) return 'Word Document';
-
   return 'Text File';
 });
 
 const fileIconComponent = computed(() => {
   if (props.file.type === 'link') return Link;
-
   const name = props.file.name.toLowerCase();
-
   if (props.file.type === 'pdf' || name.endsWith('.pdf')) return FileBox;
   if (/\.(xlsx|xlsm|xlsb|xls|ods|csv)$/.test(name)) return FileSpreadsheet;
-
   if (name.endsWith('.docx')) return FileCheck;
   if (name.endsWith('.pptx')) return Presentation;
   if (name.endsWith('.epub')) return BookOpen;
   if (/\.(js|ts|vue|py|json|html|css|cpp|c|java)$/.test(name)) return FileCode;
-
   return FileText;
 });
 
 // --- ЛОГИКА УДАЛЕНИЯ ---
 const handleDeleteClick = () => {
   if (props.mode === 'draft') {
-    emit('remove', props.file.id);
+    context?.remove(props.file.id);
     return;
   }
-
   if (showConfirm.value) {
     if (deleteTimeout) clearTimeout(deleteTimeout);
-    emit('remove', props.file.id);
+    context?.remove(props.file.id);
     showConfirm.value = false;
   } else {
     showConfirm.value = true;
@@ -82,11 +75,10 @@ const handleDeleteClick = () => {
   }
 };
 
-// --- РАЗМЕР И ПРЕВЬЮ ---
+// --- РАЗМЕР И ПРЕВЬЮ (Без изменений) ---
 const formattedSize = computed(() => {
   if (props.file.type === 'link') return 'Remote';
   if (!props.file.content) return '0 B';
-
   const len = props.file.content.length;
   const bytes = (props.file.type === 'image' || props.file.type === 'pdf') ? len * 0.75 : len;
   if (bytes < 1024) return bytes.toFixed(0) + ' B';
@@ -105,9 +97,7 @@ const loadPreview = async () => {
     const blob = await res.blob();
     if (objectUrl.value) URL.revokeObjectURL(objectUrl.value);
     objectUrl.value = URL.createObjectURL(blob);
-  } catch (e) {
-    console.warn("Failed to decode image preview", e);
-  }
+  } catch (e) {}
 };
 
 onMounted(() => loadPreview());
@@ -122,19 +112,17 @@ const imageSrc = computed(() => {
   return '';
 });
 
-// --- Логика клика (открываем ссылки в новой вкладке) ---
 const handleView = () => {
   if (props.file.type === 'link' && props.file.url) {
     window.open(props.file.url, '_blank', 'noopener,noreferrer');
   } else {
-    emit('view', props.file);
+    context?.view(props.file);
   }
 };
 </script>
 
 <template>
   <div class="file-card" :class="[mode, { 'is-image': file.type === 'image' }]">
-
     <div class="icon-box clickable" @click="handleView">
       <img v-if="file.type === 'image'" :src="imageSrc" class="preview-img" alt="preview" />
       <component v-else :is="fileIconComponent" :size="20" :stroke-width="1.5" />
@@ -142,7 +130,6 @@ const handleView = () => {
 
     <div class="file-info">
       <span class="file-name" :title="file.name">{{ file.name }}</span>
-
       <div class="file-meta" :title="fileLabel + ' • ' + formattedSize">
         <span class="meta-type">{{ fileLabel }}</span>
         <span class="meta-dot">•</span>
@@ -151,28 +138,20 @@ const handleView = () => {
     </div>
 
     <div class="actions-group">
-
       <BaseButton variant="ghost" size="icon" @click="handleView" title="View">
         <Eye :size="16" />
       </BaseButton>
 
-      <!-- Исправлено: убрано && file.type !== 'link' -->
       <BaseButton
           v-if="file.type === 'text-file' || file.type === 'image'"
-          variant="ghost"
-          size="icon"
-          @click="emit('edit', file)"
-          title="Edit"
+          variant="ghost" size="icon" @click="context?.edit(file)" title="Edit"
       >
         <Edit2 :size="16" />
       </BaseButton>
 
       <BaseButton
           v-if="mode === 'draft' && file.type === 'text-file'"
-          variant="ghost"
-          size="icon"
-          @click="emit('expand', file.id)"
-          title="Expand to text"
+          variant="ghost" size="icon" @click="context?.expand?.(file.id)" title="Expand to text"
       >
         <Maximize2 :size="16" />
       </BaseButton>
@@ -180,8 +159,7 @@ const handleView = () => {
       <div class="delete-wrapper">
         <BaseButton
             :variant="showConfirm ? 'danger' : 'ghost'"
-            size="icon"
-            @click.stop="handleDeleteClick"
+            size="icon" @click.stop="handleDeleteClick"
             :title="showConfirm ? 'Click again to confirm' : 'Remove'"
         >
           <Check v-if="showConfirm" :size="16" />
@@ -189,20 +167,15 @@ const handleView = () => {
         </BaseButton>
 
         <Transition name="slide-in">
-          <BaseBadge
-              v-if="showConfirm && mode === 'message'"
-              variant="error"
-              size="sm"
-              class="confirm-badge"
-          >
+          <BaseBadge v-if="showConfirm && mode === 'message'" variant="error" size="sm" class="confirm-badge">
             Confirm?
           </BaseBadge>
         </Transition>
       </div>
-
     </div>
   </div>
 </template>
+
 
 <style scoped lang="scss">
 .slide-in-enter-active, .slide-in-leave-active { transition: all 0.2s; }
