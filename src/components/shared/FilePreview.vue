@@ -1,16 +1,16 @@
+<!-- src/components/shared/FilePreview.vue -->
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, inject } from 'vue';
 import type { Attachment } from '../../types/chat';
 
 import BaseButton from '../ui/BaseButton.vue';
-import BaseBadge from '../ui/BaseBadge.vue';
+import ConfirmButton from '../ui/ConfirmButton.vue';
 import {
   FileText, FileCode, FileSpreadsheet, FileCheck,
   Presentation, BookOpen, FileBox, Eye, Edit2,
-  Maximize2, Trash2, Check, Link
+  Maximize2, Trash2, Link
 } from 'lucide-vue-next';
 
-// Интерфейс контекста (то, что мы получаем от родителей)
 export interface AttachmentContext {
   remove: (id: string) => void;
   expand?: (id: string) => void;
@@ -25,14 +25,8 @@ const props = withDefaults(defineProps<{
   mode: 'message'
 });
 
-// БОЛЬШЕ НЕТ defineEmits!
-// Забираем функции из Provide текущего контекста (ChatInput или ChatMessage)
 const context = inject<AttachmentContext>('attachmentContext');
 
-const showConfirm = ref(false);
-let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
-
-// --- ОПРЕДЕЛЕНИЕ ТИПА ФАЙЛА (Без изменений) ---
 const fileLabel = computed(() => {
   if (props.file.type === 'link') return 'Cloud Link';
   if (props.file.type === 'image') return 'Image';
@@ -58,24 +52,6 @@ const fileIconComponent = computed(() => {
   return FileText;
 });
 
-// --- ЛОГИКА УДАЛЕНИЯ ---
-const handleDeleteClick = () => {
-  if (props.mode === 'draft') {
-    context?.remove(props.file.id);
-    return;
-  }
-  if (showConfirm.value) {
-    if (deleteTimeout) clearTimeout(deleteTimeout);
-    context?.remove(props.file.id);
-    showConfirm.value = false;
-  } else {
-    showConfirm.value = true;
-    if (deleteTimeout) clearTimeout(deleteTimeout);
-    deleteTimeout = setTimeout(() => showConfirm.value = false, 3000);
-  }
-};
-
-// --- РАЗМЕР И ПРЕВЬЮ (Без изменений) ---
 const formattedSize = computed(() => {
   if (props.file.type === 'link') return 'Remote';
   if (!props.file.content) return '0 B';
@@ -156,22 +132,20 @@ const handleView = () => {
         <Maximize2 :size="16" />
       </BaseButton>
 
-      <div class="delete-wrapper">
-        <BaseButton
-            :variant="showConfirm ? 'danger' : 'ghost'"
-            size="icon" @click.stop="handleDeleteClick"
-            :title="showConfirm ? 'Click again to confirm' : 'Remove'"
-        >
-          <Check v-if="showConfirm" :size="16" />
-          <Trash2 v-else :size="16" class="trash-icon" />
-        </BaseButton>
+      <!-- Для черновика мгновенное удаление, для отправленного сообщения - с подтверждением -->
+      <BaseButton
+          v-if="mode === 'draft'"
+          variant="ghost" size="icon" @click.stop="context?.remove(file.id)" title="Remove"
+      >
+        <Trash2 :size="16" class="trash-icon" />
+      </BaseButton>
 
-        <Transition name="slide-in">
-          <BaseBadge v-if="showConfirm && mode === 'message'" variant="error" size="sm" class="confirm-badge">
-            Confirm?
-          </BaseBadge>
-        </Transition>
-      </div>
+      <ConfirmButton
+          v-else
+          :id="file.id"
+          @confirm="context?.remove(file.id)"
+          title="Remove attachment"
+      />
     </div>
   </div>
 </template>

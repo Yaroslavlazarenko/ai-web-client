@@ -1,16 +1,13 @@
+<!-- src/components/layout/ChatInterface.vue -->
 <script setup lang="ts">
-import { useUIStore } from '../../stores/ui';
 import ChatHeader from './header/ChatHeader.vue';
 import ChatWindow from '../chat/ChatWindow.vue';
 import ChatInput from '../chat/input/ChatInput.vue';
 
-// Импортируем модалки сюда (ОДИН РАЗ НА ВСЕ ПРИЛОЖЕНИЕ)
 import MessageMediaViewer from '../modals/MessageMediaViewer.vue';
 import FileEditorModal from '../modals/FileEditorModal.vue';
 import ImageEditorModal from '../modals/ImageEditorModal.vue';
 import AttachLinkModal from '../modals/AttachLinkModal.vue';
-
-const ui = useUIStore();
 </script>
 
 <template>
@@ -27,39 +24,11 @@ const ui = useUIStore();
       </div>
     </footer>
 
-    <!-- ГЛОБАЛЬНЫЕ МОДАЛКИ (Без дублирования) -->
-    <MessageMediaViewer
-        :viewing-file="ui.viewingFile"
-        :full-screen-image="ui.fullScreenImage"
-        @close-file="ui.viewingFile = null"
-        @close-image="ui.fullScreenImage = null"
-    />
-
-    <FileEditorModal
-        v-if="ui.editingFile"
-        :model-value="ui.editingFile.content"
-        :title="ui.editingFile.name"
-        :is-open="!!ui.editingFile"
-        @update:model-value="(newVal) => ui.editingFile!.content = newVal"
-        @close="ui.editingFile = null"
-        @save="ui.onFileSave?.(ui.editingFile.content, false)"
-        @save-regenerate="ui.onFileSave?.(ui.editingFile.content, true)"
-    />
-
-    <ImageEditorModal
-        v-if="ui.editingImageFile"
-        :is-open="!!ui.editingImageFile"
-        :file="ui.editingImageFile"
-        @close="ui.editingImageFile = null"
-        @save="(file) => { ui.onImageSave?.(file.content); ui.editingImageFile = null; }"
-    />
-
-    <AttachLinkModal
-        :is-open="ui.isLinkModalOpen"
-        @close="ui.isLinkModalOpen = false"
-        @attach-link="(data) => { ui.onLinkAttach?.({ ...data, isText: false }); ui.isLinkModalOpen = false; }"
-        @attach-text="(data) => { ui.onLinkAttach?.({ ...data, isText: true }); ui.isLinkModalOpen = false; }"
-    />
+    <!-- ГЛОБАЛЬНЫЕ МОДАЛКИ (Без проброса props и emits) -->
+    <MessageMediaViewer />
+    <FileEditorModal />
+    <ImageEditorModal />
+    <AttachLinkModal />
   </section>
 </template>
 

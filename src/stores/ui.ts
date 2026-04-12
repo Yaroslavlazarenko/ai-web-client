@@ -1,132 +1,76 @@
-// src/stores/ui.ts
 import { defineStore } from 'pinia';
 import { ref, watch } from 'vue';
-import type { Attachment } from '../types/chat'; // <-- Добавили импорт
+import type { Attachment } from '../types/chat';
 
 export const useUIStore = defineStore('ui', () => {
-    // ==========================================
-    // 1. ТВОЯ СУЩЕСТВУЮЩАЯ ЛОГИКА САЙДБАРОВ
-    // ==========================================
-    const LS_LEFT_KEY = 'ui_left_sidebar_open';
-    const LS_RIGHT_KEY = 'ui_right_sidebar_open';
-    const LS_LEFT_WIDTH = 'ui_left_sidebar_width';
-    const LS_RIGHT_WIDTH = 'ui_right_sidebar_width';
+    // --- СОХРАНЕНИЕ СОСТОЯНИЯ ПАНЕЛЕЙ В LOCALSTORAGE ---
+    const savedLeftOpen = localStorage.getItem('gemini_ui_left_open');
+    // По умолчанию на мобилках скрываем, на десктопах - читаем из кэша или открываем
+    const isLeftSidebarOpen = ref(savedLeftOpen !== null ? savedLeftOpen === 'true' : window.innerWidth >= 768);
 
-    const isMobile = window.innerWidth < 768;
+    const savedRightOpen = localStorage.getItem('gemini_ui_right_open');
+    const isRightSidebarOpen = ref(savedRightOpen === 'true'); // По умолчанию правая панель закрыта
 
-    const getStoredState = (key: string, defaultValue: boolean) => {
-        const saved = localStorage.getItem(key);
-        if (saved === null) return isMobile ? false : defaultValue;
-        return saved === 'true';
-    };
+    // Также сохраняем кастомную ширину панелей, если юзер её менял ползунком
+    const leftSidebarWidth = ref(Number(localStorage.getItem('gemini_ui_left_width')) || 260);
+    const rightSidebarWidth = ref(Number(localStorage.getItem('gemini_ui_right_width')) || 320);
 
-    const isPrinting = ref(false);
+    // Автоматическое сохранение при любых изменениях
+    watch(isLeftSidebarOpen, (val) => localStorage.setItem('gemini_ui_left_open', String(val)));
+    watch(isRightSidebarOpen, (val) => localStorage.setItem('gemini_ui_right_open', String(val)));
+    watch(leftSidebarWidth, (val) => localStorage.setItem('gemini_ui_left_width', String(val)));
+    watch(rightSidebarWidth, (val) => localStorage.setItem('gemini_ui_right_width', String(val)));
 
-    const isLeftSidebarOpen = ref(getStoredState(LS_LEFT_KEY, true));
-    const isRightSidebarOpen = ref(getStoredState(LS_RIGHT_KEY, true));
-
-    const leftSidebarWidth = ref(Number(localStorage.getItem(LS_LEFT_WIDTH)) || 260);
-    const rightSidebarWidth = ref(Number(localStorage.getItem(LS_RIGHT_WIDTH)) || 320);
-
-    watch(isLeftSidebarOpen, (val) => localStorage.setItem(LS_LEFT_KEY, String(val)));
-    watch(isRightSidebarOpen, (val) => localStorage.setItem(LS_RIGHT_KEY, String(val)));
-
-    let leftTimeout: ReturnType<typeof setTimeout>;
-    watch(leftSidebarWidth, (val) => {
-        clearTimeout(leftTimeout);
-        leftTimeout = setTimeout(() => localStorage.setItem(LS_LEFT_WIDTH, String(val)), 300);
-    });
-
-    let rightTimeout: ReturnType<typeof setTimeout>;
-    watch(rightSidebarWidth, (val) => {
-        clearTimeout(rightTimeout);
-        rightTimeout = setTimeout(() => localStorage.setItem(LS_RIGHT_WIDTH, String(val)), 300);
-    });
-
-    function toggleLeft() {
-        isLeftSidebarOpen.value = !isLeftSidebarOpen.value;
-        if (isLeftSidebarOpen.value && window.innerWidth < 768) {
-            isRightSidebarOpen.value = false;
-        }
-    }
-
-    function toggleRight() {
-        isRightSidebarOpen.value = !isRightSidebarOpen.value;
-        if (isRightSidebarOpen.value && window.innerWidth < 768) {
-            isLeftSidebarOpen.value = false;
-        }
-    }
-
-    function closeAll() {
-        if (window.innerWidth < 768) {
-            isLeftSidebarOpen.value = false;
-            isRightSidebarOpen.value = false;
-        }
-    }
-
-    // ==========================================
-    // 2. НОВАЯ ЛОГИКА ДЛЯ ГЛОБАЛЬНЫХ МОДАЛОК
-    // ==========================================
+    // --- СТЕЙТЫ ДЛЯ МОДАЛОК ---
     const viewingFile = ref<Attachment | null>(null);
     const fullScreenImage = ref<Attachment | null>(null);
-
     const editingFile = ref<Attachment | null>(null);
-    const onFileSave = ref<((content: string, regenerate: boolean) => void) | null>(null);
-
     const editingImageFile = ref<Attachment | null>(null);
-    const onImageSave = ref<((content: string) => void) | null>(null);
-
     const isLinkModalOpen = ref(false);
+    const isPrinting = ref(false);
+
+    // --- КОЛЛБЭКИ ДЛЯ ВОЗВРАТА ДАННЫХ ИЗ МОДАЛОК ---
+    const onFileSave = ref<((content: string, regenerate: boolean) => void) | null>(null);
+    const onImageSave = ref<((content: string) => void) | null>(null);
     const onLinkAttach = ref<((data: any) => void) | null>(null);
 
-    function viewMedia(file: Attachment) {
+    // --- МЕТОДЫ ОТКРЫТИЯ ---
+    const viewMedia = (file: Attachment) => {
         if (file.type === 'image') fullScreenImage.value = file;
         else viewingFile.value = file;
-    }
+    };
 
-    function openFileEditor(file: Attachment, onSaveCb: (content: string, regenerate: boolean) => void) {
-        editingFile.value = file;
-        onFileSave.value = onSaveCb;
-    }
+    const openFileEditor = (file: Attachment, onSave: (content: string, regenerate: boolean) => void) => {
+        editingFile.value = { ...file }; // Копируем, чтобы не менять оригинал до сейва
+        onFileSave.value = onSave;
+    };
 
-    function openImageEditor(file: Attachment, onSaveCb: (content: string) => void) {
-        editingImageFile.value = file;
-        onImageSave.value = onSaveCb;
-    }
+    const openImageEditor = (file: Attachment, onSave: (content: string) => void) => {
+        editingImageFile.value = { ...file };
+        onImageSave.value = onSave;
+    };
 
-    function openLinkModal(onAttachCb: (data: any) => void) {
+    const openLinkModal = (onAttach: (data: any) => void) => {
         isLinkModalOpen.value = true;
-        onLinkAttach.value = onAttachCb;
-    }
+        onLinkAttach.value = onAttach;
+    };
 
-    // ==========================================
-    // 3. ЭКСПОРТ ВСЕХ ПЕРЕМЕННЫХ И ФУНКЦИЙ
-    // ==========================================
+    // --- УПРАВЛЕНИЕ ПАНЕЛЯМИ ---
+    const toggleLeft = () => { isLeftSidebarOpen.value = !isLeftSidebarOpen.value; };
+    const toggleRight = () => { isRightSidebarOpen.value = !isRightSidebarOpen.value; };
+    const closeAll = () => { isLeftSidebarOpen.value = false; isRightSidebarOpen.value = false; };
+
     return {
-        // UI Layout
-        isLeftSidebarOpen,
-        isRightSidebarOpen,
-        leftSidebarWidth,
-        rightSidebarWidth,
-        isPrinting,
-        toggleLeft,
-        toggleRight,
-        closeAll,
+        // State
+        isLeftSidebarOpen, isRightSidebarOpen,
+        leftSidebarWidth, rightSidebarWidth,
+        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isPrinting,
 
-        // Modals State
-        viewingFile,
-        fullScreenImage,
-        editingFile,
-        onFileSave,
-        editingImageFile,
-        onImageSave,
-        isLinkModalOpen,
-        onLinkAttach,
+        // Callbacks
+        onFileSave, onImageSave, onLinkAttach,
 
-        // Modals Actions
-        viewMedia,
-        openFileEditor,
-        openImageEditor,
-        openLinkModal
+        // Actions
+        viewMedia, openFileEditor, openImageEditor, openLinkModal,
+        toggleLeft, toggleRight, closeAll
     };
 });

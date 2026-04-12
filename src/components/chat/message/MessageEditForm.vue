@@ -1,8 +1,10 @@
+<!-- src/components/chat/message/MessageEditForm.vue -->
 <script setup lang="ts">
-import { ref, onMounted, nextTick, provide } from 'vue';
+import { ref, onMounted, nextTick } from 'vue';
 import { useChatStore } from '../../../stores/chat';
-import { useUIStore } from '../../../stores/ui';
 import type { Attachment } from '../../../types/chat';
+
+import { ALLOWED_FILE_TYPES } from '../../../utils/constants';
 
 import { useAttachmentManager } from '../../../composables/input/useAttachmentManager';
 import { useEscapeKey } from '../../../composables/useEscapeKey';
@@ -18,38 +20,16 @@ const props = defineProps<{
 const emit = defineEmits(['save', 'saveRegenerate', 'cancel']);
 
 const chat = useChatStore();
-const ui = useUIStore(); // Глобальные модалки
 const text = ref(props.initialText);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const isDraggingLocal = ref(false);
 
-const { attachments, addFiles, addTextAsFile, removeAttachment, updateAttachmentContent } = useAttachmentManager();
+// 1. Инициализируем менеджер вложений
+const { attachments, addFiles, addTextAsFile, registerContext } = useAttachmentManager();
 
-// --- ВНИМАНИЕ: СОЗДАЕМ КОНТЕКСТ ДЛЯ КАРТОЧЕК ФАЙЛОВ ---
-const expandAttachment = async (id: string) => {
-  const idx = attachments.value.findIndex(a => a.id === id);
-  if (idx !== -1) {
-    text.value += (text.value ? '\n\n' : '') + attachments.value[idx].content;
-    removeAttachment(id);
-    await nextTick();
-    adjustHeight();
-    textareaRef.value?.focus();
-  }
-};
-
-provide('attachmentContext', {
-  remove: removeAttachment,
-  expand: expandAttachment,
-  view: (file: Attachment) => ui.viewMedia(file),
-  edit: (file: Attachment) => {
-    if (file.type === 'image') {
-      ui.openImageEditor(file, (newContent) => updateAttachmentContent(file.id, newContent));
-    } else {
-      ui.openFileEditor(file, (newContent) => updateAttachmentContent(file.id, newContent));
-    }
-  }
-});
+// 2. Регистрируем контекст вложений (заменяет provide)
+registerContext(text, textareaRef);
 
 useEscapeKey(() => emit('cancel'));
 
@@ -108,9 +88,15 @@ const handleLocalPaste = (e: ClipboardEvent) => {
 
 <template>
   <div class="edit-container" :class="{ 'is-drag-over': isDraggingLocal }" @dragover.prevent="isDraggingLocal = true" @dragleave.prevent="isDraggingLocal = false" @drop="onDrop">
-    <input type="file" ref="fileInputRef" style="display: none" multiple accept="image/*,text/plain,.ts,.js,.vue,.py,.md,.pdf,application/pdf,.doc,.docx,.csv,.xlsx,.xlsm,.xlsb,.xls,.ods,.epub,.pptx" @change="handleFileUpload" />
+    <input
+        type="file"
+        ref="fileInputRef"
+        style="display: none"
+        multiple
+        :accept="ALLOWED_FILE_TYPES"
+        @change="handleFileUpload"
+    />
 
-    <!-- Сетка стала чистой -->
     <div class="edit-attachments" v-if="attachments.length > 0">
       <ChatAttachmentGrid :attachments="attachments" />
     </div>
@@ -127,6 +113,7 @@ const handleLocalPaste = (e: ClipboardEvent) => {
     />
   </div>
 </template>
+
 
 <style lang="scss" scoped>
 .edit-container {

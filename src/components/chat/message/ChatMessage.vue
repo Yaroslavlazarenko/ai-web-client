@@ -1,8 +1,10 @@
+<!-- src/components/chat/message/ChatMessage.vue -->
 <script setup lang="ts">
-import { ref, computed, provide } from 'vue';
+import { ref, provide } from 'vue';
 import { useChatStore } from '../../../stores/chat';
-import { useUIStore } from '../../../stores/ui';
 import type { Attachment, Message } from '../../../types/chat';
+
+import { useAttachmentActions } from '../../../composables/input/useAttachmentActions';
 
 import MessageAvatar from './MessageAvatar.vue';
 import MessageActions from './MessageActions.vue';
@@ -15,39 +17,41 @@ import MessageAttachments from './parts/MessageAttachments.vue';
 
 const props = defineProps<{ message: Message; dataMessageId: string }>();
 const chat = useChatStore();
-const ui = useUIStore();
 
 const isEditing = ref(false);
 const isTallEnough = ref(false);
 const currentEditText = ref('');
 const currentEditAttachments = ref<Attachment[]>([]);
 
-// --- ВНИМАНИЕ: СОЗДАЕМ КОНТЕКСТ ДЛЯ КАРТОЧЕК ФАЙЛОВ ---
+// ИСПОЛЬЗУЕМ НАШ НОВЫЙ COMPOSABLE ДЛЯ РЕДАКТИРОВАНИЯ И ПРОСМОТРА
+const { handleEdit, handleView } = useAttachmentActions();
+
 provide('attachmentContext', {
   remove: (id: string) => chat.deleteAttachment(props.message.id, id),
   expand: undefined,
-  view: (file: Attachment) => ui.viewMedia(file),
-  edit: (file: Attachment) => {
-    if (file.type === 'image') {
-      ui.openImageEditor(file, (newContent) => chat.updateAttachment(props.message.id, file.id, newContent));
-    } else {
-      ui.openFileEditor(file, (newContent, regenerate) => {
-        chat.updateAttachment(props.message.id, file.id, newContent);
-        if (regenerate) chat.retry(props.message.id);
-      });
-    }
-  }
+  view: handleView,
+  edit: (file: Attachment) => handleEdit(file, (newContent, regenerate) => {
+    chat.updateAttachment(props.message.id, file.id, newContent);
+    if (regenerate) chat.retry(props.message.id);
+  })
 });
-
-const handleResize = () => {
-  const el = document.querySelector(`[data-message-id="${props.message.id}"]`);
-  if (el) isTallEnough.value = (el as HTMLElement).offsetHeight > 200;
-};
 
 const handleStartEdit = () => {
   currentEditText.value = props.message.text || '';
   currentEditAttachments.value = props.message.attachments ? JSON.parse(JSON.stringify(props.message.attachments)) : [];
   isEditing.value = true;
+};
+
+provide('messageContext', {
+  messageId: props.message.id,
+  isEditing,
+  isTallEnough,
+  startEdit: handleStartEdit
+});
+
+const handleResize = () => {
+  const el = document.querySelector(`[data-message-id="${props.message.id}"]`);
+  if (el) isTallEnough.value = (el as HTMLElement).offsetHeight > 200;
 };
 
 const handleSaveMessage = (newText: string, newAttachments: Attachment[]) => {
@@ -71,18 +75,7 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
         <div class="mobile-top-row">
           <MessageHeader :role="message.role" :generation-time="message.generationTime" />
           <div class="sticky-actions-container">
-            <MessageActions
-                :message-id="message.id"
-                :text="message.text || ''"
-                :html="message.html || ''"
-                :is-editing="isEditing"
-                :is-generating="chat.isGenerating"
-                :is-vertical="isTallEnough"
-                :is-notes="chat.isNotesSession"
-                @edit="handleStartEdit"
-                @branch="chat.branchChat(message.id)"
-                @to-notes="chat.copyToNotes(message)"
-            />
+            <MessageActions />
           </div>
         </div>
 
@@ -105,7 +98,6 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
 
           <MessageSources v-if="message.sources" :sources="message.sources" />
 
-          <!-- Сетка стала чистой -->
           <MessageAttachments
               v-if="message.attachments"
               :message-id="message.id"
@@ -118,6 +110,8 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
     </div>
   </div>
 </template>
+
+
 
 <style lang="scss" scoped>
 @keyframes blink {

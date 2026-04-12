@@ -1,10 +1,11 @@
+<!-- src/components/shared/ModelSelector.vue -->
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import type { GeminiModel } from '../../types/chat';
+import { useClipboard } from '../../composables/useClipboard';
+
 import BaseSpinner from '../ui/BaseSpinner.vue';
 import BaseButton from '../ui/BaseButton.vue';
-
-// 1. ИМПОРТИРУЕМ ВСЕ НУЖНЫЕ ИКОНКИ (Добавили Copy)
 import { Sparkles, Zap, ChevronDown, Check, RefreshCw, Copy } from 'lucide-vue-next';
 
 const props = defineProps<{
@@ -20,7 +21,9 @@ const emit = defineEmits<{
 
 const isOpen = ref(false);
 const selectorRef = ref<HTMLElement | null>(null);
-const copiedModelId = ref<string | null>(null); // Стейт для скопированной модели
+
+// Подключаем наш новый composable (он управляет стейтом ID!)
+const { copiedId: copiedModelId, copy } = useClipboard();
 
 const selectedModelData = computed(() =>
     props.models.find(m => m.name === props.modelValue)
@@ -37,23 +40,11 @@ const selectModel = (name: string) => {
   isOpen.value = false;
 };
 
-// Функция копирования
-const copyModelId = async (name: string) => {
-  try {
-    // Очищаем название от префикса 'models/' для удобства
-    const cleanName = name.replace('models/', '');
-    await navigator.clipboard.writeText(cleanName);
-
-    // Показываем галочку
-    copiedModelId.value = name;
-    setTimeout(() => {
-      if (copiedModelId.value === name) {
-        copiedModelId.value = null;
-      }
-    }, 2000);
-  } catch (err) {
-    console.error('Failed to copy model ID:', err);
-  }
+// Функция копирования с использованием useClipboard
+const copyModelId = (name: string) => {
+  const cleanName = name.replace('models/', '');
+  // Передаем текст для копирования и оригинальный ID (для подсветки)
+  copy(cleanName, name);
 };
 
 const handleClickOutside = (event: MouseEvent) => {
@@ -111,7 +102,6 @@ onUnmounted(() => {
     <Transition name="slide-fade">
       <div v-if="isOpen" class="dropdown-menu">
 
-        <!-- Шапка меню с кнопкой обновления -->
         <div class="dropdown-header">
           <span class="models-count">{{ models.length }} models available</span>
           <BaseButton
@@ -126,7 +116,6 @@ onUnmounted(() => {
           </BaseButton>
         </div>
 
-        <!-- Список моделей -->
         <div class="menu-scroll-area">
           <button
               v-for="model in models"
@@ -141,16 +130,15 @@ onUnmounted(() => {
                 <Check v-if="model.name === modelValue" class="check-icon" :size="14" />
               </div>
 
-              <!-- НИЖНЯЯ СТРОКА: ID и Кнопка Копирования -->
               <div class="option-sub">
                 <div class="option-id">{{ model.name.replace('models/', '') }}</div>
 
-                <!-- Используем .stop чтобы клик не выбирал модель и не закрывал меню -->
                 <div
                     class="copy-id-btn"
                     title="Copy model ID"
                     @click.stop="copyModelId(model.name)"
                 >
+                  <!-- copiedModelId реактивно обновляется из composable -->
                   <Check v-if="copiedModelId === model.name" :size="12" style="color: #4caf50" />
                   <Copy v-else :size="12" />
                 </div>
@@ -163,6 +151,7 @@ onUnmounted(() => {
 
   </div>
 </template>
+
 
 <style lang="scss" scoped>
 @keyframes spin { to { transform: rotate(360deg); } }

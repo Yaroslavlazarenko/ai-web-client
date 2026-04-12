@@ -1,80 +1,67 @@
 <!-- src/components/modals/FileEditorModal.vue -->
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue';
+import { useUIStore } from '../../stores/ui';
+import { useClipboard } from '../../composables/useClipboard';
+
 import BaseModal from '../ui/BaseModal.vue';
 import BaseButton from '../ui/BaseButton.vue';
 
 import TextEditor from './file-editor/TextEditor.vue';
 import TableEditor from './file-editor/TableEditor.vue';
 
-const props = defineProps<{
-  modelValue: string;
-  title: string;
-  isOpen: boolean;
-}>();
+const ui = useUIStore();
+// Подключаем наш новый composable
+const { isCopied, copy } = useClipboard();
 
-const emit = defineEmits<{
-  (e: 'update:modelValue', value: string): void;
-  (e: 'close'): void;
-  (e: 'save'): void;
-  (e: 'save-regenerate'): void;
-}>();
+const localContent = ref('');
 
-// ВСЕГДА жестко синхронизируем локальный контент с пришедшими данными
-const localContent = ref(props.modelValue || '');
-
-watch(() => props.modelValue, (newVal) => {
-  localContent.value = newVal || '';
+watch(() => ui.editingFile, (newVal) => {
+  localContent.value = newVal?.content || '';
 }, { immediate: true });
 
-const isCopied = ref(false);
-
 const isTableMode = computed(() => {
-  const name = props.title.toLowerCase();
+  const name = ui.editingFile?.name?.toLowerCase() || '';
   return /\.(csv|xlsx|xlsm|xlsb|xls|ods)$/.test(name);
 });
 
 const isExcel = computed(() => {
-  return /\.(xlsx|xlsm|xlsb|xls|ods)$/.test(props.title.toLowerCase());
+  return /\.(xlsx|xlsm|xlsb|xls|ods)$/.test(ui.editingFile?.name?.toLowerCase() || '');
 });
 
 const handleSave = () => {
-  emit('update:modelValue', localContent.value);
-  emit('save');
-  emit('close');
+  if (ui.editingFile) {
+    ui.editingFile.content = localContent.value;
+    ui.onFileSave?.(localContent.value, false);
+    ui.editingFile = null;
+  }
 };
 
 const handleSaveRegenerate = () => {
-  emit('update:modelValue', localContent.value);
-  emit('save-regenerate');
-  emit('close');
-};
-
-const handleCopy = async () => {
-  try {
-    await navigator.clipboard.writeText(localContent.value);
-    isCopied.value = true;
-    setTimeout(() => { isCopied.value = false; }, 2000);
-  } catch (err) {
-    console.error('Failed to copy: ', err);
+  if (ui.editingFile) {
+    ui.editingFile.content = localContent.value;
+    ui.onFileSave?.(localContent.value, true);
+    ui.editingFile = null;
   }
 };
+
+// Вызываем copy() напрямую
+const handleCopy = () => copy(localContent.value);
 </script>
 
 <template>
   <BaseModal
       class="file-editor-overlay"
-      :is-open="isOpen"
+      :is-open="!!ui.editingFile"
       :max-width="isTableMode ? '95vw' : '1000px'"
-      @close="$emit('close')"
+      @close="ui.editingFile = null"
   >
-    <!-- ШАПКА -->
     <template #header>
       <div class="title-group">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="icon-accent">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
         </svg>
-        <h3>Editing: {{ title }}</h3>
+        <h3>Editing: {{ ui.editingFile?.name }}</h3>
       </div>
 
       <div class="header-actions">
@@ -88,11 +75,10 @@ const handleCopy = async () => {
         <div class="separator"></div>
 
         <BaseButton class="save-btn" @click="handleSave">Save</BaseButton>
-        <BaseButton class="close-btn" @click="$emit('close')" title="Esc">✕</BaseButton>
+        <BaseButton class="close-btn" @click="ui.editingFile = null" title="Esc">✕</BaseButton>
       </div>
     </template>
 
-    <!-- ТЕЛО (Динамическое) -->
     <template #default>
       <TableEditor
           v-if="isTableMode"
@@ -106,7 +92,6 @@ const handleCopy = async () => {
           @save-regenerate="handleSaveRegenerate"
       />
     </template>
-
   </BaseModal>
 </template>
 

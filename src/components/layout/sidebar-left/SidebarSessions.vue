@@ -6,7 +6,9 @@ import { useChatStore } from '../../../stores/chat';
 import { useUIStore } from '../../../stores/ui';
 import { useStorageStats } from '../../../composables/useStorageStats';
 import { getMessagesBySession } from '../../../utils/db';
+
 import BaseButton from '../../ui/BaseButton.vue';
+import ConfirmButton from '../../ui/ConfirmButton.vue';
 
 const chat = useChatStore();
 const ui = useUIStore();
@@ -14,31 +16,12 @@ const router = useRouter();
 const route = useRoute();
 const { formatBytes } = useStorageStats();
 
-const confirmingDeleteId = ref<string | null>(null);
-let deleteTimeout: ReturnType<typeof setTimeout> | null = null;
-
 const handleSessionClick = (sessionId: string) => {
   chat.switchSession(sessionId);
   if (route.name !== 'chat') router.push({ name: 'chat' });
   if (window.innerWidth < 768) ui.closeAll();
 };
 
-const handleDeleteClick = (e: Event, id: string) => {
-  e.stopPropagation();
-  handleMouseLeave(); // Скрываем тултип при клике
-
-  if (confirmingDeleteId.value === id) {
-    chat.deleteSession(id);
-    confirmingDeleteId.value = null;
-    if (deleteTimeout) clearTimeout(deleteTimeout);
-  } else {
-    confirmingDeleteId.value = id;
-    if (deleteTimeout) clearTimeout(deleteTimeout);
-    deleteTimeout = setTimeout(() => { confirmingDeleteId.value = null; }, 3000);
-  }
-};
-
-// === ЖЕЛЕЗОБЕТОННАЯ ЛОГИКА ТУЛТИПА ===
 const hoveredSession = ref<any>(null);
 const fullTitle = ref('');
 const tooltipPos = ref({ top: 0, left: 0 });
@@ -47,29 +30,24 @@ let hoverTimer: ReturnType<typeof setTimeout> | null = null;
 const handleMouseEnter = (e: MouseEvent, session: any) => {
   if (hoverTimer) clearTimeout(hoverTimer);
 
-  // 1. ЗАХВАТЫВАЕМ КООРДИНАТЫ СРАЗУ ЖЕ (иначе внутри setTimeout e.currentTarget станет null)
   const target = e.currentTarget as HTMLElement;
   const rect = target.getBoundingClientRect();
 
   let top = rect.top;
-  const left = rect.right + 12; // Смещение вправо от сайдбара
+  const left = rect.right + 12;
 
-  // Защита: если элемент в самом низу экрана, поднимаем тултип выше
   if (top + 150 > window.innerHeight) {
     top = Math.max(10, window.innerHeight - 150);
   }
 
-  // 2. ЗАПУСКАЕМ ТАЙМЕР ПОЯВЛЕНИЯ (400мс)
   hoverTimer = setTimeout(async () => {
     tooltipPos.value = { top, left };
-    fullTitle.value = session.title; // Сразу показываем то, что есть
+    fullTitle.value = session.title;
     hoveredSession.value = session;
 
-    // 3. ЕСЛИ ТЕКСТ ОБРЕЗАН (...) -> ИДЕМ В БАЗУ ЗА ОРИГИНАЛОМ
     if (session.title.includes('...')) {
       try {
         const msgs = await getMessagesBySession(session.id);
-        // Проверяем, не убрал ли юзер мышку, пока мы ходили в базу
         if (hoveredSession.value?.id === session.id && msgs && msgs.length > 0) {
           fullTitle.value = msgs[0].text || session.title;
         }
@@ -86,7 +64,6 @@ const handleMouseLeave = () => {
   fullTitle.value = '';
 };
 
-// Скрываем тултип при скролле списка
 const handleScroll = () => {
   if (hoveredSession.value || hoverTimer) {
     handleMouseLeave();
@@ -113,8 +90,6 @@ const handleScroll = () => {
           @mouseenter="handleMouseEnter($event, session)"
           @mouseleave="handleMouseLeave"
       >
-        <!-- Системный :title добавлен как запасной план, он скроется, когда появится наш красивый -->
-
         <div class="session-icon">
           <svg v-if="chat.isSessionGenerating(session.id)" class="spinner-mini" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
@@ -130,34 +105,22 @@ const handleScroll = () => {
         </div>
 
         <div class="action-zone">
-          <div
-              v-if="session.unreadCount"
-              class="unread-badge"
-              :class="{ 'is-hidden': confirmingDeleteId === session.id }"
-          >
+          <div v-if="session.unreadCount" class="unread-badge">
             {{ session.unreadCount > 99 ? '99+' : session.unreadCount }}
           </div>
 
-          <BaseButton
+          <ConfirmButton
               class="delete-session-btn"
-              :class="{ 'confirm-state': confirmingDeleteId === session.id }"
-              @click="handleDeleteClick($event, session.id)"
+              :id="session.id"
+              @click="handleMouseLeave"
+              @confirm="chat.deleteSession(session.id)"
               title="Delete chat"
-          >
-            <svg v-if="confirmingDeleteId !== session.id" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="3 6 5 6 21 6"></polyline>
-              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-            </svg>
-            <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <path d="M20 6L9 17l-5-5"></path>
-            </svg>
-          </BaseButton>
+          />
         </div>
 
       </div>
     </div>
 
-    <!-- КРАСИВЫЙ ТУЛТИП (Рендерится поверх всего приложения) -->
     <Teleport to="body">
       <Transition name="tooltip-fade">
         <div
@@ -173,6 +136,7 @@ const handleScroll = () => {
 
   </nav>
 </template>
+
 
 <style scoped lang="scss">
 @keyframes spin { to { transform: rotate(360deg); } }

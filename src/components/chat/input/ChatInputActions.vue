@@ -1,30 +1,21 @@
-<!-- src/components/chat/input/ChatInputActions.vue -->
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, inject } from 'vue';
+import { useChatStore } from '../../../stores/chat';
 import { useConfigStore } from '../../../stores/config';
 import ModelSelector from '../../shared/ModelSelector.vue';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Mic, Square } from 'lucide-vue-next'; // Убрали Youtube
+import { Mic, Square } from 'lucide-vue-next';
 
-const props = defineProps<{
-  isGenerating: boolean;
-  attachmentCount: number;
-  canSend: boolean;
-  isRecording: boolean;
-  isTranscribing: boolean;
-  isNotes?: boolean;
-}>();
-
-const emit = defineEmits<{
-  (e: 'send'): void;
-  (e: 'stop'): void;
-  (e: 'attach'): void;
-  (e: 'link'): void; // Оставили только link
-  (e: 'toggle-mic'): void;
-}>();
-
+const chat = useChatStore();
 const config = useConfigStore();
+
+// Деструктурируем напрямую! Так как мы передали обычный объект с Refs, они остаются реактивными.
+const {
+  attachments, canSend, isRecording, isTranscribing,
+  triggerFileInput, handleOpenLinkModal, handleToggleMic, handleSend, stopGeneration
+} = inject<any>('chatInputContext');
+
 const isMac = ref(false);
 onMounted(() => {
   isMac.value = /Mac|iPod|iPhone|iPad/.test(navigator.platform) || /Mac OS X/.test(navigator.userAgent);
@@ -35,28 +26,27 @@ onMounted(() => {
   <div class="controls-row">
     <!-- ЛЕВАЯ ЧАСТЬ -->
     <div class="actions-left">
-      <BaseButton class="action-icon-btn" @click="emit('attach')" title="Attach file or image">
+      <BaseButton class="action-icon-btn" @click="triggerFileInput" title="Attach file or image">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
         </svg>
       </BaseButton>
 
-      <!-- КНОПКА ССЫЛКИ -->
-      <BaseButton class="action-icon-btn" @click="emit('link')" title="Attach Cloud Link or YouTube">
+      <BaseButton class="action-icon-btn" @click="handleOpenLinkModal" title="Attach Cloud Link or YouTube">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
           <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
         </svg>
       </BaseButton>
 
-      <p v-if="attachmentCount > 0" class="info-text mobile-hide">
-        {{ attachmentCount }} file{{ attachmentCount > 1 ? 's' : '' }} attached
+      <p v-if="attachments.length > 0" class="info-text mobile-hide">
+        {{ attachments.length }} file{{ attachments.length > 1 ? 's' : '' }} attached
       </p>
     </div>
 
     <!-- ПРАВАЯ ЧАСТЬ -->
     <div class="actions-right">
-      <div class="model-select-wrapper" v-if="!isNotes">
+      <div class="model-select-wrapper" v-if="!chat.isNotesSession">
         <ModelSelector
             v-model="config.selectedModelId"
             :models="config.sortedModels"
@@ -68,7 +58,7 @@ onMounted(() => {
       <BaseButton
           class="action-icon-btn mic-btn"
           :class="{ 'is-recording': isRecording, 'is-transcribing': isTranscribing }"
-          @click="emit('toggle-mic')"
+          @click="handleToggleMic"
           :disabled="isTranscribing"
           :title="isRecording ? 'Stop recording' : 'Voice input (Whisper)'"
       >
@@ -79,11 +69,11 @@ onMounted(() => {
 
       <BaseButton
           class="send-btn"
-          :class="{ 'generating': isGenerating }"
-          :disabled="!canSend && !isGenerating && !isRecording"
-          @click="isGenerating ? emit('stop') : emit('send')"
+          :class="{ 'generating': chat.isGenerating }"
+          :disabled="!canSend && !chat.isGenerating && !isRecording"
+          @click="chat.isGenerating ? stopGeneration() : handleSend()"
       >
-        <div v-if="isGenerating" class="btn-content">
+        <div v-if="chat.isGenerating" class="btn-content">
           <span class="run-text">Stop</span>
           <div class="loader-wrapper">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
@@ -103,6 +93,8 @@ onMounted(() => {
     </div>
   </div>
 </template>
+
+
 
 <style lang="scss" scoped>
 /* Добавляем небольшой фикс шрифта для значка ⌘, чтобы он смотрелся ровно */

@@ -1,41 +1,26 @@
 <!-- src/components/modals/MessageMediaViewer.vue -->
 <script setup lang="ts">
-import { ref, watch, onUnmounted, computed } from 'vue';
-import type { Attachment } from '../../types/chat';
+import { watch, onUnmounted, computed } from 'vue';
+import { useUIStore } from '../../stores/ui';
+import { useClipboard } from '../../composables/useClipboard';
+
 import BaseModal from '../ui/BaseModal.vue';
 import BaseButton from '../ui/BaseButton.vue';
 
 import TableViewer from './media-viewer/TableViewer.vue';
 import ImageLightbox from './media-viewer/ImageLightbox.vue';
 
-const props = defineProps<{
-  viewingFile: Attachment | null;
-  fullScreenImage: Attachment | null;
-}>();
+const ui = useUIStore();
+// Подключаем наш новый composable
+const { isCopied: fileCopied, copy: copyFileContent } = useClipboard();
 
-const emit = defineEmits(['closeFile', 'closeImage']);
-
-const fileCopied = ref(false);
-
-const copyFileContent = async (content: string) => {
-  try {
-    await navigator.clipboard.writeText(content);
-    fileCopied.value = true;
-    setTimeout(() => { fileCopied.value = false; }, 2000);
-  } catch (err) {
-    console.error('Failed to copy file content:', err);
-  }
-};
-
-// --- ФИКСЫ ВЫСОТЫ (PDF и ТАБЛИЦЫ) ---
 const isTableFile = computed(() => {
-  if (!props.viewingFile) return false;
-  const name = props.viewingFile.name.toLowerCase();
+  if (!ui.viewingFile) return false;
+  const name = ui.viewingFile.name.toLowerCase();
   return /\.(csv|xlsx|xlsm|xlsb|xls|ods)$/.test(name);
 });
 
-// Добавляем глобальный класс для модалки, чтобы она растянулась
-watch(() => props.viewingFile, (newVal) => {
+watch(() => ui.viewingFile, (newVal) => {
   if (newVal) {
     document.body.classList.add('media-viewer-active');
     if (newVal.type === 'pdf' || isTableFile.value) {
@@ -56,28 +41,27 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <!-- Модалка для файлов (Текст, PDF, Таблицы) -->
   <BaseModal
       class="media-viewer-overlay"
-      :class="{ 'media-viewer-flush': viewingFile?.type === 'pdf' || isTableFile }"
-      :is-open="!!viewingFile"
+      :class="{ 'media-viewer-flush': ui.viewingFile?.type === 'pdf' || isTableFile }"
+      :is-open="!!ui.viewingFile"
       :max-width="isTableFile ? '95vw' : '1000px'"
-      @close="emit('closeFile')"
+      @close="ui.viewingFile = null"
   >
     <template #header>
       <div class="title-group">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="icon-accent">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
         </svg>
-        <h3 :title="viewingFile?.name">{{ viewingFile?.name }}</h3>
+        <h3 :title="ui.viewingFile?.name">{{ ui.viewingFile?.name }}</h3>
       </div>
 
       <div class="header-actions">
         <BaseButton
-            v-if="viewingFile?.type !== 'pdf'"
+            v-if="ui.viewingFile?.type !== 'pdf'"
             class="copy-file-btn"
             :class="{ 'copied': fileCopied }"
-            @click="copyFileContent(viewingFile!.content)"
+            @click="copyFileContent(ui.viewingFile!.content)"
         >
           <template v-if="!fileCopied">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -91,7 +75,7 @@ onUnmounted(() => {
 
         <div class="separator"></div>
 
-        <BaseButton class="close-btn" @click="emit('closeFile')" title="Close">
+        <BaseButton class="close-btn" @click="ui.viewingFile = null" title="Close">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -101,17 +85,15 @@ onUnmounted(() => {
     </template>
 
     <template #default>
-      <iframe v-if="viewingFile?.type === 'pdf'" :src="`data:application/pdf;base64,${viewingFile?.content}`" class="pdf-frame"></iframe>
-
-      <TableViewer v-else-if="isTableFile" :content="viewingFile!.content" />
-
-      <pre v-else class="raw-text"><code>{{ viewingFile?.content }}</code></pre>
+      <iframe v-if="ui.viewingFile?.type === 'pdf'" :src="`data:application/pdf;base64,${ui.viewingFile?.content}`" class="pdf-frame"></iframe>
+      <TableViewer v-else-if="isTableFile" :content="ui.viewingFile!.content" />
+      <pre v-else class="raw-text"><code>{{ ui.viewingFile?.content }}</code></pre>
     </template>
   </BaseModal>
 
-  <!-- Лайтбокс для картинок -->
-  <ImageLightbox :image="fullScreenImage" @close="emit('closeImage')" />
+  <ImageLightbox :image="ui.fullScreenImage" @close="ui.fullScreenImage = null" />
 </template>
+
 
 <!-- 1. ГЛОБАЛЬНЫЕ СТИЛИ (ПРОБИВАЮТ TELEPORT) -->
 <style lang="scss">

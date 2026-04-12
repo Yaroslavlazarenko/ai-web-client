@@ -9,17 +9,11 @@ import BaseBadge from '../../ui/BaseBadge.vue';
 import BaseModal from '../../ui/BaseModal.vue';
 import BaseInput from '../../ui/BaseInput.vue';
 import BaseCheckbox from '../../ui/BaseCheckbox.vue';
+import ConfirmButton from '../../ui/ConfirmButton.vue';
 
 import {
-  Clock,
-  RefreshCw,
-  CheckCircle2,
-  AlertTriangle,
-  Trash2,
-  Edit2,
-  ChevronUp,
-  ChevronDown,
-  Activity
+  Clock, RefreshCw, CheckCircle2, AlertTriangle,
+  Edit2, ChevronUp, ChevronDown, Activity
 } from 'lucide-vue-next';
 
 const props = defineProps<{
@@ -37,33 +31,15 @@ const emit = defineEmits<{
 
 const router = useRouter();
 
-// --- ЛОГИКА ПЕРЕХОДА НА МЕТРИКИ ---
 const viewAccountMetrics = (accountId: number) => {
   router.push({ name: 'metrics', query: { account: accountId.toString() } });
 };
 
-// --- ЛОГИКА УДАЛЕНИЯ ---
-const confirmingAccountId = ref<number | null>(null);
-let accountDeleteTimeout: ReturnType<typeof setTimeout> | null = null;
-
-const handleDelete = (id: number) => {
-  if (confirmingAccountId.value === id) {
-    emit('delete', id);
-    confirmingAccountId.value = null;
-    if (accountDeleteTimeout) clearTimeout(accountDeleteTimeout);
-  } else {
-    confirmingAccountId.value = id;
-    if (accountDeleteTimeout) clearTimeout(accountDeleteTimeout);
-    accountDeleteTimeout = setTimeout(() => confirmingAccountId.value = null, 3000);
-  }
-};
-
-// --- ЛОГИКА РЕДАКТИРОВАНИЯ (UPDATE COOKIES) ---
 const isEditModalOpen = ref(false);
 const editingAccount = ref<AccountItem | null>(null);
 const editPapisid = ref('');
 const editPsid = ref('');
-const editSoftUpdate = ref(true); // По умолчанию "Мягкое обновление"
+const editSoftUpdate = ref(true);
 
 const openEditModal = (account: AccountItem) => {
   editingAccount.value = account;
@@ -90,7 +66,6 @@ const submitEdit = () => {
   });
 };
 
-// --- ЛОГИКА СОРТИРОВКИ ---
 const sortDirection = ref<'asc' | 'desc'>('asc');
 
 const toggleSort = () => {
@@ -120,7 +95,6 @@ const sortedAccounts = computed(() => {
         <tr>
           <th class="col-index">#</th>
 
-          <!-- Сортируемый заголовок -->
           <th class="col-name sortable" @click="toggleSort" title="Sort by Email">
             <div class="th-content">
               Account Email
@@ -185,8 +159,6 @@ const sortedAccounts = computed(() => {
 
           <td class="col-actions" data-label="">
             <div class="actions-group">
-
-              <!-- НОВАЯ КНОПКА ТЕЛЕМЕТРИИ -->
               <BaseButton
                   variant="ghost"
                   size="sm"
@@ -205,16 +177,12 @@ const sortedAccounts = computed(() => {
                 <Edit2 :size="16" />
               </BaseButton>
 
-              <BaseButton
-                  :variant="confirmingAccountId === account.id ? 'danger' : 'ghost'"
+              <ConfirmButton
+                  :id="account.id"
                   size="sm"
-                  @click.prevent="handleDelete(account.id)"
-                  :style="confirmingAccountId === account.id ? 'font-weight: bold;' : ''"
+                  @confirm="emit('delete', account.id)"
                   title="Delete Account"
-              >
-                <Trash2 v-if="confirmingAccountId !== account.id" :size="16" />
-                <span v-else>Sure?</span>
-              </BaseButton>
+              />
             </div>
           </td>
 
@@ -245,7 +213,6 @@ const sortedAccounts = computed(() => {
           <div class="checkbox-group">
             <BaseCheckbox v-model="editSoftUpdate" label="Soft Update (Background Rebuild)" />
 
-            <!-- Динамическая подсказка в зависимости от выбранного режима -->
             <p class="update-hint">
               <template v-if="editSoftUpdate">
                 <strong>Zero Downtime:</strong> Account remains active and usable in the proxy pool while rebuilding. The URL will swap seamlessly once ready.
@@ -273,6 +240,7 @@ const sortedAccounts = computed(() => {
 
   </div>
 </template>
+
 
 <style scoped lang="scss">
 @keyframes spin { to { transform: rotate(360deg); } }

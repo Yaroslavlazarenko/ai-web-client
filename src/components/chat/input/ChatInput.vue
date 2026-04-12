@@ -1,8 +1,11 @@
+<!-- src/components/chat/input/ChatInput.vue -->
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted, onUnmounted, provide } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { useUIStore } from '../../../stores/ui';
 import { FileUp } from 'lucide-vue-next';
+
+import { ALLOWED_FILE_TYPES } from '../../../utils/constants';
 
 import { useFileHandlers } from '../../../composables/useFileHandlers';
 import { useAttachmentManager } from '../../../composables/input/useAttachmentManager';
@@ -11,43 +14,23 @@ import { useAudioRecorder } from '../../../composables/input/useAudioRecorder';
 
 import ChatAttachmentGrid from './ChatAttachmentGrid.vue';
 import ChatInputActions from './ChatInputActions.vue';
-import {Attachment} from "../../../types/chat";
 
 const chat = useChatStore();
-const ui = useUIStore(); // <-- Добавили глобальный Стор Модалок
+const ui = useUIStore();
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const measurerRef = ref<HTMLTextAreaElement | null>(null);
 
-const { attachments, addFiles, addTextAsFile, addLinkAsAttachment, removeAttachment, updateAttachmentContent, clearAttachments } = useAttachmentManager();
+// 1. Инициализируем менеджер вложений
+const { attachments, addFiles, addTextAsFile, addLinkAsAttachment, clearAttachments, registerContext } = useAttachmentManager();
 
-// --- ВНИМАНИЕ: СОЗДАЕМ КОНТЕКСТ ДЛЯ КАРТОЧЕК ФАЙЛОВ ---
-const expandAttachment = async (id: string) => {
-  const idx = attachments.value.findIndex(a => a.id === id);
-  if (idx !== -1) {
-    text.value += (text.value ? '\n\n' : '') + attachments.value[idx].content;
-    removeAttachment(id);
-    await nextTick();
-    adjustHeight();
-    textareaRef.value?.focus();
-  }
-};
+// 2. Инициализируем систему черновиков
+const { text, clearDraft } = useDraftSystem(attachments, () => nextTick(adjustHeight));
 
-provide('attachmentContext', {
-  remove: removeAttachment,
-  expand: expandAttachment,
-  view: (file: Attachment) => ui.viewMedia(file),
-  edit: (file: Attachment) => {
-    if (file.type === 'image') {
-      ui.openImageEditor(file, (newContent) => updateAttachmentContent(file.id, newContent));
-    } else {
-      ui.openFileEditor(file, (newContent) => updateAttachmentContent(file.id, newContent));
-    }
-  }
-});
+// 3. Регистрируем контекст вложений (заменяет provide)
+registerContext(text, textareaRef);
 
-// Открытие модалки ссылок
 const handleOpenLinkModal = () => {
   ui.openLinkModal((data) => {
     if (data.isText) addTextAsFile(data.text, data.filename);
@@ -56,7 +39,6 @@ const handleOpenLinkModal = () => {
   });
 };
 
-// --- ОСТАЛЬНАЯ ЛОГИКА ИНПУТА (Анимации, Драг-н-Дроп, Голос - Без изменений) ---
 let scrollLockId: number | null = null;
 let scrollUnlockTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -87,8 +69,6 @@ const adjustHeight = () => {
     if (el) { el.scrollTop = 0; el.style.overflowY = contentHeight > 200 ? 'auto' : 'hidden'; }
   }, 360);
 };
-
-const { text, clearDraft } = useDraftSystem(attachments, () => nextTick(adjustHeight));
 
 const { isDragging, handlePaste } = useFileHandlers({
   onFilesReceived: addFiles,
@@ -168,6 +148,18 @@ const handleGlobalPaste = (e: ClipboardEvent) => {
 
 onMounted(() => { window.addEventListener('keydown', handleGlobalKeydown); window.addEventListener('paste', handleGlobalPaste); });
 onUnmounted(() => { window.removeEventListener('keydown', handleGlobalKeydown); window.removeEventListener('paste', handleGlobalPaste); });
+
+provide('chatInputContext', {
+  attachments,
+  canSend,
+  isRecording,
+  isTranscribing,
+  triggerFileInput,
+  handleOpenLinkModal,
+  handleToggleMic,
+  handleSend,
+  stopGeneration: () => chat.stopGeneration()
+});
 </script>
 
 <template>
@@ -183,29 +175,23 @@ onUnmounted(() => { window.removeEventListener('keydown', handleGlobalKeydown); 
       </Transition>
     </Teleport>
 
-    <!-- Сетка стала чистой -->
     <ChatAttachmentGrid :attachments="attachments" />
 
     <div class="chat-input-wrapper">
       <div class="input-box">
-        <input type="file" ref="fileInputRef" style="display: none" multiple accept="image/*,text/plain,.ts,.js,.vue,.py,.md,.pdf,application/pdf,.doc,.docx,.csv,.xlsx,.xlsm,.xlsb,.xls,.ods,.epub,.pptx" @change="handleFileUpload" />
+        <input
+            type="file"
+            ref="fileInputRef"
+            style="display: none"
+            multiple
+            :accept="ALLOWED_FILE_TYPES"
+            @change="handleFileUpload"
+        />
         <textarea class="measurer" ref="measurerRef" rows="1" tabindex="-1" aria-hidden="true"></textarea>
         <textarea class="real-input" ref="textareaRef" v-model="text" placeholder="Message Gemini..." rows="1" @input="adjustHeight"></textarea>
       </div>
 
-      <ChatInputActions
-          :is-generating="chat.isGenerating"
-          :attachment-count="attachments.length"
-          :can-send="canSend"
-          :is-recording="isRecording"
-          :is-transcribing="isTranscribing"
-          :is-notes="chat.isNotesSession"
-          @send="handleSend"
-          @stop="chat.stopGeneration"
-          @attach="triggerFileInput"
-          @link="handleOpenLinkModal"
-          @toggle-mic="handleToggleMic"
-      />
+      <ChatInputActions />
     </div>
   </div>
 </template>
