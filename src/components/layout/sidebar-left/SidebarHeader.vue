@@ -30,7 +30,7 @@ const handleNewChat = () => {
         <NotebookPen :size="18" stroke-width="2.5" />
       </BaseButton>
 
-      <BaseButton class="new-chat-btn" @click="handleNewChat" title="New Chat (Alt + Q)">
+      <BaseButton class="new-chat-btn" @click="handleNewChat" title="New Chat (Ctrl + Alt + N)">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
           <path d="M12 5v14M5 12h14"/>
         </svg>

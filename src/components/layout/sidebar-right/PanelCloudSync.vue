@@ -1,3 +1,4 @@
+=== ./components/layout/sidebar-right/PanelCloudSync.vue ===
 <!-- src/components/layout/sidebar-right/PanelCloudSync.vue -->
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
@@ -10,7 +11,8 @@ import BaseBadge from '../../ui/BaseBadge.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
 import BaseDropdown from '../../ui/BaseDropdown.vue';
 
-import { Cloud, CheckCircle2, MonitorDown, RefreshCw, Eye, EyeOff } from 'lucide-vue-next';
+// Добавили Unplug для кнопки отключения
+import { Cloud, CheckCircle2, MonitorDown, RefreshCw, Eye, EyeOff, Unplug } from 'lucide-vue-next';
 
 const auth = useAuthStore();
 const config = useConfigStore();
@@ -98,6 +100,7 @@ const displayedEmail = computed(() => {
               class="disconnect-btn"
               @click="auth.logoutGoogle()"
           >
+            <Unplug :size="14" />
             Disconnect
           </BaseButton>
         </div>
@@ -246,6 +249,8 @@ const displayedEmail = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap; /* Разрешаем перенос элементов */
+  gap: 8px; /* Добавляем отступ при переносе */
 }
 
 .mb-2 {
@@ -256,12 +261,25 @@ const displayedEmail = computed(() => {
   background: rgba(15, 157, 88, 0.15) !important;
   color: #0f9d58 !important;
   border-color: rgba(15, 157, 88, 0.3) !important;
+  white-space: nowrap; /* Запрещаем перенос текста внутри бейджа */
 }
 
+/* Обновленная кнопка отключения с рамкой и фоном */
 .disconnect-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 107, 107, 0.08) !important;
   color: #ff6b6b !important;
+  border: 1px solid rgba(255, 107, 107, 0.2) !important;
+  white-space: nowrap;
+  padding: 4px 10px !important;
+  border-radius: 6px;
+  transition: all 0.2s;
+
   &:hover {
-    background: rgba(255, 107, 107, 0.1) !important;
+    background: rgba(255, 107, 107, 0.15) !important;
+    border-color: rgba(255, 107, 107, 0.4) !important;
   }
 }
 
