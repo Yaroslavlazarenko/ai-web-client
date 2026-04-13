@@ -1,6 +1,6 @@
 <!-- src/components/settings/cookie-manager/CookieList.vue -->
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { type AccountItem, type UpdateAccountPayload, BuildStatus } from '../../../composables/useCookieManager';
 
@@ -13,7 +13,7 @@ import ConfirmButton from '../../ui/ConfirmButton.vue';
 
 import {
   Clock, RefreshCw, CheckCircle2, AlertTriangle,
-  Edit2, ChevronUp, ChevronDown, Activity
+  Edit2, ChevronUp, ChevronDown, Activity, Eye, EyeOff
 } from 'lucide-vue-next';
 
 const props = defineProps<{
@@ -30,6 +30,21 @@ const emit = defineEmits<{
 }>();
 
 const router = useRouter();
+
+// --- СКРЫТИЕ ПОЧТЫ (ГЛОБАЛЬНОЕ СОСТОЯНИЕ) ---
+const isEmailVisible = ref(localStorage.getItem('gemini_email_visible') === 'true');
+watch(isEmailVisible, (val) => localStorage.setItem('gemini_email_visible', String(val)));
+
+const getDisplayedEmail = (email: string) => {
+  if (!email) return 'Unknown';
+  if (isEmailVisible.value) return email;
+
+  const parts = email.split('@');
+  if (parts.length === 2) {
+    return `${parts[0][0]}••••••@${parts[1]}`;
+  }
+  return '••••••••••••';
+};
 
 const viewAccountMetrics = (accountId: number) => {
   router.push({ name: 'metrics', query: { account: accountId.toString() } });
@@ -83,7 +98,13 @@ const sortedAccounts = computed(() => {
 <template>
   <div class="card list-card">
     <div class="card-header list-header">
-      <h3>Managed Accounts ({{ accounts.length }})</h3>
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <h3>Managed Accounts ({{ accounts.length }})</h3>
+        <button class="visibility-btn" @click="isEmailVisible = !isEmailVisible" title="Toggle email visibility">
+          <Eye v-if="!isEmailVisible" :size="16" />
+          <EyeOff v-else :size="16" />
+        </button>
+      </div>
       <BaseButton variant="secondary" size="sm" :disabled="isLoading" @click="emit('refresh')">
         <RefreshCw :size="16" :class="{ 'spinning': isLoading }" /> Refresh
       </BaseButton>
@@ -119,7 +140,10 @@ const sortedAccounts = computed(() => {
 
           <td class="col-name" data-label="Account Email">
             <div class="name-wrapper">
-              <span class="account-name">{{ account.email }}</span>
+              <!-- Применяем маскировку почты -->
+              <span class="account-name" :title="isEmailVisible ? account.email : 'Hidden'">
+                {{ getDisplayedEmail(account.email) }}
+              </span>
             </div>
           </td>
 
@@ -203,7 +227,7 @@ const sortedAccounts = computed(() => {
 
       <template #default>
         <div style="margin-bottom: 20px; color: #aaa; font-size: 0.9rem;">
-          Updating credentials for <strong>{{ editingAccount?.email }}</strong>
+          Updating credentials for <strong>{{ getDisplayedEmail(editingAccount?.email || '') }}</strong>
         </div>
 
         <div class="edit-form-grid">
@@ -241,7 +265,6 @@ const sortedAccounts = computed(() => {
   </div>
 </template>
 
-
 <style scoped lang="scss">
 @keyframes spin { to { transform: rotate(360deg); } }
 .spinning { animation: spin 1.5s linear infinite; }
@@ -257,6 +280,24 @@ const sortedAccounts = computed(() => {
   z-index: 20; margin: -24px -24px 24px -24px; padding: 24px 24px 16px 24px; border-radius: 16px 16px 0 0;
   h3 { margin: 0; font-size: 1.1rem; font-weight: 600; color: #fff; }
   @media (max-width: 768px) { margin: -16px -16px 16px -16px; padding: 16px; }
+}
+
+/* Кнопка скрытия/отображения почты */
+.visibility-btn {
+  background: none;
+  border: none;
+  padding: 4px;
+  cursor: pointer;
+  color: #888;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: all 0.2s;
+  &:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.1);
+  }
 }
 
 .table-container { width: 100%; overflow-x: auto; }

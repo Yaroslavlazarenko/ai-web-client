@@ -4,13 +4,14 @@ import { ref, onMounted, computed, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useInfluxMetrics } from '../composables/useInfluxMetrics';
+import { useCookieManager } from '../composables/useCookieManager';
 
 import BaseButton from '../components/ui/BaseButton.vue';
 import BaseBadge from '../components/ui/BaseBadge.vue';
 import BaseDropdown from '../components/ui/BaseDropdown.vue';
 import BaseModal from '../components/ui/BaseModal.vue';
 import BaseSpinner from '../components/ui/BaseSpinner.vue';
-import { ArrowLeft, Activity, AlertTriangle, RefreshCw, LockKeyhole, Clock, X, ArrowDown, ArrowUp } from 'lucide-vue-next';
+import { ArrowLeft, Activity, AlertTriangle, RefreshCw, LockKeyhole, Clock, X, ArrowDown, ArrowUp, Eye, EyeOff } from 'lucide-vue-next';
 
 const router = useRouter();
 const route = useRoute();
@@ -20,6 +21,9 @@ const {
   metrics, isLoading, errorMsg, fetchMetrics,
   errorLogs, isLogsLoading, fetchErrorDetails
 } = useInfluxMetrics();
+
+// Загружаем список аккаунтов для сопоставления ID -> Email
+const { accounts, fetchAccounts } = useCookieManager();
 
 const selectedTimeRange = ref("interval '24 hours'");
 const timeRanges = [
@@ -44,7 +48,24 @@ const clearFilter = () => {
   router.replace({ name: 'metrics' });
 };
 
-// --- ЛОГИКА СОРТИРОВКИ (НОВОЕ) ---
+// --- СКРЫТИЕ ПОЧТЫ И СОПОСТАВЛЕНИЕ (НОВОЕ) ---
+const isEmailVisible = ref(localStorage.getItem('gemini_email_visible') === 'true');
+watch(isEmailVisible, (val) => localStorage.setItem('gemini_email_visible', String(val)));
+
+const getAccountLabel = (id: string | number) => {
+  const acc = accounts.value.find(a => String(a.id) === String(id));
+  if (!acc) return `Account #${id}`;
+
+  if (isEmailVisible.value) return acc.email;
+
+  const parts = acc.email.split('@');
+  if (parts.length === 2) {
+    return `${parts[0][0]}••••••@${parts[1]}`;
+  }
+  return '••••••••••••';
+};
+
+// --- ЛОГИКА СОРТИРОВКИ ---
 type SortKey = 'requests' | 'time';
 type SortOrder = 'asc' | 'desc';
 
@@ -99,6 +120,9 @@ const formatDate = (influxTimeString: string) => {
 };
 
 onMounted(() => {
+  if (auth.apiKey) {
+    fetchAccounts(); // Загружаем список почт из БД
+  }
   handleRefresh();
 });
 </script>
@@ -107,15 +131,20 @@ onMounted(() => {
   <div class="page-layout">
     <header class="page-header">
       <div class="header-container">
-        <BaseButton variant="ghost" class="back-link" @click="router.push('/cookies')">
-          <ArrowLeft :size="16" />
-          <span>Back to Accounts</span>
-        </BaseButton>
 
-        <div class="title-section">
-          <h1>Proxy Metrics</h1>
-          <p class="subtitle">System Telemetry Dashboard</p>
+        <!-- ОБЕРТКА HEADER-LEFT ДЛЯ ПРАВИЛЬНОГО ВЫРАВНИВАНИЯ -->
+        <div class="header-left">
+          <BaseButton variant="ghost" class="back-link" @click="router.push('/cookies')">
+            <ArrowLeft :size="16" />
+            <span>Back to Accounts</span>
+          </BaseButton>
+
+          <div class="title-section">
+            <h1>Proxy Metrics</h1>
+            <p class="subtitle">System Telemetry Dashboard</p>
+          </div>
         </div>
+
       </div>
     </header>
 
@@ -135,7 +164,7 @@ onMounted(() => {
             <Transition name="fade">
               <div v-if="activeAccountFilter" class="active-filter-badge">
                 <span class="filter-label">Filtering by Account:</span>
-                <span class="filter-value">#{{ activeAccountFilter }}</span>
+                <span class="filter-value">{{ getAccountLabel(activeAccountFilter) }}</span>
                 <button class="filter-clear-btn" @click="clearFilter" title="Clear filter">
                   <X :size="14" />
                 </button>
@@ -150,7 +179,13 @@ onMounted(() => {
 
           <div class="card list-card">
             <div class="card-header">
-              <h3>Account Usage Metrics</h3>
+              <div style="display: flex; align-items: center; gap: 12px;">
+                <h3 style="margin: 0;">Account Usage Metrics</h3>
+                <button class="visibility-btn" @click="isEmailVisible = !isEmailVisible" title="Toggle email visibility">
+                  <Eye v-if="!isEmailVisible" :size="16" />
+                  <EyeOff v-else :size="16" />
+                </button>
+              </div>
               <BaseButton variant="secondary" size="sm" :disabled="isLoading" @click="handleRefresh">
                 <RefreshCw :size="16" :class="{ 'spinning': isLoading }" /> Refresh
               </BaseButton>
@@ -160,9 +195,8 @@ onMounted(() => {
               <table class="data-table">
                 <thead>
                 <tr>
-                  <th>Account ID</th>
+                  <th>Account</th>
 
-                  <!-- КЛИКАБЕЛЬНЫЙ ЗАГОЛОВОК СОРТИРОВКИ (ВРЕМЯ) -->
                   <th class="sortable-th" @click="toggleSort('time')" title="Sort by Time">
                     <div class="th-content">
                       Last Request
@@ -172,7 +206,6 @@ onMounted(() => {
                     </div>
                   </th>
 
-                  <!-- КЛИКАБЕЛЬНЫЙ ЗАГОЛОВОК СОРТИРОВКИ (ЗАПРОСЫ) -->
                   <th class="sortable-th" @click="toggleSort('requests')" title="Sort by Total Requests">
                     <div class="th-content">
                       Total Requests
@@ -189,11 +222,10 @@ onMounted(() => {
                 </thead>
                 <tbody>
 
-                <!-- ИСПОЛЬЗУЕМ sortedMetrics ВМЕСТО metrics -->
                 <tr v-for="metric in sortedMetrics" :key="metric.accountId">
-                  <td class="font-bold">#{{ metric.accountId }}</td>
+                  <!-- ПОЧТА С МАСКИРОВКОЙ -->
+                  <td class="font-bold">{{ getAccountLabel(metric.accountId) }}</td>
 
-                  <!-- НОВАЯ ЯЧЕЙКА ВРЕМЕНИ -->
                   <td>
                     <div class="time-cell" v-if="metric.lastRequestTime">
                       <Clock :size="14" class="text-dim" />
@@ -237,7 +269,7 @@ onMounted(() => {
 
               <div v-if="metrics.length === 0 && !isLoading" class="empty-list">
                 <Activity :size="40" style="color: #444; margin-bottom: 10px;" />
-                <p v-if="activeAccountFilter">No telemetry data found for Account #{{ activeAccountFilter }} in this time range.</p>
+                <p v-if="activeAccountFilter">No telemetry data found for {{ getAccountLabel(activeAccountFilter) }} in this time range.</p>
                 <p v-else>No telemetry data found for this time range.</p>
               </div>
             </div>
@@ -245,7 +277,6 @@ onMounted(() => {
         </template>
 
         <div v-else class="empty-state">
-          <!-- Оставили как было -->
           <LockKeyhole class="empty-icon" :size="48" />
           <h2>Authentication Required</h2>
           <p>Please configure your API Key in the main chat settings to view metrics.</p>
@@ -258,7 +289,7 @@ onMounted(() => {
     <!-- МОДАЛЬНОЕ ОКНО ОШИБОК -->
     <BaseModal :is-open="isLogModalOpen" max-width="600px" @close="isLogModalOpen = false">
       <template #header>
-        <h3 style="margin: 0; color: #fff;">Error History (Account #{{ activeLogAccountId }})</h3>
+        <h3 style="margin: 0; color: #fff;">Error History ({{ getAccountLabel(activeLogAccountId) }})</h3>
       </template>
 
       <template #default>
@@ -305,11 +336,32 @@ onMounted(() => {
 .spinning { animation: spin 1.5s linear infinite; }
 
 .page-layout { display: flex; flex-direction: column; height: 100%; width: 100%; background-color: #121212; color: #fff; overflow: hidden; }
+
+/* ИСПРАВЛЕННЫЕ СТИЛИ ЗАГОЛОВКА */
 .page-header { background-color: #171717; border-bottom: 1px solid #2a2a2a; padding: 16px 0; flex-shrink: 0; }
-.header-container { max-width: 1100px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px; }
+
+.header-container {
+  max-width: 1100px; margin: 0 auto; padding: 0 32px;
+  display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 24px;
+  @media (max-width: 768px) { flex-direction: column; align-items: flex-start; gap: 16px; padding: 0 20px; }
+}
+
+.header-left {
+  display: flex; align-items: center; gap: 24px;
+  @media (max-width: 768px) { flex-direction: column; align-items: flex-start; gap: 16px; }
+}
+
 .back-link { color: #888; padding: 8px 16px 8px 12px; border-radius: 8px; white-space: nowrap; &:hover { color: #fff; background: rgba(255, 255, 255, 0.1); } }
-.title-section h1 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #fff; }
-.title-section .subtitle { margin: 0; color: #666; font-size: 0.85rem; border-left: 1px solid #333; padding-left: 16px; display: inline-block; margin-left: 16px; }
+
+.title-section {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  @media (max-width: 768px) { flex-direction: column; align-items: flex-start; gap: 6px; }
+  h1 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #fff; white-space: nowrap; }
+  .subtitle {
+    margin: 0; color: #666; font-size: 0.85rem; border-left: 1px solid #333; padding-left: 16px;
+    @media (max-width: 768px) { border-left: none; padding-left: 0; }
+  }
+}
 
 .page-content { flex: 1; overflow-y: auto; padding: 32px 0; }
 .content-container { max-width: 1100px; margin: 0 auto; padding: 0 32px; display: flex; flex-direction: column; gap: 24px; }
@@ -329,6 +381,13 @@ onMounted(() => {
 
 .card-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #2a2a2a; padding-bottom: 16px; margin-bottom: 16px; h3 { margin: 0; color: #fff; } }
 
+/* КНОПКА СКРЫТИЯ ПОЧТЫ */
+.visibility-btn {
+  background: none; border: none; padding: 4px; cursor: pointer; color: #888;
+  display: flex; align-items: center; justify-content: center; border-radius: 4px; transition: all 0.2s;
+  &:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
+}
+
 .table-container { overflow-x: auto; }
 .data-table {
   width: 100%; border-collapse: collapse;
@@ -337,40 +396,16 @@ onMounted(() => {
   tr:hover td { background: rgba(255,255,255,0.02); }
 }
 
-/* --- СТИЛИ ДЛЯ СОРТИРОВКИ --- */
+/* СТИЛИ ДЛЯ СОРТИРОВКИ */
 .sortable-th {
-  cursor: pointer;
-  user-select: none;
-  transition: background 0.2s, color 0.2s;
-  border-radius: 6px 6px 0 0;
-
-  &:hover {
-    background: rgba(255, 255, 255, 0.05);
-    color: #ccc;
-    .sort-icon.inactive { opacity: 0.5; }
-  }
-
-  .th-content {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .sort-icon {
-    color: var(--accent-color);
-    &.inactive { color: #555; opacity: 0; transition: opacity 0.2s; }
-  }
+  cursor: pointer; user-select: none; transition: background 0.2s, color 0.2s; border-radius: 6px 6px 0 0;
+  &:hover { background: rgba(255, 255, 255, 0.05); color: #ccc; .sort-icon.inactive { opacity: 0.5; } }
+  .th-content { display: flex; align-items: center; gap: 6px; }
+  .sort-icon { color: var(--accent-color); &.inactive { color: #555; opacity: 0; transition: opacity 0.2s; } }
 }
 
 /* СТИЛЬ ВРЕМЕНИ В ЯЧЕЙКЕ */
-.time-cell {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: 'Fira Code', monospace;
-  font-size: 0.85rem;
-  color: #ccc;
-}
+.time-cell { display: flex; align-items: center; gap: 8px; font-family: 'Fira Code', monospace; font-size: 0.85rem; color: #ccc; }
 
 .font-bold { font-weight: bold; color: #ececec; }
 .font-mono { font-family: 'Fira Code', monospace; font-size: 0.9rem; }

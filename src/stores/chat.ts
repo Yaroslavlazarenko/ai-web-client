@@ -1,10 +1,11 @@
+// src/stores/chat.ts
 import { defineStore } from 'pinia';
 import {computed, ref, watch} from 'vue';
 import { useConfigStore } from './config';
 import { useSessionStore } from './sessions';
 import { useStatsStore } from './stats';
-import { useAuthStore } from './auth'; // <--- НОВОЕ
-import { generateResponseStream } from '../api/gemini'; // <--- НОВОЕ
+import { useAuthStore } from './auth';
+import { generateResponseStream } from '../api/gemini';
 import type { Message } from '../types/chat';
 import * as db from '../utils/db';
 
@@ -81,13 +82,15 @@ export const useChatStore = defineStore('chat', () => {
     watch([() => sessionStore.currentSessionId, () => sessionStore.isLoaded], ([newId, isLoaded]) => {
         if (!isLoaded) return;
         if (newId && sessionStore.currentSession) {
-            config.selectedModelId = sessionStore.currentSession.model || '';
-            config.systemPrompt = sessionStore.currentSession.systemInstruction || '';
-            config.useGoogleSearch = sessionStore.currentSession.useGoogleSearch ?? false;
+            // Игнорируем обновление настроек, если это системная сессия "Заметки"
+            if (!sessionStore.currentSession.isNotes) {
+                config.selectedModelId = sessionStore.currentSession.model || '';
+                config.systemPrompt = sessionStore.currentSession.systemInstruction || '';
+                config.useGoogleSearch = sessionStore.currentSession.useGoogleSearch ?? false;
 
-            config.thinkingLevel = sessionStore.currentSession.thinkingLevel || 'high';
-            config.thinkingBudget = sessionStore.currentSession.thinkingBudget ?? -1;
-
+                config.thinkingLevel = sessionStore.currentSession.thinkingLevel || 'high';
+                config.thinkingBudget = sessionStore.currentSession.thinkingBudget ?? -1;
+            }
             tokenCounter.totalSessionTokens.value = sessionStore.currentSession.tokenCount || 0;
         } else {
             tokenCounter.totalSessionTokens.value = 0;
@@ -95,7 +98,7 @@ export const useChatStore = defineStore('chat', () => {
     }, { immediate: true });
 
     watch(() => config.thinkingLevel, (newVal) => {
-        if (sessionStore.currentSession && sessionStore.currentSession.thinkingLevel !== newVal) {
+        if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && sessionStore.currentSession.thinkingLevel !== newVal) {
             sessionStore.currentSession.thinkingLevel = newVal;
             sessionStore.triggerSave(sessionStore.currentSession.id);
             sessionStore.triggerCloudSync(sessionStore.currentSession.id);
@@ -103,7 +106,7 @@ export const useChatStore = defineStore('chat', () => {
     });
 
     watch(() => config.thinkingBudget, (newVal) => {
-        if (sessionStore.currentSession && sessionStore.currentSession.thinkingBudget !== newVal) {
+        if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && sessionStore.currentSession.thinkingBudget !== newVal) {
             sessionStore.currentSession.thinkingBudget = newVal;
             sessionStore.triggerSave(sessionStore.currentSession.id);
             sessionStore.triggerCloudSync(sessionStore.currentSession.id);
@@ -112,7 +115,7 @@ export const useChatStore = defineStore('chat', () => {
 
     // Автосохранение модели
     watch(() => config.selectedModelId, (newModel) => {
-        if (sessionStore.currentSession && newModel && sessionStore.currentSession.model !== newModel) {
+        if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && newModel && sessionStore.currentSession.model !== newModel) {
             sessionStore.currentSession.model = newModel;
             sessionStore.triggerSave(sessionStore.currentSession.id);
             sessionStore.triggerCloudSync(sessionStore.currentSession.id);
@@ -120,7 +123,7 @@ export const useChatStore = defineStore('chat', () => {
     });
 
     watch(() => config.useGoogleSearch, (newVal) => {
-        if (sessionStore.currentSession && sessionStore.currentSession.useGoogleSearch !== newVal) {
+        if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && sessionStore.currentSession.useGoogleSearch !== newVal) {
             sessionStore.currentSession.useGoogleSearch = newVal;
             sessionStore.triggerSave(sessionStore.currentSession.id);
             sessionStore.triggerCloudSync(sessionStore.currentSession.id);
@@ -129,7 +132,7 @@ export const useChatStore = defineStore('chat', () => {
 
     // Автосохранение системного промпта
     watch(() => config.systemPrompt, (newPrompt) => {
-        if (sessionStore.currentSession && sessionStore.currentSession.systemInstruction !== newPrompt) {
+        if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && sessionStore.currentSession.systemInstruction !== newPrompt) {
             sessionStore.currentSession.systemInstruction = newPrompt;
             sessionStore.triggerSave(sessionStore.currentSession.id);
             sessionStore.triggerCloudSync(sessionStore.currentSession.id);
@@ -246,15 +249,24 @@ export const useChatStore = defineStore('chat', () => {
         currentSessionId: computed(() => sessionStore.currentSessionId),
         currentSession: computed(() => sessionStore.currentSession),
         messages: computed(() => sessionStore.currentMessages),
-        createNewChat: () => sessionStore.createSession(
-            config.selectedModelId,
-            config.systemPrompt,
-            config.useGoogleSearch,
-            config.thinkingLevel,
-            config.thinkingBudget,
-            config.cloudSyncMode === 'auto',
-            false // <--- Явно указываем isNotes = false
-        ),
+        createNewChat: () => {
+            // Безопасный fallback модели, если мы создаем чат из Заметок
+            let modelId = config.selectedModelId;
+            if (!modelId || modelId === 'notes') {
+                const flashModel = config.models.find(m => m.name.includes('flash'))?.name;
+                modelId = flashModel || config.models[0]?.name || 'models/gemini-2.5-flash';
+            }
+
+            return sessionStore.createSession(
+                modelId,
+                config.systemPrompt,
+                config.useGoogleSearch,
+                config.thinkingLevel,
+                config.thinkingBudget,
+                config.cloudSyncMode === 'auto',
+                false
+            );
+        },
         switchSession: sessionStore.switchSession,
         deleteSession: sessionStore.deleteSession,
         nextSession: sessionStore.nextSession,

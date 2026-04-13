@@ -1,4 +1,6 @@
+<!-- src/components/layout/sidebar-right/PanelCloudSync.vue -->
 <script setup lang="ts">
+import { ref, computed, watch } from 'vue';
 import { useAuthStore } from '../../../stores/auth';
 import { useConfigStore } from '../../../stores/config';
 import { useSessionStore } from '../../../stores/sessions';
@@ -8,7 +10,7 @@ import BaseBadge from '../../ui/BaseBadge.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
 import BaseDropdown from '../../ui/BaseDropdown.vue';
 
-import { Cloud, CheckCircle2, MonitorDown, RefreshCw } from 'lucide-vue-next';
+import { Cloud, CheckCircle2, MonitorDown, RefreshCw, Eye, EyeOff } from 'lucide-vue-next';
 
 const auth = useAuthStore();
 const config = useConfigStore();
@@ -18,6 +20,26 @@ const syncModeOptions =[
   { value: 'auto', label: 'Auto Save', description: 'Automatically syncs to Drive' },
   { value: 'manual', label: 'Manual', description: 'Save manually via toggle' }
 ];
+
+// Скрытие/Отображение Email (По умолчанию скрыто для трансляций)
+const isEmailVisible = ref(localStorage.getItem('gemini_email_visible') === 'true');
+
+watch(isEmailVisible, (val) => {
+  localStorage.setItem('gemini_email_visible', String(val));
+});
+
+const displayedEmail = computed(() => {
+  const email = auth.googleEmail;
+  if (!email) return 'Loading...';
+  if (isEmailVisible.value) return email;
+
+  const parts = email.split('@');
+  if (parts.length === 2) {
+    // Оставляем только первую букву, остальное скрываем
+    return `${parts[0][0]}••••••@${parts[1]}`;
+  }
+  return '••••••••••••';
+});
 </script>
 
 <template>
@@ -81,8 +103,15 @@ const syncModeOptions =[
         </div>
 
         <div class="account-info">
-          <div class="email-text" :title="auth.googleEmail">
-            {{ auth.googleEmail || 'Loading...' }}
+
+          <div class="email-wrapper">
+            <div class="email-text" :title="isEmailVisible ? auth.googleEmail : 'Hidden'">
+              {{ displayedEmail }}
+            </div>
+            <button class="visibility-btn" @click="isEmailVisible = !isEmailVisible" title="Toggle email visibility">
+              <Eye v-if="!isEmailVisible" :size="14" />
+              <EyeOff v-else :size="14" />
+            </button>
           </div>
 
           <!-- Единственная крутилка: крутится при скачивании чатов или при фоновом обновлении токена -->
@@ -246,14 +275,40 @@ const syncModeOptions =[
   border: 1px solid #2a2a2a;
   margin-bottom: 16px;
 
-  .email-text {
-    font-size: 0.85rem;
-    color: #ccc;
-    font-weight: 500;
-    white-space: nowrap;
+  .email-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     overflow: hidden;
-    text-overflow: ellipsis;
     flex: 1;
+
+    .email-text {
+      font-size: 0.85rem;
+      color: #ccc;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .visibility-btn {
+      background: none;
+      border: none;
+      padding: 4px;
+      cursor: pointer;
+      color: #888;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      transition: all 0.2s;
+      flex-shrink: 0;
+
+      &:hover {
+        color: #fff;
+        background: rgba(255, 255, 255, 0.1);
+      }
+    }
   }
 
   .sync-now-btn {
@@ -281,7 +336,7 @@ const syncModeOptions =[
 
     .spinning {
       animation: spin 1s linear infinite;
-      transform-origin: center; /* Чтобы иконка крутилась ровно по центру */
+      transform-origin: center;
     }
   }
 }
