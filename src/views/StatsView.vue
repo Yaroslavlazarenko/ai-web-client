@@ -4,7 +4,7 @@ import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useStatsStore } from '../stores/stats';
 import BaseButton from '../components/ui/BaseButton.vue';
-import { ArrowLeft, TrendingUp, Download, Upload, Calendar } from 'lucide-vue-next';
+import { ArrowLeft, TrendingUp, Download, Upload, Calendar, Activity } from 'lucide-vue-next';
 
 // --- Импорты для графика (Line Chart) ---
 import { Line } from 'vue-chartjs';
@@ -29,31 +29,59 @@ const statsStore = useStatsStore();
 const formatCost = (val: number) => '$' + val.toFixed(4);
 
 // --- СОСТОЯНИЕ ФИЛЬТРА ---
-const timeFilter = ref<'7d' | '30d' | 'all'>('all');
+const timeFilter = ref<'7d' | '30d' | 'all'>('7d'); // По умолчанию ставим 7d, чтобы график смотрелся логичнее
 
 const hasAnyData = computed(() => Object.keys(statsStore.dailyStats).length > 0);
 
-// --- ЛОГИКА ФИЛЬТРАЦИИ ДАТ ---
-const filteredDates = computed(() => {
-  // Получаем все даты из стора, сортируем по убыванию (от новых к старым)
-  const dates = Object.keys(statsStore.dailyStats).sort((a, b) => b.localeCompare(a));
+// Вспомогательная функция для получения YYYY-MM-DD в локальной таймзоне
+const getLocalISODate = (date: Date) => {
+  const offset = date.getTimezoneOffset() * 60000;
+  return (new Date(date.getTime() - offset)).toISOString().split('T')[0];
+};
 
+// --- НЕПРЕРЫВНАЯ ЛИНИЯ ДЛЯ ГРАФИКА (ЗАПОЛНЯЕМ НУЛЯМИ) ---
+const chartTimeline = computed(() => {
+  const today = new Date();
+  let startDate = new Date();
+
+  if (timeFilter.value === '7d') {
+    startDate.setDate(today.getDate() - 6); // 7 дней включая сегодня
+  } else if (timeFilter.value === '30d') {
+    startDate.setDate(today.getDate() - 29); // 30 дней включая сегодня
+  } else {
+    // Для 'all' ищем самую старую дату в базе
+    const existingDates = Object.keys(statsStore.dailyStats).sort();
+    if (existingDates.length > 0) {
+      startDate = new Date(existingDates[0]);
+    }
+  }
+
+  const datesStr = [];
+  let currentDate = new Date(startDate);
+
+  // Генерируем массив дат от start до today
+  while (currentDate <= today) {
+    datesStr.push(getLocalISODate(currentDate));
+    currentDate.setDate(currentDate.getDate() + 1);
+  }
+
+  return datesStr;
+});
+
+// --- ЛОГИКА ФИЛЬТРАЦИИ ДЛЯ СУММ И ТАБЛИЦЫ (ТОЛЬКО СУЩЕСТВУЮЩИЕ ДАННЫЕ) ---
+const filteredDates = computed(() => {
+  const dates = Object.keys(statsStore.dailyStats).sort((a, b) => b.localeCompare(a));
   if (timeFilter.value === 'all') return dates;
 
-  // Определяем дату отсечения (7 или 30 дней назад)
   const daysToKeep = timeFilter.value === '7d' ? 7 : 30;
   const cutoffDate = new Date();
   cutoffDate.setDate(cutoffDate.getDate() - daysToKeep);
+  const cutoffString = getLocalISODate(cutoffDate);
 
-  // Приводим к формату YYYY-MM-DD для корректного сравнения строк
-  const cutoffString = cutoffDate.toISOString().split('T')[0];
-
-  // Возвращаем только те даты, которые больше или равны дате отсечения
   return dates.filter(date => date >= cutoffString);
 });
 
 // --- ДИНАМИЧЕСКИЕ ДАННЫЕ ДЛЯ КАРТОЧЕК ---
-// Суммируем деньги только за отфильтрованный период
 const displayTotals = computed(() => {
   if (timeFilter.value === 'all') return statsStore.totalSaved;
 
@@ -62,8 +90,9 @@ const displayTotals = computed(() => {
     acc.total += day.total;
     acc.input += day.input;
     acc.output += day.output;
+    acc.requests += (day.requests || 0);
     return acc;
-  }, { total: 0, input: 0, output: 0 });
+  }, { total: 0, input: 0, output: 0, requests: 0 });
 });
 
 // --- ДАННЫЕ ДЛЯ ТАБЛИЦЫ ---
@@ -71,21 +100,20 @@ const sortedDays = computed(() => {
   return filteredDates.value.map(date => ({
     date,
     data: statsStore.dailyStats[date]
-  }));
+  })).reverse(); // Сортируем от новых к старым
 });
 
-// --- ДАННЫЕ ДЛЯ ГРАФИКА ---
+// --- ДАННЫЕ ДЛЯ ГРАФИКА (ДВЕ ЛИНИИ С ЗАПОЛНЕНИЕМ НУЛЯМИ) ---
 const chartData = computed(() => {
-  // Для графика нужен порядок по возрастанию (слева направо),
-  // поэтому переворачиваем отфильтрованный массив.
-  const datesAsc = [...filteredDates.value].reverse();
+  const timeline = chartTimeline.value; // Используем непрерывную шкалу времени (слева направо)
 
   return {
-    labels: datesAsc,
+    labels: timeline,
     datasets: [
       {
-        label: 'Daily Total',
-        data: datesAsc.map(date => statsStore.dailyStats[date].total),
+        label: 'Daily Cost ($)',
+        // Берем данные, если их нет — подставляем 0
+        data: timeline.map(date => statsStore.dailyStats[date]?.total || 0),
         borderColor: '#2ecc71',
         backgroundColor: 'rgba(46, 204, 113, 0.1)',
         borderWidth: 2,
@@ -96,7 +124,25 @@ const chartData = computed(() => {
         pointRadius: 4,
         pointHoverRadius: 6,
         fill: true,
-        tension: 0.3
+        tension: 0.3,
+        yAxisID: 'y'
+      },
+      {
+        label: 'Successful Requests',
+        // Берем данные, если их нет — подставляем 0
+        data: timeline.map(date => statsStore.dailyStats[date]?.requests || 0),
+        borderColor: '#3498db',
+        backgroundColor: 'rgba(52, 152, 219, 0.1)',
+        borderWidth: 2,
+        pointBackgroundColor: '#1e1e1e',
+        pointBorderColor: '#3498db',
+        pointHoverBackgroundColor: '#3498db',
+        pointHoverBorderColor: '#fff',
+        pointRadius: 4,
+        pointHoverRadius: 6,
+        fill: true,
+        tension: 0.3,
+        yAxisID: 'y1'
       }
     ]
   };
@@ -111,13 +157,29 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
     intersect: false,
   },
   scales: {
-    x: { grid: { color: '#2a2a2a' }, ticks: { color: '#888' } },
+    x: { grid: { color: '#2a2a2a' }, ticks: { color: '#888', maxTicksLimit: 14 } }, // maxTicksLimit чтобы даты не слипались
     y: {
+      type: 'linear',
+      display: true,
+      position: 'left',
       beginAtZero: true,
       grid: { color: '#2a2a2a' },
       ticks: {
-        color: '#888',
+        color: '#2ecc71',
         callback: (value: string | number) => '$' + Number(value).toFixed(3)
+      }
+    },
+    y1: {
+      type: 'linear',
+      display: true,
+      position: 'right',
+      beginAtZero: true,
+      suggestedMax: 5, // Чтобы шкала запросов не прилипала к 1, если запросов мало
+      grid: { drawOnChartArea: false },
+      ticks: {
+        color: '#3498db',
+        stepSize: 1,
+        callback: (value: string | number) => Number(value).toFixed(0)
       }
     }
   },
@@ -132,17 +194,25 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
       padding: 12,
       titleFont: { size: 14, family: "'Fira Code', monospace" },
       bodyFont: { size: 13, family: "'Fira Code', monospace" },
-      displayColors: false,
+      displayColors: true,
+      boxPadding: 4,
       callbacks: {
         title: (context: any) => context[0].label,
-        label: (context: any) => `Total : $${Number(context.raw).toFixed(4)}`,
+        label: (context: any) => {
+          if (context.dataset.yAxisID === 'y1') {
+            return ` Requests : ${context.raw}`;
+          }
+          return ` Cost     : $${Number(context.raw).toFixed(4)}`;
+        },
         afterLabel: (context: any) => {
+          if (context.dataset.yAxisID !== 'y') return '';
+
           const date = context.label;
           const dayData = statsStore.dailyStats[date];
           if (dayData) {
             return [
-              `Input : $${dayData.input.toFixed(4)}`,
-              `Output: $${dayData.output.toFixed(4)}`
+              `   Input  : $${dayData.input.toFixed(4)}`,
+              `   Output : $${dayData.output.toFixed(4)}`
             ];
           }
           return '';
@@ -199,6 +269,14 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
               <span class="value">{{ formatCost(displayTotals.output) }}</span>
             </div>
           </div>
+          <!-- НОВАЯ КАРТОЧКА ДЛЯ КОЛИЧЕСТВА ЗАПРОСОВ -->
+          <div class="stat-card">
+            <div class="card-icon request-icon"><Activity :size="24" /></div>
+            <div class="card-info">
+              <span class="label">Total Requests</span>
+              <span class="value">{{ displayTotals.requests || 0 }}</span>
+            </div>
+          </div>
         </div>
 
         <!-- ГЛОБАЛЬНАЯ ПРОВЕРКА ДАННЫХ -->
@@ -209,7 +287,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
         <template v-else>
           <!-- ЗАГОЛОВОК С ФИЛЬТРАМИ -->
           <div class="section-header">
-            <h2 class="section-title">Cost Trend</h2>
+            <h2 class="section-title">Cost & Usage Trend</h2>
             <div class="time-filters">
               <button
                   class="filter-btn"
@@ -244,6 +322,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
                 <div class="day-title">
                   <Calendar :size="16" />
                   <span>{{ day.date }}</span>
+                  <span class="text-dim" style="font-size: 0.8em; margin-left: 8px;">({{ day.data.requests || 0 }} requests)</span>
                 </div>
                 <div class="day-total">{{ formatCost(day.data.total) }}</div>
               </div>
@@ -253,6 +332,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
                   <thead>
                   <tr>
                     <th>Model</th>
+                    <th class="num-col">Reqs</th>
                     <th class="num-col">Input</th>
                     <th class="num-col">Output</th>
                     <th class="num-col">Total</th>
@@ -261,6 +341,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
                   <tbody>
                   <tr v-for="(modelData, modelName) in day.data.models" :key="modelName">
                     <td class="model-name-col">{{ modelName }}</td>
+                    <td class="num-col text-dim">{{ modelData.requests || 0 }}</td>
                     <td class="num-col text-dim">{{ formatCost(modelData.input) }}</td>
                     <td class="num-col text-dim">{{ formatCost(modelData.output) }}</td>
                     <td class="num-col font-bold">{{ formatCost(modelData.total) }}</td>
@@ -288,7 +369,8 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
 }
 
 .header-container {
-  max-width: 900px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px;
+  max-width: 1000px; /* Немного расширил для 4-х карточек */
+  margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px;
 }
 
 .back-link {
@@ -309,12 +391,12 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
 }
 
 .content-container {
-  max-width: 900px; margin: 0 auto; padding: 0 32px;
+  max-width: 1000px; margin: 0 auto; padding: 0 32px;
 }
 
 /* --- КАРТОЧКИ --- */
 .overview-grid {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; margin-bottom: 40px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 20px; margin-bottom: 40px;
 }
 
 .stat-card {
@@ -332,8 +414,9 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
     display: flex; align-items: center; justify-content: center;
     width: 48px; height: 48px; border-radius: 12px;
     background: rgba(255, 255, 255, 0.05); color: #aaa;
-    &.input-icon { color: #3498db; background: rgba(52, 152, 219, 0.1); }
+    &.input-icon { color: #e67e22; background: rgba(230, 126, 34, 0.1); }
     &.output-icon { color: #e74c3c; background: rgba(231, 76, 60, 0.1); }
+    &.request-icon { color: #3498db; background: rgba(52, 152, 219, 0.1); } /* Синий для запросов */
   }
 
   .card-info {
@@ -368,7 +451,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
 /* --- ГРАФИК --- */
 .chart-wrapper {
   background: #1e1e1e; border: 1px solid #2a2a2a; border-radius: 16px;
-  padding: 20px; margin-bottom: 40px; height: 280px;
+  padding: 20px; margin-bottom: 40px; height: 320px; /* Слегка увеличил высоту для двух линий */
   box-shadow: 0 8px 24px rgba(0,0,0,0.1);
 }
 
@@ -414,7 +497,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
   .content-container { padding: 0 16px; }
   .title-section .subtitle { border-left: none; padding-left: 0; }
   .stats-table { th, td { padding: 10px 12px; } }
-  .chart-wrapper { height: 220px; }
+  .chart-wrapper { height: 260px; }
   .section-header { flex-direction: column; align-items: flex-start; gap: 16px; }
 }
 </style>
