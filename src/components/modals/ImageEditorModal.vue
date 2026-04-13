@@ -48,7 +48,9 @@ const handleSave = () => {
     </template>
 
     <template #default>
+      <!-- ДОБАВЛЕН v-if СЮДА -->
       <ImageEditorCanvas
+          v-if="ui.editingImageFile"
           ref="canvasComponentRef"
           :mode="editor.mode.value"
           :crop-start="editor.cropStart.value"

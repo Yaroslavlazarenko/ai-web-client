@@ -1,8 +1,9 @@
 <!-- src/components/modals/image-editor/ImageEditorCanvas.vue -->
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, onMounted, onUnmounted } from 'vue';
+import { useZoomPan } from '../../../composables/useZoomPan';
 
-defineProps<{
+const props = defineProps<{
   mode: 'draw' | 'crop';
   cropStart: { x: number, y: number };
   cropEnd: { x: number, y: number };
@@ -10,28 +11,95 @@ defineProps<{
 
 const emit = defineEmits(['action-start', 'action-move', 'action-end']);
 
-// Экспортируем ref канваса наружу, чтобы composable мог с ним работать
 const internalCanvas = ref<HTMLCanvasElement | null>(null);
 defineExpose({ canvas: internalCanvas });
+
+// Холст монтируется только когда модалка открыта, поэтому передаем true
+const {
+  isDragging: isPanning, handleWheel, startDrag, onDrag, stopDrag, transformStyle
+} = useZoomPan(() => true);
+
+const isSpacePressed = ref(false);
+
+const handleKeyDown = (e: KeyboardEvent) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    isSpacePressed.value = true;
+  }
+};
+
+const handleKeyUp = (e: KeyboardEvent) => {
+  if (e.code === 'Space') {
+    isSpacePressed.value = false;
+    stopDrag();
+  }
+};
+
+const onContainerMouseDown = (e: MouseEvent) => {
+  if (isSpacePressed.value || e.button === 1) { // Пробел или Средняя кнопка
+    e.preventDefault();
+    startDrag(e);
+  }
+};
+
+const onContainerMouseUp = (e: MouseEvent) => {
+  if (e.button === 1 || isPanning.value) {
+    stopDrag();
+  }
+};
+
+// Блокируем рисование, если мы перемещаем картинку
+const handleActionStart = (e: MouseEvent | TouchEvent) => {
+  if (isPanning.value || ('button' in e && e.button === 1) || isSpacePressed.value) return;
+  emit('action-start', e);
+};
+
+const handleActionMove = (e: MouseEvent | TouchEvent) => {
+  if (isPanning.value) return;
+  emit('action-move', e);
+};
+
+const handleActionEnd = (e: MouseEvent | TouchEvent) => {
+  emit('action-end', e);
+};
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeyDown);
+  window.addEventListener('keyup', handleKeyUp);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeyDown);
+  window.removeEventListener('keyup', handleKeyUp);
+});
 </script>
 
 <template>
-  <div class="canvas-container">
-    <div class="canvas-wrapper">
+  <div
+      class="canvas-container"
+      @wheel="handleWheel"
+      @mousedown="onContainerMouseDown"
+      @mousemove="onDrag"
+      @mouseup="onContainerMouseUp"
+      @mouseleave="onContainerMouseUp"
+      :style="{
+      cursor: isSpacePressed || isPanning ? (isPanning ? 'grabbing' : 'grab') : (mode === 'crop' ? 'crosshair' : 'default')
+    }"
+  >
+    <div class="canvas-wrapper" :style="transformStyle">
       <canvas
           ref="internalCanvas"
           class="main-canvas"
-          :class="{ 'crosshair': mode === 'crop' }"
-          @mousedown="emit('action-start', $event)"
-          @mousemove="emit('action-move', $event)"
-          @mouseup="emit('action-end', $event)"
-          @mouseleave="emit('action-end', $event)"
-          @touchstart="emit('action-start', $event)"
-          @touchmove="emit('action-move', $event)"
-          @touchend="emit('action-end', $event)"
+          :class="{ 'crosshair': mode === 'crop' && !isSpacePressed && !isPanning }"
+          @mousedown="handleActionStart"
+          @mousemove="handleActionMove"
+          @mouseup="handleActionEnd"
+          @mouseleave="handleActionEnd"
+          @touchstart="handleActionStart"
+          @touchmove="handleActionMove"
+          @touchend="handleActionEnd"
       ></canvas>
 
-      <!-- ВИЗУАЛЬНАЯ РАМКА ОБРЕЗКИ -->
       <div
           v-if="mode === 'crop' && cropStart.x !== cropEnd.x && internalCanvas"
           class="crop-overlay"

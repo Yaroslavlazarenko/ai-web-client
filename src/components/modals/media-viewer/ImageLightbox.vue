@@ -1,13 +1,27 @@
 <!-- src/components/modals/media-viewer/ImageLightbox.vue -->
 <script setup lang="ts">
-import {Attachment} from "../../../types/chat";
-import {useEscapeKey} from "../../../composables/useEscapeKey";
+import { watch } from 'vue';
+import type { Attachment } from "../../../types/chat";
+import { useEscapeKey } from "../../../composables/useEscapeKey";
+import { useZoomPan } from "../../../composables/useZoomPan";
 
 const props = defineProps<{ image: Attachment | null }>();
 const emit = defineEmits(['close']);
 
-// Передаем отслеживание как функцию
 useEscapeKey(() => emit('close'), () => !!props.image);
+
+const {
+  scale, isDragging, handleWheel, startDrag, onDrag, stopDrag, reset, transformStyle
+} = useZoomPan(() => !!props.image);
+
+// Сбрасываем зум, если открыли другую картинку
+watch(() => props.image, (newImg) => {
+  if (newImg) reset();
+});
+
+const handleStartDrag = (e: MouseEvent) => {
+  if (scale.value > 1) startDrag(e);
+};
 </script>
 
 <template>
@@ -15,23 +29,100 @@ useEscapeKey(() => emit('close'), () => !!props.image);
     <Transition name="fade">
       <div v-if="image" class="image-lightbox" @click="emit('close')">
         <button class="lightbox-close" @click.stop="emit('close')">✕</button>
-        <img :src="`data:${image.mimeType || 'image/jpeg'};base64,${image.content}`" :alt="image.name" @click.stop />
-        <div class="lightbox-caption">{{ image.name }}</div>
+
+        <div
+            class="zoom-wrapper"
+            @click.stop
+            @wheel="handleWheel"
+            @mousemove="onDrag"
+            @mouseup="stopDrag"
+            @mouseleave="stopDrag"
+        >
+          <img
+              :src="`data:${image.mimeType || 'image/jpeg'};base64,${image.content}`"
+              :alt="image.name"
+              :style="[transformStyle, { cursor: scale > 1 ? (isDragging ? 'grabbing' : 'grab') : 'default' }]"
+              @mousedown.prevent="handleStartDrag"
+              draggable="false"
+          />
+        </div>
+
+        <div class="lightbox-caption" @click.stop>{{ image.name }}</div>
       </div>
     </Transition>
   </Teleport>
 </template>
 
-<style scoped lang="scss">
-.fade-enter-active, .fade-leave-active { transition: opacity 0.25s ease; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
-
+<style scoped>
 .image-lightbox {
-  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.95); z-index: 100000;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(5px);
+  z-index: 99999; /* Поверх всего */
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+}
 
-  img { max-width: 95vw; max-height: 85vh; object-fit: contain; border-radius: 4px; box-shadow: 0 0 40px rgba(0, 0, 0, 0.5); }
-  .lightbox-close { position: absolute; top: 20px; right: 20px; background: none; border: none; color: white; font-size: 40px; cursor: pointer; opacity: 0.5; transition: opacity 0.2s; line-height: 1; &:hover { opacity: 1; } }
-  .lightbox-caption { margin-top: 20px; color: #888; font-size: 0.9rem; }
+.lightbox-close {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  background: rgba(0, 0, 0, 0.5);
+  border: none;
+  color: #fff;
+  font-size: 20px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  cursor: pointer;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  transition: background 0.2s;
+}
+
+.lightbox-close:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.zoom-wrapper {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.zoom-wrapper img {
+  max-width: 90vw;
+  max-height: 90vh;
+  object-fit: contain;
+  will-change: transform;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.lightbox-caption {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-size: 14px;
+  pointer-events: none;
+  max-width: 80%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>
