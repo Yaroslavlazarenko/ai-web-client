@@ -1,10 +1,51 @@
-import { ref } from 'vue';
+import { ref, provide, nextTick, type Ref } from 'vue';
 import type { Attachment } from '../../types/chat';
 import JSZip from 'jszip';
-import { read, utils } from 'xlsx'; // <--- НОВАЯ БИБЛИОТЕКА
+import { read, utils } from 'xlsx';
+import { useAttachmentActions } from './useAttachmentActions';
 
 export function useAttachmentManager() {
     const attachments = ref<Attachment[]>([]);
+    const { handleEdit, handleView } = useAttachmentActions();
+
+    const removeAttachment = (id: string) => {
+        attachments.value = attachments.value.filter(a => a.id !== id);
+    };
+
+    const updateAttachmentContent = (id: string, newContent: string) => {
+        const idx = attachments.value.findIndex(a => a.id === id);
+        if (idx !== -1) {
+            attachments.value[idx].content = newContent;
+        }
+    };
+
+    const clearAttachments = () => {
+        attachments.value = [];
+    };
+
+    // ФУНКЦИЯ РЕГИСТРАЦИИ КОНТЕКСТА: вызываем ее внутри setup() компонента-инпута
+    const registerContext = (textRef?: Ref<string>, textareaRef?: Ref<HTMLTextAreaElement | null>) => {
+        const expandAttachment = async (id: string) => {
+            if (!textRef) return;
+            const idx = attachments.value.findIndex(a => a.id === id);
+            if (idx !== -1) {
+                textRef.value += (textRef.value ? '\n\n' : '') + attachments.value[idx].content;
+                removeAttachment(id);
+                await nextTick();
+                if (textareaRef?.value) {
+                    textareaRef.value.dispatchEvent(new Event('input')); // триггер ресайза
+                    textareaRef.value.focus();
+                }
+            }
+        };
+
+        provide('attachmentContext', {
+            remove: removeAttachment,
+            expand: textRef ? expandAttachment : undefined,
+            view: handleView,
+            edit: (file: Attachment) => handleEdit(file, (newContent) => updateAttachmentContent(file.id, newContent))
+        });
+    };
 
     const processImageFile = (file: File): Promise<Attachment> => {
         return new Promise((resolve, reject) => {
@@ -148,13 +189,11 @@ export function useAttachmentManager() {
                     const cleanText = htmlContent
                         .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
                         .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-                        .replace(/<[^>]+>/g, ' ')
-                        .replace(/&nbsp;/g, ' ')
-                        .replace(/\s{2,}/g, ' ') // Убираем лишние пробелы
+                        .replace(/<\/?[^>]+(>|$)/g, ' ')
+                        .replace(/\s+/g, ' ')
                         .trim();
-
                     if (cleanText) {
-                        extractedText += `\n\n--- Chapter: ${path.split('/').pop()} ---\n\n${cleanText}`;
+                        extractedText += cleanText + '\n\n';
                     }
                 }
             }
@@ -167,195 +206,55 @@ export function useAttachmentManager() {
             };
         } catch (e) {
             console.error("EPUB parse error:", e);
-            throw new Error(`Failed to read E-Book ${file.name}`);
+            throw new Error(`Failed to parse EPUB file ${file.name}`);
         }
     };
 
-    // --- ПАРСЕР ПРЕЗЕНТАЦИЙ (.pptx) Текст + Картинки ---
-    const processPptxFile = async (file: File): Promise<Attachment[]> => {
-        try {
-            const zip = new JSZip();
-            const loadedZip = await zip.loadAsync(file);
-            const extractedAttachments: Attachment[] = [];
-            let extractedText = '';
-
-            for (const [path, fileData] of Object.entries(loadedZip.files)) {
-                // 1. Текст со слайдов
-                if (path.startsWith('ppt/slides/slide') && path.endsWith('.xml')) {
-                    const xml = await fileData.async('string');
-                    // Извлекаем текст, заменяя теги на пробелы
-                    const text = xml.replace(/<[^>]+>/g, ' ').replace(/\s{2,}/g, ' ').trim();
-                    if (text) {
-                        extractedText += `\n\n--- ${path.split('/').pop()?.replace('.xml', '')} ---\n${text}`;
-                    }
-                }
-                // 2. Картинки (графики, фото)
-                else if (path.startsWith('ppt/media/') && !fileData.dir) {
-                    const ext = path.split('.').pop()?.toLowerCase();
-                    if (ext && ['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) {
-                        const base64Content = await fileData.async('base64');
-                        let mimeType = 'image/jpeg';
-                        if (ext === 'png') mimeType = 'image/png';
-                        if (ext === 'gif') mimeType = 'image/gif';
-                        if (ext === 'webp') mimeType = 'image/webp';
-
-                        extractedAttachments.push({
-                            id: crypto.randomUUID(),
-                            name: `[${file.name}] ${path.split('/').pop()}`,
-                            content: base64Content,
-                            type: 'image',
-                            mimeType: mimeType
-                        });
-                    }
-                }
-            }
-
-            // Добавляем текст презентации как текстовый файл
-            if (extractedText.trim()) {
-                extractedAttachments.unshift({
-                    id: crypto.randomUUID(),
-                    name: file.name,
-                    content: extractedText.trim(),
-                    type: 'text-file'
-                });
-            }
-
-            return extractedAttachments;
-        } catch (e) {
-            console.error("PPTX parse error:", e);
-            throw new Error(`Failed to parse presentation ${file.name}`);
-        }
-    };
-
-    // --- ПАРСЕР WORD (.docx) ---
-    const processDocxFile = async (file: File): Promise<Attachment[]> => {
-        try {
-            const zip = new JSZip();
-            const loadedZip = await zip.loadAsync(file);
-            const extractedAttachments: Attachment[] = [];
-
-            const docXml = await loadedZip.file("word/document.xml")?.async("string");
-            if (docXml) {
-                let extractedText = docXml
-                    .replace(/<w:p[^>]*>/g, '\n\n')
-                    .replace(/<[^>]+>/g, '')
-                    .replace(/&lt;/g, '<')
-                    .replace(/&gt;/g, '>')
-                    .replace(/&amp;/g, '&')
-                    .trim();
-
-                extractedAttachments.push({
-                    id: crypto.randomUUID(),
-                    name: file.name,
-                    content: extractedText,
-                    type: 'text-file'
-                });
-            }
-
-            for (const [filename, fileData] of Object.entries(loadedZip.files)) {
-                if (filename.startsWith('word/media/') && !fileData.dir) {
-                    const ext = filename.split('.').pop()?.toLowerCase();
-                    if (ext && ['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) {
-                        const base64Content = await fileData.async('base64');
-                        let mimeType = 'image/jpeg';
-                        if (ext === 'png') mimeType = 'image/png';
-                        if (ext === 'gif') mimeType = 'image/gif';
-                        if (ext === 'webp') mimeType = 'image/webp';
-
-                        extractedAttachments.push({
-                            id: crypto.randomUUID(),
-                            name: `[${file.name}] ${filename.split('/').pop()}`,
-                            content: base64Content,
-                            type: 'image',
-                            mimeType: mimeType
-                        });
-                    }
-                }
-            }
-
-            return extractedAttachments;
-        } catch (e) {
-            console.error("Failed to parse DOCX:", e);
-            throw new Error(`Failed to read document ${file.name}`);
-        }
-    };
-
-    // ГЛАВНЫЙ РОУТЕР ФАЙЛОВ
     const addFiles = async (files: FileList | File[]) => {
-        const promises: Promise<Attachment | Attachment[]>[] = [];
-
         for (const file of Array.from(files)) {
-            const name = file.name.toLowerCase();
+            try {
+                let attachment: Attachment;
+                const name = file.name.toLowerCase();
 
-            if (name.endsWith('.doc') || file.type === 'application/msword') {
-                alert(`The older .doc format is not supported. Please save "${file.name}" as .docx`);
-                continue;
+                if (file.type.startsWith('image/')) {
+                    attachment = await processImageFile(file);
+                } else if (file.type === 'application/pdf' || name.endsWith('.pdf')) {
+                    attachment = await processPdfFile(file);
+                } else if (/\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name)) {
+                    attachment = await processXlsxFile(file);
+                } else if (name.endsWith('.epub')) {
+                    attachment = await processEpubFile(file);
+                } else {
+                    // Fallback to text for unknown files
+                    attachment = await processTextFile(file);
+                }
+                attachments.value.push(attachment);
+            } catch (err) {
+                console.error('Error processing file:', err);
+                alert(`Error loading file: ${file.name}`);
             }
-
-            if (file.type.startsWith('image/')) {
-                promises.push(processImageFile(file));
-            } else if (file.type === 'application/pdf' || name.endsWith('.pdf')) {
-                promises.push(processPdfFile(file));
-            } else if (name.endsWith('.docx')) {
-                promises.push(processDocxFile(file));
-            } else if (name.endsWith('.pptx')) {
-                promises.push(processPptxFile(file)); // PPTX
-            } else if (/\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name)) {
-                promises.push(processXlsxFile(file)); // EXCEL
-            } else if (name.endsWith('.epub')) {
-                promises.push(processEpubFile(file)); // EPUB
-            } else {
-                // Все остальное (txt, md, js, vue, CSV) читаем как текст
-                promises.push(processTextFile(file));
-            }
-        }
-
-        try {
-            const results = await Promise.all(promises);
-            const newAttachments = results.flat();
-            attachments.value = [...attachments.value, ...newAttachments];
-        } catch (e: any) {
-            alert(e.message);
         }
     };
 
-    const addTextAsFile = (content: string, filenamePrefix = 'pasted_note') => {
+    const addTextAsFile = (text: string, forceName?: string) => {
+        const title = forceName ? forceName : (text.substring(0, 15).replace(/[^a-zA-Z0-9а-яА-Я ]/g, '') || 'Pasted_Text') + '.txt';
         attachments.value.push({
             id: crypto.randomUUID(),
-            name: `${filenamePrefix}_${new Date().getMilliseconds()}.txt`,
-            content: content,
+            name: title.trim(),
+            content: text,
             type: 'text-file'
         });
     };
 
     const addLinkAsAttachment = (url: string, mimeType: string) => {
-        // Пытаемся вытащить имя файла из URL (убираем query параметры)
-        let name = url.split('?')[0].split('/').pop() || url;
-        if (name.length > 30) name = name.substring(0, 30) + '...';
-
         attachments.value.push({
             id: crypto.randomUUID(),
-            name: name,
-            content: url, // Для ссылок контент не нужен, но оставим для совместимости
+            name: url,
+            content: '',
             type: 'link',
             mimeType: mimeType,
             url: url
         });
-    };
-
-    const removeAttachment = (id: string) => {
-        attachments.value = attachments.value.filter(a => a.id !== id);
-    };
-
-    const updateAttachmentContent = (id: string, newContent: string) => {
-        const idx = attachments.value.findIndex(a => a.id === id);
-        if (idx !== -1) {
-            attachments.value[idx].content = newContent;
-        }
-    };
-
-    const clearAttachments = () => {
-        attachments.value = [];
     };
 
     return {
@@ -365,6 +264,7 @@ export function useAttachmentManager() {
         addLinkAsAttachment,
         removeAttachment,
         updateAttachmentContent,
-        clearAttachments
+        clearAttachments,
+        registerContext
     };
 }

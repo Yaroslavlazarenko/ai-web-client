@@ -1,48 +1,38 @@
 <!-- src/components/modals/ImageEditorModal.vue -->
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue';
-import type { Attachment } from '../../types/chat';
+import { useUIStore } from '../../stores/ui';
 import BaseModal from '../ui/BaseModal.vue';
 
-// Импорт компонентов и хука
 import ImageEditorToolbar from './image-editor/ImageEditorToolbar.vue';
 import ImageEditorCanvas from './image-editor/ImageEditorCanvas.vue';
 import { useImageEditor } from '../../composables/useImageEditor';
 
-const props = defineProps<{
-  isOpen: boolean;
-  file: Attachment | null;
-}>();
-
-const emit = defineEmits(['close', 'save']);
-
+const ui = useUIStore();
 const canvasComponentRef = ref<InstanceType<typeof ImageEditorCanvas> | null>(null);
 const rawCanvasRef = ref<HTMLCanvasElement | null>(null);
-
-// Подключаем логику редактора
 const editor = useImageEditor(rawCanvasRef);
 
-watch(() => props.isOpen, async (open) => {
-  if (open && props.file) {
+watch(() => ui.editingImageFile, async (open) => {
+  if (open) {
     await nextTick();
-    // Достаем нативный HTMLCanvasElement из дочернего компонента
     rawCanvasRef.value = canvasComponentRef.value?.canvas || null;
-    editor.initCanvas(props.file);
+    editor.initCanvas(open);
   }
 });
 
 const handleSave = () => {
-  if (!props.file) return;
-  const content = editor.getBase64Data(props.file.mimeType || 'image/jpeg');
+  if (!ui.editingImageFile) return;
+  const content = editor.getBase64Data(ui.editingImageFile.mimeType || 'image/jpeg');
   if (content) {
-    emit('save', { id: props.file.id, content });
+    ui.onImageSave?.(content);
+    ui.editingImageFile = null;
   }
 };
 </script>
 
 <template>
-  <BaseModal :is-open="isOpen" max-width="1000px" @close="$emit('close')">
-    <!-- Шапка с инструментами -->
+  <BaseModal :is-open="!!ui.editingImageFile" max-width="1000px" @close="ui.editingImageFile = null">
     <template #header>
       <ImageEditorToolbar
           v-model:mode="editor.mode.value"
@@ -53,13 +43,14 @@ const handleSave = () => {
           @clear-crop="editor.clearCrop"
           @undo="editor.undo"
           @save="handleSave"
-          @close="$emit('close')"
+          @close="ui.editingImageFile = null"
       />
     </template>
 
-    <!-- Рабочая область -->
     <template #default>
+      <!-- ДОБАВЛЕН v-if СЮДА -->
       <ImageEditorCanvas
+          v-if="ui.editingImageFile"
           ref="canvasComponentRef"
           :mode="editor.mode.value"
           :crop-start="editor.cropStart.value"
@@ -71,6 +62,7 @@ const handleSave = () => {
     </template>
   </BaseModal>
 </template>
+
 
 <style scoped lang="scss">
 /* Специфические стили модалки для редактора (Full-bleed) */

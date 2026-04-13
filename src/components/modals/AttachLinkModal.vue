@@ -1,6 +1,7 @@
 <!-- src/components/modals/AttachLinkModal.vue -->
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue';
+import { useUIStore } from '../../stores/ui';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseInput from '../ui/BaseInput.vue';
 import BaseButton from '../ui/BaseButton.vue';
@@ -8,15 +9,11 @@ import BaseDropdown from '../ui/BaseDropdown.vue';
 import BaseSpinner from '../ui/BaseSpinner.vue';
 import { Link2, FileType, AlertTriangle, Info, CheckCircle2, Youtube, RefreshCw } from 'lucide-vue-next';
 
-// Подключаем API (включая новую checkMimeType)
 import { useYoutubeApi, type YoutubeLanguage } from '../../composables/useYoutubeApi';
 
-const props = defineProps<{ isOpen: boolean }>();
-const emit = defineEmits(['close', 'attach-link', 'attach-text']);
-
+const ui = useUIStore();
 const linkUrl = ref('');
 
-// --- Стейт стандартных ссылок ---
 const mimeMode = ref('preset');
 const selectedMime = ref('application/octet-stream');
 const customMime = ref('');
@@ -26,7 +23,6 @@ const urlWarning = ref('');
 const urlSuccess = ref(false);
 let validationTimeout: ReturnType<typeof setTimeout> | null = null;
 
-// --- Стейт YouTube ---
 const {
   isLoadingLangs, isFetchingText, isUpdating, errorMsg: ytError,
   fetchLanguages, getSubtitlesText, updateServerLib, checkMimeType
@@ -62,7 +58,6 @@ const ytDropdownOptions = computed(() => {
   return options;
 });
 
-// Локальное определение (на случай, если бэк лежит или это gs:// ссылка)
 const detectMimeType = (url: string) => {
   const cleanUrl = url.split('?')[0].split('#')[0].toLowerCase();
   if (cleanUrl.endsWith('.pdf')) return 'application/pdf';
@@ -76,7 +71,6 @@ const detectMimeType = (url: string) => {
   return 'application/octet-stream';
 };
 
-// --- УМНАЯ ВАЛИДАЦИЯ ССЫЛОК (ЧЕРЕЗ ВАШ БЭКЕНД) ---
 const validateUrl = async (url: string) => {
   urlError.value = '';
   urlWarning.value = '';
@@ -90,7 +84,6 @@ const validateUrl = async (url: string) => {
     return;
   }
 
-  // Облачные ссылки gs:// не проверяем через HTTP-бэкенд
   if (cleanUrl.startsWith('gs://')) {
     urlSuccess.value = true;
     if (mimeMode.value === 'preset') selectedMime.value = detectMimeType(cleanUrl);
@@ -102,7 +95,6 @@ const validateUrl = async (url: string) => {
     return;
   }
 
-  // Оставляем локальный черный список для экономии запросов на сервер
   const blocklist = [
     { domain: 'drive.google.com', msg: 'Google Drive viewer links are not supported by Gemini API. Use a direct download link or gs:// URI.' },
     { domain: 'dropbox.com', msg: 'Dropbox web links are not supported. You need a direct download link.' },
@@ -123,35 +115,25 @@ const validateUrl = async (url: string) => {
 
   isValidating.value = true;
   try {
-    // 🚀 СТУЧИМСЯ К ВАМ НА БЭКЕНД
     const returnedMime = await checkMimeType(url);
-
     if (returnedMime && returnedMime.includes('text/html')) {
       urlError.value = "This link points to a Webpage (HTML), not a direct file. Gemini API cannot read webpages.";
     } else if (returnedMime) {
       urlSuccess.value = true;
-
       const baseMime = returnedMime.split(';')[0].trim();
-
-      // Ищем полученный MIME в нашем коротком списке
       const exists = mimeOptions.find(opt => opt.value === baseMime);
-
       if (exists) {
         mimeMode.value = 'preset';
         selectedMime.value = baseMime;
       } else {
-        // Если бэкенд вернул что-то экзотическое (например 'image/webp'),
-        // сами переключаем на ручной ввод и подставляем значение!
         mimeMode.value = 'custom';
         customMime.value = baseMime;
       }
     }
   } catch (error: any) {
     console.warn("Backend MIME check failed:", error);
-    // Фолбэк, если ваш сервер недоступен или вернул ошибку
     const localMime = detectMimeType(cleanUrl);
     if (mimeMode.value === 'preset') selectedMime.value = localMime;
-
     urlWarning.value = `Server check failed (${error.message}). Relying on local extension detection.`;
   } finally {
     isValidating.value = false;
@@ -165,13 +147,11 @@ watch(linkUrl, (newUrl) => {
   urlSuccess.value = false;
   availableLangs.value = [];
   selectedLang.value = 'orig';
-
   if (!newUrl.trim()) return;
-
   validationTimeout = setTimeout(() => validateUrl(newUrl), 500);
 });
 
-watch(() => props.isOpen, (open) => {
+watch(() => ui.isLinkModalOpen, (open) => {
   if (open) {
     linkUrl.value = '';
     mimeMode.value = 'preset';
@@ -185,7 +165,6 @@ watch(() => props.isOpen, (open) => {
   }
 });
 
-// --- YOUTUBE FUNCTIONS ---
 const handleFetchLangs = async () => {
   if (!linkUrl.value.trim()) return;
   availableLangs.value = await fetchLanguages(linkUrl.value.trim());
@@ -199,33 +178,33 @@ const handleAdminUpdate = async () => {
   }
 };
 
-// --- SUBMIT ---
 const handleAttach = async () => {
   const url = linkUrl.value.trim();
   if (!url || urlError.value || isValidating.value) return;
 
   if (isYoutubeUrl.value) {
     if (ytMode.value === 'native') {
-      emit('attach-link', { url, mimeType: 'video/mp4' });
+      ui.onLinkAttach?.({ url, mimeType: 'video/mp4', isText: false });
     } else {
       const result = await getSubtitlesText(url, selectedLang.value);
-      if (result && result.text) emit('attach-text', result);
+      if (result && result.text) ui.onLinkAttach?.({ ...result, isText: true });
     }
   } else {
     const finalMime = mimeMode.value === 'custom' && customMime.value.trim()
         ? customMime.value.trim()
         : selectedMime.value;
-    emit('attach-link', { url, mimeType: finalMime });
+    ui.onLinkAttach?.({ url, mimeType: finalMime, isText: false });
   }
+  ui.isLinkModalOpen = false;
 };
 </script>
 
 <template>
   <BaseModal
-      :is-open="isOpen"
+      :is-open="ui.isLinkModalOpen"
       max-width="520px"
       title="Attach Cloud File / Link"
-      @close="$emit('close')"
+      @close="ui.isLinkModalOpen = false"
       class="attach-link-modal"
   >
     <template #default>
@@ -237,7 +216,6 @@ const handleAttach = async () => {
           YouTube video detected. Choose how you want Gemini to process it.
         </p>
 
-        <!-- ПОЛЕ ВВОДА URL -->
         <div class="input-container">
           <BaseInput
               v-model="linkUrl"
@@ -270,15 +248,12 @@ const handleAttach = async () => {
           </Transition>
         </div>
 
-        <!-- === СЕКЦИЯ YOUTUBE === -->
         <div v-if="isYoutubeUrl" class="youtube-section">
-          <!-- Переключатель режимов (Segmented Control) -->
           <div class="segmented-control">
             <button :class="{ active: ytMode === 'native' }" @click="ytMode = 'native'">Watch Video (Gemini)</button>
             <button :class="{ active: ytMode === 'subtitles' }" @click="ytMode = 'subtitles'">Read Subtitles (yt-dlp)</button>
           </div>
 
-          <!-- Режим 1: Native Video -->
           <div v-if="ytMode === 'native'" class="yt-info-box">
             <Info :size="18" class="icon" />
             <div>
@@ -287,7 +262,6 @@ const handleAttach = async () => {
             </div>
           </div>
 
-          <!-- Режим 2: Subtitles -->
           <div v-else class="yt-subtitles-box">
             <div v-if="ytError" class="alert-box error" style="margin-bottom: 10px;">
               <AlertTriangle :size="16" class="icon" />
@@ -313,7 +287,6 @@ const handleAttach = async () => {
           </div>
         </div>
 
-        <!-- === СЕКЦИЯ СТАНДАРТНОЙ ССЫЛКИ === -->
         <div v-else class="mime-type-section" :class="{ 'disabled-section': urlError || isValidating }">
           <div class="mime-header">
             <span class="custom-label">File Type (MIME)</span>
@@ -353,12 +326,11 @@ const handleAttach = async () => {
             </BaseInput>
           </div>
         </div>
-
       </div>
     </template>
 
     <template #footer>
-      <BaseButton variant="ghost" @click="$emit('close')">Cancel</BaseButton>
+      <BaseButton variant="ghost" @click="ui.isLinkModalOpen = false">Cancel</BaseButton>
       <BaseButton
           variant="primary"
           :disabled="!linkUrl.trim() || !!urlError || isValidating"
@@ -372,6 +344,7 @@ const handleAttach = async () => {
     </template>
   </BaseModal>
 </template>
+
 
 <style scoped>
 @keyframes spin { 100% { transform: rotate(360deg); } }

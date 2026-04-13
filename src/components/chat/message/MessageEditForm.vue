@@ -1,25 +1,23 @@
 <!-- src/components/chat/message/MessageEditForm.vue -->
 <script setup lang="ts">
-import { ref, onMounted, nextTick, computed } from 'vue';
+import { ref, onMounted, nextTick } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import type { Attachment } from '../../../types/chat';
 
-// --- COMPOSABLES ---
+import { ALLOWED_FILE_TYPES } from '../../../utils/constants';
+
 import { useAttachmentManager } from '../../../composables/input/useAttachmentManager';
 import { useEscapeKey } from '../../../composables/useEscapeKey';
 
-// --- КОМПОНЕНТЫ ---
 import ChatAttachmentGrid from '../input/ChatAttachmentGrid.vue';
 import MessageEditToolbar from './parts/MessageEditToolbar.vue';
-import FileEditorModal from '../../modals/FileEditorModal.vue';
-import ImageEditorModal from '../../modals/ImageEditorModal.vue';
 
 const props = defineProps<{
   initialText: string,
   initialAttachments?: Attachment[]
 }>();
 
-const emit = defineEmits(['save', 'saveRegenerate', 'cancel', 'view']);
+const emit = defineEmits(['save', 'saveRegenerate', 'cancel']);
 
 const chat = useChatStore();
 const text = ref(props.initialText);
@@ -27,17 +25,12 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const isDraggingLocal = ref(false);
 
-const { attachments, addFiles, addTextAsFile, removeAttachment, updateAttachmentContent } = useAttachmentManager();
+// 1. Инициализируем менеджер вложений
+const { attachments, addFiles, addTextAsFile, registerContext } = useAttachmentManager();
 
-// --- СОСТОЯНИЕ РЕДАКТОРОВ ФАЙЛОВ ---
-const editingAttachmentId = ref<string | null>(null);
-const editingImageFile = ref<Attachment | null>(null);
+// 2. Регистрируем контекст вложений (заменяет provide)
+registerContext(text, textareaRef);
 
-const currentEditingDraft = computed(() =>
-    attachments.value.find(a => a.id === editingAttachmentId.value)
-);
-
-// Глобальный перехват Esc для отмены редактирования формы
 useEscapeKey(() => emit('cancel'));
 
 const adjustHeight = () => {
@@ -47,9 +40,7 @@ const adjustHeight = () => {
 };
 
 onMounted(async () => {
-  if (props.initialAttachments) {
-    attachments.value = JSON.parse(JSON.stringify(props.initialAttachments));
-  }
+  if (props.initialAttachments) attachments.value = JSON.parse(JSON.stringify(props.initialAttachments));
   await nextTick();
   adjustHeight();
   textareaRef.value?.focus();
@@ -62,11 +53,8 @@ const onKeydown = (e: KeyboardEvent) => {
       emit('save', text.value, attachments.value);
     } else if (e.ctrlKey || e.metaKey) {
       e.preventDefault(); e.stopPropagation();
-      if (chat.isNotesSession) {
-        emit('save', text.value, attachments.value); // В заметках - просто Save
-      } else if (!chat.isGenerating) {
-        emit('saveRegenerate', text.value, attachments.value);
-      }
+      if (chat.isNotesSession) emit('save', text.value, attachments.value);
+      else if (!chat.isGenerating) emit('saveRegenerate', text.value, attachments.value);
     }
   }
 };
@@ -80,15 +68,12 @@ const handleFileUpload = async (e: Event) => {
 const onDrop = async (e: DragEvent) => {
   e.preventDefault();
   isDraggingLocal.value = false;
-  if (e.dataTransfer?.files?.length) {
-    await addFiles(e.dataTransfer.files);
-  }
+  if (e.dataTransfer?.files?.length) await addFiles(e.dataTransfer.files);
 };
 
 const handleLocalPaste = (e: ClipboardEvent) => {
   const items = e.clipboardData?.items;
   const pastedText = e.clipboardData?.getData('text');
-
   const files: File[] = [];
   for (const item of Array.from(items || [])) {
     if (item.kind === 'file') {
@@ -96,67 +81,27 @@ const handleLocalPaste = (e: ClipboardEvent) => {
       if (file) files.push(file);
     }
   }
-
-  if (files.length > 0) {
-    e.preventDefault();
-    addFiles(files);
-    return;
-  }
-
-  if (pastedText && pastedText.length > 1000) {
-    e.preventDefault();
-    addTextAsFile(pastedText);
-  }
-};
-
-const expandAttachment = async (id: string) => {
-  const idx = attachments.value.findIndex(a => a.id === id);
-  if (idx !== -1) {
-    text.value += (text.value ? '\n\n' : '') + attachments.value[idx].content;
-    removeAttachment(id);
-    await nextTick();
-    adjustHeight();
-    textareaRef.value?.focus();
-  }
+  if (files.length > 0) { e.preventDefault(); addFiles(files); return; }
+  if (pastedText && pastedText.length > 1000) { e.preventDefault(); addTextAsFile(pastedText); }
 };
 </script>
 
 <template>
-  <div
-      class="edit-container"
-      :class="{ 'is-drag-over': isDraggingLocal }"
-      @dragover.prevent="isDraggingLocal = true"
-      @dragleave.prevent="isDraggingLocal = false"
-      @drop="onDrop"
-  >
+  <div class="edit-container" :class="{ 'is-drag-over': isDraggingLocal }" @dragover.prevent="isDraggingLocal = true" @dragleave.prevent="isDraggingLocal = false" @drop="onDrop">
     <input
         type="file"
         ref="fileInputRef"
         style="display: none"
         multiple
-        accept="image/*,text/plain,.ts,.js,.vue,.py,.md,.pdf,application/pdf,.doc,.docx,.csv,.xlsx,.xlsm,.xlsb,.xls,.ods,.epub,.pptx"
+        :accept="ALLOWED_FILE_TYPES"
         @change="handleFileUpload"
     />
 
     <div class="edit-attachments" v-if="attachments.length > 0">
-      <ChatAttachmentGrid
-          :attachments="attachments"
-          @remove="removeAttachment"
-          @view="file => emit('view', file)"
-          @edit="f => f.type === 'image' ? editingImageFile = f : editingAttachmentId = f.id"
-          @expand="expandAttachment"
-      />
+      <ChatAttachmentGrid :attachments="attachments" />
     </div>
 
-    <textarea
-        ref="textareaRef"
-        v-model="text"
-        class="edit-textarea"
-        placeholder="Edit message or paste images/files..."
-        @input="adjustHeight"
-        @keydown="onKeydown"
-        @paste="handleLocalPaste"
-    ></textarea>
+    <textarea ref="textareaRef" v-model="text" class="edit-textarea" placeholder="Edit message or paste images/files..." @input="adjustHeight" @keydown="onKeydown" @paste="handleLocalPaste"></textarea>
 
     <MessageEditToolbar
         :is-generating="chat.isGenerating"
@@ -166,31 +111,9 @@ const expandAttachment = async (id: string) => {
         @save="emit('save', text, attachments)"
         @save-regenerate="emit('saveRegenerate', text, attachments)"
     />
-
-    <!-- --- МОДАЛКИ ДЛЯ ЛОКАЛЬНЫХ ФАЙЛОВ ФОРМЫ --- -->
-    <FileEditorModal
-        v-if="currentEditingDraft"
-        :model-value="currentEditingDraft.content"
-        @update:model-value="(val) => updateAttachmentContent(currentEditingDraft!.id, val)"
-        :title="currentEditingDraft.name"
-        :is-open="!!editingAttachmentId"
-        @close="editingAttachmentId = null"
-        @save-regenerate="() => {
-           if (!chat.isGenerating) emit('saveRegenerate', text, attachments);
-        }"
-    />
-
-    <ImageEditorModal
-        :is-open="!!editingImageFile"
-        :file="editingImageFile"
-        @close="editingImageFile = null"
-        @save="(updatedFile) => {
-           updateAttachmentContent(updatedFile.id, updatedFile.content);
-           editingImageFile = null;
-        }"
-    />
   </div>
 </template>
+
 
 <style lang="scss" scoped>
 .edit-container {

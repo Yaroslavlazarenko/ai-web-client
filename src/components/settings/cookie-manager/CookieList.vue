@@ -1,6 +1,6 @@
 <!-- src/components/settings/cookie-manager/CookieList.vue -->
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { type AccountItem, type UpdateAccountPayload, BuildStatus } from '../../../composables/useCookieManager';
 
@@ -9,17 +9,11 @@ import BaseBadge from '../../ui/BaseBadge.vue';
 import BaseModal from '../../ui/BaseModal.vue';
 import BaseInput from '../../ui/BaseInput.vue';
 import BaseCheckbox from '../../ui/BaseCheckbox.vue';
+import ConfirmButton from '../../ui/ConfirmButton.vue';
 
 import {
-  Clock,
-  RefreshCw,
-  CheckCircle2,
-  AlertTriangle,
-  Trash2,
-  Edit2,
-  ChevronUp,
-  ChevronDown,
-  Activity
+  Clock, RefreshCw, CheckCircle2, AlertTriangle,
+  Edit2, ChevronUp, ChevronDown, Activity, Eye, EyeOff
 } from 'lucide-vue-next';
 
 const props = defineProps<{
@@ -37,33 +31,30 @@ const emit = defineEmits<{
 
 const router = useRouter();
 
-// --- ЛОГИКА ПЕРЕХОДА НА МЕТРИКИ ---
+// --- СКРЫТИЕ ПОЧТЫ (ГЛОБАЛЬНОЕ СОСТОЯНИЕ) ---
+const isEmailVisible = ref(localStorage.getItem('gemini_email_visible') === 'true');
+watch(isEmailVisible, (val) => localStorage.setItem('gemini_email_visible', String(val)));
+
+const getDisplayedEmail = (email: string) => {
+  if (!email) return 'Unknown';
+  if (isEmailVisible.value) return email;
+
+  const parts = email.split('@');
+  if (parts.length === 2) {
+    return `${parts[0][0]}••••••@${parts[1]}`;
+  }
+  return '••••••••••••';
+};
+
 const viewAccountMetrics = (accountId: number) => {
   router.push({ name: 'metrics', query: { account: accountId.toString() } });
 };
 
-// --- ЛОГИКА УДАЛЕНИЯ ---
-const confirmingAccountId = ref<number | null>(null);
-let accountDeleteTimeout: ReturnType<typeof setTimeout> | null = null;
-
-const handleDelete = (id: number) => {
-  if (confirmingAccountId.value === id) {
-    emit('delete', id);
-    confirmingAccountId.value = null;
-    if (accountDeleteTimeout) clearTimeout(accountDeleteTimeout);
-  } else {
-    confirmingAccountId.value = id;
-    if (accountDeleteTimeout) clearTimeout(accountDeleteTimeout);
-    accountDeleteTimeout = setTimeout(() => confirmingAccountId.value = null, 3000);
-  }
-};
-
-// --- ЛОГИКА РЕДАКТИРОВАНИЯ (UPDATE COOKIES) ---
 const isEditModalOpen = ref(false);
 const editingAccount = ref<AccountItem | null>(null);
 const editPapisid = ref('');
 const editPsid = ref('');
-const editSoftUpdate = ref(true); // По умолчанию "Мягкое обновление"
+const editSoftUpdate = ref(true);
 
 const openEditModal = (account: AccountItem) => {
   editingAccount.value = account;
@@ -90,7 +81,6 @@ const submitEdit = () => {
   });
 };
 
-// --- ЛОГИКА СОРТИРОВКИ ---
 const sortDirection = ref<'asc' | 'desc'>('asc');
 
 const toggleSort = () => {
@@ -108,7 +98,13 @@ const sortedAccounts = computed(() => {
 <template>
   <div class="card list-card">
     <div class="card-header list-header">
-      <h3>Managed Accounts ({{ accounts.length }})</h3>
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <h3>Managed Accounts ({{ accounts.length }})</h3>
+        <button class="visibility-btn" @click="isEmailVisible = !isEmailVisible" title="Toggle email visibility">
+          <Eye v-if="!isEmailVisible" :size="16" />
+          <EyeOff v-else :size="16" />
+        </button>
+      </div>
       <BaseButton variant="secondary" size="sm" :disabled="isLoading" @click="emit('refresh')">
         <RefreshCw :size="16" :class="{ 'spinning': isLoading }" /> Refresh
       </BaseButton>
@@ -120,7 +116,6 @@ const sortedAccounts = computed(() => {
         <tr>
           <th class="col-index">#</th>
 
-          <!-- Сортируемый заголовок -->
           <th class="col-name sortable" @click="toggleSort" title="Sort by Email">
             <div class="th-content">
               Account Email
@@ -145,7 +140,10 @@ const sortedAccounts = computed(() => {
 
           <td class="col-name" data-label="Account Email">
             <div class="name-wrapper">
-              <span class="account-name">{{ account.email }}</span>
+              <!-- Применяем маскировку почты -->
+              <span class="account-name" :title="isEmailVisible ? account.email : 'Hidden'">
+                {{ getDisplayedEmail(account.email) }}
+              </span>
             </div>
           </td>
 
@@ -185,8 +183,6 @@ const sortedAccounts = computed(() => {
 
           <td class="col-actions" data-label="">
             <div class="actions-group">
-
-              <!-- НОВАЯ КНОПКА ТЕЛЕМЕТРИИ -->
               <BaseButton
                   variant="ghost"
                   size="sm"
@@ -205,16 +201,12 @@ const sortedAccounts = computed(() => {
                 <Edit2 :size="16" />
               </BaseButton>
 
-              <BaseButton
-                  :variant="confirmingAccountId === account.id ? 'danger' : 'ghost'"
+              <ConfirmButton
+                  :id="account.id"
                   size="sm"
-                  @click.prevent="handleDelete(account.id)"
-                  :style="confirmingAccountId === account.id ? 'font-weight: bold;' : ''"
+                  @confirm="emit('delete', account.id)"
                   title="Delete Account"
-              >
-                <Trash2 v-if="confirmingAccountId !== account.id" :size="16" />
-                <span v-else>Sure?</span>
-              </BaseButton>
+              />
             </div>
           </td>
 
@@ -235,7 +227,7 @@ const sortedAccounts = computed(() => {
 
       <template #default>
         <div style="margin-bottom: 20px; color: #aaa; font-size: 0.9rem;">
-          Updating credentials for <strong>{{ editingAccount?.email }}</strong>
+          Updating credentials for <strong>{{ getDisplayedEmail(editingAccount?.email || '') }}</strong>
         </div>
 
         <div class="edit-form-grid">
@@ -245,7 +237,6 @@ const sortedAccounts = computed(() => {
           <div class="checkbox-group">
             <BaseCheckbox v-model="editSoftUpdate" label="Soft Update (Background Rebuild)" />
 
-            <!-- Динамическая подсказка в зависимости от выбранного режима -->
             <p class="update-hint">
               <template v-if="editSoftUpdate">
                 <strong>Zero Downtime:</strong> Account remains active and usable in the proxy pool while rebuilding. The URL will swap seamlessly once ready.
@@ -289,6 +280,24 @@ const sortedAccounts = computed(() => {
   z-index: 20; margin: -24px -24px 24px -24px; padding: 24px 24px 16px 24px; border-radius: 16px 16px 0 0;
   h3 { margin: 0; font-size: 1.1rem; font-weight: 600; color: #fff; }
   @media (max-width: 768px) { margin: -16px -16px 16px -16px; padding: 16px; }
+}
+
+/* Кнопка скрытия/отображения почты */
+.visibility-btn {
+  background: none;
+  border: none;
+  padding: 4px;
+  cursor: pointer;
+  color: #888;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: all 0.2s;
+  &:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.1);
+  }
 }
 
 .table-container { width: 100%; overflow-x: auto; }

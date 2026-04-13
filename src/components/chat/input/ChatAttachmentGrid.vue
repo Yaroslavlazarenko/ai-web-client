@@ -1,18 +1,8 @@
-<!-- src/components/chat/input/ChatAttachmentGrid.vue -->
 <script setup lang="ts">
 import type { Attachment } from '../../../types/chat';
 import FilePreview from '../../shared/FilePreview.vue';
 
-defineProps<{
-  attachments: Attachment[];
-}>();
-
-const emit = defineEmits<{
-  (e: 'remove', id: string): void;
-  (e: 'edit', file: Attachment): void;
-  (e: 'expand', id: string): void;
-  (e: 'view', file: Attachment): void;
-}>();
+defineProps<{ attachments: Attachment[] }>();
 </script>
 
 <template>
@@ -22,13 +12,10 @@ const emit = defineEmits<{
         :key="file.id"
         :file="file"
         mode="draft"
-        @remove="emit('remove', $event)"
-        @expand="emit('expand', $event)"
-        @edit="emit('edit', $event)"
-        @view="emit('view', $event)"
     />
   </div>
 </template>
+
 
 <style lang="scss" scoped>
 @keyframes slideIn {

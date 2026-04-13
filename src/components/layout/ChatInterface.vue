@@ -1,25 +1,34 @@
+<!-- src/components/layout/ChatInterface.vue -->
 <script setup lang="ts">
 import ChatHeader from './header/ChatHeader.vue';
 import ChatWindow from '../chat/ChatWindow.vue';
 import ChatInput from '../chat/input/ChatInput.vue';
+
+import MessageMediaViewer from '../modals/MessageMediaViewer.vue';
+import FileEditorModal from '../modals/FileEditorModal.vue';
+import ImageEditorModal from '../modals/ImageEditorModal.vue';
+import AttachLinkModal from '../modals/AttachLinkModal.vue';
 </script>
 
 <template>
   <section class="chat-interface">
-    <!-- Шапка (Вынесена в отдельный компонент) -->
     <ChatHeader />
 
-    <!-- Зона сообщений -->
     <div class="messages-viewport">
       <ChatWindow />
     </div>
 
-    <!-- Зона ввода -->
     <footer class="input-area">
       <div class="input-wrapper">
         <ChatInput />
       </div>
     </footer>
+
+    <!-- ГЛОБАЛЬНЫЕ МОДАЛКИ (Без проброса props и emits) -->
+    <MessageMediaViewer />
+    <FileEditorModal />
+    <ImageEditorModal />
+    <AttachLinkModal />
   </section>
 </template>
 
