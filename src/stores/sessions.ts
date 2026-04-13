@@ -23,6 +23,11 @@ export const useSessionStore = defineStore('sessions', () => {
     const savingSessions = ref<Record<string, boolean>>({});
     const pendingSyncs = new Set<string>();
 
+    // --- Сортировка только по дате последнего сообщения ---
+    function sortSessions() {
+        sessions.value = [...sessions.value].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+    }
+
     function isSessionSaving(id: string | null) {
         if (!id) return false;
         return !!savingSessions.value[id];
@@ -97,17 +102,11 @@ export const useSessionStore = defineStore('sessions', () => {
             if (e.message === '401_UNAUTHORIZED') {
                 auth.logoutGoogle();
             } else if (e.message === 'FILE_INACCESSIBLE') {
-                // ИСПРАВЛЕНО: Разорвали петлю смерти!
-                // Если файл удален юзером ИЛИ чат слишком большой (ошибка 400),
-                // мы просто отвязываем файл и ВЫКЛЮЧАЕМ автосинхронизацию.
                 session.driveFileId = undefined;
                 session.isCloudSynced = false;
-                session.cloudSync = false; // <-- Это визуально отщелкнет тумблер в шапке!
+                session.cloudSync = false;
 
                 db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
-
-                // Мы УБРАЛИ отсюда pendingSyncs.add(sessionId),
-                // поэтому бесконечного ретрая больше не будет.
             }
         } finally {
             savingSessions.value = { ...savingSessions.value, [sessionId]: false };
@@ -207,7 +206,7 @@ export const useSessionStore = defineStore('sessions', () => {
                     sessions.value = [...sessions.value, ...newSessions];
                 }
 
-                sessions.value = [...sessions.value].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+                sortSessions();
 
                 if (currentChatNeedsRefresh && currentSessionId.value) {
                     await loadMessagesForSession(currentSessionId.value);
@@ -292,8 +291,8 @@ export const useSessionStore = defineStore('sessions', () => {
             await db.set(`session_${session.id}`, session);
             await db.putMessagesBulk(messages);
 
-            sessions.value.unshift(session);
-            sessions.value = [...sessions.value];
+            sessions.value = [...sessions.value, session];
+            sortSessions();
             await switchSession(session.id);
 
         } catch (e) {
@@ -315,7 +314,8 @@ export const useSessionStore = defineStore('sessions', () => {
             }
         }
 
-        sessions.value = loadedSessions.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+        sessions.value = loadedSessions;
+        sortSessions();
         isLoaded.value = true;
 
         if (currentSessionId.value) {
@@ -392,11 +392,12 @@ export const useSessionStore = defineStore('sessions', () => {
             lastMessageAt: Date.now(),
             tokenCount: 0,
             messageCount: 0,
-            sizeBytes: 0
+            sizeBytes: 0,
+            isFavorite: false
         };
 
-        sessions.value.unshift(newSession);
-        sessions.value = [...sessions.value];
+        sessions.value = [...sessions.value, newSession];
+        sortSessions();
 
         currentSessionId.value = newSession.id;
         currentMessages.value = [];
@@ -453,18 +454,26 @@ export const useSessionStore = defineStore('sessions', () => {
     }
 
     function touchSession(sessionId: string, skipCloudSync: boolean = false) {
-        const index = sessions.value.findIndex(s => s.id === sessionId);
-        if (index !== -1) {
-            const [session] = sessions.value.splice(index, 1);
+        const session = sessions.value.find(s => s.id === sessionId);
+        if (session) {
             session.lastMessageAt = Date.now();
-            sessions.value.unshift(session);
-            sessions.value = [...sessions.value];
-
+            sortSessions();
             triggerSave(sessionId);
 
             if (!skipCloudSync) {
                 triggerCloudSync(sessionId);
             }
+        }
+    }
+
+    function toggleFavorite(sessionId: string) {
+        const session = sessions.value.find(s => s.id === sessionId);
+        if (session) {
+            session.isFavorite = !session.isFavorite;
+
+            sessions.value = [...sessions.value];
+
+            triggerSave(sessionId);
         }
     }
 
@@ -591,6 +600,7 @@ export const useSessionStore = defineStore('sessions', () => {
         initDB, createSession, switchSession, deleteSession, touchSession, toggleCloudSync,
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,
         updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
-        clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive, isSessionSaving, getOrCreateNotesSession
+        clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive, isSessionSaving, getOrCreateNotesSession,
+        toggleFavorite
     };
 });
