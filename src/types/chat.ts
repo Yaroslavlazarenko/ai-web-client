@@ -1,6 +1,6 @@
 // src/types/chat.ts
 export type Role = 'user' | 'model' | 'error';
-export type AttachmentType = 'text-file' | 'image' | 'pdf' | 'link';
+export type AttachmentType = 'text-file' | 'image' | 'pdf' | 'link' | 'quote';
 
 export interface Source {
     uri: string;

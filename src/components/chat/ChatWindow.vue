@@ -1,12 +1,12 @@
+<!-- src/components/chat/ChatWindow.vue -->
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import { useUIStore } from '../../stores/ui';
 import { useVirtualizer } from '@tanstack/vue-virtual';
+import { Quote } from 'lucide-vue-next';
 
-import { watch } from 'vue'; // <-- Добавьте watch
 import SearchPreviewOverlay from './window/SearchPreviewOverlay.vue';
-
 import { useTimeline } from '../../composables/chat/useTimeline';
 import { useChatScroll } from '../../composables/chat/useChatScroll';
 
@@ -51,7 +51,6 @@ watch(() => chat.targetScrollMessageId, async (targetId) => {
     if (targetIndex !== -1) {
       handleTimelineScroll(targetIndex);
 
-      // Добавляем класс для мигания найденного сообщения
       setTimeout(() => {
         const el = document.querySelector(`[data-message-id="${targetId}"]`);
         if (el) {
@@ -82,6 +81,66 @@ const {
   handleUserInteraction,
   scrollToBottom
 } = useChatScroll(containerRef, virtualizer, chat, updateActiveMessageIndex, isTeleporting);
+
+// --- ЛОГИКА ВЫДЕЛЕНИЯ И ЦИТИРОВАНИЯ ---
+const quoteBtnStyle = ref({ display: 'none', top: '0px', left: '0px' });
+const quoteData = ref({ text: '', role: '' });
+
+const handleSelectionChange = () => {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed) {
+    quoteBtnStyle.value.display = 'none';
+    return;
+  }
+
+  const activeEl = document.activeElement;
+  if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
+    quoteBtnStyle.value.display = 'none';
+    return;
+  }
+
+  if (!containerRef.value?.contains(selection.anchorNode)) {
+    quoteBtnStyle.value.display = 'none';
+    return;
+  }
+
+  const text = selection.toString().trim();
+  if (!text) {
+    quoteBtnStyle.value.display = 'none';
+    return;
+  }
+
+  const range = selection.getRangeAt(0);
+  const rect = range.getBoundingClientRect();
+
+  quoteData.value = { text, role: 'unknown' };
+
+  quoteBtnStyle.value = {
+    display: 'flex',
+    top: `${rect.top - 45}px`,
+    left: `${rect.left + (rect.width / 2)}px`
+  };
+};
+
+const handleAddQuote = () => {
+  window.dispatchEvent(new CustomEvent('add-quote', { detail: quoteData.value }));
+  window.getSelection()?.removeAllRanges();
+  quoteBtnStyle.value.display = 'none';
+};
+
+const hideQuoteBtn = () => {
+  quoteBtnStyle.value.display = 'none';
+};
+
+onMounted(() => {
+  document.addEventListener('selectionchange', handleSelectionChange);
+  window.addEventListener('scroll', hideQuoteBtn, true);
+});
+
+onUnmounted(() => {
+  document.removeEventListener('selectionchange', handleSelectionChange);
+  window.removeEventListener('scroll', hideQuoteBtn, true);
+});
 </script>
 
 <template>
@@ -98,18 +157,14 @@ const {
         @next="handleScrollToNext"
     />
 
-    <!-- ПРЕВЬЮ ОВЕРЛЕЙ -->
-    <transition name="fade-preview">
+    <Transition name="fade-preview">
       <div v-if="previewIndex !== null && chat.messages[previewIndex]" class="timeline-preview-overlay">
         <div class="preview-banner">Preview Mode</div>
         <div class="preview-content">
-          <!-- 1. Целевое сообщение (над которым курсор) -->
           <ChatMessage
               :message="chat.messages[previewIndex]"
               :data-message-id="'preview-' + chat.messages[previewIndex].id"
           />
-
-          <!-- 2. Следующее сообщение (обычно это ответ модели), если оно существует -->
           <ChatMessage
               v-if="chat.messages[previewIndex + 1]"
               :message="chat.messages[previewIndex + 1]"
@@ -117,7 +172,7 @@ const {
           />
         </div>
       </div>
-    </transition>
+    </Transition>
 
     <div
         class="chat-window"
@@ -131,7 +186,6 @@ const {
       <ChatEmptyState v-if="chat.messages.length === 0" />
 
       <div v-else v-show="!ui.isPrinting" class="chat-lists-container">
-
         <div class="virtual-list-inner" :style="{ height: `${totalSize}px` }">
           <div
               v-for="virtualRow in virtualItems"
@@ -178,6 +232,19 @@ const {
         :is-hidden-by-panels="ui.isLeftSidebarOpen || ui.isRightSidebarOpen"
         @click="scrollToBottom"
     />
+
+    <!-- ПЛАВАЮЩАЯ КНОПКА ЦИТИРОВАНИЯ -->
+    <Teleport to="body">
+      <button
+          v-if="quoteBtnStyle.display !== 'none'"
+          class="floating-quote-btn"
+          :style="quoteBtnStyle"
+          @mousedown.prevent="handleAddQuote"
+          @touchstart.prevent="handleAddQuote"
+      >
+        <Quote :size="14" /> Quote
+      </button>
+    </Teleport>
   </div>
 </template>
 
@@ -215,7 +282,7 @@ const {
 .preview-content {
   display: flex;
   flex-direction: column;
-  padding-bottom: 40px; /* Немного места снизу, если оба сообщения длинные */
+  padding-bottom: 40px;
 }
 
 :global(.search-highlight) {
@@ -225,5 +292,31 @@ const {
 @keyframes search-flash {
   0% { background: rgba(var(--accent-rgb), 0.3); }
   100% { background: transparent; }
+}
+
+/* --- СТИЛИ ДЛЯ ПЛАВАЮЩЕЙ КНОПКИ ЦИТИРОВАНИЯ --- */
+.floating-quote-btn {
+  position: fixed;
+  transform: translateX(-50%);
+  z-index: 99999;
+  background: #2a2a2a;
+  border: 1px solid #444;
+  color: #eee;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  transition: background 0.1s ease, color 0.1s ease;
+  pointer-events: auto;
+
+  &:hover {
+    background: #333;
+    color: var(--accent-color);
+  }
 }
 </style>

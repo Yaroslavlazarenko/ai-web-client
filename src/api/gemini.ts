@@ -39,6 +39,10 @@ export async function countTokens(
                     else if (att.type === 'image' || att.type === 'pdf') {
                         parts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });
                     }
+                    else if (att.type === 'quote') {
+                        const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
+                        parts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
+                    }
                     // --- СТАРОЕ: Обработка текста ---
                     else {
                         parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;

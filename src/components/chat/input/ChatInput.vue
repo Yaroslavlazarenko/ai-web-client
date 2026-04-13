@@ -146,8 +146,36 @@ const handleGlobalPaste = (e: ClipboardEvent) => {
   nextTick(() => textareaRef.value?.focus());
 };
 
-onMounted(() => { window.addEventListener('keydown', handleGlobalKeydown); window.addEventListener('paste', handleGlobalPaste); });
-onUnmounted(() => { window.removeEventListener('keydown', handleGlobalKeydown); window.removeEventListener('paste', handleGlobalPaste); });
+// --- НОВОЕ: Обработчик добавления цитаты ---
+const handleAddQuote = (e: Event) => {
+  const detail = (e as CustomEvent).detail;
+  if (detail && detail.text) {
+    // Делаем красивое имя файла для предпросмотра
+    let previewText = detail.text.replace(/\n/g, ' ').trim();
+    previewText = previewText.length > 30 ? previewText.substring(0, 30) + '...' : previewText;
+
+    attachments.value.push({
+      id: crypto.randomUUID(),
+      name: `"${previewText}"`,
+      content: detail.text,
+      type: 'quote' // Новый тип вложения
+    });
+
+    nextTick(() => textareaRef.value?.focus());
+  }
+};
+
+onMounted(() => {
+  window.addEventListener('keydown', handleGlobalKeydown);
+  window.addEventListener('paste', handleGlobalPaste);
+  window.addEventListener('add-quote', handleAddQuote);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown);
+  window.removeEventListener('paste', handleGlobalPaste);
+  window.removeEventListener('add-quote', handleAddQuote);
+});
 
 provide('chatInputContext', {
   attachments,
@@ -195,8 +223,6 @@ provide('chatInputContext', {
     </div>
   </div>
 </template>
-
-
 
 <style lang="scss" scoped>
 /* --- АНИМАЦИИ --- */
@@ -268,27 +294,23 @@ provide('chatInputContext', {
   margin-bottom: 0;
   transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 
-  /* СТАЛО: Легкая, мягкая тень для придания объема (непрозрачность всего 0.3) */
   box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.3);
 
   &:focus-within {
     border-color: #555;
     background: #353535;
-
-    /* При фокусе тень становится чуть шире и на каплю глубже (0.4) */
     box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.4);
   }
 
   .input-box {
     display: flex;
     padding-bottom: 12px;
-    position: relative; /* Для позиционирования измерителя */
+    position: relative;
   }
 
-  /* ОБЩИЕ СТИЛИ ДЛЯ ИЗМЕРИТЕЛЯ И РЕАЛЬНОГО ПОЛЯ */
   .measurer,
   .real-input {
-    flex: 1; /* Поле растягивается на всю доступную ширину */
+    flex: 1;
     width: 100%;
     box-sizing: border-box;
     background: transparent;
@@ -297,16 +319,15 @@ provide('chatInputContext', {
     font-family: inherit;
     font-size: 1rem;
     line-height: 24px;
-    padding: 6px 0; /* Отступы сверху и снизу */
+    padding: 6px 0;
     resize: none;
     outline: none;
-    min-height: 36px; /* line-height(24) + padding(12) */
+    min-height: 36px;
     overflow-x: hidden;
     word-break: break-word;
     white-space: pre-wrap;
   }
 
-  /* НЕВИДИМЫЙ ИЗМЕРИТЕЛЬ */
   .measurer {
     position: absolute;
     top: 0;
@@ -318,7 +339,6 @@ provide('chatInputContext', {
     overflow-y: hidden !important;
   }
 
-  /* РЕАЛЬНОЕ ПОЛЕ */
   .real-input {
     overflow-y: hidden;
 
