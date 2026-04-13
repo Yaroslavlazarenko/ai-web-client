@@ -13,6 +13,9 @@ import ConfirmButton from '../../ui/ConfirmButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
 import { Edit2, Sparkles, X, Star } from 'lucide-vue-next';
 
+// Принимаем стейт вкладки из SidebarLeft
+const props = defineProps<{ activeTab: 'all' | 'favorites' }>();
+
 const chat = useChatStore();
 const sessionStore = useSessionStore();
 const ui = useUIStore();
@@ -22,11 +25,8 @@ const { formatBytes } = useStorageStats();
 
 const isTouchMode = ref(false);
 
-// --- ЛОГИКА ВКЛАДОК ---
-const activeTab = ref<'all' | 'favorites'>('all');
-
 const filteredSessions = computed(() => {
-  if (activeTab.value === 'favorites') {
+  if (props.activeTab === 'favorites') {
     return chat.sessions.filter(s => s.isFavorite);
   }
   return chat.sessions;
@@ -158,11 +158,6 @@ const handleScroll = () => {
 
 <template>
   <nav class="sessions-nav">
-    <div class="nav-tabs">
-      <button :class="{ active: activeTab === 'all' }" @click="activeTab = 'all'">Recent</button>
-      <button :class="{ active: activeTab === 'favorites' }" @click="activeTab = 'favorites'">Favorites</button>
-    </div>
-
     <div class="sessions-scroll-area" @scroll.passive="handleScroll">
       <div v-if="filteredSessions.length === 0" class="empty-nav">
         {{ activeTab === 'favorites' ? 'No favorite chats yet' : 'No chats yet' }}
@@ -182,7 +177,6 @@ const handleScroll = () => {
           @mouseenter="handleMouseEnter($event, session)"
           @mouseleave="handleMouseLeave"
       >
-        <!-- Иконка чата, которая меняется на звезду -->
         <div class="session-icon-wrapper">
           <svg v-if="chat.isSessionGenerating(session.id)" class="spinner-mini" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
@@ -194,9 +188,7 @@ const handleScroll = () => {
               @click.stop="chat.toggleFavorite(session.id)"
               title="Toggle Favorite"
           >
-            <!-- Скрытая по дефолту звезда с анимацией -->
             <Star class="star-icon" :size="16" :fill="session.isFavorite ? 'currentColor' : 'none'" />
-            <!-- Дефолтная иконка чата -->
             <svg class="chat-icon default-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
             </svg>
@@ -291,15 +283,6 @@ const handleScroll = () => {
 .sessions-nav {
   flex: 1; display: flex; flex-direction: column; min-height: 0;
 
-  .nav-tabs {
-    display: flex; gap: 8px; padding: 0 16px 10px;
-    button {
-      background: none; border: none; color: #555; font-size: 0.75rem; text-transform: uppercase; font-weight: 800; letter-spacing: 0.5px; cursor: pointer; padding: 4px 8px; border-radius: 6px; transition: all 0.2s;
-      &.active { color: #fff; background: rgba(255,255,255,0.1); }
-      &:hover:not(.active) { color: #ddd; background: rgba(255,255,255,0.05); }
-    }
-  }
-
   .sessions-scroll-area {
     flex: 1; overflow-y: auto; padding: 0 10px;
     scrollbar-width: thin; scrollbar-color: #2a2a2a transparent;
@@ -315,13 +298,12 @@ const handleScroll = () => {
       &.is-active { background: #252525; border-color: #333; .session-icon-wrapper { color: var(--accent-color); } }
 
       .session-icon-wrapper {
-        color: #555; flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-top: 0px; margin-left: -2px; /* Чуть расширил область чтобы было удобнее кликать */
+        color: #555; flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-top: 0px; margin-left: -2px;
       }
 
       .favorite-toggle-btn {
         background: none; border: none; padding: 0; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: inherit; cursor: pointer; border-radius: 4px;
 
-        /* Плавные переходы для Звездочки: увеличение, заливка, цвет рамки */
         .star-icon {
           display: none;
           transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s ease, fill 0.25s ease;
@@ -371,17 +353,15 @@ const handleScroll = () => {
           background: #212121;
           .delete-session-btn { opacity: 1 !important; pointer-events: auto !important; z-index: 10; }
 
-          /* ПОВЕДЕНИЕ ЗВЕЗДОЧКИ ПРИ НАВЕДЕНИИ НА РЯД */
           .favorite-toggle-btn:not(.is-favorite) {
             .star-icon { display: block; color: #777; }
             .chat-icon { display: none; }
           }
 
-          /* ПОВЕДЕНИЕ ЗВЕЗДОЧКИ ПРИ НАВЕДЕНИИ ИМЕННО НА НЕЕ (ХОВЕР) */
           .favorite-toggle-btn:hover {
             .star-icon {
-              color: #eab308; /* Золотая обводка */
-              transform: scale(1.25); /* Плавное увеличение */
+              color: #eab308;
+              transform: scale(1.25);
             }
           }
         }
