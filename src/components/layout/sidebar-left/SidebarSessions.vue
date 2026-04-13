@@ -1,6 +1,6 @@
 <!-- src/components/layout/sidebar-left/SidebarSessions.vue -->
 <script setup lang="ts">
-import { ref, nextTick } from 'vue';
+import { ref, computed, nextTick } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useChatStore } from '../../../stores/chat';
 import { useSessionStore } from '../../../stores/sessions';
@@ -11,7 +11,10 @@ import { getMessagesBySession } from '../../../utils/db';
 import BaseButton from '../../ui/BaseButton.vue';
 import ConfirmButton from '../../ui/ConfirmButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Edit2, Sparkles, X } from 'lucide-vue-next';
+import { Edit2, Sparkles, X, Star } from 'lucide-vue-next';
+
+// Принимаем стейт вкладки из SidebarLeft
+const props = defineProps<{ activeTab: 'all' | 'favorites' }>();
 
 const chat = useChatStore();
 const sessionStore = useSessionStore();
@@ -20,28 +23,33 @@ const router = useRouter();
 const route = useRoute();
 const { formatBytes } = useStorageStats();
 
-// Флаг для отключения ховер-эффектов и системных title на смартфонах
 const isTouchMode = ref(false);
+
+const filteredSessions = computed(() => {
+  if (props.activeTab === 'favorites') {
+    return chat.sessions.filter(s => s.isFavorite);
+  }
+  return chat.sessions;
+});
 
 // --- ВСПЛЫВАЮЩЕЕ МЕНЮ (Long Press / Right Click) ---
 const activeMenuSession = ref<any>(null);
-const activeMenuFullTitle = ref(''); // Полный текст для шапки мобильного меню
+const activeMenuFullTitle = ref('');
 let pressTimer: ReturnType<typeof setTimeout> | null = null;
 let isLongPressing = false;
 
 const onTouchStart = (e: TouchEvent, session: any) => {
-  isTouchMode.value = true; // Отключаем десктопные тултипы
-  handleMouseLeave(); // На всякий случай прячем тултип, если он успел появиться
+  isTouchMode.value = true;
+  handleMouseLeave();
 
   isLongPressing = false;
   pressTimer = setTimeout(async () => {
     isLongPressing = true;
     activeMenuSession.value = session;
-    activeMenuFullTitle.value = session.title; // Ставим дефолтное название
+    activeMenuFullTitle.value = session.title;
 
     if (navigator.vibrate) navigator.vibrate(50);
 
-    // Подгружаем полный текст первого сообщения (как мы это делали для тултипа)
     if (session.title.includes('...')) {
       try {
         const msgs = await getMessagesBySession(session.id);
@@ -50,13 +58,12 @@ const onTouchStart = (e: TouchEvent, session: any) => {
         }
       } catch (err) {}
     }
-  }, 500); // 500мс удержания
+  }, 500);
 };
 
 const onTouchMove = () => { if (pressTimer) clearTimeout(pressTimer); };
 const onTouchEnd = () => { if (pressTimer) clearTimeout(pressTimer); };
 
-// Правый клик на ПК
 const onContextMenu = (e: MouseEvent, session: any) => {
   activeMenuSession.value = session;
   activeMenuFullTitle.value = session.title;
@@ -67,7 +74,7 @@ const editingSessionId = ref<string | null>(null);
 const editTitleText = ref('');
 
 const startEdit = async (session: any) => {
-  activeMenuSession.value = null; // Закрываем меню
+  activeMenuSession.value = null;
   editingSessionId.value = session.id;
   editTitleText.value = session.title;
   await nextTick();
@@ -98,7 +105,7 @@ const triggerGenerate = async (session: any) => {
 const handleSessionClickWrapper = (session: any) => {
   if (isLongPressing) {
     isLongPressing = false;
-    return; // Игнорируем клик, если это было долгое нажатие
+    return;
   }
   chat.switchSession(session.id);
   if (route.name !== 'chat') router.push({ name: 'chat' });
@@ -112,7 +119,7 @@ const tooltipPos = ref({ top: 0, left: 0 });
 let hoverTimer: ReturnType<typeof setTimeout> | null = null;
 
 const handleMouseEnter = (e: MouseEvent, session: any) => {
-  if (isTouchMode.value) return; // Игнорируем на мобилках!
+  if (isTouchMode.value) return;
 
   if (hoverTimer) clearTimeout(hoverTimer);
   const target = e.currentTarget as HTMLElement;
@@ -151,15 +158,13 @@ const handleScroll = () => {
 
 <template>
   <nav class="sessions-nav">
-    <div class="nav-label">Recent Conversations</div>
-
     <div class="sessions-scroll-area" @scroll.passive="handleScroll">
-      <div v-if="!chat.sessions || chat.sessions.length === 0" class="empty-nav">
-        No chats yet
+      <div v-if="filteredSessions.length === 0" class="empty-nav">
+        {{ activeTab === 'favorites' ? 'No favorite chats yet' : 'No chats yet' }}
       </div>
 
       <div
-          v-for="session in chat.sessions"
+          v-for="session in filteredSessions"
           :key="session.id"
           class="session-item"
           :class="{ 'is-active': chat.currentSessionId === session.id }"
@@ -172,17 +177,25 @@ const handleScroll = () => {
           @mouseenter="handleMouseEnter($event, session)"
           @mouseleave="handleMouseLeave"
       >
-        <div class="session-icon">
+        <div class="session-icon-wrapper">
           <svg v-if="chat.isSessionGenerating(session.id)" class="spinner-mini" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
           </svg>
-          <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-          </svg>
+          <button
+              v-else
+              class="favorite-toggle-btn"
+              :class="{ 'is-favorite': session.isFavorite }"
+              @click.stop="chat.toggleFavorite(session.id)"
+              title="Toggle Favorite"
+          >
+            <Star class="star-icon" :size="16" :fill="session.isFavorite ? 'currentColor' : 'none'" />
+            <svg class="chat-icon default-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+          </button>
         </div>
 
         <div class="session-info">
-          <!-- Инлайн Редактирование -->
           <input
               v-if="editingSessionId === session.id"
               :id="'edit-input-' + session.id"
@@ -204,7 +217,7 @@ const handleScroll = () => {
           <ConfirmButton
               class="delete-session-btn"
               :id="session.id"
-              @click="handleMouseLeave"
+              @click.stop="handleMouseLeave"
               @confirm="chat.deleteSession(session.id)"
               title="Delete chat"
           />
@@ -218,7 +231,6 @@ const handleScroll = () => {
         <div v-if="activeMenuSession" class="mobile-action-menu-overlay" @click.self="activeMenuSession = null" @touchstart.self="activeMenuSession = null">
           <div class="mobile-action-menu" @click.stop>
             <div class="menu-header">
-              <!-- Отображаем полный текст вместо обрезанного названия -->
               <span class="full-text-preview">{{ activeMenuFullTitle }}</span>
             </div>
 
@@ -232,6 +244,11 @@ const handleScroll = () => {
               Auto-generate Name
             </button>
 
+            <button class="menu-btn" @click="chat.toggleFavorite(activeMenuSession.id); activeMenuSession = null">
+              <Star :size="18" :fill="activeMenuSession.isFavorite ? 'currentColor' : 'none'" />
+              {{ activeMenuSession.isFavorite ? 'Remove from Favorites' : 'Add to Favorites' }}
+            </button>
+
             <button class="menu-btn cancel" @click="activeMenuSession = null">
               <X :size="18" /> Cancel
             </button>
@@ -240,7 +257,7 @@ const handleScroll = () => {
       </Transition>
     </Teleport>
 
-    <!-- ТУЛТИП ПК (не покажется на мобилке из-за isTouchMode) -->
+    <!-- ТУЛТИП ПК -->
     <Teleport to="body">
       <Transition name="tooltip-fade">
         <div
@@ -253,7 +270,6 @@ const handleScroll = () => {
         </div>
       </Transition>
     </Teleport>
-
   </nav>
 </template>
 
@@ -262,11 +278,10 @@ const handleScroll = () => {
 @keyframes shake { 0%, 100% { transform: translateY(0) translateX(0); } 25% { transform: translateY(0) translateX(-2px); } 75% { transform: translateY(0) translateX(2px); } }
 @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
 
-.spinner-mini { animation: spin 1s linear infinite; transform-origin: center; }
+.spinner-mini { animation: spin 1s linear infinite; transform-origin: center; color: #555;}
 
 .sessions-nav {
   flex: 1; display: flex; flex-direction: column; min-height: 0;
-  .nav-label { flex-shrink: 0; font-size: 0.7rem; text-transform: uppercase; color: #555; font-weight: 800; letter-spacing: 0.8px; padding: 0 16px 10px; }
 
   .sessions-scroll-area {
     flex: 1; overflow-y: auto; padding: 0 10px;
@@ -277,37 +292,45 @@ const handleScroll = () => {
     .empty-nav { padding: 20px; text-align: center; color: #444; font-size: 0.85rem; font-style: italic; }
 
     .session-item {
-      position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; cursor: pointer; margin-bottom: 2px; transition: background 0.2s; border: 1px solid transparent;
-      user-select: none;
-      -webkit-user-select: none;
-      -webkit-touch-callout: none; /* Запрещает системную лупу/выделение на iOS */
+      position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; border-radius: 10px; cursor: pointer; margin-bottom: 2px; transition: background 0.2s; border: 1px solid transparent;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 
-      &.is-active { background: #252525; border-color: #333; .session-icon { color: var(--accent-color); } }
+      &.is-active { background: #252525; border-color: #333; .session-icon-wrapper { color: var(--accent-color); } }
 
-      .session-icon { color: #555; flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 20px; }
+      .session-icon-wrapper {
+        color: #555; flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-top: 0px; margin-left: -2px;
+      }
+
+      .favorite-toggle-btn {
+        background: none; border: none; padding: 0; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: inherit; cursor: pointer; border-radius: 4px;
+
+        .star-icon {
+          display: none;
+          transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s ease, fill 0.25s ease;
+        }
+        .chat-icon { display: block; }
+
+        &.is-favorite {
+          color: #eab308;
+          .star-icon { display: block; }
+          .chat-icon { display: none; }
+        }
+      }
 
       .session-info {
-        flex: 1; min-width: 0; display: flex; flex-direction: column;
+        flex: 1; min-width: 0; display: flex; flex-direction: column; margin-top: 2px;
 
         .session-title { font-size: 0.85rem; color: #ddd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 
         .session-title-input {
-          width: 100%;
-          background: #111;
-          border: 1px solid var(--accent-color);
-          color: #fff;
-          font-size: 0.85rem;
-          padding: 2px 6px;
-          border-radius: 4px;
-          outline: none;
-          font-family: inherit;
+          width: 100%; background: #111; border: 1px solid var(--accent-color); color: #fff; font-size: 0.85rem; padding: 2px 6px; border-radius: 4px; outline: none; font-family: inherit;
         }
 
         .session-meta { font-size: 0.7rem; color: #666; font-family: 'Fira Code', monospace; margin-top: 2px; }
       }
 
       .action-zone {
-        display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-shrink: 0;
+        display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-shrink: 0; margin-top: 2px;
       }
 
       .unread-badge {
@@ -329,64 +352,37 @@ const handleScroll = () => {
         &:hover {
           background: #212121;
           .delete-session-btn { opacity: 1 !important; pointer-events: auto !important; z-index: 10; }
+
+          .favorite-toggle-btn:not(.is-favorite) {
+            .star-icon { display: block; color: #777; }
+            .chat-icon { display: none; }
+          }
+
+          .favorite-toggle-btn:hover {
+            .star-icon {
+              color: #eab308;
+              transform: scale(1.25);
+            }
+          }
         }
       }
     }
   }
 }
 
-/* === МЕНЮ ДЕЙСТВИЙ (Mobile Bottom Sheet / Desktop Popup) === */
+/* === МЕНЮ ДЕЙСТВИЙ === */
 .mobile-action-menu-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,0.6);
-  backdrop-filter: blur(2px);
-  z-index: 100000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  @media (max-width: 768px) {
-    align-items: flex-end; /* На телефонах меню выезжает снизу */
-  }
+  position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(2px); z-index: 100000; display: flex; align-items: center; justify-content: center;
+  @media (max-width: 768px) { align-items: flex-end; }
 }
 
 .mobile-action-menu {
-  background: #1e1e1e;
-  width: 100%;
-  max-width: 360px; /* Немного расширил, чтобы текст лучше влезал */
-  border-radius: 16px;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border: 1px solid #333;
-  box-shadow: 0 10px 40px rgba(0,0,0,0.5);
-
-  @media (max-width: 768px) {
-    max-width: 100%;
-    border-radius: 16px 16px 0 0;
-    border-bottom: none;
-    animation: slideUp 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-  }
+  background: #1e1e1e; width: 100%; max-width: 360px; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 8px; border: 1px solid #333; box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+  @media (max-width: 768px) { max-width: 100%; border-radius: 16px 16px 0 0; border-bottom: none; animation: slideUp 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); }
 
   .menu-header {
-    padding: 4px 12px 16px;
-    border-bottom: 1px solid #333;
-    margin-bottom: 8px;
-    color: #e0e0e0;
-    font-size: 0.95rem;
-    line-height: 1.4;
-    text-align: left; /* Текст слева выглядит аккуратнее при переносе */
-
-    .full-text-preview {
-      display: -webkit-box;
-      -webkit-line-clamp: 6; /* Показываем до 6 строк контента */
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-      white-space: pre-wrap;
-      word-wrap: break-word;
-    }
+    padding: 4px 12px 16px; border-bottom: 1px solid #333; margin-bottom: 8px; color: #e0e0e0; font-size: 0.95rem; line-height: 1.4; text-align: left;
+    .full-text-preview { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; word-wrap: break-word; }
   }
 
   .menu-btn {
@@ -394,22 +390,14 @@ const handleScroll = () => {
     &:hover { background: #2a2a2a; border-color: #444; }
     &:active { background: #333; transform: scale(0.98); }
     &:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
-
     svg { color: var(--accent-color); }
-
-    &.cancel {
-      margin-top: 8px; background: transparent; color: #ff6b6b; justify-content: center;
-      svg { color: #ff6b6b; }
-      &:hover { background: rgba(255, 107, 107, 0.1); }
-    }
+    &.cancel { margin-top: 8px; background: transparent; color: #ff6b6b; justify-content: center; svg { color: #ff6b6b; } &:hover { background: rgba(255, 107, 107, 0.1); } }
   }
 }
 
 .fade-scale-enter-active, .fade-scale-leave-active { transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
 .fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: scale(0.95); }
-@media (max-width: 768px) {
-  .fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: none; }
-}
+@media (max-width: 768px) { .fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: none; } }
 
 /* === ТУЛТИПЫ ПК === */
 .tooltip-fade-enter-active, .tooltip-fade-leave-active { transition: opacity 0.15s, transform 0.15s; }

@@ -1,3 +1,4 @@
+<!-- src/components/layout/sidebar-left/SidebarLeft.vue -->
 <script setup lang="ts">
 import { ref } from 'vue';
 import SidebarHeader from './SidebarHeader.vue';
@@ -8,6 +9,7 @@ import BaseInput from '../../ui/BaseInput.vue';
 import { Search, X } from 'lucide-vue-next';
 
 const searchQuery = ref('');
+const activeTab = ref<'all' | 'favorites'>('all'); // Стейт вкладок теперь здесь
 </script>
 
 <template>
@@ -19,7 +21,7 @@ const searchQuery = ref('');
       <div class="search-container">
         <BaseInput
             v-model="searchQuery"
-            placeholder="Search messages..."
+            placeholder="Search chats & messages..."
         >
           <template #prefix>
             <Search :size="16" class="search-icon" />
@@ -30,9 +32,15 @@ const searchQuery = ref('');
         </BaseInput>
       </div>
 
-      <!-- Переключение Списка чатов / Результатов поиска -->
-      <SidebarSearch v-if="searchQuery.trim()" :query="searchQuery" />
-      <SidebarSessions v-else />
+      <!-- Вкладки (Recent / Favorites) -->
+      <div class="nav-tabs">
+        <button :class="{ active: activeTab === 'all' }" @click="activeTab = 'all'">Recent</button>
+        <button :class="{ active: activeTab === 'favorites' }" @click="activeTab = 'favorites'">Favorites</button>
+      </div>
+
+      <!-- Переключение Списка чатов / Результатов поиска (с передачей вкладки) -->
+      <SidebarSearch v-if="searchQuery.trim()" :query="searchQuery" :active-tab="activeTab" />
+      <SidebarSessions v-else :active-tab="activeTab" />
     </div>
 
     <SidebarStorage />
@@ -82,6 +90,15 @@ const searchQuery = ref('');
   :deep(.input-wrapper) {
     background: #1e1e1e;
     border-color: #333;
+  }
+}
+
+.nav-tabs {
+  display: flex; gap: 8px; padding: 0 16px 10px;
+  button {
+    background: none; border: none; color: #555; font-size: 0.75rem; text-transform: uppercase; font-weight: 800; letter-spacing: 0.5px; cursor: pointer; padding: 4px 8px; border-radius: 6px; transition: all 0.2s;
+    &.active { color: #fff; background: rgba(255,255,255,0.1); }
+    &:hover:not(.active) { color: #ddd; background: rgba(255,255,255,0.05); }
   }
 }
 </style>

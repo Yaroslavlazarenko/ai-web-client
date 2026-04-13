@@ -314,5 +314,6 @@ export const useChatStore = defineStore('chat', () => {
         isNotesSession,
         openNotes,
         copyToNotes,
+        toggleFavorite: sessionStore.toggleFavorite
     };
 });
