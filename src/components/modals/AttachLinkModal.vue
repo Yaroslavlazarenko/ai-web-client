@@ -21,6 +21,7 @@ const isValidating = ref(false);
 const urlError = ref('');
 const urlWarning = ref('');
 const urlSuccess = ref(false);
+const serverValidatedMime = ref(''); // <--- Добавлена переменная
 let validationTimeout: ReturnType<typeof setTimeout> | null = null;
 
 const {
@@ -75,6 +76,7 @@ const validateUrl = async (url: string) => {
   urlError.value = '';
   urlWarning.value = '';
   urlSuccess.value = false;
+  serverValidatedMime.value = ''; // <--- Сброс при новой проверке
 
   const cleanUrl = url.trim().toLowerCase();
   if (!cleanUrl) return;
@@ -97,7 +99,6 @@ const validateUrl = async (url: string) => {
 
   const blocklist = [
     { domain: 'drive.google.com', msg: 'Google Drive viewer links are not supported by Gemini API. Use a direct download link or gs:// URI.' },
-    { domain: 'dropbox.com', msg: 'Dropbox web links are not supported. You need a direct download link.' },
     { domain: 'disk.yandex.', msg: 'Yandex Disk web pages are not supported.' }
   ];
 
@@ -121,6 +122,9 @@ const validateUrl = async (url: string) => {
     } else if (returnedMime) {
       urlSuccess.value = true;
       const baseMime = returnedMime.split(';')[0].trim();
+
+      serverValidatedMime.value = baseMime; // <--- Сохраняем тип, подтвержденный сервером
+
       const exists = mimeOptions.find(opt => opt.value === baseMime);
       if (exists) {
         mimeMode.value = 'preset';
@@ -145,6 +149,7 @@ watch(linkUrl, (newUrl) => {
   urlError.value = '';
   urlWarning.value = '';
   urlSuccess.value = false;
+  serverValidatedMime.value = ''; // <--- Сброс при вводе нового URL
   availableLangs.value = [];
   selectedLang.value = 'orig';
   if (!newUrl.trim()) return;
@@ -157,6 +162,7 @@ watch(() => ui.isLinkModalOpen, (open) => {
     mimeMode.value = 'preset';
     selectedMime.value = 'application/octet-stream';
     customMime.value = '';
+    serverValidatedMime.value = ''; // <--- Сброс при открытии модалки
     ytMode.value = 'native';
     availableLangs.value = [];
     urlError.value = '';
@@ -306,7 +312,8 @@ const handleAttach = async () => {
                 :disabled="urlError !== '' || isValidating"
             />
             <div class="status-hint">
-              <span v-if="linkUrl && selectedMime !== 'application/octet-stream' && !urlError" class="status-success">
+              <!-- Обновленное условие: проверяем совпадает ли выбранный Mime с тем что отдал сервер -->
+              <span v-if="linkUrl && selectedMime !== 'application/octet-stream' && !urlError && selectedMime === serverValidatedMime" class="status-success">
                 ✓ Validated by server
               </span>
             </div>
@@ -344,7 +351,6 @@ const handleAttach = async () => {
     </template>
   </BaseModal>
 </template>
-
 
 <style scoped>
 @keyframes spin { 100% { transform: rotate(360deg); } }
