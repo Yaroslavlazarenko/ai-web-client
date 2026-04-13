@@ -8,7 +8,7 @@ import ConfirmButton from '../ui/ConfirmButton.vue';
 import {
   FileText, FileCode, FileSpreadsheet, FileCheck,
   Presentation, BookOpen, FileBox, Eye, Edit2,
-  Maximize2, Trash2, Link
+  Maximize2, Trash2, Link, Quote
 } from 'lucide-vue-next';
 
 export interface AttachmentContext {
@@ -28,6 +28,7 @@ const props = withDefaults(defineProps<{
 const context = inject<AttachmentContext>('attachmentContext');
 
 const fileLabel = computed(() => {
+  if (props.file.type === 'quote') return 'Quoted Text';
   if (props.file.type === 'link') return 'Cloud Link';
   if (props.file.type === 'image') return 'Image';
   if (props.file.type === 'pdf') return 'PDF Document';
@@ -41,6 +42,7 @@ const fileLabel = computed(() => {
 });
 
 const fileIconComponent = computed(() => {
+  if (props.file.type === 'quote') return Quote;
   if (props.file.type === 'link') return Link;
   const name = props.file.name.toLowerCase();
   if (props.file.type === 'pdf' || name.endsWith('.pdf')) return FileBox;
@@ -53,6 +55,7 @@ const fileIconComponent = computed(() => {
 });
 
 const formattedSize = computed(() => {
+  if (props.file.type === 'quote') return `${props.file.content.length} chars`;
   if (props.file.type === 'link') return 'Remote';
   if (!props.file.content) return '0 B';
   const len = props.file.content.length;
@@ -119,14 +122,14 @@ const handleView = () => {
       </BaseButton>
 
       <BaseButton
-          v-if="file.type === 'text-file' || file.type === 'image'"
+          v-if="['text-file', 'image', 'quote'].includes(file.type)"
           variant="ghost" size="icon" @click="context?.edit(file)" title="Edit"
       >
         <Edit2 :size="16" />
       </BaseButton>
 
       <BaseButton
-          v-if="mode === 'draft' && file.type === 'text-file'"
+          v-if="mode === 'draft' && (file.type === 'text-file' || file.type === 'quote')"
           variant="ghost" size="icon" @click="context?.expand?.(file.id)" title="Expand to text"
       >
         <Maximize2 :size="16" />
@@ -149,7 +152,6 @@ const handleView = () => {
     </div>
   </div>
 </template>
-
 
 <style scoped lang="scss">
 .slide-in-enter-active, .slide-in-leave-active { transition: all 0.2s; }

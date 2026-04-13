@@ -1,9 +1,10 @@
+// src/stores/sessions.ts
 import { defineStore } from 'pinia';
 import { ref, shallowRef, watch, computed, toRaw } from 'vue';
 import type { ChatSession, Attachment, Message } from '../types/chat';
 import * as db from '../utils/db';
 import { useAuthStore } from './auth';
-import { getOrCreateAppFolder, saveChatToDrive, loadChatFromDrive, deleteDriveFile, listDriveFiles } from '../utils/drive';
+import { getOrCreateAppFolder, saveChatToDrive, loadChatFromDrive, deleteDriveFile, listDriveFiles, downloadChatsBatch } from '../utils/drive';
 
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 
@@ -20,6 +21,7 @@ export const useSessionStore = defineStore('sessions', () => {
     let driveFolderIdCache: string | null = null;
 
     const savingSessions = ref<Record<string, boolean>>({});
+    const pendingSyncs = new Set<string>();
 
     function isSessionSaving(id: string | null) {
         if (!id) return false;
@@ -48,8 +50,13 @@ export const useSessionStore = defineStore('sessions', () => {
         const session = sessions.value.find(s => s.id === sessionId);
         if (!session) return;
 
-        // Включаем спиннер (железобетонная реактивность)
+        if (savingSessions.value[sessionId]) {
+            pendingSyncs.add(sessionId);
+            return;
+        }
+
         savingSessions.value = { ...savingSessions.value, [sessionId]: true };
+        pendingSyncs.delete(sessionId);
 
         try {
             const startTime = Date.now();
@@ -70,14 +77,16 @@ export const useSessionStore = defineStore('sessions', () => {
                 exportData
             );
 
-            if (!session.driveFileId) {
+            session.driveModifiedTime = Date.now() + 60000;
+
+            if (session.driveFileId !== fileId) {
                 session.driveFileId = fileId;
                 session.isCloudSynced = true;
                 session.driveOwnerEmail = auth.googleEmail;
-                db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
             }
 
-            // Искусственная задержка, чтобы юзер 100% успел увидеть крутилку (минимум 600мс)
+            db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
+
             const elapsed = Date.now() - startTime;
             if (elapsed < 600) {
                 await new Promise(resolve => setTimeout(resolve, 600 - elapsed));
@@ -87,18 +96,25 @@ export const useSessionStore = defineStore('sessions', () => {
             console.error('Google Drive Sync Error:', e);
             if (e.message === '401_UNAUTHORIZED') {
                 auth.logoutGoogle();
-                throw e;
             } else if (e.message === 'FILE_INACCESSIBLE') {
+                // ИСПРАВЛЕНО: Разорвали петлю смерти!
+                // Если файл удален юзером ИЛИ чат слишком большой (ошибка 400),
+                // мы просто отвязываем файл и ВЫКЛЮЧАЕМ автосинхронизацию.
                 session.driveFileId = undefined;
                 session.isCloudSynced = false;
-                sessions.value = [...sessions.value];
+                session.cloudSync = false; // <-- Это визуально отщелкнет тумблер в шапке!
+
                 db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
-                return;
+
+                // Мы УБРАЛИ отсюда pendingSyncs.add(sessionId),
+                // поэтому бесконечного ретрая больше не будет.
             }
-            throw e;
         } finally {
-            // Выключаем спиннер
             savingSessions.value = { ...savingSessions.value, [sessionId]: false };
+
+            if (pendingSyncs.has(sessionId)) {
+                setTimeout(() => forceSyncToDrive(sessionId).catch(() => {}), 1000);
+            }
         }
     }
 
@@ -108,10 +124,8 @@ export const useSessionStore = defineStore('sessions', () => {
 
         isCloudSyncing.value = true;
         try {
-            // ДОБАВЛЕНО: Минимальная пауза для визуального фидбека (чтобы кнопка успела покрутиться)
             await new Promise(resolve => setTimeout(resolve, 600));
 
-            // ИСПОЛЬЗУЕМ УМНЫЙ ТОКЕН
             const token = await auth.ensureValidToken();
 
             if (!driveFolderIdCache) {
@@ -122,7 +136,6 @@ export const useSessionStore = defineStore('sessions', () => {
             const remoteDriveIds = new Set(remoteFiles.map((f: any) => f.id));
             const currentUserEmail = auth.googleEmail;
 
-            // 1. Лечим старые чаты и удаляем призраков
             sessions.value.forEach(s => {
                 if (s.driveFileId && !s.driveOwnerEmail && remoteDriveIds.has(s.driveFileId)) {
                     s.driveOwnerEmail = currentUserEmail;
@@ -146,7 +159,9 @@ export const useSessionStore = defineStore('sessions', () => {
                     filesToDownload.push(remoteFile);
                 } else {
                     const remoteTime = new Date(remoteFile.modifiedTime).getTime();
-                    if (remoteTime > localSession.lastMessageAt + 10000) {
+                    const localKnownTime = localSession.driveModifiedTime || (localSession.lastMessageAt + 60000);
+
+                    if (remoteTime > localKnownTime) {
                         filesToDownload.push(remoteFile);
                     }
                 }
@@ -156,36 +171,36 @@ export const useSessionStore = defineStore('sessions', () => {
                 const newSessions: ChatSession[] = [];
                 let currentChatNeedsRefresh = false;
 
-                for (const file of filesToDownload) {
-                    try {
-                        const { chatData } = await loadChatFromDrive(token, file.id);
-                        if (chatData && chatData.session) {
-                            const sData = chatData.session;
-                            sData.driveFileId = file.id;
-                            sData.driveOwnerEmail = currentUserEmail;
-                            sData.isCloudSynced = true;
+                const fileIds = filesToDownload.map(f => f.id);
 
-                            const existingIndex = sessions.value.findIndex(s => s.id === sData.id);
+                const downloadedChats = await downloadChatsBatch(token, fileIds);
 
-                            await db.set(`session_${sData.id}`, sData);
-                            if (chatData.messages && chatData.messages.length > 0) {
-                                await db.deleteMessagesBySession(sData.id);
-                                await db.putMessagesBulk(chatData.messages);
-                            }
+                for (const { fileId, chatData } of downloadedChats) {
+                    if (chatData && chatData.session) {
+                        const sData = chatData.session;
 
-                            if (existingIndex === -1) {
-                                newSessions.push(sData);
-                            } else {
-                                sessions.value[existingIndex] = sData;
-                                if (currentSessionId.value === sData.id) {
-                                    currentChatNeedsRefresh = true;
-                                }
+                        sData.driveFileId = fileId;
+                        sData.driveOwnerEmail = currentUserEmail;
+                        sData.isCloudSynced = true;
+                        sData.driveModifiedTime = Date.now() + 60000;
+
+                        const existingIndex = sessions.value.findIndex(s => s.id === sData.id);
+
+                        await db.set(`session_${sData.id}`, sData);
+                        if (chatData.messages && chatData.messages.length > 0) {
+                            await db.deleteMessagesBySession(sData.id);
+                            await db.putMessagesBulk(chatData.messages);
+                        }
+
+                        if (existingIndex === -1) {
+                            newSessions.push(sData);
+                        } else {
+                            sessions.value[existingIndex] = sData;
+                            if (currentSessionId.value === sData.id) {
+                                currentChatNeedsRefresh = true;
                             }
                         }
-                    } catch (err) {
-                        console.warn(`Failed to pull chat ${file.id}`, err);
                     }
-                    await new Promise(resolve => setTimeout(resolve, 200));
                 }
 
                 if (newSessions.length > 0) {
@@ -245,7 +260,6 @@ export const useSessionStore = defineStore('sessions', () => {
         if (!auth.googleToken) return;
 
         try {
-            // ИСПОЛЬЗУЕМ УМНЫЙ ТОКЕН
             const token = await auth.ensureValidToken();
             const { chatData, canEdit } = await loadChatFromDrive(token, fileId);
             const { session, messages } = chatData;
@@ -272,6 +286,7 @@ export const useSessionStore = defineStore('sessions', () => {
             } else {
                 session.driveFileId = fileId;
                 session.driveOwnerEmail = auth.googleEmail;
+                session.driveModifiedTime = Date.now() + 60000;
             }
 
             await db.set(`session_${session.id}`, session);
@@ -295,9 +310,7 @@ export const useSessionStore = defineStore('sessions', () => {
         for (const item of allData) {
             if (item && typeof item === 'object' && item.id && item.title) {
                 if ('messages' in item) delete item.messages;
-
                 if (item.cloudSync === undefined) item.cloudSync = false;
-
                 loadedSessions.push(item);
             }
         }
@@ -316,9 +329,7 @@ export const useSessionStore = defineStore('sessions', () => {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session) {
             session.cloudSync = !session.cloudSync;
-
             db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(console.error);
-
             sessions.value = [...sessions.value];
 
             if (session.cloudSync) {
@@ -363,14 +374,14 @@ export const useSessionStore = defineStore('sessions', () => {
         thinkingLevel: 'minimal' | 'low' | 'medium' | 'high' = 'high',
         thinkingBudget: number = -1,
         cloudSync: boolean = false,
-        isNotes: boolean = false // <--- ДОБАВЛЕНО
+        isNotes: boolean = false
     ): string {
         forceSaveCurrentSession();
 
         const newSession: ChatSession = {
             id: crypto.randomUUID(),
-            title: isNotes ? '📝 Notes' : 'New Chat', // <--- ИЗМЕНЕНО
-            isNotes, // <--- ДОБАВЛЕНО
+            title: isNotes ? '📝 Notes' : 'New Chat',
+            isNotes,
             model: initialModel,
             systemInstruction,
             useGoogleSearch,
@@ -431,7 +442,6 @@ export const useSessionStore = defineStore('sessions', () => {
             if (!localOnly) {
                 const auth = useAuthStore();
                 if (auth.googleToken && fileIdToDelete) {
-                    // Используем умный токен для удаления
                     auth.ensureValidToken().then(token => {
                         deleteDriveFile(token, fileIdToDelete).catch(err => {
                             console.error("Failed to delete chat from Google Drive:", err);
@@ -442,7 +452,7 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
-    function touchSession(sessionId: string) {
+    function touchSession(sessionId: string, skipCloudSync: boolean = false) {
         const index = sessions.value.findIndex(s => s.id === sessionId);
         if (index !== -1) {
             const [session] = sessions.value.splice(index, 1);
@@ -451,7 +461,10 @@ export const useSessionStore = defineStore('sessions', () => {
             sessions.value = [...sessions.value];
 
             triggerSave(sessionId);
-            triggerCloudSync(sessionId);
+
+            if (!skipCloudSync) {
+                triggerCloudSync(sessionId);
+            }
         }
     }
 

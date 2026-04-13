@@ -1,6 +1,6 @@
 // src/types/chat.ts
 export type Role = 'user' | 'model' | 'error';
-export type AttachmentType = 'text-file' | 'image' | 'pdf' | 'link';
+export type AttachmentType = 'text-file' | 'image' | 'pdf' | 'link' | 'quote';
 
 export interface Source {
     uri: string;
@@ -52,14 +52,15 @@ export interface ChatSession {
     driveFileId?: string;
     isCloudSynced?: boolean;
     driveOwnerEmail?: string;
+    driveModifiedTime?: number; // <--- НОВОЕ: Точное время последней синхронизации
     draftText?: string;
     draftAttachments?: Attachment[];
     messageCount?: number;
     sizeBytes?: number;
     cloudSync?: boolean;
-    unreadCount?: number; // <--- ДОБАВЛЕНО
-    lastPromptTokens?: number; // Для расчета кэшированной дельты
-    savedCostUSD?: number;     // Накопленная сумма
+    unreadCount?: number;
+    lastPromptTokens?: number;
+    savedCostUSD?: number;
     savedCostInputUSD?: number;
     savedCostOutputUSD?: number;
 }
