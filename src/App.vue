@@ -38,14 +38,12 @@ const handleShortcuts = (e: KeyboardEvent) => {
     if (chat.isGenerating) chat.stopGeneration();
   }
   if ((e.ctrlKey || e.metaKey) && code === 'KeyS' && !e.altKey && !e.shiftKey) {
-    e.preventDefault(); // Блокируем стандартное окно сохранения браузера
+    e.preventDefault();
 
     if (chat.currentSessionId) {
       if (!auth.googleToken) {
-        // Если диск не подключен — вызываем всплывающее окно Google Auth
         auth.loginWithGoogle().catch(err => console.warn('Google login cancelled', err));
       } else {
-        // Если диск подключен — проверяем, не сохраняется ли он уже прямо сейчас, и принудительно синхронизируем
         if (!sessionStore.isSessionSaving(chat.currentSessionId)) {
           sessionStore.forceSyncToDrive(chat.currentSessionId);
         }
@@ -135,7 +133,6 @@ onUnmounted(() => {
     <p>Loading secure storage...</p>
   </div>
 
-  <!-- ДОБАВЛЕН v-else СЮДА -->
   <div v-else class="app-container" :style="{ '--left-width': ui.leftSidebarWidth + 'px' }">
     <ApiKeyModal />
 
@@ -181,6 +178,7 @@ onUnmounted(() => {
 
     <div
         class="sidebar-left-wrapper"
+        :inert="!ui.isLeftSidebarOpen"
         :class="{
           'collapsed': !ui.isLeftSidebarOpen,
           'no-transition': isDraggingLeft

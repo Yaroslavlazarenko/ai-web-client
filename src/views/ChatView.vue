@@ -1,3 +1,4 @@
+<!-- src/views/ChatView.vue -->
 <script setup lang="ts">
 import { useUIStore } from '../stores/ui';
 import ChatInterface from '../components/layout/ChatInterface.vue';
@@ -7,7 +8,6 @@ import { useResizable } from '../composables/useResizable';
 const ui = useUIStore();
 
 // --- ЛОГИКА РЕСАЙЗА ПРАВОЙ ПАНЕЛИ ---
-// Используем универсальный хук, указывая направление 'right'
 const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
     'right',
     (newWidth) => { ui.rightSidebarWidth = newWidth; },
@@ -29,6 +29,7 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
 
     <div
         class="sidebar-right-wrapper"
+        :inert="!ui.isRightSidebarOpen"
         :class="{
         'collapsed': !ui.isRightSidebarOpen,
         'no-transition': isDraggingRight
