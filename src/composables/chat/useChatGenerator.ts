@@ -1,4 +1,3 @@
-// src/composables/chat/useChatGenerator.ts
 import { ref, computed, reactive, watch, nextTick } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
@@ -129,8 +128,6 @@ export function useChatGenerator(
         }
 
         await db.putMessage(newMsg);
-
-        // НОВОЕ: Передаем `true`, чтобы пропустить заливку пустого ответа на Диск
         sessionStore.touchSession(targetSessionId, true);
 
         let targetText = '';
@@ -159,7 +156,12 @@ export function useChatGenerator(
                 const charsToAdd = Math.max(1, Math.ceil(diff / 4));
                 newMsg.text += targetText.substring(newMsg.text.length, newMsg.text.length + charsToAdd);
 
-                try { newMsg.html = renderMarkdown(newMsg.text); } catch (e) {}
+                try {
+                    // Считаем бектики для определения открыт ли сейчас блок кода
+                    const fenceMatches = newMsg.text.match(/^[ \t]*`{3,}/gm);
+                    const isCodeBlockOpen = fenceMatches ? fenceMatches.length % 2 !== 0 : false;
+                    newMsg.html = renderMarkdown(newMsg.text, { isCodeBlockOpen });
+                } catch (e) {}
             }
 
             const currentThoughtLen = newMsg.thought?.length || 0;
@@ -168,7 +170,11 @@ export function useChatGenerator(
                 const charsToAdd = Math.max(1, Math.ceil(diff / 4));
                 newMsg.thought = (newMsg.thought || '') + targetThought.substring(currentThoughtLen, currentThoughtLen + charsToAdd);
 
-                try { newMsg.thoughtHtml = renderMarkdown(newMsg.thought); } catch (e) {}
+                try {
+                    const thoughtFenceMatches = newMsg.thought.match(/^[ \t]*`{3,}/gm);
+                    const isThoughtCodeBlockOpen = thoughtFenceMatches ? thoughtFenceMatches.length % 2 !== 0 : false;
+                    newMsg.thoughtHtml = renderMarkdown(newMsg.thought, { isCodeBlockOpen: isThoughtCodeBlockOpen });
+                } catch (e) {}
             }
 
             if (newMsg.text.length < targetText.length || currentThoughtLen < targetThought.length) {
@@ -250,8 +256,6 @@ export function useChatGenerator(
                 }
 
                 await db.putMessage(errMsg);
-
-                // НОВОЕ: Передаем `false`, чтобы засинхронизировать сообщение об ошибке
                 sessionStore.touchSession(targetSessionId, false);
             }
         } finally {
@@ -261,10 +265,10 @@ export function useChatGenerator(
             const isEmpty = !targetText.trim() && !targetThought.trim() && (!newMsg.attachments || newMsg.attachments.length === 0);
 
             newMsg.text = targetText;
-            newMsg.html = renderMarkdown(targetText);
+            newMsg.html = renderMarkdown(targetText, { isCodeBlockOpen: false });
             if (targetThought) {
                 newMsg.thought = targetThought;
-                newMsg.thoughtHtml = renderMarkdown(targetThought);
+                newMsg.thoughtHtml = renderMarkdown(targetThought, { isCodeBlockOpen: false });
             }
 
             if (isEmpty && (isAborted || hasError)) {
@@ -276,8 +280,6 @@ export function useChatGenerator(
                 newMsg.generationTime = Date.now() - startTime;
 
                 await db.putMessage(newMsg);
-
-                // НОВОЕ: Передаем `false`, чтобы ПЕРВЫЙ РАЗ запустить облачную синхронизацию для этого ответа
                 sessionStore.touchSession(targetSessionId, false);
 
                 if (!isAborted && !hasError) {
@@ -327,7 +329,6 @@ export function useChatGenerator(
         }
 
         const cleanAttachments = attachments ? JSON.parse(JSON.stringify(attachments)) : undefined;
-
         const newUserInputTokens = callbacks.estimateMessageTokens(text, cleanAttachments);
 
         const newMsg: Message = {
@@ -346,12 +347,10 @@ export function useChatGenerator(
         callbacks.onPromptReset();
 
         if (session.isNotes) {
-            // В заметках нет генерации, поэтому мы можем сразу триггерить синхронизацию
             sessionStore.touchSession(session.id, false);
             return;
         }
 
-        // НОВОЕ: Передаем `true` (не синхронизировать с Гуглом), так как сейчас сразу начнется ответ ИИ
         sessionStore.touchSession(session.id, true);
         _executeAI(session.id, newUserInputTokens);
     }
@@ -374,8 +373,6 @@ export function useChatGenerator(
         await db.deleteMessagesBulk(idsToDelete);
 
         config.recordModelUsage(sessionStore.currentSession.model || config.selectedModelId);
-
-        // НОВОЕ: Передаем `true`, так как мы только удалили старый ответ и сейчас начнем генерировать новый
         sessionStore.touchSession(sessionStore.currentSession.id, true);
 
         _executeAI(sessionStore.currentSession.id);
