@@ -21,7 +21,7 @@ const isValidating = ref(false);
 const urlError = ref('');
 const urlWarning = ref('');
 const urlSuccess = ref(false);
-const serverValidatedMime = ref(''); // <--- Добавлена переменная
+const serverValidatedMime = ref('');
 let validationTimeout: ReturnType<typeof setTimeout> | null = null;
 
 const {
@@ -76,7 +76,7 @@ const validateUrl = async (url: string) => {
   urlError.value = '';
   urlWarning.value = '';
   urlSuccess.value = false;
-  serverValidatedMime.value = ''; // <--- Сброс при новой проверке
+  serverValidatedMime.value = '';
 
   const cleanUrl = url.trim().toLowerCase();
   if (!cleanUrl) return;
@@ -114,6 +114,44 @@ const validateUrl = async (url: string) => {
     return;
   }
 
+  // --- СПЕЦИАЛЬНАЯ ОБРАБОТКА DROPBOX ---
+  if (cleanUrl.includes('dropbox.com') || cleanUrl.includes('dropboxusercontent.com')) {
+
+    // Автоматически исправляем ?dl=0 на ?dl=1
+    if (cleanUrl.includes('dropbox.com') && !cleanUrl.includes('dl.dropboxusercontent.com')) {
+      try {
+        // Парсим оригинальный url (не cleanUrl), чтобы не сломать регистр ключей Dropbox!
+        const urlObj = new URL(url);
+        if (urlObj.searchParams.get('dl') !== '1' && urlObj.searchParams.get('raw') !== '1') {
+          urlObj.searchParams.set('dl', '1');
+
+          // Обновляем значение в поле ввода.
+          // Это вызовет watcher и запустит функцию validateUrl заново уже с правильной ссылкой.
+          linkUrl.value = urlObj.toString();
+          return;
+        }
+      } catch (e) {
+        urlError.value = "Invalid Dropbox URL format.";
+        return;
+      }
+    }
+
+    // Если ссылка правильного формата (сразу или после авто-исправления выше):
+    urlSuccess.value = true;
+    const localMime = detectMimeType(cleanUrl);
+
+    const exists = mimeOptions.find(opt => opt.value === localMime);
+    if (exists) {
+      mimeMode.value = 'preset';
+      selectedMime.value = localMime;
+    } else {
+      mimeMode.value = 'custom';
+      customMime.value = localMime;
+    }
+    return; // Выходим из функции, серверный запрос для Dropbox пропускается
+  }
+
+  // --- ОБЫЧНЫЕ ССЫЛКИ (ЗАПРОС НА БЭКЕНД) ---
   isValidating.value = true;
   try {
     const returnedMime = await checkMimeType(url);
@@ -123,7 +161,7 @@ const validateUrl = async (url: string) => {
       urlSuccess.value = true;
       const baseMime = returnedMime.split(';')[0].trim();
 
-      serverValidatedMime.value = baseMime; // <--- Сохраняем тип, подтвержденный сервером
+      serverValidatedMime.value = baseMime;
 
       const exists = mimeOptions.find(opt => opt.value === baseMime);
       if (exists) {
@@ -149,7 +187,7 @@ watch(linkUrl, (newUrl) => {
   urlError.value = '';
   urlWarning.value = '';
   urlSuccess.value = false;
-  serverValidatedMime.value = ''; // <--- Сброс при вводе нового URL
+  serverValidatedMime.value = '';
   availableLangs.value = [];
   selectedLang.value = 'orig';
   if (!newUrl.trim()) return;
@@ -162,7 +200,7 @@ watch(() => ui.isLinkModalOpen, (open) => {
     mimeMode.value = 'preset';
     selectedMime.value = 'application/octet-stream';
     customMime.value = '';
-    serverValidatedMime.value = ''; // <--- Сброс при открытии модалки
+    serverValidatedMime.value = '';
     ytMode.value = 'native';
     availableLangs.value = [];
     urlError.value = '';
@@ -312,7 +350,6 @@ const handleAttach = async () => {
                 :disabled="urlError !== '' || isValidating"
             />
             <div class="status-hint">
-              <!-- Обновленное условие: проверяем совпадает ли выбранный Mime с тем что отдал сервер -->
               <span v-if="linkUrl && selectedMime !== 'application/octet-stream' && !urlError && selectedMime === serverValidatedMime" class="status-success">
                 ✓ Validated by server
               </span>
