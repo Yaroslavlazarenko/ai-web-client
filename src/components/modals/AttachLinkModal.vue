@@ -7,7 +7,7 @@ import BaseInput from '../ui/BaseInput.vue';
 import BaseButton from '../ui/BaseButton.vue';
 import BaseDropdown from '../ui/BaseDropdown.vue';
 import BaseSpinner from '../ui/BaseSpinner.vue';
-import { Link2, FileType, AlertTriangle, Info, CheckCircle2, Youtube, RefreshCw } from 'lucide-vue-next';
+import { Link2, FileType, AlertTriangle, Info, CheckCircle2, Youtube, RefreshCw, XCircle } from 'lucide-vue-next';
 
 import { useYoutubeApi, type YoutubeLanguage } from '../../composables/useYoutubeApi';
 
@@ -98,8 +98,7 @@ const validateUrl = async (url: string) => {
   }
 
   const blocklist = [
-    { domain: 'drive.google.com', msg: 'Google Drive viewer links are not supported by Gemini API. Use a direct download link or gs:// URI.' },
-    { domain: 'disk.yandex.', msg: 'Yandex Disk web pages are not supported.' }
+    { domain: 'drive.google.com', msg: 'Google Drive links are heavily restricted by Google and often return HTML virus warning pages instead of the file. Please use a direct link.' },
   ];
 
   for (const item of blocklist) {
@@ -120,13 +119,9 @@ const validateUrl = async (url: string) => {
     // Автоматически исправляем ?dl=0 на ?dl=1
     if (cleanUrl.includes('dropbox.com') && !cleanUrl.includes('dl.dropboxusercontent.com')) {
       try {
-        // Парсим оригинальный url (не cleanUrl), чтобы не сломать регистр ключей Dropbox!
         const urlObj = new URL(url);
         if (urlObj.searchParams.get('dl') !== '1' && urlObj.searchParams.get('raw') !== '1') {
           urlObj.searchParams.set('dl', '1');
-
-          // Обновляем значение в поле ввода.
-          // Это вызовет watcher и запустит функцию validateUrl заново уже с правильной ссылкой.
           linkUrl.value = urlObj.toString();
           return;
         }
@@ -136,7 +131,6 @@ const validateUrl = async (url: string) => {
       }
     }
 
-    // Если ссылка правильного формата (сразу или после авто-исправления выше):
     urlSuccess.value = true;
     const localMime = detectMimeType(cleanUrl);
 
@@ -148,7 +142,7 @@ const validateUrl = async (url: string) => {
       mimeMode.value = 'custom';
       customMime.value = localMime;
     }
-    return; // Выходим из функции, серверный запрос для Dropbox пропускается
+    return;
   }
 
   // --- ОБЫЧНЫЕ ССЫЛКИ (ЗАПРОС НА БЭКЕНД) ---
@@ -246,16 +240,36 @@ const handleAttach = async () => {
 <template>
   <BaseModal
       :is-open="ui.isLinkModalOpen"
-      max-width="520px"
+      max-width="540px"
       title="Attach Cloud File / Link"
       @close="ui.isLinkModalOpen = false"
       class="attach-link-modal"
   >
     <template #default>
       <div class="modal-body-content">
-        <p class="description-text" v-if="!isYoutubeUrl">
-          Provide a Google Cloud Storage URI (<code>gs://...</code>) or a direct HTTPS URL. Gemini requires a valid MIME type to process the file correctly.
-        </p>
+
+        <div class="helper-panel" v-if="!isYoutubeUrl">
+          <div class="helper-title">Supported Formats:</div>
+          <ul class="helper-list">
+            <li>
+              <CheckCircle2 :size="14" class="icon-success" />
+              <span><strong>Direct HTTPS Links:</strong> Raw files (AWS S3, raw GitHub, etc.)</span>
+            </li>
+            <li>
+              <CheckCircle2 :size="14" class="icon-success" />
+              <span><strong>Dropbox:</strong> Supported! Just paste, we'll auto-format the URL.</span>
+            </li>
+            <li>
+              <CheckCircle2 :size="14" class="icon-success" />
+              <span><strong>Google Cloud:</strong> <code>gs://bucket/file.ext</code></span>
+            </li>
+            <li class="disabled-item">
+              <XCircle :size="14" class="icon-error" />
+              <span><strong>Google Drive:</strong> <u>Not supported</u>. The API gets blocked by their HTML preview pages.</span>
+            </li>
+          </ul>
+        </div>
+
         <p class="description-text" v-else>
           YouTube video detected. Choose how you want Gemini to process it.
         </p>
@@ -396,6 +410,50 @@ const handleAttach = async () => {
 .modal-body-content { display: flex; flex-direction: column; gap: 20px; }
 .description-text { color: #aaa; font-size: 0.9rem; line-height: 1.5; margin: 0; }
 .description-text code { background: #252525; border: 1px solid #333; padding: 2px 6px; border-radius: 4px; font-size: 0.85rem; color: #ddd; }
+
+/* Styles for Helper Panel */
+.helper-panel {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid #333;
+  border-radius: 8px;
+  padding: 14px;
+}
+.helper-title {
+  font-size: 0.8rem;
+  color: #ccc;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 10px;
+}
+.helper-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.helper-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: #aaa;
+  line-height: 1.4;
+}
+.helper-list code {
+  background: #252525;
+  border: 1px solid #333;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  color: #ddd;
+}
+.icon-success { color: #4caf50; flex-shrink: 0; margin-top: 2px; }
+.icon-error { color: #ff6b6b; flex-shrink: 0; margin-top: 2px; }
+.disabled-item { opacity: 0.8; }
+
 .input-container { display: flex; flex-direction: column; gap: 8px; }
 
 .status-icon-wrapper { display: flex; align-items: center; justify-content: center; width: 40px; height: 100%; }
