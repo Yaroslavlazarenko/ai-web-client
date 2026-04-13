@@ -48,7 +48,7 @@ const clearFilter = () => {
   router.replace({ name: 'metrics' });
 };
 
-// --- СКРЫТИЕ ПОЧТЫ И СОПОСТАВЛЕНИЕ (НОВОЕ) ---
+// --- СКРЫТИЕ ПОЧТЫ И СОПОСТАВЛЕНИЕ ---
 const isEmailVisible = ref(localStorage.getItem('gemini_email_visible') === 'true');
 watch(isEmailVisible, (val) => localStorage.setItem('gemini_email_visible', String(val)));
 
@@ -93,12 +93,27 @@ const sortedMetrics = computed(() => {
   });
 });
 
-// --- ЛОГИКА МОДАЛКИ С ЛОГАМИ ---
+// --- ЛОГИКА МОДАЛКИ С ЛОГАМИ И ФИЛЬТРАЦИИ ---
 const isLogModalOpen = ref(false);
 const activeLogAccountId = ref('');
+const activeErrorType = ref<string>('All'); // Выбранный тип ошибки
 
-const openErrorLogs = (accountId: string) => {
+// Вычисляем уникальные типы ошибок для кнопок-фильтров
+const uniqueErrorTypes = computed(() => {
+  const types = new Set(errorLogs.value.map(log => log.errorType));
+  return ['All', ...Array.from(types).sort()];
+});
+
+// Фильтруем логи на основе выбранной кнопки
+const filteredErrorLogs = computed(() => {
+  if (activeErrorType.value === 'All') return errorLogs.value;
+  return errorLogs.value.filter(log => log.errorType === activeErrorType.value);
+});
+
+// Функция открытия модалки теперь принимает тип ошибки
+const openErrorLogs = (accountId: string, clickedType?: string) => {
   activeLogAccountId.value = accountId;
+  activeErrorType.value = clickedType || 'All'; // Сразу ставим нужный фильтр
   isLogModalOpen.value = true;
   fetchErrorDetails(accountId, selectedTimeRange.value);
 };
@@ -249,11 +264,12 @@ onMounted(() => {
                   <td class="font-mono text-red">{{ metric.errors > 0 ? metric.errors : '-' }}</td>
                   <td>
                     <div class="badges-row">
+                      <!-- ПЕРЕДАЕМ String(type) ПРИ КЛИКЕ -->
                       <div
                           v-for="(count, type) in metric.errorTypes"
                           :key="type"
                           class="clickable-badge-wrapper"
-                          @click="openErrorLogs(metric.accountId)"
+                          @click="openErrorLogs(metric.accountId, String(type))"
                           title="Click to view error history"
                       >
                         <BaseBadge variant="error" size="sm" class="hover-badge">
@@ -287,39 +303,65 @@ onMounted(() => {
     </main>
 
     <!-- МОДАЛЬНОЕ ОКНО ОШИБОК -->
-    <BaseModal :is-open="isLogModalOpen" max-width="600px" @close="isLogModalOpen = false">
+    <BaseModal :is-open="isLogModalOpen" max-width="650px" @close="isLogModalOpen = false">
       <template #header>
         <h3 style="margin: 0; color: #fff;">Error History ({{ getAccountLabel(activeLogAccountId) }})</h3>
       </template>
 
       <template #default>
-        <div class="logs-scroll-area">
-          <div v-if="isLogsLoading" class="logs-loading">
-            <BaseSpinner size="md" color="var(--accent-color)" />
-            <span>Fetching error timeline...</span>
+        <div style="display: flex; flex-direction: column; gap: 16px; max-height: 65vh;">
+
+          <!-- ПАНЕЛЬ КНОПОК ДЛЯ ФИЛЬТРАЦИИ -->
+          <div v-if="!isLogsLoading && errorLogs.length > 0" class="error-filters" style="display: flex; gap: 8px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid #333;">
+            <BaseButton
+                v-for="errType in uniqueErrorTypes"
+                :key="errType"
+                :variant="activeErrorType === errType ? 'primary' : 'secondary'"
+                size="sm"
+                @click="activeErrorType = errType"
+            >
+              {{ errType }}
+              <span v-if="errType !== 'All'" style="opacity: 0.6; margin-left: 6px; font-size: 0.9em;">
+                ({{ errorLogs.filter(l => l.errorType === errType).length }})
+              </span>
+            </BaseButton>
           </div>
 
-          <div v-else-if="errorLogs.length === 0" class="logs-empty">
-            No detailed errors found for the selected time range.
-          </div>
+          <!-- СПИСОК ОШИБОК -->
+          <div class="logs-scroll-area" style="overflow-y: auto; padding-right: 4px;">
+            <div v-if="isLogsLoading" class="logs-loading">
+              <BaseSpinner size="md" color="var(--accent-color)" />
+              <span>Fetching error timeline...</span>
+            </div>
 
-          <div v-else class="logs-timeline">
-            <div v-for="(log, idx) in errorLogs" :key="idx" class="log-item">
-              <div class="log-time">
-                <Clock :size="14" class="time-icon" />
-                <span>{{ formatDate(log.time) }}</span>
-              </div>
-              <div class="log-content">
-                <div class="log-header">
-                  <BaseBadge variant="error" size="sm">{{ log.errorType }}</BaseBadge>
-                  <span class="status-code">HTTP {{ log.statusCode }}</span>
+            <div v-else-if="errorLogs.length === 0" class="logs-empty">
+              No detailed errors found for the selected time range.
+            </div>
+
+            <div v-else-if="filteredErrorLogs.length === 0" class="logs-empty">
+              No errors of type "{{ activeErrorType }}" found.
+            </div>
+
+            <div v-else class="logs-timeline">
+              <!-- ИСПОЛЬЗУЕМ filteredErrorLogs ВМЕСТО errorLogs -->
+              <div v-for="(log, idx) in filteredErrorLogs" :key="idx" class="log-item">
+                <div class="log-time">
+                  <Clock :size="14" class="time-icon" />
+                  <span>{{ formatDate(log.time) }}</span>
                 </div>
-                <div v-if="log.errorMessage" class="log-message">
-                  {{ log.errorMessage }}
+                <div class="log-content">
+                  <div class="log-header">
+                    <BaseBadge variant="error" size="sm">{{ log.errorType }}</BaseBadge>
+                    <span class="status-code">HTTP {{ log.statusCode }}</span>
+                  </div>
+                  <div v-if="log.errorMessage" class="log-message">
+                    {{ log.errorMessage }}
+                  </div>
                 </div>
               </div>
             </div>
           </div>
+
         </div>
       </template>
 
