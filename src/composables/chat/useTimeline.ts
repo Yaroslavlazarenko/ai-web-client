@@ -15,13 +15,26 @@ export function useTimeline(
 
         const scrollTop = containerRef.value.scrollTop;
         const clientHeight = containerRef.value.clientHeight;
-        const targetY = scrollTop + (clientHeight * 0.3);
+        const scrollHeight = containerRef.value.scrollHeight;
+
+        // 1. Если скролл уперся в самый низ (с погрешностью 10px),
+        // активно строго последнее сообщение
+        if (Math.ceil(scrollTop + clientHeight) >= scrollHeight - 10) {
+            activeMessageIndex.value = chatStore.messages.length - 1;
+            return;
+        }
+
+        // 2. Ищем первое сообщение, которое реально видно сверху
+        // (отступаем 10px от самого верха, чтобы исключить баги с padding)
+        const targetY = scrollTop + 10;
 
         const items = virtualizer.value.getVirtualItems();
         let foundIndex = -1;
 
         for (const item of items) {
-            if (item.start <= targetY && item.end > targetY) {
+            // Берем первый же элемент, нижняя граница которого ниже targetY
+            // Это решает проблему "коротких" сообщений раз и навсегда
+            if (item.end > targetY) {
                 foundIndex = item.index;
                 break;
             }
