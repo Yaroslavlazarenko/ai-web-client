@@ -11,7 +11,7 @@ import { getMessagesBySession } from '../../../utils/db';
 import BaseButton from '../../ui/BaseButton.vue';
 import ConfirmButton from '../../ui/ConfirmButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Edit2, Sparkles, X, Star } from 'lucide-vue-next';
+import { Edit2, Sparkles, X, Star, NotebookPen } from 'lucide-vue-next';
 
 // Принимаем стейт вкладки из SidebarLeft
 const props = defineProps<{ activeTab: 'all' | 'favorites' }>();
@@ -31,6 +31,40 @@ const filteredSessions = computed(() => {
   }
   return chat.sessions;
 });
+
+// --- АНИМАЦИЯ ВОЛНЫ (RIPPLE EFFECT) ---
+const createRipple = (e: MouseEvent | TouchEvent) => {
+  const target = e.currentTarget as HTMLElement;
+
+  const circle = document.createElement('span');
+  const diameter = Math.max(target.clientWidth, target.clientHeight);
+  const radius = diameter / 2;
+
+  let clientX = 0, clientY = 0;
+
+  if ('touches' in e && e.touches.length > 0) {
+    clientX = e.touches[0].clientX;
+    clientY = e.touches[0].clientY;
+  } else {
+    clientX = (e as MouseEvent).clientX;
+    clientY = (e as MouseEvent).clientY;
+  }
+
+  const rect = target.getBoundingClientRect();
+
+  circle.style.width = circle.style.height = `${diameter}px`;
+  circle.style.left = `${clientX - rect.left - radius}px`;
+  circle.style.top = `${clientY - rect.top - radius}px`;
+  circle.classList.add('ripple');
+
+  // Если уже есть волна, можем удалить её (чтобы не спамить DOM), но для красоты можно оставить наслаивание
+  target.appendChild(circle);
+
+  // Удаляем элемент после завершения анимации
+  setTimeout(() => {
+    circle.remove();
+  }, 600);
+};
 
 // --- ВСПЛЫВАЮЩЕЕ МЕНЮ (Long Press / Right Click) ---
 const activeMenuSession = ref<any>(null);
@@ -65,6 +99,7 @@ const onTouchMove = () => { if (pressTimer) clearTimeout(pressTimer); };
 const onTouchEnd = () => { if (pressTimer) clearTimeout(pressTimer); };
 
 const onContextMenu = (e: MouseEvent, session: any) => {
+  createRipple(e); // Вызов волны по ПКМ
   activeMenuSession.value = session;
   activeMenuFullTitle.value = session.title;
 };
@@ -102,7 +137,8 @@ const triggerGenerate = async (session: any) => {
   await chat.generateChatTitle(session.id);
 };
 
-const handleSessionClickWrapper = (session: any) => {
+const handleSessionClickWrapper = (e: MouseEvent, session: any) => {
+  createRipple(e); // Вызов волны по ЛКМ
   if (isLongPressing) {
     isLongPressing = false;
     return;
@@ -173,7 +209,7 @@ const handleScroll = () => {
           @touchmove="onTouchMove"
           @touchend="onTouchEnd"
           @contextmenu.prevent="onContextMenu($event, session)"
-          @click="handleSessionClickWrapper(session)"
+          @click="handleSessionClickWrapper($event, session)"
           @mouseenter="handleMouseEnter($event, session)"
           @mouseleave="handleMouseLeave"
       >
@@ -189,7 +225,18 @@ const handleScroll = () => {
               title="Toggle Favorite"
           >
             <Star class="star-icon" :size="16" :fill="session.isFavorite ? 'currentColor' : 'none'" />
-            <svg class="chat-icon default-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+
+            <NotebookPen
+                v-if="session.isNotes"
+                class="chat-icon default-icon"
+                :size="16"
+            />
+
+            <svg
+                v-else
+                class="chat-icon default-icon"
+                width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            >
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
             </svg>
           </button>
@@ -225,7 +272,7 @@ const handleScroll = () => {
       </div>
     </div>
 
-    <!-- МЕНЮ ДЕЙСТВИЙ (Mobile Bottom Sheet / Desktop Popup) -->
+    <!-- МЕНЮ ДЕЙСТВИЙ -->
     <Teleport to="body">
       <Transition name="fade-scale">
         <div v-if="activeMenuSession" class="mobile-action-menu-overlay" @click.self="activeMenuSession = null" @touchstart.self="activeMenuSession = null">
@@ -277,6 +324,7 @@ const handleScroll = () => {
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes shake { 0%, 100% { transform: translateY(0) translateX(0); } 25% { transform: translateY(0) translateX(-2px); } 75% { transform: translateY(0) translateX(2px); } }
 @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes ripple-effect { to { transform: scale(4); opacity: 0; } }
 
 .spinner-mini { animation: spin 1s linear infinite; transform-origin: center; color: #555;}
 
@@ -292,8 +340,29 @@ const handleScroll = () => {
     .empty-nav { padding: 20px; text-align: center; color: #444; font-size: 0.85rem; font-style: italic; }
 
     .session-item {
-      position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; border-radius: 10px; cursor: pointer; margin-bottom: 2px; transition: background 0.2s; border: 1px solid transparent;
+      position: relative;
+      display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px;
+      border-radius: 10px; cursor: pointer; margin-bottom: 2px;
+      transition: background 0.2s; border: 1px solid transparent;
       user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+      overflow: hidden; /* Важно для скрытия краев волны (Ripple) */
+
+      /* Стили для волны (через :deep, так как генерируется в JS) */
+      &:deep(.ripple) {
+        position: absolute;
+        border-radius: 50%;
+        transform: scale(0);
+        animation: ripple-effect 0.6s linear;
+        background: rgba(255, 255, 255, 0.15); /* Цвет волны */
+        pointer-events: none; /* Чтобы волна не перехватывала клики */
+        z-index: 1;
+      }
+
+      /* Поднимаем контент над волной */
+      > * {
+        position: relative;
+        z-index: 2;
+      }
 
       &.is-active { background: #252525; border-color: #333; .session-icon-wrapper { color: var(--accent-color); } }
 
