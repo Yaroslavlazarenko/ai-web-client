@@ -17,39 +17,55 @@ const buttonRef = ref<ComponentPublicInstance | null>(null);
 const dynamicRightPosition = ref('24px');
 const dynamicBottomPosition = ref('120px'); // Новая переменная для высоты
 let resizeObserver: ResizeObserver | null = null;
+let mutationObserver: MutationObserver | null = null;
+
+const updatePositions = () => {
+  const container = document.querySelector('.chat-container-wrapper');
+  const inputArea = document.querySelector('.input-area');
+  const editToolbar = document.querySelector('.edit-toolbar'); // Проверяем, есть ли тулбар редактирования
+
+  // 1. Логика смещения по горизонтали (центрирование)
+  if (container) {
+    const wrapperWidth = container.clientWidth;
+    const contentMaxWidth = 840;
+    let newRight = 24;
+
+    if (wrapperWidth > contentMaxWidth) {
+      newRight = ((wrapperWidth - contentMaxWidth) / 2) + 24;
+    }
+    dynamicRightPosition.value = `${newRight}px`;
+  }
+
+  // 2. Логика смещения по вертикали (поднимаем над инпутом или над тулбаром редактирования)
+  if (inputArea) {
+    const inputHeight = inputArea.getBoundingClientRect().height;
+    let baseBottom = inputHeight + 16;
+    
+    if (editToolbar) {
+      baseBottom = Math.max(baseBottom, 180);
+    }
+
+    dynamicBottomPosition.value = `${baseBottom}px`;
+  }
+};
 
 onMounted(() => {
   const container = document.querySelector('.chat-container-wrapper');
   const inputArea = document.querySelector('.input-area');
 
-  resizeObserver = new ResizeObserver(() => {
-    // 1. Логика смещения по горизонтали (центрирование)
-    if (container) {
-      const wrapperWidth = container.clientWidth;
-      const contentMaxWidth = 840;
-      let newRight = 24;
-
-      if (wrapperWidth > contentMaxWidth) {
-        newRight = ((wrapperWidth - contentMaxWidth) / 2) + 24;
-      }
-      dynamicRightPosition.value = `${newRight}px`;
-    }
-
-    // 2. Логика смещения по вертикали (поднимаем над инпутом)
-    if (inputArea) {
-      // Берем фактическую высоту всего блока ввода (с вложениями и отступами)
-      const inputHeight = inputArea.getBoundingClientRect().height;
-      // Добавляем 16px зазора над инпутом
-      dynamicBottomPosition.value = `${inputHeight + 16}px`;
-    }
-  });
-
+  resizeObserver = new ResizeObserver(updatePositions);
   if (container) resizeObserver.observe(container);
   if (inputArea) resizeObserver.observe(inputArea); // Следим за изменениями инпута
+
+  mutationObserver = new MutationObserver(updatePositions);
+  mutationObserver.observe(document.body, { childList: true, subtree: true });
+
+  updatePositions();
 });
 
 onUnmounted(() => {
   if (resizeObserver) resizeObserver.disconnect();
+  if (mutationObserver) mutationObserver.disconnect();
 });
 </script>
 

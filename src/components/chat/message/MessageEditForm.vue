@@ -36,7 +36,7 @@ useEscapeKey(() => emit('cancel'));
 const adjustHeight = () => {
   if (!textareaRef.value) return;
   textareaRef.value.style.height = 'auto';
-  textareaRef.value.style.height = Math.min(textareaRef.value.scrollHeight, window.innerHeight * 0.5) + 'px';
+  textareaRef.value.style.height = textareaRef.value.scrollHeight + 'px';
 };
 
 onMounted(async () => {
@@ -118,7 +118,8 @@ const handleLocalPaste = (e: ClipboardEvent) => {
 <style lang="scss" scoped>
 .edit-container {
   display: flex; flex-direction: column; gap: 8px; margin-top: 8px; background: #1a1a1a;
-  border: 1px solid #444; border-radius: 12px; transition: border-color 0.2s, box-shadow 0.2s; overflow: hidden;
+  border: 1px solid #444; border-radius: 12px; transition: border-color 0.2s, box-shadow 0.2s;
+  position: relative;
   &:focus-within { border-color: var(--accent-color); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1); }
   &.is-drag-over { border-color: var(--accent-color); background: rgba(var(--accent-rgb), 0.05); }
 }
@@ -127,6 +128,6 @@ const handleLocalPaste = (e: ClipboardEvent) => {
 
 .edit-textarea {
   width: 100%; min-height: 60px; background: transparent; border: none; color: #fff; padding: 14px;
-  font-family: 'Fira Code', monospace; font-size: 0.95rem; line-height: 1.6; outline: none; resize: none; overflow-y: auto;
+  font-family: 'Fira Code', monospace; font-size: 0.95rem; line-height: 1.6; outline: none; resize: none; overflow: hidden;
 }
 </style>
