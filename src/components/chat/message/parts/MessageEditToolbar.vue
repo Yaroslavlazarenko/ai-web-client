@@ -42,6 +42,12 @@ const emit = defineEmits(['attach', 'cancel', 'save', 'saveRegenerate']);
   padding: 8px 14px;
   background: #222;
   border-top: 1px solid #333;
+  position: sticky;
+  bottom: 115px;
+  z-index: 10;
+  border-bottom-left-radius: 11px;
+  border-bottom-right-radius: 11px;
+  box-shadow: 0 -5px 15px rgba(0,0,0,0.15);
 }
 
 .edit-actions {
