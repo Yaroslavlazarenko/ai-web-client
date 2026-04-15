@@ -243,11 +243,18 @@ export function useChatGenerator(
 
             if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
                 hasError = true;
+                let userMessage = error.message || 'Unknown error';
+                if (userMessage.includes('NetworkError') || userMessage.includes('Failed to fetch')) {
+                    userMessage = 'No internet connection. Please check your network and try again.';
+                } else if (userMessage.includes('Error in input stream')) {
+                    userMessage = 'Connection lost while receiving the response. Please check your internet connection.';
+                }
+
                 const errMsg: Message = {
                     id: crypto.randomUUID(),
                     sessionId: targetSessionId,
                     role: 'error',
-                    text: `⚠️ Error: ${error.message}`,
+                    text: `⚠️ ${userMessage}`,
                     timestamp: Date.now()
                 };
 
