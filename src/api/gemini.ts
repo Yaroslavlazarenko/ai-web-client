@@ -1,9 +1,9 @@
 // src/api/gemini.ts
 import { GoogleGenAI } from '@google/genai';
+import { fetchGrokResponse } from './grok';
 import type { Attachment, GeminiModel, Message } from '../types/chat';
 import { getModelCapabilities } from "../utils/modelUtils";
 
-// Кэш для инстанса
 let genAIInstance: GoogleGenAI | null = null;
 let currentApiKey: string = '';
 let currentBaseUrl: string = '';
@@ -18,6 +18,8 @@ export async function countTokens(
 ): Promise<number> {
     if (!apiKey || !modelName) return 0;
 
+    if (modelName.startsWith('grok-')) return 0;
+
     const ai = getClient(apiKey, baseUrl);
 
     const contents = history
@@ -26,7 +28,6 @@ export async function countTokens(
             const parts: any[] = [{ text: m.text }];
             if (m.attachments) {
                 m.attachments.forEach(att => {
-                    // --- НОВОЕ: Обработка облачных ссылок ---
                     if (att.type === 'link' && att.url) {
                         parts.push({
                             fileData: {
@@ -35,7 +36,6 @@ export async function countTokens(
                             }
                         });
                     }
-                    // --- СТАРОЕ: Обработка локальных бинарников ---
                     else if (att.type === 'image' || att.type === 'pdf') {
                         parts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });
                     }
@@ -43,7 +43,6 @@ export async function countTokens(
                         const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
                         parts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
                     }
-                    // --- СТАРОЕ: Обработка текста ---
                     else {
                         parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                     }
@@ -56,7 +55,6 @@ export async function countTokens(
         const userParts: any[] = [{ text: currentUserText || '' }];
         if (currentUserAttachments) {
             currentUserAttachments.forEach(att => {
-                // --- НОВОЕ: Обработка облачных ссылок ---
                 if (att.type === 'link' && att.url) {
                     userParts.push({
                         fileData: {
@@ -65,11 +63,9 @@ export async function countTokens(
                         }
                     });
                 }
-                // --- СТАРОЕ: Обработка локальных бинарников ---
                 else if (att.type === 'image' || att.type === 'pdf') {
                     userParts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });
                 }
-                // --- СТАРОЕ: Обработка текста ---
                 else {
                     userParts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                 }
@@ -78,9 +74,7 @@ export async function countTokens(
         contents.push({ role: 'user', parts: userParts });
     }
 
-    if (contents.length === 0) {
-        return 0;
-    }
+    if (contents.length === 0) return 0;
 
     try {
         const response = await ai.models.countTokens({
@@ -125,9 +119,10 @@ export async function* generateResponseStream(
     useGoogleSearch?: boolean,
     thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high',
     thinkingBudget?: number,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    grokConfig?: { enabled: boolean, model: string, extraData: any, grokApiKey: string }
 ): AsyncGenerator<{
-    text: string;
+    text?: string;
     thought?: string;
     thoughtSignature?: string;
     usage?: {
@@ -138,39 +133,49 @@ export async function* generateResponseStream(
     };
     sources?: { uri: string; title: string }[];
     attachments?: Attachment[];
+    isGrokSearching?: boolean;
+    grokExtraData?: any;
 }> {
-    const ai = getClient(apiKey, baseUrl, signal); // Прокидываем signal для отмены!
+    if (modelName.startsWith('grok-')) {
+        // Берем только последний запрос пользователя, как указано в ТЗ
+        const lastUserMsg = history.filter(m => m.role === 'user').pop();
+        const queryText = lastUserMsg?.text || '';
+
+        try {
+            // apiKey в данном контексте - это единый X-API-Key для бэкенда
+            const grokRes = await fetchGrokResponse(queryText, modelName, apiKey, signal);
+
+            // Извлекаем текст
+            const textResponse = grokRes.response || grokRes.message || JSON.stringify(grokRes);
+
+            // Отправляем как один большой кусок (typewriter-эффект всё равно его плавно анимирует)
+            yield { text: textResponse, usage: undefined };
+        } catch (error: any) {
+            console.error("Grok direct generation error:", error);
+            throw error;
+        }
+        return; // Завершаем выполнение, в Gemini не отправляем!
+    }
+
+    const ai = getClient(apiKey, baseUrl, signal);
 
     const contents = history
         .filter(m => m.role !== 'error')
         .map(m => {
             const parts: any[] = [];
             if (m.role === 'model' && m.thoughtSignature) {
-                parts.push({
-                    text: m.text,
-                    thoughtSignature: m.thoughtSignature
-                });
+                parts.push({ text: m.text, thoughtSignature: m.thoughtSignature });
             } else {
                 parts.push({ text: m.text });
             }
 
             if (m.attachments) {
                 m.attachments.forEach(att => {
-                    // --- НОВОЕ: Обработка облачных ссылок ---
                     if (att.type === 'link' && att.url) {
-                        parts.push({
-                            fileData: {
-                                fileUri: att.url,
-                                mimeType: att.mimeType || 'application/octet-stream'
-                            }
-                        });
-                    }
-                    // --- СТАРОЕ: Обработка локальных бинарников ---
-                    else if (att.type === 'image' || att.type === 'pdf') {
+                        parts.push({ fileData: { fileUri: att.url, mimeType: att.mimeType || 'application/octet-stream' } });
+                    } else if (att.type === 'image' || att.type === 'pdf') {
                         parts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });
-                    }
-                    // --- СТАРОЕ: Обработка текста ---
-                    else {
+                    } else {
                         parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                     }
                 });
@@ -183,102 +188,187 @@ export async function* generateResponseStream(
 
     const requestConfig: any = {
         systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
-        tools: useGoogleSearch ? [{ googleSearch: {} }] : undefined
+        tools: []
     };
+
+    if (useGoogleSearch) requestConfig.tools.push({ googleSearch: {} });
+
+    // === ДЕКЛАРАЦИЯ ИНСТРУМЕНТА ДЛЯ GROK ===
+    if (grokConfig?.enabled) {
+        requestConfig.tools.push({
+            functionDeclarations: [{
+                name: 'research_agent', // <--- Переименовали, чтобы подчеркнуть суть
+                description: 'A powerful AI research agent with real-time internet access (powered by Grok). Use this agent to gather up-to-date facts, news, or deep analysis. IMPORTANT: Do NOT use simple search keywords (like "news today"). Instead, write a FULL, detailed prompt instructing the agent exactly what to research, what specific details to find, and how to format the summary.',
+                parameters: {
+                    type: 'OBJECT',
+                    properties: {
+                        prompt: {
+                            type: 'STRING',
+                            description: 'A detailed, multi-sentence prompt for the research agent. Example: "Search the web for the latest news on drone attacks in Odesa, Ukraine today. Provide a chronological summary of events, specify the exact dates and times mentioned in reports, and list the affected infrastructure.".'
+                        }
+                    },
+                    required: ['prompt']
+                }
+            }]
+        });
+    }
 
     if (supportsThinking) {
         const thinkingConfig: any = {};
-
         if (thinkingType === 'level' && thinkingLevel) {
             let safeLevel = thinkingLevel;
-            if (modelName.includes('-pro') && (thinkingLevel === 'minimal' || thinkingLevel === 'medium')) {
-                safeLevel = 'high';
-            }
+            if (modelName.includes('-pro') && (thinkingLevel === 'minimal' || thinkingLevel === 'medium')) safeLevel = 'high';
             thinkingConfig.thinkingLevel = safeLevel.toUpperCase();
             thinkingConfig.includeThoughts = true;
         } else if (thinkingType === 'budget' && thinkingBudget !== undefined) {
-            if (thinkingBudget >= 0) {
-                thinkingConfig.thinkingBudget = thinkingBudget;
-            }
-            if (thinkingBudget !== 0) {
-                thinkingConfig.includeThoughts = true;
-            }
+            if (thinkingBudget >= 0) thinkingConfig.thinkingBudget = thinkingBudget;
+            if (thinkingBudget !== 0) thinkingConfig.includeThoughts = true;
         }
-
-        if (Object.keys(thinkingConfig).length > 0) {
-            requestConfig.thinkingConfig = thinkingConfig;
-        }
+        if (Object.keys(thinkingConfig).length > 0) requestConfig.thinkingConfig = thinkingConfig;
     }
 
     try {
-        const responseStream = await ai.models.generateContentStream({
+        let currentStream = await ai.models.generateContentStream({
             model: modelName,
             contents: contents,
             config: requestConfig
         });
 
-        for await (const chunk of responseStream) {
-            let textOutput = '';
-            let thoughtOutput = '';
-            let signatureOutput = '';
-            let chunkSources: {uri: string, title: string}[] | undefined = undefined;
-            let chunkAttachments: Attachment[] | undefined = undefined;
+        // Бесконечный цикл, даем модели искать сколько угодно раз
+        while (true) {
+            let funcCall: any = null;
+            let lastSeenSignature: string | undefined = undefined;
 
-            const candidate = chunk.candidates?.[0];
+            for await (const chunk of currentStream) {
+                const candidate = chunk.candidates?.[0];
+                const parts = candidate?.content?.parts || [];
 
-            candidate?.content?.parts?.forEach((part: any) => {
-                if ('thought' in part && part.thought) {
-                    thoughtOutput += part.text;
-                } else if ('text' in part && part.text) {
-                    textOutput += part.text;
+                let textOutput = '';
+                let thoughtOutput = '';
+                let signatureOutput = '';
+                let chunkSources = undefined;
+                let chunkAttachments: Attachment[] | undefined = undefined;
+
+                parts.forEach((p: any) => {
+                    if ('thought' in p && p.thought) thoughtOutput += p.text;
+                    else if ('text' in p && p.text) textOutput += p.text;
+
+                    if ('thoughtSignature' in p) {
+                        signatureOutput = p.thoughtSignature;
+                        lastSeenSignature = p.thoughtSignature;
+                    }
+
+                    if ('functionCall' in p && p.functionCall) {
+                        funcCall = p.functionCall;
+                        if (p.thoughtSignature) lastSeenSignature = p.thoughtSignature;
+                    }
+
+                    if ('inlineData' in p && p.inlineData) {
+                        if (!chunkAttachments) chunkAttachments = [];
+                        chunkAttachments.push({
+                            id: crypto.randomUUID(),
+                            name: `generated_image_${Date.now()}.png`,
+                            content: p.inlineData.data,
+                            type: 'image',
+                            mimeType: p.inlineData.mimeType || 'image/png'
+                        });
+                    }
+                });
+
+                let usage = undefined;
+                if (chunk.usageMetadata) {
+                    const meta = chunk.usageMetadata;
+                    usage = {
+                        historyPrompt: meta.promptTokenCount || 0,
+                        historyResponse: meta.candidatesTokenCount || 0,
+                        toolTokens: meta.toolUsePromptTokenCount || 0,
+                        thoughtTokens: meta.thoughtsTokenCount || 0
+                    };
                 }
-                if ('thoughtSignature' in part) {
-                    signatureOutput = part.thoughtSignature as string;
-                }
 
-                if ('inlineData' in part && part.inlineData) {
-                    if (!chunkAttachments) chunkAttachments = [];
-                    chunkAttachments.push({
-                        id: crypto.randomUUID(),
-                        name: `generated_image_${Date.now()}.png`,
-                        content: part.inlineData.data,
-                        type: 'image',
-                        mimeType: part.inlineData.mimeType || 'image/png'
-                    });
-                }
-            });
-
-            const groundingChunks = candidate?.groundingMetadata?.groundingChunks;
-            if (groundingChunks && groundingChunks.length > 0) {
-                const webs = groundingChunks
-                    .map((c: any) => c.web)
-                    .filter((web: any) => !!web?.uri && !!web?.title);
-
-                if (webs.length > 0) {
-                    const unique = Array.from(new Map(webs.map((s: any) => [s.uri, s])).values());
-                    chunkSources = unique as {uri: string, title: string}[];
-                }
-            }
-
-            let usage = undefined;
-            if (chunk.usageMetadata) {
-                const meta = chunk.usageMetadata;
-                usage = {
-                    historyPrompt: meta.promptTokenCount || 0,
-                    historyResponse: meta.candidatesTokenCount || 0,
-                    toolTokens: meta.toolUsePromptTokenCount || 0,
-                    thoughtTokens: meta.thoughtsTokenCount || 0
+                yield {
+                    text: textOutput,
+                    thought: thoughtOutput,
+                    thoughtSignature: signatureOutput,
+                    usage,
+                    sources: chunkSources,
+                    attachments: chunkAttachments
                 };
+
+                if (funcCall) break; // Прерываем чтение потока для обработки функции
             }
 
-            yield {
-                text: textOutput,
-                thought: thoughtOutput,
-                thoughtSignature: signatureOutput,
-                usage,
-                sources: chunkSources,
-                attachments: chunkAttachments
-            };
+            // Модель не вызвала функцию, значит она генерирует финальный ответ
+            if (!funcCall) break;
+
+            // === ОБРАБОТКА ВЫЗОВА ИНСТРУМЕНТА ===
+            if (funcCall.name === 'research_agent') { // <--- Новое имя
+                const agentPrompt = funcCall.args.prompt || ''; // <--- Новый аргумент
+
+                yield { isGrokSearching: true };
+
+                // Выводим промпт, который Gemini составила для Grok
+                yield { thought: `\n> 🤖 **Dispatching Research Agent (Grok):**\n> _"${agentPrompt}"_\n>\n> *Waiting for agent's report...*\n\n` };
+
+                try {
+                    // Отправляем развернутый промпт в Grok
+                    const grokRes = await fetchGrokResponse(
+                        agentPrompt,
+                        grokConfig!.model,
+                        grokConfig!.grokApiKey,
+                        signal
+                    );
+
+                    const textResponse = grokRes.response || grokRes.message || JSON.stringify(grokRes);
+                    console.log(`[Research Agent] Prompt: "${agentPrompt}"\nReport:`, textResponse);
+
+                    yield { thought: `> ✅ **Agent Report Received.** Analyzing data...\n\n<details><summary><b>👀 Show raw report from Grok</b></summary>\n\n${textResponse}\n\n</details>\n\n` };
+
+                    const modelPart: any = { functionCall: { name: funcCall.name, args: funcCall.args } };
+                    if (funcCall.id) modelPart.functionCall.id = funcCall.id;
+                    if (lastSeenSignature) modelPart.thoughtSignature = lastSeenSignature;
+
+                    contents.push({ role: 'model', parts: [modelPart] });
+
+                    const userPart: any = {
+                        functionResponse: {
+                            name: funcCall.name,
+                            response: { agent_report: textResponse } // <--- Возвращаем как отчет агента
+                        }
+                    };
+                    if (funcCall.id) userPart.functionResponse.id = funcCall.id;
+
+                    contents.push({ role: 'user', parts: [userPart] });
+
+                    // Перезапускаем поток с отчетом
+                    currentStream = await ai.models.generateContentStream({ model: modelName, contents: contents, config: requestConfig });
+                } catch (err: any) {
+                    yield { thought: `\n> ❌ **Agent failed:** ${err.message}. Formulating response based on existing knowledge...\n\n` };
+                    yield { isGrokSearching: false };
+
+                    console.error("[Research Agent] Failed:", err);
+
+                    const modelPart: any = { functionCall: { name: funcCall.name, args: funcCall.args } };
+                    if (funcCall.id) modelPart.functionCall.id = funcCall.id;
+                    if (lastSeenSignature) modelPart.thoughtSignature = lastSeenSignature;
+                    contents.push({ role: 'model', parts: [modelPart] });
+
+                    const userPart: any = {
+                        functionResponse: {
+                            name: funcCall.name,
+                            response: { agent_report: `SYSTEM: Agent failed due to network error (${err.message}). Formulate answer based on existing knowledge.` }
+                        }
+                    };
+                    if (funcCall.id) userPart.functionResponse.id = funcCall.id;
+                    contents.push({ role: 'user', parts: [userPart] });
+
+                    currentStream = await ai.models.generateContentStream({ model: modelName, contents: contents, config: requestConfig });
+                } finally {
+                    yield { isGrokSearching: false };
+                }
+            } else {
+                break; // Вызвана неизвестная функция, выходим из цикла
+            }
         }
     } catch (error: any) {
         console.error("Gemini API Stream Error:", error);
