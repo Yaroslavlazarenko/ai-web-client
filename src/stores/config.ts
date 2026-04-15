@@ -16,6 +16,12 @@ const LS_THINKING_BUDGET = 'gemini_thinking_budget';
 const LS_CLOUD_SYNC_MODE = 'gemini_cloud_sync_mode';
 const LS_TITLE_MODEL = 'gemini_title_model';
 
+const GROK_MODELS: GeminiModel[] = [
+    { name: 'grok-3-auto', displayName: 'Grok 3 (Auto)', description: 'xAI Grok Model' },
+    { name: 'grok-3-fast', displayName: 'Grok 3 (Fast)', description: 'xAI Grok Fast' },
+    { name: 'grok-4', displayName: 'Grok 4', description: 'xAI Expert mode' },
+    { name: 'grok-4-mini-thinking-tahoe', displayName: 'Grok 4 Mini (Thinking)', description: 'xAI Chain of thought' }
+];
 
 export const useConfigStore = defineStore('config', () => {
     const auth = useAuthStore();
@@ -119,12 +125,14 @@ export const useConfigStore = defineStore('config', () => {
         isLoading.value = true;
         try {
             const fetchedModels = await fetchAvailableModels(auth.apiKey, auth.baseUrl);
-            models.value = fetchedModels;
 
-            localStorage.setItem(LS_MODELS, JSON.stringify(fetchedModels));
+            // --- НОВОЕ: Подмешиваем Grok модели в конец списка ---
+            const combinedModels = [...fetchedModels, ...GROK_MODELS];
+            models.value = combinedModels;
+
+            localStorage.setItem(LS_MODELS, JSON.stringify(combinedModels));
             localStorage.setItem(LS_LAST_FETCH, now.toString());
 
-            // Выбор модели по умолчанию, если ничего не выбрано (предпочитаем flash)
             if (!selectedModelId.value && fetchedModels.length > 0) {
                 const flashModel = fetchedModels.find(m => m.name.includes('flash'))?.name;
                 selectedModelId.value = flashModel || fetchedModels[0].name;
@@ -151,6 +159,13 @@ export const useConfigStore = defineStore('config', () => {
         localStorage.setItem(LS_MODEL_USAGE, JSON.stringify(val));
     }, { deep: true });
 
+    const useGrokSearch = ref(localStorage.getItem('gemini_use_grok_search') === 'true');
+    const grokModel = ref(localStorage.getItem('gemini_grok_model') || 'grok-3-auto');
+
+    watch(useGrokSearch, (val) => localStorage.setItem('gemini_use_grok_search', String(val)));
+    watch(grokModel, (val) => localStorage.setItem('gemini_grok_model', val));
+
+
     return {
         // State
         models,
@@ -162,6 +177,9 @@ export const useConfigStore = defineStore('config', () => {
         useGoogleSearch,
         thinkingLevel,     // <--- ДОБАВИТЬ
         thinkingBudget,
+
+        useGrokSearch,
+        grokModel,
 
         // Getters
         sortedModels,

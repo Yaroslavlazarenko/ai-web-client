@@ -182,6 +182,7 @@ provide('chatInputContext', {
   canSend,
   isRecording,
   isTranscribing,
+  isGrokSearching: computed(() => chat.isGrokSearching),
   triggerFileInput,
   handleOpenLinkModal,
   handleToggleMic,

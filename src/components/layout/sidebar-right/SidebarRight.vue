@@ -8,6 +8,7 @@ import BaseButton from '../../ui/BaseButton.vue';
 import BaseSwitch from '../../ui/BaseSwitch.vue';
 import PanelTitleModel from './PanelTitleModel.vue';
 import { X, Globe, Settings2 } from 'lucide-vue-next';
+import PanelGrokSearch from './PanelGrokSearch.vue';
 
 // Импорт разбитых панелей
 import PanelSystemPrompt from './PanelSystemPrompt.vue';
@@ -37,6 +38,8 @@ const ui = useUIStore();
 
     <!-- 2. Reasoning (Thinking Process) -->
     <PanelReasoning />
+
+    <PanelGrokSearch />
 
     <!-- 3. Tools (Слишком мелкий блок, чтобы выносить в отдельный файл) -->
     <div class="settings-group">

@@ -1,22 +1,31 @@
+<!-- src/components/chat/message/ThoughtBlock.vue -->
 <script setup lang="ts">
+import { BrainCircuit, ChevronRight } from 'lucide-vue-next';
+
 defineProps<{ thoughtHtml: string }>();
 </script>
 
 <template>
   <div class="thought-block">
     <details>
-      <summary>Reasoning Process</summary>
+      <summary>
+        <div class="summary-content">
+          <BrainCircuit :size="16" class="brain-icon" />
+          <span>Reasoning Process</span>
+        </div>
+        <ChevronRight :size="16" class="chevron-icon" />
+      </summary>
       <div class="thought-content markdown-body" v-html="thoughtHtml"></div>
     </details>
   </div>
 </template>
 
 <style lang="scss" scoped>
-// --- Анимация выпадания ---
-@keyframes slideDown {
+// --- Анимация появления контента ---
+@keyframes slideDownFade {
   from {
     opacity: 0;
-    transform: translateY(-5px);
+    transform: translateY(-4px);
   }
   to {
     opacity: 1;
@@ -24,120 +33,225 @@ defineProps<{ thoughtHtml: string }>();
   }
 }
 
-// --- Основной контейнер ---
+// --- Главный контейнер размышлений ---
 .thought-block {
   margin-bottom: 20px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  border-left: 3px solid #444; /* Акцентная линия слева */
-  border-radius: 10px;
+  background: rgba(20, 20, 20, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 3px solid #555;
+  border-radius: 12px;
   overflow: hidden;
-  transition: all 0.3s ease;
+  transition: border-color 0.3s ease, background 0.3s ease;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.05);
-    border-left-color: #666;
+    border-left-color: var(--accent-color, #3498db);
+    background: rgba(30, 30, 30, 0.5);
   }
 
   @media (max-width: 600px) {
-    margin-left: 0;
     border-radius: 8px;
   }
 
-  // --- Состояние, когда блок открыт ---
+  // Стили для открытого состояния
   details[open] > summary {
-    color: #aaa;
+    background: rgba(0, 0, 0, 0.2);
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-    margin-bottom: 4px;
 
-    &::before {
+    .chevron-icon {
       transform: rotate(90deg);
-      color: var(--accent-color); /* Подсвечиваем стрелочку при открытии */
+      color: var(--accent-color, #3498db);
+    }
+
+    .brain-icon {
+      color: var(--accent-color, #3498db);
     }
   }
 
   // --- Заголовок (Summary) ---
   summary {
     padding: 12px 16px;
-    color: #888;
+    color: #a0a0a0;
     cursor: pointer;
     font-size: 0.85rem;
     font-weight: 600;
     user-select: none;
-    list-style: none; /* Убираем стандартный треугольник в Chrome */
+    list-style: none;
     display: flex;
     align-items: center;
-    gap: 10px;
-    transition: color 0.2s;
+    justify-content: space-between;
+    transition: all 0.2s ease;
 
-    &:hover {
-      color: #ccc;
-    }
-
-    /* Убираем стандартный треугольник в Firefox */
     &::-webkit-details-marker {
       display: none;
     }
 
-    /* Кастомный индикатор (стрелочка) */
-    &::before {
-      content: '→';
-      display: inline-block;
-      font-size: 1rem;
-      transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-      color: #555;
+    &:hover {
+      color: #eaeaea;
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .summary-content {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .chevron-icon, .brain-icon {
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     }
   }
 }
 
-// --- Контент внутри ---
+// --- Внутренний контейнер с Markdown ---
 .thought-content {
-  padding: 12px 16px 20px 20px;
-  color: #999; /* Текст мыслей чуть тусклее основного */
-  position: relative;
-  animation: slideDown 0.3s ease-out;
-
-  @media (max-width: 600px) {
-    padding: 10px 14px 16px;
-  }
-}
-
-// --- Специфические стили для Markdown внутри размышлений ---
-:deep(.thought-content.markdown-body) {
+  padding: 16px 20px;
+  color: #999;
   font-size: 0.9rem;
   line-height: 1.6;
+  animation: slideDownFade 0.3s ease-out;
 
-  // Делаем заголовки менее кричащими
-  h1, h2, h3 {
-    font-size: 1.1em;
-    margin: 1em 0 0.5em;
-    color: #bbb;
+  @media (max-width: 600px) {
+    padding: 12px 16px;
   }
+}
 
-  // Уменьшаем яркость блоков кода
-  pre {
-    background: rgba(0, 0, 0, 0.3);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    border-radius: 8px;
-  }
+// --- СПЕЦИФИЧНЫЕ СТИЛИ ДЛЯ ИНЪЕКТИРОВАННОГО MARKDOWN ---
+:deep(.thought-content.markdown-body) {
 
-  // Цитаты
+  p { margin-top: 0; margin-bottom: 10px; }
+  p:last-child { margin-bottom: 0; }
+
+  // 1. Стилизация логов поиска (blockquote)
   blockquote {
-    border-left: 2px solid #333;
-    padding-left: 12px;
-    color: #777;
-    font-style: italic;
+    border-left: 3px solid rgba(255, 255, 255, 0.2);
+    background: rgba(0, 0, 0, 0.2);
+    padding: 10px 14px;
+    margin: 12px 0;
+    border-radius: 0 8px 8px 0;
+    color: #bbb;
+    font-style: normal;
+    font-family: system-ui, -apple-system, sans-serif;
+
+    p { margin: 0; }
   }
 
-  // Ссылки
-  a {
-    color: var(--accent-color);
-    opacity: 0.7;
-    text-decoration: underline;
+  // 2. ВЛОЖЕННЫЕ СПОЙЛЕРЫ (Результаты от Grok)
+  details {
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    margin: 12px 0;
+    overflow: hidden;
 
-    &:hover {
-      opacity: 1;
+    summary {
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.04);
+      color: #ddd;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      list-style: none;
+      transition: background 0.2s;
+
+      &::-webkit-details-marker { display: none; }
+      &:hover { background: rgba(255, 255, 255, 0.08); }
+
+      &::before {
+        content: '▶';
+        display: inline-block;
+        margin-right: 8px;
+        font-size: 0.8rem;
+        transition: transform 0.2s;
+        color: #888;
+      }
     }
+
+    &[open] > summary {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      &::before { transform: rotate(90deg); color: #bbb; }
+    }
+  }
+
+  // 3. БЛОКИ КОДА И КНОПКА КОПИРОВАНИЯ
+  .code-wrapper {
+    background: #161616;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    overflow: hidden;
+    margin: 12px 0;
+
+    .code-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      background: #1e1e1e;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+
+      .code-lang {
+        font-size: 0.75rem;
+        color: #888;
+        text-transform: uppercase;
+        font-family: system-ui, sans-serif;
+      }
+
+      .copy-btn {
+        background: transparent;
+        border: none;
+        color: #888;
+        cursor: pointer;
+        font-size: 0.75rem;
+        font-family: system-ui, sans-serif;
+        padding: 4px 8px;
+        border-radius: 4px;
+        transition: all 0.2s;
+
+        &:hover {
+          background: rgba(255, 255, 255, 0.1);
+          color: #fff;
+        }
+
+        // Выравнивание иконок и текста
+        .copy-default, .copy-success {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+        }
+
+        // Логика переключения стейтов (копирование)
+        .copy-success { display: none; color: #4caf50; }
+
+        &.copied .copy-default { display: none; }
+        &.copied .copy-success { display: flex; }
+      }
+    }
+
+    pre {
+      margin: 0;
+      padding: 14px;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      overflow-x: auto;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.85rem;
+      color: #e0e0e0;
+    }
+  }
+
+  // Если блок кода лежит прямо внутри спойлера (как отчет Grok), убираем у него двойные рамки
+  details > .code-wrapper {
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0 0 8px 8px !important;
+
+    .code-header { border-top: none; }
+  }
+
+  a {
+    color: var(--accent-color, #3498db);
+    text-decoration: none;
+    &:hover { text-decoration: underline; }
   }
 }
 </style>

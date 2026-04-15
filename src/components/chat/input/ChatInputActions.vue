@@ -1,3 +1,4 @@
+<!-- src/components/chat/input/ChatInputActions.vue -->
 <script setup lang="ts">
 import { ref, onMounted, inject } from 'vue';
 import { useChatStore } from '../../../stores/chat';
@@ -13,6 +14,7 @@ const config = useConfigStore();
 // Деструктурируем напрямую! Так как мы передали обычный объект с Refs, они остаются реактивными.
 const {
   attachments, canSend, isRecording, isTranscribing,
+  isGrokSearching,
   triggerFileInput, handleOpenLinkModal, handleToggleMic, handleSend, stopGeneration
 } = inject<any>('chatInputContext');
 
@@ -69,14 +71,15 @@ onMounted(() => {
 
       <BaseButton
           class="send-btn"
-          :class="{ 'generating': chat.isGenerating }"
-          :disabled="!canSend && !chat.isGenerating && !isRecording"
-          @click="chat.isGenerating ? stopGeneration() : handleSend()"
+          :class="{ 'generating': chat.isGenerating || isGrokSearching }"
+          :disabled="(!canSend && !chat.isGenerating && !isRecording && !isGrokSearching)"
+          @click="(chat.isGenerating || isGrokSearching) ? stopGeneration() : handleSend()"
       >
-        <div v-if="chat.isGenerating" class="btn-content">
-          <span class="run-text">Stop</span>
+        <div v-if="chat.isGenerating || isGrokSearching" class="btn-content">
+          <span class="run-text">{{ isGrokSearching ? 'Grok...' : 'Stop' }}</span>
           <div class="loader-wrapper">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+            <BaseSpinner v-if="isGrokSearching" size="sm" />
+            <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
               <rect x="6" y="6" width="12" height="12" rx="2"/>
             </svg>
           </div>
@@ -94,8 +97,6 @@ onMounted(() => {
   </div>
 </template>
 
-
-
 <style lang="scss" scoped>
 /* Добавляем небольшой фикс шрифта для значка ⌘, чтобы он смотрелся ровно */
 .key.mac-key {
@@ -103,7 +104,6 @@ onMounted(() => {
   padding: 0px 4px !important;
 }
 
-/* === ВЕСЬ ОСТАЛЬНОЙ ВАШ CSS ИЗ ФАЙЛА БЕЗ ИЗМЕНЕНИЙ === */
 .controls-row {
   display: flex;
   justify-content: space-between;
@@ -210,6 +210,8 @@ onMounted(() => {
   background: #2a2a2a !important;
   color: #888 !important;
   flex-shrink: 0;
+  min-width: 80px; /* Чтобы кнопка "Grok..." не сужалась/расширялась резко */
+  justify-content: center;
 
   @media (max-width: 600px) { padding: 0 12px !important; }
 
@@ -236,9 +238,9 @@ onMounted(() => {
     cursor: not-allowed;
   }
 
-  .btn-content { display: flex; align-items: center; gap: 10px; }
+  .btn-content { display: flex; align-items: center; gap: 8px; justify-content: center; width: 100%; }
   .run-text { font-weight: 700; font-size: 0.85rem; letter-spacing: 0.2px; }
-  .loader-wrapper { display: flex; margin-left: 8px; }
+  .loader-wrapper { display: flex; align-items: center; justify-content: center; }
 
   .shortcut-keys {
     display: flex; align-items: center; gap: 4px; opacity: 0.5;

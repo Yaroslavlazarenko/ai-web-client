@@ -1,8 +1,9 @@
+// src/composables/chat/useChatGenerator.ts
 import { ref, computed, reactive, watch, nextTick } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
-import { generateResponseStream, countTokens } from '../../api/gemini';
+import { generateResponseStream } from '../../api/gemini';
 import { renderMarkdown } from '../../utils/markdown';
 import * as db from '../../utils/db';
 import type { Message, Attachment } from '../../types/chat';
@@ -35,6 +36,7 @@ export function useChatGenerator(
     const sessionStore = useSessionStore();
 
     const activeGenerations = ref<Record<string, GenerationState>>({});
+    const isGrokSearching = ref(false);
 
     watch(() => sessionStore.currentMessages, (newMsgs) => {
         const currentId = sessionStore.currentSessionId;
@@ -83,6 +85,7 @@ export function useChatGenerator(
             }
 
             delete activeGenerations.value[targetId];
+            isGrokSearching.value = false;
         }
     }
 
@@ -105,7 +108,7 @@ export function useChatGenerator(
             thoughtHtml: '',
             timestamp: startTime,
             generationTime: 0,
-            attachments:[]
+            attachments: []
         });
 
         activeGenerations.value[targetSessionId] = {
@@ -116,13 +119,13 @@ export function useChatGenerator(
         };
 
         const messagesForGeneration = sessionStore.currentSessionId === targetSessionId
-            ?[...sessionStore.currentMessages]
+            ? [...sessionStore.currentMessages]
             : await db.getMessagesBySession(targetSessionId);
 
         await new Promise(resolve => setTimeout(resolve, 10));
 
         if (sessionStore.currentSessionId === targetSessionId) {
-            sessionStore.currentMessages =[...sessionStore.currentMessages, newMsg as Message];
+            sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg as Message];
         } else {
             sessionStore.incrementUnreadCount(targetSessionId);
         }
@@ -157,7 +160,6 @@ export function useChatGenerator(
                 newMsg.text += targetText.substring(newMsg.text.length, newMsg.text.length + charsToAdd);
 
                 try {
-                    // Считаем бектики для определения открыт ли сейчас блок кода
                     const fenceMatches = newMsg.text.match(/^[ \t]*`{3,}/gm);
                     const isCodeBlockOpen = fenceMatches ? fenceMatches.length % 2 !== 0 : false;
                     newMsg.html = renderMarkdown(newMsg.text, { isCodeBlockOpen });
@@ -194,12 +196,26 @@ export function useChatGenerator(
                 session.useGoogleSearch ?? config.useGoogleSearch,
                 session.thinkingLevel ?? config.thinkingLevel,
                 session.thinkingBudget ?? config.thinkingBudget,
-                abortController.signal
+                abortController.signal,
+                {
+                    enabled: session.useGrokSearch ?? config.useGrokSearch,
+                    model: session.grokModel || config.grokModel,
+                    extraData: session.grokExtraData,
+                    grokApiKey: auth.apiKey // <--- СТРОГО ИСПОЛЬЗУЕМ ТОТ ЖЕ САМЫЙ КЛЮЧ
+                }
             );
 
             for await (const chunk of stream) {
                 if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
                     break;
+                }
+
+                if (chunk.isGrokSearching !== undefined) {
+                    isGrokSearching.value = chunk.isGrokSearching;
+                }
+                if (chunk.grokExtraData !== undefined) {
+                    session.grokExtraData = chunk.grokExtraData;
+                    sessionStore.triggerSave(session.id);
                 }
 
                 if (chunk.text) targetText += chunk.text;
@@ -235,6 +251,7 @@ export function useChatGenerator(
 
         } catch (error: any) {
             cancelAnimationFrame(animationFrameId);
+            isGrokSearching.value = false;
 
             if (error.name === 'AbortError' || error.message?.includes('aborted')) {
                 console.log('Stream aborted by user');
@@ -244,8 +261,9 @@ export function useChatGenerator(
             if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
                 hasError = true;
                 let userMessage = error.message || 'Unknown error';
-                if (userMessage.includes('NetworkError') || userMessage.includes('Failed to fetch')) {
-                    userMessage = 'No internet connection. Please check your network and try again.';
+
+                if (userMessage.includes('NetworkError') || userMessage.includes('Failed to fetch') || userMessage.includes('CORS')) {
+                    userMessage = 'Network or CORS error. Please check your proxy or API URL configuration.';
                 } else if (userMessage.includes('Error in input stream')) {
                     userMessage = 'Connection lost while receiving the response. Please check your internet connection.';
                 }
@@ -267,6 +285,7 @@ export function useChatGenerator(
             }
         } finally {
             cancelAnimationFrame(animationFrameId);
+            isGrokSearching.value = false;
 
             const isAborted = activeGenerations.value[targetSessionId]?.runId !== currentRunId;
             const isEmpty = !targetText.trim() && !targetThought.trim() && (!newMsg.attachments || newMsg.attachments.length === 0);
@@ -324,7 +343,17 @@ export function useChatGenerator(
         if ((!text.trim() && (!attachments || attachments.length === 0))) return;
 
         if (!targetSessionId) {
-            targetSessionId = sessionStore.createSession(config.selectedModelId, config.systemPrompt);
+            targetSessionId = sessionStore.createSession(
+                config.selectedModelId,
+                config.systemPrompt,
+                config.useGoogleSearch,
+                config.thinkingLevel,
+                config.thinkingBudget,
+                config.cloudSyncMode === 'auto',
+                false,
+                config.useGrokSearch,
+                config.grokModel
+            );
         }
 
         const session = sessionStore.sessions.find(s => s.id === targetSessionId);
@@ -395,6 +424,7 @@ export function useChatGenerator(
         isGenerating,
         generationStartTime,
         isSessionGenerating,
+        isGrokSearching,
         sendMessage,
         retry,
         retryLastMessage,

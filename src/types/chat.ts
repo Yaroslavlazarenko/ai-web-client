@@ -64,6 +64,9 @@ export interface ChatSession {
     savedCostUSD?: number;
     savedCostInputUSD?: number;
     savedCostOutputUSD?: number;
+    useGrokSearch?: boolean;
+    grokModel?: string;
+    grokExtraData?: any; // Для хранения контекста Grok
 }
 
 export interface GeminiModel {
