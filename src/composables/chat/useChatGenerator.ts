@@ -187,12 +187,22 @@ export function useChatGenerator(
         };
 
         try {
+            let effectiveSystemInstruction = session.systemInstruction || '';
+            if (config.includeCurrentTime) {
+                const now = new Date();
+                const dateStr = now.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+                const timePrefix = `Текущая дата: ${dateStr}`;
+                effectiveSystemInstruction = effectiveSystemInstruction
+                    ? `${timePrefix}\n\n${effectiveSystemInstruction}`
+                    : timePrefix;
+            }
+
             const stream = generateResponseStream(
                 auth.apiKey,
                 auth.baseUrl,
                 messagesForGeneration,
                 session.model || config.selectedModelId,
-                session.systemInstruction || '',
+                effectiveSystemInstruction,
                 session.useGoogleSearch ?? config.useGoogleSearch,
                 session.thinkingLevel ?? config.thinkingLevel,
                 session.thinkingBudget ?? config.thinkingBudget,
