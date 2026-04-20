@@ -10,17 +10,15 @@ const auth = useAuthStore();
 const config = useConfigStore();
 const inputKey = ref(auth.apiKey);
 const inputBaseUrl = ref(auth.baseUrl);
-const inputGroqKey = ref(auth.groqApiKey);
 const localError = ref('');
 
 const handleSave = async () => {
   const key = inputKey.value.trim();
   const url = inputBaseUrl.value.trim();
-  const groqKey = inputGroqKey.value.trim(); // <--- Добавили
   if (!key) { localError.value = 'API Key is required to continue'; return; }
   localError.value = '';
   try {
-    auth.setCredentials(key, url, groqKey); // <--- Передаем 3-й аргумент
+    auth.setCredentials(key, url);
     await config.refreshModels()
     if (config.models.length === 0) throw new Error('No models available for this key');
   } catch (err: any) {

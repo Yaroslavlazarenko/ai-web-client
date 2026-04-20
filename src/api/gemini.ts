@@ -116,7 +116,6 @@ export async function* generateResponseStream(
     history: Message[],
     modelName: string,
     systemInstruction?: string,
-    useGoogleSearch?: boolean,
     thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high',
     thinkingBudget?: number,
     signal?: AbortSignal,
@@ -190,8 +189,6 @@ export async function* generateResponseStream(
         systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
         tools: []
     };
-
-    if (useGoogleSearch) requestConfig.tools.push({ googleSearch: {} });
 
     // === ДЕКЛАРАЦИЯ ИНСТРУМЕНТА ДЛЯ GROK ===
     if (grokConfig?.enabled) {

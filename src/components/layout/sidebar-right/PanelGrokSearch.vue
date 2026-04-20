@@ -13,12 +13,56 @@ const grokModels = [
   { value: 'grok-4', label: 'grok-4', description: 'Expert mode' },
   { value: 'grok-4-mini-thinking-tahoe', label: 'grok-4-mini-thinking', description: 'Chain of thought' }
 ];
+
+const createRipple = (e: MouseEvent | TouchEvent) => {
+  const target = e.currentTarget as HTMLElement;
+
+  const circle = document.createElement('span');
+  const diameter = Math.max(target.clientWidth, target.clientHeight);
+  const radius = diameter / 2;
+
+  let clientX = 0, clientY = 0;
+
+  if ('touches' in e && (e as TouchEvent).touches.length > 0) {
+    clientX = (e as TouchEvent).touches[0].clientX;
+    clientY = (e as TouchEvent).touches[0].clientY;
+  } else {
+    clientX = (e as MouseEvent).clientX;
+    clientY = (e as MouseEvent).clientY;
+  }
+
+  const rect = target.getBoundingClientRect();
+
+  circle.style.width = circle.style.height = `${diameter}px`;
+  circle.style.left = `${clientX - rect.left - radius}px`;
+  circle.style.top = `${clientY - rect.top - radius}px`;
+  circle.classList.add('ripple');
+
+  const container = target.querySelector('.ripple-container');
+  if (container) {
+    container.appendChild(circle);
+  }
+
+  setTimeout(() => {
+    circle.remove();
+  }, 600);
+};
+
+const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
+  // Prevent toggling if clicking on the dropdown or switch itself
+  if ((e.target as HTMLElement).closest('.base-switch')) return;
+  if ((e.target as HTMLElement).closest('.grok-model-select')) return;
+  
+  createRipple(e);
+  config.useGrokSearch = !config.useGrokSearch;
+};
 </script>
 
 <template>
   <div class="settings-group">
     <label class="group-label">Grok AI</label>
-    <div class="card-box">
+    <div class="card-box interactive-card" @click="toggleGrokSearch">
+      <div class="ripple-container"></div>
 
       <div class="row-between">
         <div class="tool-info">
@@ -31,7 +75,7 @@ const grokModels = [
         <BaseSwitch v-model="config.useGrokSearch" size="md" />
       </div>
 
-      <div v-if="config.useGrokSearch" class="grok-model-select">
+      <div v-if="config.useGrokSearch" class="grok-model-select" @click.stop>
         <label class="sub-label">Grok Model</label>
         <BaseDropdown v-model="config.grokModel" :options="grokModels" />
       </div>
@@ -122,5 +166,50 @@ const grokModels = [
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+/* Интерактивная карточка */
+.interactive-card {
+  cursor: pointer;
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background 0.2s;
+
+  &:hover {
+    background: #212121;
+  }
+}
+
+/* Эффект волны */
+@keyframes ripple-effect {
+  to {
+    transform: scale(4);
+    opacity: 0;
+  }
+}
+
+.ripple-container {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+}
+
+:deep(.ripple) {
+  position: absolute;
+  border-radius: 50%;
+  transform: scale(0);
+  animation: ripple-effect 0.6s linear;
+  background: rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+}
+
+/* Поднимаем контент над волной */
+.row-between, .grok-model-select {
+  position: relative;
+  z-index: 2;
 }
 </style>

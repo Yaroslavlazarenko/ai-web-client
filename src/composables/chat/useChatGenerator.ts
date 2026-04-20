@@ -203,7 +203,6 @@ export function useChatGenerator(
                 messagesForGeneration,
                 session.model || config.selectedModelId,
                 effectiveSystemInstruction,
-                session.useGoogleSearch ?? config.useGoogleSearch,
                 session.thinkingLevel ?? config.thinkingLevel,
                 session.thinkingBudget ?? config.thinkingBudget,
                 abortController.signal,
@@ -356,7 +355,6 @@ export function useChatGenerator(
             targetSessionId = sessionStore.createSession(
                 config.selectedModelId,
                 config.systemPrompt,
-                config.useGoogleSearch,
                 config.thinkingLevel,
                 config.thinkingBudget,
                 config.cloudSyncMode === 'auto',
