@@ -13,14 +13,23 @@ const inputBaseUrl = ref(auth.baseUrl);
 const localError = ref('');
 
 const handleSave = async () => {
-  const key = inputKey.value.trim();
-  const url = inputBaseUrl.value.trim();
-  if (!key) { localError.value = 'API Key is required to continue'; return; }
+  const key = inputKey.value?.trim() || '';
+  const url = inputBaseUrl.value?.trim() || '';
+  
+  if (!key) { 
+    localError.value = 'API Key is required to continue'; 
+    return; 
+  }
+  
   localError.value = '';
+  
   try {
-    auth.setCredentials(key, url);
-    await config.refreshModels()
-    if (config.models.length === 0) throw new Error('No models available for this key');
+    auth.setCredentials(key, url); 
+    await config.refreshModels();
+    
+    if (config.models.length === 0) {
+      throw new Error('No models available for this key');
+    }
   } catch (err: any) {
     localError.value = 'Invalid API Key or Base URL. Please check your settings.';
   }
