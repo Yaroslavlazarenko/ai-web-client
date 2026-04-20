@@ -11,7 +11,6 @@ const LS_LAST_FETCH = 'gemini_models_last_fetch';
 const LS_SYSTEM_PROMPT = 'gemini_system_prompt';
 const LS_INCLUDE_CURRENT_TIME = 'gemini_include_current_time';
 const LS_MODEL_USAGE = 'gemini_model_usage_stats';
-const LS_USE_GOOGLE_SEARCH = 'gemini_use_google_search';
 const LS_THINKING_LEVEL = 'gemini_thinking_level';
 const LS_THINKING_BUDGET = 'gemini_thinking_budget';
 const LS_CLOUD_SYNC_MODE = 'gemini_cloud_sync_mode';
@@ -36,7 +35,6 @@ export const useConfigStore = defineStore('config', () => {
     const selectedModelId = ref(localStorage.getItem(LS_SELECTED_MODEL) || '');
     const systemPrompt = ref(localStorage.getItem(LS_SYSTEM_PROMPT) || '');
     const includeCurrentTime = ref(localStorage.getItem(LS_INCLUDE_CURRENT_TIME) !== 'false');
-    const useGoogleSearch = ref(localStorage.getItem(LS_USE_GOOGLE_SEARCH) === 'true');
 
     const cloudSyncMode = ref<'auto'|'manual'>((localStorage.getItem(LS_CLOUD_SYNC_MODE) as any) || 'manual');
 
@@ -44,10 +42,6 @@ export const useConfigStore = defineStore('config', () => {
     const modelUsageStats = ref<Record<string, number>>(
         JSON.parse(localStorage.getItem(LS_MODEL_USAGE) || '{}')
     );
-
-    watch(useGoogleSearch, (val) => {
-        localStorage.setItem(LS_USE_GOOGLE_SEARCH, String(val));
-    });
 
     watch(cloudSyncMode, (val) =>
         localStorage.setItem(LS_CLOUD_SYNC_MODE, val));
@@ -166,7 +160,7 @@ export const useConfigStore = defineStore('config', () => {
     }, { deep: true });
 
     const useGrokSearch = ref(localStorage.getItem('gemini_use_grok_search') === 'true');
-    const grokModel = ref(localStorage.getItem('gemini_grok_model') || 'grok-3-auto');
+    const grokModel = ref(localStorage.getItem('gemini_grok_model') || 'grok-4');
 
     watch(useGrokSearch, (val) => localStorage.setItem('gemini_use_grok_search', String(val)));
     watch(grokModel, (val) => localStorage.setItem('gemini_grok_model', val));
@@ -181,7 +175,6 @@ export const useConfigStore = defineStore('config', () => {
         isLoading,
         titleModelId,
         modelUsageStats,
-        useGoogleSearch,
         thinkingLevel,     // <--- ДОБАВИТЬ
         thinkingBudget,
 

@@ -39,7 +39,6 @@ export interface ChatSession {
     isNotes?: boolean;
     model: string;
     systemInstruction?: string;
-    useGoogleSearch?: boolean;
     thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high';
     thinkingBudget?: number;
     createdAt: number;
