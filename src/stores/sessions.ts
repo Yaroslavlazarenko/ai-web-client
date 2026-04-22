@@ -1,6 +1,6 @@
 // src/stores/sessions.ts
 import { defineStore } from 'pinia';
-import { ref, shallowRef, watch, computed, toRaw } from 'vue';
+import { ref, shallowRef, watch, computed, toRaw, triggerRef } from 'vue';
 import type { ChatSession, Attachment, Message } from '../types/chat';
 import * as db from '../utils/db';
 import { useAuthStore } from './auth';
@@ -27,6 +27,7 @@ export const useSessionStore = defineStore('sessions', () => {
     // --- Сортировка только по дате последнего сообщения ---
     function sortSessions() {
         sessions.value = [...sessions.value].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+        if (typeof triggerRef === 'function') triggerRef(sessions);
     }
 
     function isSessionSaving(id: string | null) {
@@ -72,6 +73,9 @@ export const useSessionStore = defineStore('sessions', () => {
                 driveFolderIdCache = await getOrCreateAppFolder(token);
             }
 
+            session.driveModifiedTime = Date.now() + 60000;
+            session.isCloudSynced = true; // Устанавливаем до экспорта
+
             const messages = await db.getMessagesBySession(sessionId);
             const exportData = { session, messages };
 
@@ -83,15 +87,20 @@ export const useSessionStore = defineStore('sessions', () => {
                 exportData
             );
 
-            session.driveModifiedTime = Date.now() + 60000;
-            session.isCloudSynced = true;
-
             if (session.driveFileId !== fileId) {
                 session.driveFileId = fileId;
                 session.driveOwnerEmail = auth.googleEmail;
             }
 
-            sessions.value = [...sessions.value]; // <--- Триггерим реактивность для shallowRef
+            // ЗАМЕНЯЕМ ОБЪЕКТ СЕССИИ НА НОВЫЙ, ЧТОБЫ VUE ТОЧНО УВИДЕЛ ИЗМЕНЕНИЯ В V-FOR
+            const index = sessions.value.findIndex(s => s.id === sessionId);
+            if (index !== -1) {
+                sessions.value[index] = { ...session };
+            }
+
+            sessions.value = [...sessions.value]; 
+            // @ts-ignore
+            if (typeof triggerRef === 'function') triggerRef(sessions);
 
             db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
 
@@ -109,10 +118,27 @@ export const useSessionStore = defineStore('sessions', () => {
                 session.isCloudSynced = false;
                 session.cloudSync = false;
 
+                const index = sessions.value.findIndex(s => s.id === sessionId);
+                if (index !== -1) {
+                    sessions.value[index] = { ...session };
+                }
+
                 sessions.value = [...sessions.value];
+                triggerRef(sessions);
 
                 db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
             } else {
+                session.isCloudSynced = false; // Откат оптимистичного изменения
+                
+                const index = sessions.value.findIndex(s => s.id === sessionId);
+                if (index !== -1) {
+                    sessions.value[index] = { ...session };
+                }
+                
+                sessions.value = [...sessions.value];
+                triggerRef(sessions);
+                db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
+
                 if (e.message && e.message !== '401_UNAUTHORIZED') {
                     const uiStore = useUIStore();
                     uiStore.showError(`Sync Error: ${e.message || e}`);
@@ -152,9 +178,11 @@ export const useSessionStore = defineStore('sessions', () => {
                 }
             });
 
-            const ghostSessions = sessions.value.filter(s =>
-                s.driveFileId && s.driveOwnerEmail === currentUserEmail && !remoteDriveIds.has(s.driveFileId)
-            );
+            const ghostSessions = sessions.value.filter(s => {
+                // Если файл только что загружен (или изменен локально), не считаем его призраком сразу
+                const isRecentlyModified = s.driveModifiedTime && s.driveModifiedTime > Date.now();
+                return s.driveFileId && s.driveOwnerEmail === currentUserEmail && !remoteDriveIds.has(s.driveFileId) && !isRecentlyModified;
+            });
 
             ghostSessions.forEach(session => {
                 clearDriveFileId(session.id);
@@ -205,6 +233,8 @@ export const useSessionStore = defineStore('sessions', () => {
                             newSessions.push(sData);
                         } else {
                             sessions.value[existingIndex] = sData;
+                            sessions.value = [...sessions.value]; 
+                            triggerRef(sessions);
                             if (currentSessionId.value === sData.id) {
                                 currentChatNeedsRefresh = true;
                             }
@@ -266,7 +296,13 @@ export const useSessionStore = defineStore('sessions', () => {
             session.isCloudSynced = false;
             session.cloudSync = false;
 
+            const index = sessions.value.findIndex(s => s.id === sessionId);
+            if (index !== -1) {
+                sessions.value[index] = { ...session };
+            }
+
             sessions.value = [...sessions.value];
+            triggerRef(sessions);
 
             db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
         }
@@ -478,6 +514,12 @@ export const useSessionStore = defineStore('sessions', () => {
         if (session) {
             session.lastMessageAt = Date.now();
             session.isCloudSynced = false; // Отмечаем, что есть несохраненные изменения
+            
+            const index = sessions.value.findIndex(s => s.id === sessionId);
+            if (index !== -1) {
+                sessions.value[index] = { ...session };
+            }
+            
             sortSessions();
             triggerSave(sessionId);
 
