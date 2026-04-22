@@ -40,6 +40,10 @@ RUN echo 'server { \
         root /usr/share/nginx/html; \
         index index.html; \
         try_files $uri $uri/ /index.html; \
+        \
+        # ЗАЩИТА ОТ КЭШИРОВАНИЯ PWA \
+        add_header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0"; \
+        expires off; \
     } \
 }' > /etc/nginx/conf.d/default.conf
 
