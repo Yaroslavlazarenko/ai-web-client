@@ -2,7 +2,6 @@
 
 const DRIVE_API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files';
-const BATCH_API = 'https://www.googleapis.com/batch/drive/v3';
 
 export async function getUserEmail(token: string): Promise<string | null> {
     try {
@@ -116,59 +115,37 @@ export async function downloadChatsBatch(token: string, fileIds: string[]): Prom
     if (fileIds.length === 0) return [];
 
     const results: {fileId: string, chatData: any}[] = [];
-    const CHUNK_SIZE = 100;
+    const CHUNK_SIZE = 10; // Process in smaller parallel chunks to avoid rate limits
 
     for (let i = 0; i < fileIds.length; i += CHUNK_SIZE) {
         const chunk = fileIds.slice(i, i + CHUNK_SIZE);
-        const boundary = 'batch_gemini_' + Date.now();
-
-        let body = '';
-        for (const id of chunk) {
-            body += `--${boundary}\r\n`;
-            body += `Content-Type: application/http\r\n`;
-            body += `Content-ID: req-${id}\r\n\r\n`;
-            body += `GET /drive/v3/files/${id}?alt=media HTTP/1.1\r\n`;
-            body += `Authorization: Bearer ${token}\r\n\r\n`;
-        }
-        body += `--${boundary}--`;
-
-        const res = await fetch(BATCH_API, {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${token}`,
-                'Content-Type': `multipart/mixed; boundary=${boundary}`
-            },
-            body
+        
+        const promises = chunk.map(async (fileId) => {
+            try {
+                const res = await fetch(`${DRIVE_API}/${fileId}?alt=media`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (res.ok) {
+                    const chatData = await res.json();
+                    return { fileId, chatData };
+                } else {
+                    console.error(`Failed to download file ${fileId}, status: ${res.status}`);
+                    return null;
+                }
+            } catch (e) {
+                console.error(`Error downloading file ${fileId}:`, e);
+                return null;
+            }
         });
 
-        if (!res.ok) continue;
-
-        const text = await res.text();
-        const contentType = res.headers.get('content-type') || '';
-        const match = contentType.match(/boundary=([^\s;]+)/);
-        if (!match) continue;
-
-        const resBoundary = match[1].replace(/["']/g, '');
-        const parts = text.split(`--${resBoundary}`);
-
-        for (const part of parts) {
-            if (part.includes('HTTP/1.1 200') || part.includes('HTTP/2 200') || part.includes('HTTP/2.0 200')) {
-
-                // ВЫТАСКИВАЕМ ID ФАЙЛА ИЗ ЗАГОЛОВКОВ ОТВЕТА (Content-ID: response-req-XXX)
-                const contentIdMatch = part.match(/Content-ID:\s*response-req-([a-zA-Z0-9_-]+)/i);
-                const fileId = contentIdMatch ? contentIdMatch[1] : null;
-
-                const firstBrace = part.indexOf('{');
-                const lastBrace = part.lastIndexOf('}');
-
-                if (firstBrace !== -1 && lastBrace !== -1 && fileId) {
-                    try {
-                        const jsonStr = part.substring(firstBrace, lastBrace + 1);
-                        results.push({ fileId, chatData: JSON.parse(jsonStr) });
-                    } catch(e) {
-                        console.warn("Failed to parse batch item JSON");
-                    }
-                }
+        const chunkResults = await Promise.all(promises);
+        
+        for (const result of chunkResults) {
+            if (result) {
+                results.push(result);
             }
         }
     }

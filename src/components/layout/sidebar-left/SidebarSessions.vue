@@ -11,7 +11,7 @@ import { getMessagesBySession } from '../../../utils/db';
 import BaseButton from '../../ui/BaseButton.vue';
 import ConfirmButton from '../../ui/ConfirmButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Edit2, Sparkles, X, Star, NotebookPen } from 'lucide-vue-next';
+import { Edit2, Sparkles, X, Star, NotebookPen, Cloud } from 'lucide-vue-next';
 
 // Принимаем стейт вкладки из SidebarLeft
 const props = defineProps<{ activeTab: 'all' | 'favorites' }>();
@@ -213,33 +213,37 @@ const handleScroll = () => {
           @mouseenter="handleMouseEnter($event, session)"
           @mouseleave="handleMouseLeave"
       >
-        <div class="session-icon-wrapper">
-          <svg v-if="chat.isSessionGenerating(session.id)" class="spinner-mini" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
-          </svg>
-          <button
-              v-else
-              class="favorite-toggle-btn"
-              :class="{ 'is-favorite': session.isFavorite }"
-              @click.stop="chat.toggleFavorite(session.id)"
-              title="Toggle Favorite"
-          >
-            <Star class="star-icon" :size="16" :fill="session.isFavorite ? 'currentColor' : 'none'" />
-
-            <NotebookPen
-                v-if="session.isNotes"
-                class="chat-icon default-icon"
-                :size="16"
-            />
-
-            <svg
-                v-else
-                class="chat-icon default-icon"
-                width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-            >
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        <div class="session-icon-column">
+          <div class="session-icon-wrapper">
+            <svg v-if="chat.isSessionGenerating(session.id)" class="spinner-mini" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
             </svg>
-          </button>
+            <button
+                v-else
+                class="favorite-toggle-btn"
+                :class="{ 'is-favorite': session.isFavorite }"
+                @click.stop="chat.toggleFavorite(session.id)"
+                title="Toggle Favorite"
+            >
+              <Star class="star-icon" :size="16" :fill="session.isFavorite ? 'currentColor' : 'none'" />
+
+              <NotebookPen
+                  v-if="session.isNotes"
+                  class="chat-icon default-icon"
+                  :size="16"
+              />
+
+              <svg
+                  v-else
+                  class="chat-icon default-icon"
+                  width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              >
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              </svg>
+            </button>
+          </div>
+          
+          <Cloud v-if="session.isCloudSynced" :size="12" class="cloud-synced-icon-bottom" title="Saved to Drive" />
         </div>
 
         <div class="session-info">
@@ -365,6 +369,16 @@ const handleScroll = () => {
       }
 
       &.is-active { background: #252525; border-color: #333; .session-icon-wrapper { color: var(--accent-color); } }
+
+      .session-icon-column {
+        display: flex; flex-direction: column; align-items: center; justify-content: flex-start; flex-shrink: 0; width: 24px; gap: 4px;
+      }
+
+      .cloud-synced-icon-bottom {
+        color: #10b981;
+        transition: opacity 0.2s;
+        margin-top: 2px;
+      }
 
       .session-icon-wrapper {
         color: #555; flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-top: 0px; margin-left: -2px;

@@ -45,7 +45,7 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
             class="sync-icon-btn"
             :disabled="sessionStore.isSessionSaving(chat.currentSessionId)"
             @click="sessionStore.forceSyncToDrive(chat.currentSessionId!)"
-            title="Save to Drive now"
+            title="Save to Drive now (Ctrl+S)"
         >
           <BaseSpinner
               v-if="sessionStore.isSessionSaving(chat.currentSessionId)"
@@ -55,7 +55,7 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
           <Cloud
               v-else
               :size="18"
-              :class="{ 'synced-icon': chat.currentSession.cloudSync }"
+              :class="{ 'synced-icon': chat.currentSession.isCloudSynced }"
           />
         </button>
 
