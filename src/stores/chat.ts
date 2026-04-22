@@ -86,10 +86,9 @@ export const useChatStore = defineStore('chat', () => {
             if (!sessionStore.currentSession.isNotes) {
                 config.selectedModelId = sessionStore.currentSession.model || '';
                 config.systemPrompt = sessionStore.currentSession.systemInstruction || '';
-                config.useGoogleSearch = sessionStore.currentSession.useGoogleSearch ?? false;
 
                 config.useGrokSearch = sessionStore.currentSession.useGrokSearch ?? false;
-                config.grokModel = sessionStore.currentSession.grokModel || 'grok-3-auto';
+                config.grokModel = sessionStore.currentSession.grokModel || 'grok-4';
 
                 config.thinkingLevel = sessionStore.currentSession.thinkingLevel || 'high';
                 config.thinkingBudget = sessionStore.currentSession.thinkingBudget ?? -1;
@@ -120,14 +119,6 @@ export const useChatStore = defineStore('chat', () => {
     watch(() => config.selectedModelId, (newModel) => {
         if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && newModel && sessionStore.currentSession.model !== newModel) {
             sessionStore.currentSession.model = newModel;
-            sessionStore.triggerSave(sessionStore.currentSession.id);
-            sessionStore.triggerCloudSync(sessionStore.currentSession.id);
-        }
-    });
-
-    watch(() => config.useGoogleSearch, (newVal) => {
-        if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && sessionStore.currentSession.useGoogleSearch !== newVal) {
-            sessionStore.currentSession.useGoogleSearch = newVal;
             sessionStore.triggerSave(sessionStore.currentSession.id);
             sessionStore.triggerCloudSync(sessionStore.currentSession.id);
         }
@@ -235,7 +226,6 @@ export const useChatStore = defineStore('chat', () => {
                 dummyHistory,
                 modelId,
                 "You are an assistant that generates extremely concise chat titles.",
-                false,
                 undefined,
                 0
             );
@@ -278,7 +268,7 @@ export const useChatStore = defineStore('chat', () => {
             }
 
             return sessionStore.createSession(
-                modelId, config.systemPrompt, config.useGoogleSearch,
+                modelId, config.systemPrompt,
                 config.thinkingLevel, config.thinkingBudget,
                 config.cloudSyncMode === 'auto', false,
                 config.useGrokSearch, config.grokModel

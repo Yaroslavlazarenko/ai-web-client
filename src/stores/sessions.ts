@@ -370,13 +370,12 @@ export const useSessionStore = defineStore('sessions', () => {
     function createSession(
         initialModel: string,
         systemInstruction: string,
-        useGoogleSearch: boolean = false,
         thinkingLevel: 'minimal' | 'low' | 'medium' | 'high' = 'high',
         thinkingBudget: number = -1,
         cloudSync: boolean = false,
         isNotes: boolean = false,
         useGrokSearch: boolean = false,
-        grokModel: string = 'grok-3-auto'
+        grokModel: string = 'grok-4'
     ): string {
         forceSaveCurrentSession();
 
@@ -386,7 +385,6 @@ export const useSessionStore = defineStore('sessions', () => {
             isNotes,
             model: initialModel,
             systemInstruction,
-            useGoogleSearch,
             thinkingLevel,
             thinkingBudget,
             cloudSync,
@@ -598,7 +596,7 @@ export const useSessionStore = defineStore('sessions', () => {
     function getOrCreateNotesSession(): string {
         const existing = sessions.value.find(s => s.isNotes);
         if (existing) return existing.id;
-        return createSession('notes', '', false, 'high', -1, false, true);
+        return createSession('notes', '', 'high', -1, false, true);
     }
 
     return {

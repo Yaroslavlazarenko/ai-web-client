@@ -5,9 +5,8 @@ import { useConfigStore } from '../../../stores/config';
 import { useUIStore } from '../../../stores/ui';
 
 import BaseButton from '../../ui/BaseButton.vue';
-import BaseSwitch from '../../ui/BaseSwitch.vue';
 import PanelTitleModel from './PanelTitleModel.vue';
-import { X, Globe, Settings2 } from 'lucide-vue-next';
+import { X, Settings2 } from 'lucide-vue-next';
 import PanelGrokSearch from './PanelGrokSearch.vue';
 
 // Импорт разбитых панелей
@@ -19,6 +18,37 @@ import PanelEnvironment from './PanelEnvironment.vue';
 const router = useRouter();
 const config = useConfigStore();
 const ui = useUIStore();
+
+const createRipple = (e: MouseEvent | TouchEvent) => {
+  const target = e.currentTarget as HTMLElement;
+
+  const circle = document.createElement('span');
+  const diameter = Math.max(target.clientWidth, target.clientHeight);
+  const radius = diameter / 2;
+
+  let clientX = 0, clientY = 0;
+
+  if ('touches' in e && (e as TouchEvent).touches.length > 0) {
+    clientX = (e as TouchEvent).touches[0].clientX;
+    clientY = (e as TouchEvent).touches[0].clientY;
+  } else {
+    clientX = (e as MouseEvent).clientX;
+    clientY = (e as MouseEvent).clientY;
+  }
+
+  const rect = target.getBoundingClientRect();
+
+  circle.style.width = circle.style.height = `${diameter}px`;
+  circle.style.left = `${clientX - rect.left - radius}px`;
+  circle.style.top = `${clientY - rect.top - radius}px`;
+  circle.classList.add('ripple');
+
+  target.appendChild(circle);
+
+  setTimeout(() => {
+    circle.remove();
+  }, 600);
+};
 </script>
 
 <template>
@@ -34,28 +64,6 @@ const ui = useUIStore();
     <!-- 1. System Prompt -->
     <PanelSystemPrompt />
 
-    <PanelTitleModel />
-
-    <!-- 2. Reasoning (Thinking Process) -->
-    <PanelReasoning />
-
-    <PanelGrokSearch />
-
-    <!-- 3. Tools (Слишком мелкий блок, чтобы выносить в отдельный файл) -->
-    <div class="settings-group">
-      <label class="group-label">Tools</label>
-      <div class="card-box row-between">
-        <div class="tool-info">
-          <Globe class="tool-icon" :size="18" />
-          <div class="tool-text">
-            <span class="tool-title">Google Search</span>
-            <span class="tool-desc">Allow AI to search the web</span>
-          </div>
-        </div>
-        <BaseSwitch v-model="config.useGoogleSearch" size="md" />
-      </div>
-    </div>
-
     <!-- 4. Proxies -->
     <div class="settings-group">
       <label class="group-label">Proxy Settings</label>
@@ -66,6 +74,13 @@ const ui = useUIStore();
         </div>
       </BaseButton>
     </div>
+
+    <PanelGrokSearch />
+
+    <!-- 2. Reasoning (Thinking Process) -->
+    <PanelReasoning />
+
+    <PanelTitleModel />
 
     <!-- 5. Cloud Sync -->
     <PanelCloudSync />
@@ -96,15 +111,8 @@ const ui = useUIStore();
 .sidebar-header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 .panel-header { font-size: 0.7rem; font-weight: 700; color: #444; text-transform: uppercase; letter-spacing: 2px; }
 .mobile-close-btn { display: none; @media (max-width: 768px) { display: flex; } }
-
 .settings-group { display: flex; flex-direction: column; }
 .group-label { font-size: 0.8rem; color: #888; font-weight: 600; margin-bottom: 8px; }
 .card-box { background: #1e1e1e; border: 1px solid #2a2a2a; padding: 16px; border-radius: 12px; }
 .row-between { display: flex; align-items: center; justify-content: space-between; }
-
-.tool-info { display: flex; align-items: center; gap: 12px; }
-.tool-icon { color: var(--accent-color); flex-shrink: 0; }
-.tool-text { display: flex; flex-direction: column; }
-.tool-title { font-size: 0.85rem; color: #fff; font-weight: 500; }
-.tool-desc { font-size: 0.7rem; color: #888; margin: 0; }
 </style>

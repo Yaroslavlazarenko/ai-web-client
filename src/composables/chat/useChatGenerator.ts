@@ -187,13 +187,22 @@ export function useChatGenerator(
         };
 
         try {
+            let effectiveSystemInstruction = session.systemInstruction || '';
+            if (config.includeCurrentTime) {
+                const now = new Date();
+                const dateStr = now.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+                const timePrefix = `Текущая дата: ${dateStr}`;
+                effectiveSystemInstruction = effectiveSystemInstruction
+                    ? `${timePrefix}\n\n${effectiveSystemInstruction}`
+                    : timePrefix;
+            }
+
             const stream = generateResponseStream(
                 auth.apiKey,
                 auth.baseUrl,
                 messagesForGeneration,
                 session.model || config.selectedModelId,
-                session.systemInstruction || '',
-                session.useGoogleSearch ?? config.useGoogleSearch,
+                effectiveSystemInstruction,
                 session.thinkingLevel ?? config.thinkingLevel,
                 session.thinkingBudget ?? config.thinkingBudget,
                 abortController.signal,
@@ -346,7 +355,6 @@ export function useChatGenerator(
             targetSessionId = sessionStore.createSession(
                 config.selectedModelId,
                 config.systemPrompt,
-                config.useGoogleSearch,
                 config.thinkingLevel,
                 config.thinkingBudget,
                 config.cloudSyncMode === 'auto',

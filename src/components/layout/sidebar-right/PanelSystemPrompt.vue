@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { useConfigStore } from '../../../stores/config';
 import BaseTextarea from '../../ui/BaseTextarea.vue';
+import BaseCheckbox from '../../ui/BaseCheckbox.vue';
 
 const config = useConfigStore();
 </script>
@@ -16,9 +17,15 @@ const config = useConfigStore();
         :rows="5"
         auto-resize
     />
+    <BaseCheckbox
+        v-model="config.includeCurrentTime"
+        label="Include current date"
+        class="time-checkbox"
+    />
   </div>
 </template>
 
 <style scoped lang="scss">
 .settings-group { display: flex; flex-direction: column; }
+.time-checkbox { margin-top: 8px; }
 </style>
