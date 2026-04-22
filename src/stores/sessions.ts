@@ -4,6 +4,7 @@ import { ref, shallowRef, watch, computed, toRaw } from 'vue';
 import type { ChatSession, Attachment, Message } from '../types/chat';
 import * as db from '../utils/db';
 import { useAuthStore } from './auth';
+import { useUIStore } from './ui';
 import { getOrCreateAppFolder, saveChatToDrive, loadChatFromDrive, deleteDriveFile, listDriveFiles, downloadChatsBatch } from '../utils/drive';
 
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
@@ -90,6 +91,8 @@ export const useSessionStore = defineStore('sessions', () => {
                 session.driveOwnerEmail = auth.googleEmail;
             }
 
+            sessions.value = [...sessions.value]; // <--- Триггерим реактивность для shallowRef
+
             db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
 
             const elapsed = Date.now() - startTime;
@@ -106,7 +109,14 @@ export const useSessionStore = defineStore('sessions', () => {
                 session.isCloudSynced = false;
                 session.cloudSync = false;
 
+                sessions.value = [...sessions.value];
+
                 db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
+            } else {
+                if (e.message && e.message !== '401_UNAUTHORIZED' && !e.message.includes('fetch')) {
+                    const uiStore = useUIStore();
+                    uiStore.showError(`Failed to save chat to Google Drive: ${e.message}`);
+                }
             }
         } finally {
             savingSessions.value = { ...savingSessions.value, [sessionId]: false };
@@ -147,7 +157,7 @@ export const useSessionStore = defineStore('sessions', () => {
             );
 
             ghostSessions.forEach(session => {
-                deleteSession(session.id, true);
+                clearDriveFileId(session.id);
             });
 
             const filesToDownload = [];
@@ -250,10 +260,13 @@ export const useSessionStore = defineStore('sessions', () => {
         if (session) {
             session.driveFileId = undefined;
             session.isCloudSynced = false;
+            session.cloudSync = false;
+
+            sessions.value = [...sessions.value];
+
             db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
         }
     }
-
     async function importSharedChat(fileId: string) {
         const auth = useAuthStore();
         if (!auth.googleToken) return;

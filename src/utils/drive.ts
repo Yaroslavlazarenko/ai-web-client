@@ -35,7 +35,8 @@ export async function listDriveFiles(token: string, folderId: string) {
 export async function getOrCreateAppFolder(token: string): Promise<string> {
     const folderName = 'Gemini AI Chats';
 
-    const searchRes = await fetch(`${DRIVE_API}?q=name='${folderName}' and mimeType='application/vnd.google-apps.folder' and trashed=false&spaces=drive`, {
+    const query = encodeURIComponent(`name='${folderName}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+    const searchRes = await fetch(`${DRIVE_API}?q=${query}&spaces=drive`, {
         headers: { 'Authorization': `Bearer ${token}` }
     });
     const searchData = await searchRes.json();

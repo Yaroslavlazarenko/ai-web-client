@@ -59,25 +59,66 @@ export const useAuthStore = defineStore('auth', () => {
 
     function loginWithGoogle(): Promise<void> {
         return new Promise((resolve, reject) => {
+            if (isGoogleSyncing.value) return;
             isGoogleSyncing.value = true;
 
-            // --- ДОБАВЛЯЕМ client_id В URL ---
             const authUrl = `${getBackendUrl()}/auth/google/login?client_id=${clientId.value}`;
 
-            const popup = window.open(authUrl, 'Google Auth', 'width=500,height=600');
+            // В PWA на iOS window.open может вернуть null или вести себя нестандартно
+            const popup = window.open(authUrl, '_blank', 'width=500,height=600');
+
+            let attempts = 0;
+            const maxAttempts = 60; // 3 минуты (60 попыток по 3 сек)
 
             const timer = setInterval(async () => {
-                if (popup?.closed) {
+                attempts++;
+
+                try {
+                    // Тихо опрашиваем бэкенд (без вызова ensureValidToken, чтобы не спамить ошибками)
+                    const res = await fetch(`${getBackendUrl()}/auth/google/token`, {
+                        headers: {
+                            'X-API-Key': apiKey.value,
+                            'X-Client-ID': clientId.value
+                        }
+                    });
+
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.access_token) {
+                            clearInterval(timer);
+                            
+                            googleToken.value = data.access_token;
+                            googleEmail.value = data.email;
+                            tokenExpiry.value = Date.now() + (50 * 60 * 1000);
+                            
+                            isGoogleSyncing.value = false;
+                            
+                            if (popup && !popup.closed) {
+                                try { popup.close(); } catch(e) {}
+                            }
+                            
+                            resolve();
+                            return;
+                        }
+                    }
+                } catch(e) {
+                    // Игнорируем сетевые ошибки при поллинге
+                }
+
+                if (attempts >= maxAttempts) {
                     clearInterval(timer);
                     isGoogleSyncing.value = false;
-                    try {
-                        await ensureValidToken(true);
-                        resolve();
-                    } catch(e) {
-                        reject(new Error("Auth cancelled or failed"));
-                    }
+                    reject(new Error("Auth timeout. Please try again."));
+                    return;
                 }
-            }, 1000);
+
+                // Фолбэк для десктопа: если мы точно знаем, что окно закрыто
+                if (popup && popup.closed && attempts > 1) {
+                    clearInterval(timer);
+                    isGoogleSyncing.value = false;
+                    ensureValidToken(true).then(resolve).catch(() => reject(new Error("Auth cancelled")));
+                }
+            }, 3000);
         });
     }
 
