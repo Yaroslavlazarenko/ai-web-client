@@ -43,7 +43,7 @@ export async function getOrCreateAppFolder(token: string): Promise<string> {
 
     const query = encodeURIComponent(`name='${folderName}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
     // Order by createdTime to always pick the oldest (original) folder if there are duplicates
-    const url = `${DRIVE_API}?q=${query}&spaces=drive&orderBy=createdTime&fields=files(id)&_t=${Date.now()}`;
+    const url = `${DRIVE_API}?q=${query}&spaces=drive&orderBy=createdTime&_t=${Date.now()}`;
     const searchRes = await fetch(url, {
         headers: { 
             'Authorization': `Bearer ${token}`
@@ -126,17 +126,19 @@ export async function downloadChatsBatch(token: string, fileIds: string[]): Prom
     if (fileIds.length === 0) return [];
 
     const results: {fileId: string, chatData: any}[] = [];
-    const CHUNK_SIZE = 10; // Process in smaller parallel chunks to avoid rate limits
+    const CHUNK_SIZE = 10; // Небольшие порции для обхода лимитов
 
     for (let i = 0; i < fileIds.length; i += CHUNK_SIZE) {
         const chunk = fileIds.slice(i, i + CHUNK_SIZE);
         
         const promises = chunk.map(async (fileId) => {
             try {
+                // Добавляем кэш-бастер в URL, чтобы PWA не отдавал старье
                 const url = `${DRIVE_API}/${fileId}?alt=media&_t=${Date.now()}`;
                 const res = await fetch(url, {
                     headers: {
                         'Authorization': `Bearer ${token}`
+                        // Убраны любые заголовки Cache-Control, чтобы не триггерить CORS OPTIONS
                     }
                 });
                 
@@ -145,11 +147,12 @@ export async function downloadChatsBatch(token: string, fileIds: string[]): Prom
                     return { fileId, chatData };
                 } else {
                     const errorText = await res.text().catch(() => 'No details');
-                    throw new Error(`Failed to download file ${fileId}, status: ${res.status}, details: ${errorText}`);
+                    console.error(`Failed to download file ${fileId}, status: ${res.status}, details: ${errorText}`);
+                    return null;
                 }
             } catch (e: any) {
                 console.error(`Error downloading file ${fileId}:`, e);
-                throw new Error(`Download failed for ${fileId}: ${e.message || e}`);
+                return null; // Возвращаем null, чтобы не ронять весь батч из-за одного файла
             }
         });
 
