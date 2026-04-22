@@ -136,6 +136,19 @@ onUnmounted(() => {
   <div v-else class="app-container" :style="{ '--left-width': ui.leftSidebarWidth + 'px' }">
     <ApiKeyModal />
 
+    <BaseModal 
+        :is-open="!!ui.errorMessage" 
+        title="Error" 
+        @close="ui.errorMessage = null"
+    >
+      <div class="error-modal-content">
+        <p>{{ ui.errorMessage }}</p>
+        <div class="modal-actions" style="margin-top: 20px; display: flex; justify-content: flex-end;">
+          <BaseButton variant="primary" @click="ui.errorMessage = null">OK</BaseButton>
+        </div>
+      </div>
+    </BaseModal>
+
     <div v-if="sharedChatId" class="share-overlay">
       <div class="share-box">
         <template v-if="isImporting">

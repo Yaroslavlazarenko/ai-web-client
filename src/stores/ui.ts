@@ -28,6 +28,7 @@ export const useUIStore = defineStore('ui', () => {
     const editingImageFile = ref<Attachment | null>(null);
     const isLinkModalOpen = ref(false);
     const isPrinting = ref(false);
+    const errorMessage = ref<string | null>(null);
 
     // --- КОЛЛБЭКИ ДЛЯ ВОЗВРАТА ДАННЫХ ИЗ МОДАЛОК ---
     const onFileSave = ref<((content: string, regenerate: boolean) => void) | null>(null);
@@ -35,6 +36,10 @@ export const useUIStore = defineStore('ui', () => {
     const onLinkAttach = ref<((data: any) => void) | null>(null);
 
     // --- МЕТОДЫ ОТКРЫТИЯ ---
+    const showError = (msg: string) => {
+        errorMessage.value = msg;
+    };
+
     const viewMedia = (file: Attachment) => {
         if (file.type === 'image') fullScreenImage.value = file;
         else viewingFile.value = file;
@@ -64,13 +69,13 @@ export const useUIStore = defineStore('ui', () => {
         // State
         isLeftSidebarOpen, isRightSidebarOpen,
         leftSidebarWidth, rightSidebarWidth,
-        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isPrinting,
+        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isPrinting, errorMessage,
 
         // Callbacks
         onFileSave, onImageSave, onLinkAttach,
 
         // Actions
-        viewMedia, openFileEditor, openImageEditor, openLinkModal,
+        showError, viewMedia, openFileEditor, openImageEditor, openLinkModal,
         toggleLeft, toggleRight, closeAll
     };
 });
