@@ -28,7 +28,15 @@ export async function countTokens(
             const parts: any[] = [{ text: m.text }];
             if (m.attachments) {
                 m.attachments.forEach(att => {
-                    if (att.type === 'link' && att.url) {
+                    if (att.gcsUri) {
+                        parts.push({
+                            fileData: {
+                                fileUri: att.gcsUri,
+                                mimeType: att.mimeType || 'application/octet-stream'
+                            }
+                        });
+                    }
+                    else if (att.type === 'link' && att.url) {
                         parts.push({
                             fileData: {
                                 fileUri: att.url,
@@ -55,7 +63,15 @@ export async function countTokens(
         const userParts: any[] = [{ text: currentUserText || '' }];
         if (currentUserAttachments) {
             currentUserAttachments.forEach(att => {
-                if (att.type === 'link' && att.url) {
+                if (att.gcsUri) {
+                    userParts.push({
+                        fileData: {
+                            fileUri: att.gcsUri,
+                            mimeType: att.mimeType || 'application/octet-stream'
+                        }
+                    });
+                }
+                else if (att.type === 'link' && att.url) {
                     userParts.push({
                         fileData: {
                             fileUri: att.url,
@@ -170,7 +186,9 @@ export async function* generateResponseStream(
 
             if (m.attachments) {
                 m.attachments.forEach(att => {
-                    if (att.type === 'link' && att.url) {
+                    if (att.gcsUri) {
+                        parts.push({ fileData: { fileUri: att.gcsUri, mimeType: att.mimeType || 'application/octet-stream' } });
+                    } else if (att.type === 'link' && att.url) {
                         parts.push({ fileData: { fileUri: att.url, mimeType: att.mimeType || 'application/octet-stream' } });
                     } else if (att.type === 'image' || att.type === 'pdf') {
                         parts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });

@@ -1,0 +1,106 @@
+import { checkFilesExist, generateUploadUrl, uploadFileToGCS } from '../api/gcs';
+import type { Message, Attachment } from '../types/chat';
+import * as db from './db';
+
+function base64ToBlob(base64: string, mimeType: string): Blob {
+    const byteCharacters = atob(base64);
+    const byteArrays = [];
+    for (let offset = 0; offset < byteCharacters.length; offset += 512) {
+        const slice = byteCharacters.slice(offset, offset + 512);
+        const byteNumbers = new Array(slice.length);
+        for (let i = 0; i < slice.length; i++) {
+            byteNumbers[i] = slice.charCodeAt(i);
+        }
+        const byteArray = new Uint8Array(byteNumbers);
+        byteArrays.push(byteArray);
+    }
+    return new Blob(byteArrays, { type: mimeType });
+}
+
+export async function ensureGcsFilesExist(
+    messages: Message[],
+    apiKey: string,
+    baseUrl: string
+): Promise<boolean> {
+    const gcsUris = new Set<string>();
+    const uriToAttachment = new Map<string, { msgId: string; att: Attachment }>();
+
+    // 1. Собрать все gcsUri из истории
+    for (const msg of messages) {
+        if (msg.attachments) {
+            for (const att of msg.attachments) {
+                if (att.gcsUri) {
+                    gcsUris.add(att.gcsUri);
+                    uriToAttachment.set(att.gcsUri, { msgId: msg.id, att });
+                }
+            }
+        }
+    }
+
+    if (gcsUris.size === 0) return true;
+
+    // 2. Проверить, существуют ли они
+    let missingUris: string[] = [];
+    try {
+        missingUris = await checkFilesExist(apiKey, baseUrl, Array.from(gcsUris));
+    } catch (err) {
+        console.warn("Failed to check GCS files existence, assuming they exist.", err);
+        return true;
+    }
+    
+    if (missingUris.length === 0) return true;
+
+    // 3. Попытаться восстановить отсутствующие
+    let someFailed = false;
+    for (const uri of missingUris) {
+        const item = uriToAttachment.get(uri);
+        if (item) {
+            const { att, msgId } = item;
+            if (att.content) {
+                try {
+                    console.log(`Attempting to recover missing GCS file: ${att.name}`);
+                    let blob: Blob;
+                    let mimeType = att.mimeType || 'application/octet-stream';
+                    
+                    if (att.type === 'text-file') {
+                        mimeType = 'text/plain';
+                        blob = new Blob([att.content], { type: mimeType });
+                    } else if (att.type === 'image' || att.type === 'pdf') {
+                        blob = base64ToBlob(att.content, mimeType);
+                    } else {
+                        throw new Error(`Unsupported recovery type: ${att.type}`);
+                    }
+                    
+                    const file = new File([blob], att.name, { type: mimeType });
+                    
+                    const uniqueFilename = `${Date.now()}_recovered_${att.name}`;
+                    const gcsData = await generateUploadUrl(apiKey, baseUrl, uniqueFilename, file.size, mimeType);
+                    await uploadFileToGCS(file, gcsData.upload_url);
+                    
+                    // Обновляем gcsUri
+                    att.gcsUri = gcsData.gcs_uri;
+                    console.log(`Recovered GCS file to new URI: ${att.gcsUri}`);
+                    
+                    // Обновляем сообщение в БД
+                    const msg = messages.find(m => m.id === msgId);
+                    if (msg) {
+                        await db.putMessage(msg);
+                    }
+                } catch (err) {
+                    console.error(`Failed to recover file ${att.name}:`, err);
+                    someFailed = true;
+                }
+            } else {
+                // Нет контента для восстановления
+                someFailed = true;
+            }
+        }
+    }
+
+    if (someFailed) {
+        alert("Некоторые файлы были удалены сервером для экономии места и их не удалось восстановить. Пожалуйста, загрузите их заново.");
+        return false;
+    }
+
+    return true;
+}

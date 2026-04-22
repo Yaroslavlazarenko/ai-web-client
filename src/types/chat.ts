@@ -14,6 +14,7 @@ export interface Attachment {
     type: AttachmentType;
     mimeType?: string;
     url?: string;
+    gcsUri?: string;
 }
 
 export interface Message {

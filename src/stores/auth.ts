@@ -116,7 +116,7 @@ export const useAuthStore = defineStore('auth', () => {
                 if (popup && popup.closed && attempts > 1) {
                     clearInterval(timer);
                     isGoogleSyncing.value = false;
-                    ensureValidToken(true).then(resolve).catch(() => reject(new Error("Auth cancelled")));
+                    ensureValidToken(true).then(() => resolve()).catch(() => reject(new Error("Auth cancelled")));
                 }
             }, 3000);
         });
