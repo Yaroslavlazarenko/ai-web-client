@@ -3,6 +3,8 @@ import type { Attachment } from '../../types/chat';
 import JSZip from 'jszip';
 import { read, utils } from 'xlsx';
 import { useAttachmentActions } from './useAttachmentActions';
+import { useAuthStore } from '../../stores/auth';
+import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
 
 export function useAttachmentManager() {
     const attachments = ref<Attachment[]>([]);
@@ -135,6 +137,17 @@ export function useAttachmentManager() {
         });
     };
 
+    // Для больших бинарных файлов (видео, аудио, архивы)
+    const processBinaryFile = async (file: File): Promise<Attachment> => {
+        return {
+            id: crypto.randomUUID(),
+            name: file.name,
+            content: '', // Не храним бинарник в RAM/IndexedDB
+            type: 'link', // Обрабатываем как ссылку, так как Gemini SDK требует fileData для них
+            mimeType: file.type || 'application/octet-stream'
+        };
+    };
+
     // Обычный текст и CSV (он тоже текстовый)
     const processTextFile = async (file: File): Promise<Attachment> => {
         const content = await file.text();
@@ -210,7 +223,10 @@ export function useAttachmentManager() {
         }
     };
 
+    const auth = useAuthStore();
     const addFiles = async (files: FileList | File[]) => {
+        const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
+
         for (const file of Array.from(files)) {
             try {
                 let attachment: Attachment;
@@ -224,10 +240,37 @@ export function useAttachmentManager() {
                     attachment = await processXlsxFile(file);
                 } else if (name.endsWith('.epub')) {
                     attachment = await processEpubFile(file);
+                } else if (file.type.startsWith('video/') || file.type.startsWith('audio/') || /\.(mp4|avi|mov|mp3|wav|ogg|zip|rar|7z|tar|gz)$/.test(name)) {
+                    attachment = await processBinaryFile(file);
                 } else {
                     // Fallback to text for unknown files
                     attachment = await processTextFile(file);
                 }
+
+                // ВАЖНО: Прямая загрузка в Google Cloud Storage для Gemini
+                try {
+                    const uniqueFilename = `${Date.now()}_${file.name}`;
+                    const contentType = file.type || 'application/octet-stream';
+                    
+                    const gcsData = await generateUploadUrl(
+                        auth.apiKey,
+                        API_BASE,
+                        uniqueFilename,
+                        file.size,
+                        contentType
+                    );
+
+                    await uploadFileToGCS(file, gcsData.upload_url);
+                    attachment.gcsUri = gcsData.gcs_uri;
+                    console.log(`File uploaded to GCS: ${gcsData.gcs_uri}`);
+                } catch (gcsErr: any) {
+                    console.warn(`GCS Upload failed for ${file.name}:`, gcsErr);
+                    if (gcsErr.message && gcsErr.message.includes('2 ГБ')) {
+                        alert(gcsErr.message);
+                    }
+                    // Если не получилось загрузить, просто продолжаем (fallback на фронтенд-данные)
+                }
+
                 attachments.value.push(attachment);
             } catch (err) {
                 console.error('Error processing file:', err);

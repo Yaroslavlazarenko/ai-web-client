@@ -8,7 +8,7 @@ import ConfirmButton from '../ui/ConfirmButton.vue';
 import {
   FileText, FileCode, FileSpreadsheet, FileCheck,
   Presentation, BookOpen, FileBox, Eye, Edit2,
-  Maximize2, Trash2, Link, Quote
+  Maximize2, Trash2, Link, Quote, FileVideo, FileAudio, FileArchive
 } from 'lucide-vue-next';
 
 export interface AttachmentContext {
@@ -32,6 +32,10 @@ const fileLabel = computed(() => {
   if (props.file.type === 'link') return 'Cloud Link';
   if (props.file.type === 'image') return 'Image';
   if (props.file.type === 'pdf') return 'PDF Document';
+  const mime = props.file.mimeType || '';
+  if (mime.startsWith('video/')) return 'Video File';
+  if (mime.startsWith('audio/')) return 'Audio File';
+  if (mime === 'application/zip' || mime === 'application/x-rar-compressed') return 'Archive';
   const name = props.file.name.toLowerCase();
   if (name.endsWith('.csv')) return 'CSV Table';
   if (/\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name)) return 'Spreadsheet';
@@ -46,6 +50,10 @@ const fileIconComponent = computed(() => {
   if (props.file.type === 'link') return Link;
   const name = props.file.name.toLowerCase();
   if (props.file.type === 'pdf' || name.endsWith('.pdf')) return FileBox;
+  const mime = props.file.mimeType || '';
+  if (mime.startsWith('video/')) return FileVideo;
+  if (mime.startsWith('audio/')) return FileAudio;
+  if (mime === 'application/zip' || mime === 'application/x-rar-compressed') return FileArchive;
   if (/\.(xlsx|xlsm|xlsb|xls|ods|csv)$/.test(name)) return FileSpreadsheet;
   if (name.endsWith('.docx')) return FileCheck;
   if (name.endsWith('.pptx')) return Presentation;
@@ -56,8 +64,7 @@ const fileIconComponent = computed(() => {
 
 const formattedSize = computed(() => {
   if (props.file.type === 'quote') return `${props.file.content.length} chars`;
-  if (props.file.type === 'link') return 'Remote';
-  if (!props.file.content) return '0 B';
+  if (!props.file.content) return 'Remote';
   const len = props.file.content.length;
   const bytes = (props.file.type === 'image' || props.file.type === 'pdf') ? len * 0.75 : len;
   if (bytes < 1024) return bytes.toFixed(0) + ' B';

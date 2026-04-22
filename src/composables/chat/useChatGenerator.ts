@@ -7,6 +7,7 @@ import { generateResponseStream } from '../../api/gemini';
 import { renderMarkdown } from '../../utils/markdown';
 import * as db from '../../utils/db';
 import type { Message, Attachment } from '../../types/chat';
+import { ensureGcsFilesExist } from '../../utils/gcsUtils';
 
 let pauseUntil = 0;
 if (typeof window !== 'undefined') {
@@ -132,6 +133,19 @@ export function useChatGenerator(
 
         await db.putMessage(newMsg);
         sessionStore.touchSession(targetSessionId, true);
+
+        // Проверяем существование файлов в GCS и пытаемся восстановить, если нужно
+        const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
+        const allFilesExist = await ensureGcsFilesExist(messagesForGeneration, auth.apiKey, API_BASE);
+        if (!allFilesExist) {
+            // Удаляем созданное сообщение, если файлы потеряны навсегда
+            delete activeGenerations.value[targetSessionId];
+            if (sessionStore.currentSessionId === targetSessionId) {
+                sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== newMsg.id);
+            }
+            await db.deleteMessage(newMsg.id);
+            return;
+        }
 
         let targetText = '';
         let targetThought = '';
