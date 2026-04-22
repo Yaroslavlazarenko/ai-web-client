@@ -25,10 +25,7 @@ export async function listDriveFiles(token: string, folderId: string) {
     const url = `${DRIVE_API}?q=${query}&fields=${fields}&_t=${Date.now()}`;
     const res = await fetch(url, {
         headers: { 
-            'Authorization': `Bearer ${token}`,
-            'Cache-Control': 'no-cache, no-store, must-revalidate',
-            'Pragma': 'no-cache',
-            'Expires': '0'
+            'Authorization': `Bearer ${token}`
         }
     });
 
@@ -49,10 +46,7 @@ export async function getOrCreateAppFolder(token: string): Promise<string> {
     const url = `${DRIVE_API}?q=${query}&spaces=drive&orderBy=createdTime&fields=files(id)&_t=${Date.now()}`;
     const searchRes = await fetch(url, {
         headers: { 
-            'Authorization': `Bearer ${token}`,
-            'Cache-Control': 'no-cache, no-store, must-revalidate',
-            'Pragma': 'no-cache',
-            'Expires': '0'
+            'Authorization': `Bearer ${token}`
         }
     });
     const searchData = await searchRes.json();
@@ -142,10 +136,7 @@ export async function downloadChatsBatch(token: string, fileIds: string[]): Prom
                 const url = `${DRIVE_API}/${fileId}?alt=media&_t=${Date.now()}`;
                 const res = await fetch(url, {
                     headers: {
-                        'Authorization': `Bearer ${token}`,
-                        'Cache-Control': 'no-cache, no-store, must-revalidate',
-                        'Pragma': 'no-cache',
-                        'Expires': '0'
+                        'Authorization': `Bearer ${token}`
                     }
                 });
                 
@@ -202,8 +193,7 @@ export async function loadChatFromDrive(token: string, fileId: string) {
     try {
         const metaRes = await fetch(`${DRIVE_API}/${fileId}?fields=capabilities/canEdit&${cacheBuster}`, {
             headers: { 
-                'Authorization': `Bearer ${token}`,
-                'Cache-Control': 'no-cache, no-store, must-revalidate'
+                'Authorization': `Bearer ${token}`
             }
         });
 
@@ -211,8 +201,7 @@ export async function loadChatFromDrive(token: string, fileId: string) {
 
         const contentRes = await fetch(`${DRIVE_API}/${fileId}?alt=media&${cacheBuster}`, {
             headers: { 
-                'Authorization': `Bearer ${token}`,
-                'Cache-Control': 'no-cache, no-store, must-revalidate'
+                'Authorization': `Bearer ${token}`
             }
         });
         const chatData = await contentRes.json();
@@ -222,9 +211,7 @@ export async function loadChatFromDrive(token: string, fileId: string) {
     } catch (e) {
         if (!API_KEY) throw new Error("API Key is missing for public access");
 
-        const publicRes = await fetch(`${DRIVE_API}/${fileId}?alt=media&key=${API_KEY}&${cacheBuster}`, {
-            headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate' }
-        });
+        const publicRes = await fetch(`${DRIVE_API}/${fileId}?alt=media&key=${API_KEY}&${cacheBuster}`);
         if (!publicRes.ok) throw new Error('File is not public or does not exist');
 
         const chatData = await publicRes.json();
