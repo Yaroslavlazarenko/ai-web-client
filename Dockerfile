@@ -35,17 +35,22 @@ COPY --from=build-stage /app/dist /usr/share/nginx/html
 
 # Настройка Nginx для правильной работы Vue Router (try_files)
 RUN echo 'server { \
-    listen 9000; \
-    location / { \
+        listen 9000; \
         root /usr/share/nginx/html; \
         index index.html; \
-        try_files $uri $uri/ /index.html; \
         \
-        # ЗАЩИТА ОТ КЭШИРОВАНИЯ PWA \
-        add_header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0"; \
-        expires off; \
-    } \
-}' > /etc/nginx/conf.d/default.conf
+        # Кэшируем статику (js, css, картинки) на 1 год \
+        location /assets/ { \
+            expires 1y; \
+            add_header Cache-Control "public, immutable"; \
+        } \
+        \
+        # Отдаем index.html без кэша для актуальной версии приложения \
+        location / { \
+            try_files $uri $uri/ /index.html; \
+            add_header Cache-Control "no-cache"; \
+        } \
+   }' > /etc/nginx/conf.d/default.conf
 
 EXPOSE 9000
 
