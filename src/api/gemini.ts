@@ -28,10 +28,17 @@ export async function countTokens(
             const parts: any[] = [{ text: m.text }];
             if (m.attachments) {
                 m.attachments.forEach(att => {
-                    if (att.gcsUri) {
+                    if (att.type === 'text-file') {
+                        parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
+                    }
+                    else if (att.type === 'quote') {
+                        const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
+                        parts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
+                    }
+                    else if (att.geminiUri || att.gcsUri) {
                         parts.push({
                             fileData: {
-                                fileUri: att.gcsUri,
+                                fileUri: att.geminiUri || att.gcsUri,
                                 mimeType: att.mimeType || 'application/octet-stream'
                             }
                         });
@@ -47,13 +54,6 @@ export async function countTokens(
                     else if (att.type === 'image' || att.type === 'pdf') {
                         parts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });
                     }
-                    else if (att.type === 'quote') {
-                        const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
-                        parts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
-                    }
-                    else {
-                        parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
-                    }
                 });
             }
             return { role: m.role === 'user' ? 'user' : 'model', parts };
@@ -63,10 +63,17 @@ export async function countTokens(
         const userParts: any[] = [{ text: currentUserText || '' }];
         if (currentUserAttachments) {
             currentUserAttachments.forEach(att => {
-                if (att.gcsUri) {
+                if (att.type === 'text-file') {
+                    userParts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
+                }
+                else if (att.type === 'quote') {
+                    const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
+                    userParts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
+                }
+                else if (att.geminiUri || att.gcsUri) {
                     userParts.push({
                         fileData: {
-                            fileUri: att.gcsUri,
+                            fileUri: att.geminiUri || att.gcsUri,
                             mimeType: att.mimeType || 'application/octet-stream'
                         }
                     });
@@ -81,9 +88,6 @@ export async function countTokens(
                 }
                 else if (att.type === 'image' || att.type === 'pdf') {
                     userParts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });
-                }
-                else {
-                    userParts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                 }
             });
         }
@@ -186,14 +190,17 @@ export async function* generateResponseStream(
 
             if (m.attachments) {
                 m.attachments.forEach(att => {
-                    if (att.gcsUri) {
-                        parts.push({ fileData: { fileUri: att.gcsUri, mimeType: att.mimeType || 'application/octet-stream' } });
+                    if (att.type === 'text-file') {
+                        parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
+                    } else if (att.type === 'quote') {
+                        const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
+                        parts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
+                    } else if (att.geminiUri || att.gcsUri) {
+                        parts.push({ fileData: { fileUri: att.geminiUri || att.gcsUri, mimeType: att.mimeType || 'application/octet-stream' } });
                     } else if (att.type === 'link' && att.url) {
                         parts.push({ fileData: { fileUri: att.url, mimeType: att.mimeType || 'application/octet-stream' } });
                     } else if (att.type === 'image' || att.type === 'pdf') {
                         parts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });
-                    } else {
-                        parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                     }
                 });
             }

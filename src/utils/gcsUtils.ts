@@ -1,4 +1,4 @@
-import { checkFilesExist, generateUploadUrl, uploadFileToGCS } from '../api/gcs';
+import { checkFilesExist, generateUploadUrl, uploadFileToGCS, registerFile } from '../api/gcs';
 import type { Message, Attachment } from '../types/chat';
 import * as db from './db';
 
@@ -81,6 +81,11 @@ export async function ensureGcsFilesExist(
                     att.gcsUri = gcsData.gcs_uri;
                     console.log(`Recovered GCS file to new URI: ${att.gcsUri}`);
                     
+                    const geminiData = await registerFile(apiKey, baseUrl, att.gcsUri!);
+                    att.geminiUri = geminiData.gemini_uri;
+                    att.mimeType = geminiData.mime_type || att.mimeType;
+                    console.log(`Registered recovered file with Gemini: ${att.geminiUri}`);
+                    
                     // Обновляем сообщение в БД
                     const msg = messages.find(m => m.id === msgId);
                     if (msg) {
@@ -100,6 +105,26 @@ export async function ensureGcsFilesExist(
     if (someFailed) {
         alert("Некоторые файлы были удалены сервером для экономии места и их не удалось восстановить. Пожалуйста, загрузите их заново.");
         return false;
+    }
+
+    // 4. Убедимся, что для всех валидных файлов есть geminiUri
+    for (const [uri, item] of uriToAttachment.entries()) {
+        if (!missingUris.includes(uri) && !item.att.geminiUri) {
+            try {
+                const geminiData = await registerFile(apiKey, baseUrl, uri);
+                item.att.geminiUri = geminiData.gemini_uri;
+                item.att.mimeType = geminiData.mime_type || item.att.mimeType;
+                console.log(`Registered existing GCS file with Gemini: ${item.att.geminiUri}`);
+                // Сохраним в БД, чтобы не регистрировать каждый раз
+                const msg = messages.find(m => m.id === item.msgId);
+                if (msg) {
+                    await db.putMessage(msg);
+                }
+            } catch (err) {
+                console.error(`Failed to register existing GCS file ${uri}:`, err);
+                return false;
+            }
+        }
     }
 
     return true;
