@@ -83,10 +83,10 @@ export const useSessionStore = defineStore('sessions', () => {
             );
 
             session.driveModifiedTime = Date.now() + 60000;
+            session.isCloudSynced = true;
 
             if (session.driveFileId !== fileId) {
                 session.driveFileId = fileId;
-                session.isCloudSynced = true;
                 session.driveOwnerEmail = auth.googleEmail;
             }
 
@@ -462,6 +462,7 @@ export const useSessionStore = defineStore('sessions', () => {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session) {
             session.lastMessageAt = Date.now();
+            session.isCloudSynced = false; // Отмечаем, что есть несохраненные изменения
             sortSessions();
             triggerSave(sessionId);
 
