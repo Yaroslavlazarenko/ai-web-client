@@ -307,6 +307,24 @@ export const useSessionStore = defineStore('sessions', () => {
             db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
         }
     }
+
+    async function unlinkFromDrive(sessionId: string) {
+        const session = sessions.value.find(s => s.id === sessionId);
+        if (!session) return;
+
+        const fileIdToDelete = session.driveFileId;
+        clearDriveFileId(sessionId);
+
+        const auth = useAuthStore();
+        if (auth.googleToken && fileIdToDelete) {
+            try {
+                const token = await auth.ensureValidToken();
+                await deleteDriveFile(token, fileIdToDelete);
+            } catch (err) {
+                console.error("Failed to delete chat from Google Drive during unlink:", err);
+            }
+        }
+    }
     async function importSharedChat(fileId: string) {
         const auth = useAuthStore();
         if (!auth.googleToken) return;
@@ -664,6 +682,6 @@ export const useSessionStore = defineStore('sessions', () => {
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,
         updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
         clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive, isSessionSaving, getOrCreateNotesSession,
-        toggleFavorite
+        toggleFavorite, unlinkFromDrive
     };
 });
