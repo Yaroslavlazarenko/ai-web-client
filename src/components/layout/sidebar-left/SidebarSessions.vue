@@ -11,7 +11,7 @@ import { getMessagesBySession } from '../../../utils/db';
 import BaseButton from '../../ui/BaseButton.vue';
 import ConfirmButton from '../../ui/ConfirmButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Edit2, Sparkles, X, Star, NotebookPen, Cloud } from 'lucide-vue-next';
+import { Edit2, Sparkles, X, Star, NotebookPen, Cloud, CloudOff } from 'lucide-vue-next';
 
 // Принимаем стейт вкладки из SidebarLeft
 const props = defineProps<{ activeTab: 'all' | 'favorites' }>();
@@ -298,6 +298,10 @@ const handleScroll = () => {
             <button class="menu-btn" @click="chat.toggleFavorite(activeMenuSession.id); activeMenuSession = null">
               <Star :size="18" :fill="activeMenuSession.isFavorite ? 'currentColor' : 'none'" />
               {{ activeMenuSession.isFavorite ? 'Remove from Favorites' : 'Add to Favorites' }}
+            </button>
+
+            <button v-if="activeMenuSession.driveFileId || activeMenuSession.isCloudSynced || activeMenuSession.cloudSync" class="menu-btn" @click="sessionStore.unlinkFromDrive(activeMenuSession.id); activeMenuSession = null">
+              <CloudOff :size="18" /> Unlink from Drive
             </button>
 
             <button class="menu-btn cancel" @click="activeMenuSession = null">

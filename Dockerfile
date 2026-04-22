@@ -39,16 +39,23 @@ RUN echo 'server { \
         root /usr/share/nginx/html; \
         index index.html; \
         \
-        # Кэшируем статику (js, css, картинки) на 1 год \
+        # 1. Кэшируем собранную Vite статику с хэшами на 1 год \
         location /assets/ { \
-            expires 1y; \
-            add_header Cache-Control "public, immutable"; \
+            add_header Cache-Control "public, max-age=31536000, immutable"; \
         } \
         \
-        # Отдаем index.html без кэша для актуальной версии приложения \
+        # 2. Строго запрещаем кэшировать index.html \
+        location = /index.html { \
+            add_header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate"; \
+            add_header Pragma "no-cache"; \
+            add_header Expires "0"; \
+        } \
+        \
+        # 3. Маршрутизация SPA и файлы из папки public (favicon.ico и т.д.) \
         location / { \
             try_files $uri $uri/ /index.html; \
-            add_header Cache-Control "no-cache"; \
+            # Небольшой кэш для файлов без хэшей (например, на 1 день) \
+            add_header Cache-Control "public, max-age=86400"; \
         } \
    }' > /etc/nginx/conf.d/default.conf
 
