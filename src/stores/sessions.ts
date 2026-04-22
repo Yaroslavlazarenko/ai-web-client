@@ -113,9 +113,9 @@ export const useSessionStore = defineStore('sessions', () => {
 
                 db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
             } else {
-                if (e.message && e.message !== '401_UNAUTHORIZED' && !e.message.includes('fetch')) {
+                if (e.message && e.message !== '401_UNAUTHORIZED') {
                     const uiStore = useUIStore();
-                    uiStore.showError(`Failed to save chat to Google Drive: ${e.message}`);
+                    uiStore.showError(`Sync Error: ${e.message || e}`);
                 }
             }
         } finally {
@@ -225,6 +225,10 @@ export const useSessionStore = defineStore('sessions', () => {
         } catch (e: any) {
             console.error("Global sync failed:", e);
             if (e.message === '401_UNAUTHORIZED') auth.logoutGoogle();
+            else {
+                const uiStore = useUIStore();
+                uiStore.showError(`Global Sync Error: ${e.message || e}`);
+            }
         } finally {
             isCloudSyncing.value = false;
         }

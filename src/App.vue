@@ -9,7 +9,7 @@ import { useRouter } from 'vue-router';
 import { useSessionStore } from './stores/sessions';
 import BaseButton from './components/ui/BaseButton.vue';
 import BaseSpinner from './components/ui/BaseSpinner.vue';
-
+import BaseModal from './components/ui/BaseModal.vue';
 import SidebarLeft from './components/layout/sidebar-left/SidebarLeft.vue';
 import ApiKeyModal from './components/modals/ApiKeyModal.vue';
 

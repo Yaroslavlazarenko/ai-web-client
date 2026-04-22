@@ -19,7 +19,8 @@ export async function getUserEmail(token: string): Promise<string | null> {
 
 export async function listDriveFiles(token: string, folderId: string) {
     const query = encodeURIComponent(`'${folderId}' in parents and trashed=false and mimeType='application/json'`);
-    const res = await fetch(`${DRIVE_API}?q=${query}&fields=files(id, name, modifiedTime)`, {
+    const fields = encodeURIComponent('files(id,name,modifiedTime)');
+    const res = await fetch(`${DRIVE_API}?q=${query}&fields=${fields}`, {
         headers: { 'Authorization': `Bearer ${token}` }
     });
 
