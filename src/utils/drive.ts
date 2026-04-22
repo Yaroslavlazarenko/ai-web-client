@@ -20,8 +20,16 @@ export async function getUserEmail(token: string): Promise<string | null> {
 export async function listDriveFiles(token: string, folderId: string) {
     const query = encodeURIComponent(`'${folderId}' in parents and trashed=false and mimeType='application/json'`);
     const fields = encodeURIComponent('files(id,name,modifiedTime)');
-    const res = await fetch(`${DRIVE_API}?q=${query}&fields=${fields}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+    
+    // ДОБАВЛЕН ЗАЩИТНЫЙ МЕХАНИЗМ ОТ КЭШИРОВАНИЯ В PWA
+    const url = `${DRIVE_API}?q=${query}&fields=${fields}&_t=${Date.now()}`;
+    const res = await fetch(url, {
+        headers: { 
+            'Authorization': `Bearer ${token}`,
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+        }
     });
 
     if (!res.ok) {
@@ -37,8 +45,15 @@ export async function getOrCreateAppFolder(token: string): Promise<string> {
     const folderName = 'Gemini AI Chats';
 
     const query = encodeURIComponent(`name='${folderName}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
-    const searchRes = await fetch(`${DRIVE_API}?q=${query}&spaces=drive`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+    // Order by createdTime to always pick the oldest (original) folder if there are duplicates
+    const url = `${DRIVE_API}?q=${query}&spaces=drive&orderBy=createdTime&fields=files(id)&_t=${Date.now()}`;
+    const searchRes = await fetch(url, {
+        headers: { 
+            'Authorization': `Bearer ${token}`,
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+        }
     });
     const searchData = await searchRes.json();
 
@@ -124,9 +139,13 @@ export async function downloadChatsBatch(token: string, fileIds: string[]): Prom
         
         const promises = chunk.map(async (fileId) => {
             try {
-                const res = await fetch(`${DRIVE_API}/${fileId}?alt=media`, {
+                const url = `${DRIVE_API}/${fileId}?alt=media&_t=${Date.now()}`;
+                const res = await fetch(url, {
                     headers: {
-                        'Authorization': `Bearer ${token}`
+                        'Authorization': `Bearer ${token}`,
+                        'Cache-Control': 'no-cache, no-store, must-revalidate',
+                        'Pragma': 'no-cache',
+                        'Expires': '0'
                     }
                 });
                 
@@ -134,12 +153,12 @@ export async function downloadChatsBatch(token: string, fileIds: string[]): Prom
                     const chatData = await res.json();
                     return { fileId, chatData };
                 } else {
-                    console.error(`Failed to download file ${fileId}, status: ${res.status}`);
-                    return null;
+                    const errorText = await res.text().catch(() => 'No details');
+                    throw new Error(`Failed to download file ${fileId}, status: ${res.status}, details: ${errorText}`);
                 }
-            } catch (e) {
+            } catch (e: any) {
                 console.error(`Error downloading file ${fileId}:`, e);
-                return null;
+                throw new Error(`Download failed for ${fileId}: ${e.message || e}`);
             }
         });
 
@@ -178,16 +197,23 @@ export async function shareDriveFile(token: string, fileId: string, role: 'reade
 
 export async function loadChatFromDrive(token: string, fileId: string) {
     const API_KEY = import.meta.env.VITE_GOOGLE_API_KEY;
+    const cacheBuster = `_t=${Date.now()}`;
 
     try {
-        const metaRes = await fetch(`${DRIVE_API}/${fileId}?fields=capabilities/canEdit`, {
-            headers: { 'Authorization': `Bearer ${token}` }
+        const metaRes = await fetch(`${DRIVE_API}/${fileId}?fields=capabilities/canEdit&${cacheBuster}`, {
+            headers: { 
+                'Authorization': `Bearer ${token}`,
+                'Cache-Control': 'no-cache, no-store, must-revalidate'
+            }
         });
 
         if (!metaRes.ok) throw new Error('Not owner');
 
-        const contentRes = await fetch(`${DRIVE_API}/${fileId}?alt=media`, {
-            headers: { 'Authorization': `Bearer ${token}` }
+        const contentRes = await fetch(`${DRIVE_API}/${fileId}?alt=media&${cacheBuster}`, {
+            headers: { 
+                'Authorization': `Bearer ${token}`,
+                'Cache-Control': 'no-cache, no-store, must-revalidate'
+            }
         });
         const chatData = await contentRes.json();
 
@@ -196,7 +222,9 @@ export async function loadChatFromDrive(token: string, fileId: string) {
     } catch (e) {
         if (!API_KEY) throw new Error("API Key is missing for public access");
 
-        const publicRes = await fetch(`${DRIVE_API}/${fileId}?alt=media&key=${API_KEY}`);
+        const publicRes = await fetch(`${DRIVE_API}/${fileId}?alt=media&key=${API_KEY}&${cacheBuster}`, {
+            headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate' }
+        });
         if (!publicRes.ok) throw new Error('File is not public or does not exist');
 
         const chatData = await publicRes.json();
