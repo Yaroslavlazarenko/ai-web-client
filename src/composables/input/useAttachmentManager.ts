@@ -4,7 +4,7 @@ import JSZip from 'jszip';
 import { read, utils } from 'xlsx';
 import { useAttachmentActions } from './useAttachmentActions';
 import { useAuthStore } from '../../stores/auth';
-import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
+import { generateUploadUrl, uploadFileToGCS, registerFile } from '../../api/gcs';
 
 export function useAttachmentManager() {
     const attachments = ref<Attachment[]>([]);
@@ -248,27 +248,45 @@ export function useAttachmentManager() {
                 }
 
                 // ВАЖНО: Прямая загрузка в Google Cloud Storage для Gemini
-                try {
-                    const uniqueFilename = `${Date.now()}_${file.name}`;
-                    const contentType = file.type || 'application/octet-stream';
-                    
-                    const gcsData = await generateUploadUrl(
-                        auth.apiKey,
-                        API_BASE,
-                        uniqueFilename,
-                        file.size,
-                        contentType
-                    );
+                if (attachment.type !== 'text-file') {
+                    try {
+                        let fileToUpload = file;
+                        let contentType = file.type || 'application/octet-stream';
+                        let fileSize = file.size;
+                        
+                        if (attachment.type === 'image' && attachment.url) {
+                            const res = await fetch(attachment.url);
+                            const blob = await res.blob();
+                            fileToUpload = new File([blob], attachment.name, { type: attachment.mimeType || 'image/jpeg' });
+                            contentType = fileToUpload.type;
+                            fileSize = fileToUpload.size;
+                        }
 
-                    await uploadFileToGCS(file, gcsData.upload_url);
-                    attachment.gcsUri = gcsData.gcs_uri;
-                    console.log(`File uploaded to GCS: ${gcsData.gcs_uri}`);
-                } catch (gcsErr: any) {
-                    console.warn(`GCS Upload failed for ${file.name}:`, gcsErr);
-                    if (gcsErr.message && gcsErr.message.includes('2 ГБ')) {
-                        alert(gcsErr.message);
+                        const uniqueFilename = `${Date.now()}_${attachment.name || file.name}`;
+                        
+                        const gcsData = await generateUploadUrl(
+                            auth.apiKey,
+                            API_BASE,
+                            uniqueFilename,
+                            fileSize,
+                            contentType
+                        );
+
+                        await uploadFileToGCS(fileToUpload, gcsData.upload_url);
+                        attachment.gcsUri = gcsData.gcs_uri;
+                        console.log(`File uploaded to GCS: ${gcsData.gcs_uri}`);
+                        
+                        const geminiData = await registerFile(auth.apiKey, API_BASE, gcsData.gcs_uri);
+                        attachment.geminiUri = geminiData.gemini_uri;
+                        attachment.mimeType = geminiData.mime_type || attachment.mimeType;
+                        console.log(`File registered with Gemini: ${geminiData.gemini_uri}`);
+                    } catch (gcsErr: any) {
+                        console.warn(`GCS Upload failed for ${file.name}:`, gcsErr);
+                        if (gcsErr.message && gcsErr.message.includes('2 ГБ')) {
+                            alert(gcsErr.message);
+                        }
+                        // Если не получилось загрузить, просто продолжаем (fallback на фронтенд-данные)
                     }
-                    // Если не получилось загрузить, просто продолжаем (fallback на фронтенд-данные)
                 }
 
                 attachments.value.push(attachment);
