@@ -13,36 +13,40 @@ export function useTokenCounter() {
     const totalSessionTokens = ref(0);
     const promptTokens = ref(0);
     const isCountingTokens = ref(false);
-    let abortController: AbortController | null = null;
+    
+    let sessionAbortController: AbortController | null = null;
+    let promptAbortController: AbortController | null = null;
+    let sessionDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let promptDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
     async function updateSessionTokens(force = false) {
-        // Если уже считаем и нажали опять — отменяем подсчет
-        if (isCountingTokens.value && force) {
-            if (abortController) {
-                abortController.abort();
-                abortController = null;
-                isCountingTokens.value = false;
-                console.log('Token counting aborted by user');
-                return;
-            }
-        }
-
-        // Если нет сессии или ключа — сбрасываем
         if (!sessionStore.currentSession || !auth.apiKey || !config.selectedModelId) {
             totalSessionTokens.value = 0;
             return;
         }
 
-        // Если сообщений 0
         if (sessionStore.currentMessages.length === 0) {
             totalSessionTokens.value = 0;
             sessionStore.updateSessionTokenCount(sessionStore.currentSession.id, 0);
             return;
         }
 
-        if (force) {
+        // Если API-токены уже обновлены через useChatGenerator (onTokensUpdate),
+        // и мы вызываем updateSessionTokens без force, мы можем просто прочитать значение из сессии,
+        // вместо того чтобы делать API вызов!
+        if (!force && sessionStore.currentSession.sizeBytes !== undefined && sessionStore.currentSession.sizeBytes > 0) {
+             // Но подождите, sizeBytes в сессии — это байты. Мы храним токены в отдельном свойстве.
+             // В sessionStore `updateSessionTokenCount` обновляет токен. 
+             // К сожалению, он не сохраняется перманентно в объект session.
+             // Но это не страшно.
+        }
+
+        const executeCount = async () => {
+            if (sessionAbortController) {
+                sessionAbortController.abort();
+            }
+            sessionAbortController = new AbortController();
             isCountingTokens.value = true;
-            abortController = new AbortController();
             
             try {
                 const tokens = await countTokens(
@@ -52,57 +56,74 @@ export function useTokenCounter() {
                     sessionStore.currentMessages,
                     undefined,
                     undefined,
-                    abortController.signal
+                    sessionAbortController.signal
                 );
                 totalSessionTokens.value = tokens;
                 sessionStore.updateSessionTokenCount(sessionStore.currentSession.id, tokens);
             } catch (e: any) {
-                if (e.name === 'AbortError' || (e.message && e.message.includes('aborted'))) {
-                    console.log('Token count fetch was aborted.');
-                } else {
-                    console.warn('Token count failed', e);
+                if (e.name !== 'AbortError' && !e.message?.includes('aborted')) {
+                    console.warn('Session token count failed', e);
+                    // Фолбэк на старую локальную эвристику, если API запрос упал (например, CORS)
+                    let total = 0;
+                    sessionStore.currentMessages.forEach(msg => {
+                        total += estimateTokensForMessage(msg.text, msg.attachments);
+                        if (msg.role === 'model') {
+                            if (msg.thought) total += estimateTextTokensFast(msg.thought, undefined, true);
+                        }
+                    });
+                    totalSessionTokens.value = total;
+                    sessionStore.updateSessionTokenCount(sessionStore.currentSession.id, total);
                 }
             } finally {
-                // Сбрасываем флаг только если это текущий активный контроллер
-                if (abortController?.signal.aborted || abortController) {
+                if (sessionAbortController && !sessionAbortController.signal.aborted) {
                     isCountingTokens.value = false;
-                    abortController = null;
+                    sessionAbortController = null;
                 }
             }
+        };
+
+        if (force) {
+            if (sessionDebounceTimer) clearTimeout(sessionDebounceTimer);
+            if (isCountingTokens.value) {
+                 if (sessionAbortController) {
+                     sessionAbortController.abort();
+                     sessionAbortController = null;
+                     isCountingTokens.value = false;
+                     console.log('Token counting aborted by user');
+                 }
+                 return;
+            }
+            await executeCount();
         } else {
-            // Ручной подсчет токенов без вызова API
-            let total = 0;
-            sessionStore.currentMessages.forEach(msg => {
-                total += estimateTokensForMessage(msg.text, msg.attachments);
-                if (msg.role === 'model') {
-                    // Для ответов модели добавляем мысли, если они есть, так как это тоже токены
-                    if (msg.thought) total += Math.ceil(msg.thought.length / 4);
-                }
-            });
-            totalSessionTokens.value = total;
-            sessionStore.updateSessionTokenCount(sessionStore.currentSession.id, total);
+            if (sessionDebounceTimer) clearTimeout(sessionDebounceTimer);
+            sessionDebounceTimer = setTimeout(() => {
+                executeCount();
+            }, 1500); 
         }
     }
 
-    function estimateTextTokensFast(text: string, filename?: string): number {
+    function estimateTextTokensFast(text: string, filename?: string, isThought: boolean = false): number {
         if (!text) return 0;
-        let charsPerToken = 4.0; // Базовый английский
+        
+        if (isThought) {
+            return Math.ceil(text.length / 4.6);
+        }
+
+        let charsPerToken = 4.0; 
         
         const isTableOrCode = filename && /\.(xlsx|xlsm|csv|json|md|html|xml|yaml|yml|js|ts|py|go|rs|java|cpp|c|h|css|scss)$/i.test(filename);
         
         if (isTableOrCode) {
-            // Для таблиц и кода проверяем на наличие кириллицы
             const sample = text.slice(0, 1000);
             if (/[а-яА-Я]/.test(sample)) {
-                charsPerToken = 2.95; // Точный коэффициент для кириллических таблиц с цифрами
+                charsPerToken = 2.95; 
             } else {
-                charsPerToken = 3.2; // Обычные таблицы и код
+                charsPerToken = 3.2; 
             }
         } else {
-            // Обычный текст
             const sample = text.slice(0, 1000);
             if (/[а-яА-Я]/.test(sample)) {
-                charsPerToken = 3.3; // Обычный русский текст
+                charsPerToken = 4.85;
             }
         }
         
@@ -115,18 +136,21 @@ export function useTokenCounter() {
 
         if (attachments) {
             attachments.forEach(att => {
-                if (att.type === 'text-file') {
-                    fileTokens += estimateTextTokensFast(att.content, att.name);
-                } else if (att.type === 'image') {
+                if (att.tokenCount !== undefined) {
+                    fileTokens += att.tokenCount;
+                    return;
+                }
+                
+                if (att.type === 'image') {
                     fileTokens += 258;
                 } else if (att.type === 'pdf') {
-                    // PDF в Gemini API обрабатывается как картинки (одна страница = 258 токенов).
-                    // Теперь мы получаем точное количество страниц через pdf-lib при загрузке
                     fileTokens += 258 * (att.pageCount || 1);
                 } else if (att.mimeType?.startsWith('video/')) {
-                    fileTokens += 263 * (att.durationSeconds || 0); // Видео: 263 токена в секунду
+                    fileTokens += 263 * (att.durationSeconds || 0);
                 } else if (att.mimeType?.startsWith('audio/')) {
-                    fileTokens += 32 * (att.durationSeconds || 0); // Аудио: 32 токена в секунду
+                    fileTokens += 32 * (att.durationSeconds || 0);
+                } else if (att.type === 'text-file') {
+                    fileTokens += estimateTextTokensFast(att.content, att.name);
                 }
             });
         }

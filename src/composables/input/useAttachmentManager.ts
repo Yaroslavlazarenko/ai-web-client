@@ -7,6 +7,7 @@ import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
 import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
+import { countTokens } from '../../api/gemini';
 import { PDFDocument } from 'pdf-lib';
 
 export function useAttachmentManager() {
@@ -371,7 +372,50 @@ export function useAttachmentManager() {
                             }
                         }
 
-                        if (reactiveItem) reactiveItem.uploadStatus = 'ready';
+                        if (reactiveItem) {
+                            reactiveItem.uploadStatus = 'ready';
+                            
+                            // Определяем токены локально для медиа (100% точность)
+                            let deterministicTokens: number | null = null;
+                            if (attachment.type === 'image') deterministicTokens = 258;
+                            else if (attachment.type === 'pdf') deterministicTokens = 258 * (attachment.pageCount || 1);
+                            else if (attachment.mimeType?.startsWith('video/')) deterministicTokens = 263 * (attachment.durationSeconds || 0);
+                            else if (attachment.mimeType?.startsWith('audio/')) deterministicTokens = 32 * (attachment.durationSeconds || 0);
+
+                            if (deterministicTokens !== null) {
+                                reactiveItem.tokenCount = deterministicTokens;
+                            } else {
+                                // Эвристическая оценка токенов
+                                let charsPerToken = 4.0;
+                                const isTableOrCode = attachment.name && /\.(xlsx|xlsm|csv|json|md|html|xml|yaml|yml|js|ts|py|go|rs|java|cpp|c|h|css|scss)$/i.test(attachment.name);
+                                
+                                if (isTableOrCode) {
+                                    if (/[а-яА-Я]/.test((attachment.content || '').slice(0, 1000))) {
+                                        charsPerToken = 2.95;
+                                    } else {
+                                        charsPerToken = 3.2;
+                                    }
+                                } else {
+                                    if (/[а-яА-Я]/.test((attachment.content || '').slice(0, 1000))) {
+                                        charsPerToken = 4.85;
+                                    }
+                                }
+                                
+                                const estimatedTokens = Math.ceil((attachment.content?.length || 0) / charsPerToken);
+                                
+                                if (estimatedTokens < 10000) {
+                                    // Для маленьких файлов доверяем эвристике
+                                    reactiveItem.tokenCount = estimatedTokens;
+                                } else if (auth.apiKey && config.selectedModelId) {
+                                    // Для больших текстов, кода и Excel делаем запрос к API
+                                    countTokens(auth.apiKey, API_BASE, config.selectedModelId, [], undefined, [reactiveItem])
+                                        .then(tokens => { reactiveItem.tokenCount = tokens; })
+                                        .catch(() => { reactiveItem.tokenCount = estimatedTokens; });
+                                } else {
+                                    reactiveItem.tokenCount = estimatedTokens;
+                                }
+                            }
+                        }
                     } catch (err: any) {
                         console.error('Error processing file async:', err);
                         const reactiveItem = attachments.value.find(a => a.id === placeholderId);

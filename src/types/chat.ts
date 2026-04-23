@@ -21,6 +21,7 @@ export interface Attachment {
     sizeBytes?: number;
     durationSeconds?: number;
     pageCount?: number;
+    tokenCount?: number;
 }
 
 export interface Message {
