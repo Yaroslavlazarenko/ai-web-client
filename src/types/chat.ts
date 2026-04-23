@@ -20,6 +20,7 @@ export interface Attachment {
     uploadPromise?: Promise<void>;
     sizeBytes?: number;
     durationSeconds?: number;
+    pageCount?: number;
 }
 
 export interface Message {

@@ -73,10 +73,27 @@ const getAttachmentBytes = (att: Attachment) => {
 
 const getAttachmentTokens = (att: Attachment) => {
   if (att.type === 'image') return 258;
-  if (att.type === 'pdf' && !att.content && !att.gcsUri) return 258; // fallback
+  if (att.type === 'pdf') return 258 * (att.pageCount || 1); // Точное количество страниц, полученное через pdf-lib
   if (att.mimeType?.startsWith('video/')) return 263 * (att.durationSeconds || 0);
   if (att.mimeType?.startsWith('audio/')) return 32 * (att.durationSeconds || 0);
-  return Math.ceil((att.content?.length || 0) / 4);
+  
+  if (!att.content) return 0;
+  
+  let charsPerToken = 4.0;
+  const name = att.name.toLowerCase();
+  const isTableOrCode = /\.(xlsx|xlsm|csv|json|md|html|xml|yaml|yml|js|ts|py|go|rs|java|cpp|c|h|css|scss)$/i.test(name);
+  
+  if (isTableOrCode) {
+      if (/[а-яА-Я]/.test(att.content.slice(0, 1000))) {
+          charsPerToken = 2.95;
+      } else {
+          charsPerToken = 3.2;
+      }
+  } else if (/[а-яА-Я]/.test(att.content.slice(0, 1000))) {
+      charsPerToken = 3.3;
+  }
+  
+  return Math.ceil(att.content.length / charsPerToken);
 };
 
 const allAttachments = computed(() => {
@@ -200,12 +217,12 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
       </div>
       
       <div v-for="item in filteredAttachments" :key="item.attachment.id" class="file-item file-card">
-        <div class="icon-box clickable" @click="handleView(item.attachment)">
+        <div class="icon-box" :class="{ 'clickable': item.attachment.type !== 'quote' && item.attachment.type !== 'link' }" @click="item.attachment.type !== 'quote' && item.attachment.type !== 'link' ? handleView(item.attachment) : null">
           <img v-if="item.attachment.type === 'image'" :src="item.attachment.url || `data:${item.attachment.mimeType || 'image/jpeg'};base64,${item.attachment.content}`" class="preview-img" alt="preview" />
           <component v-else :is="getFileIcon(item.attachment)" :size="20" :stroke-width="1.5" />
         </div>
 
-        <div class="file-info clickable-info" @click="handleView(item.attachment)">
+        <div class="file-info" :class="{ 'clickable-info': item.attachment.type !== 'quote' && item.attachment.type !== 'link' }" @click="item.attachment.type !== 'quote' && item.attachment.type !== 'link' ? handleView(item.attachment) : null">
           <div class="file-name" :title="item.attachment.name">{{ item.attachment.name }}</div>
           <div class="file-meta">
             {{ getFileLabel(item.attachment) }}

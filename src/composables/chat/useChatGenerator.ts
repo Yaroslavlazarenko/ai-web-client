@@ -412,9 +412,13 @@ export function useChatGenerator(
 
         sessionStore.touchSession(session.id, true);
         
-        // Помечаем генерацию начатой, чтобы заблокировать инпут
-        activeGenerations.value[session.id] = true;
-        generationStartTime.value[session.id] = Date.now();
+        // Помечаем генерацию начатой, чтобы заблокировать инпут (создаем пустой стейт)
+        activeGenerations.value[session.id] = {
+            runId: 0,
+            startTime: Date.now(),
+            generatingMessage: newMsg,
+            abortController: new AbortController()
+        };
 
         // Ждем завершения загрузки всех вложений, если они еще загружаются, перед вызовом AI
         if (attachments && attachments.length > 0) {
@@ -442,7 +446,7 @@ export function useChatGenerator(
             if (uiMsg) uiMsg.attachments = resolvedAttachments;
             
             if (!text.trim() && (!newMsg.attachments || newMsg.attachments.length === 0)) {
-                activeGenerations.value[session.id] = false;
+                delete activeGenerations.value[session.id];
                 return;
             }
             
