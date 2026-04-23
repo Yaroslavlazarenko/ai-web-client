@@ -43,16 +43,16 @@ export async function countTokens(
                             }
                         });
                     }
-                    else if (att.type === 'link' && att.url) {
+                    else if (att.content && (['image', 'pdf', 'link'] as string[]).includes(att.type)) {
+                        parts.push({ inlineData: { mimeType: att.mimeType || 'application/octet-stream', data: att.content } });
+                    }
+                    else if (att.url) {
                         parts.push({
                             fileData: {
                                 fileUri: att.url,
                                 mimeType: att.mimeType || 'application/octet-stream'
                             }
                         });
-                    }
-                    else if (att.type === 'image' || att.type === 'pdf') {
-                        parts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });
                     }
                 });
             }
@@ -78,7 +78,10 @@ export async function countTokens(
                         }
                     });
                 }
-                else if (att.type === 'link' && att.url) {
+                else if (att.content && (['image', 'pdf', 'link'] as string[]).includes(att.type)) {
+                    userParts.push({ inlineData: { mimeType: att.mimeType || 'application/octet-stream', data: att.content } });
+                }
+                else if (att.url) {
                     userParts.push({
                         fileData: {
                             fileUri: att.url,
@@ -86,9 +89,7 @@ export async function countTokens(
                         }
                     });
                 }
-                else if (att.type === 'image' || att.type === 'pdf') {
-                    userParts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });
-                }
+
             });
         }
         contents.push({ role: 'user', parts: userParts });
@@ -197,10 +198,11 @@ export async function* generateResponseStream(
                         parts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
                     } else if (att.geminiUri || att.gcsUri) {
                         parts.push({ fileData: { fileUri: att.geminiUri || att.gcsUri, mimeType: att.mimeType || 'application/octet-stream' } });
-                    } else if (att.type === 'link' && att.url) {
+                    } else if (att.content && (['image', 'pdf', 'link'] as string[]).includes(att.type)) {
+                        parts.push({ inlineData: { mimeType: att.mimeType || 'application/octet-stream', data: att.content } });
+                    }
+ else if (att.url) {
                         parts.push({ fileData: { fileUri: att.url, mimeType: att.mimeType || 'application/octet-stream' } });
-                    } else if (att.type === 'image' || att.type === 'pdf') {
-                        parts.push({ inlineData: { mimeType: att.mimeType || 'application/pdf', data: att.content } });
                     }
                 });
             }

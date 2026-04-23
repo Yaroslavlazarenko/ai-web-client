@@ -4,6 +4,7 @@ import JSZip from 'jszip';
 import { read, utils } from 'xlsx';
 import { useAttachmentActions } from './useAttachmentActions';
 import { useAuthStore } from '../../stores/auth';
+import { useConfigStore } from '../../stores/config';
 import { generateUploadUrl, uploadFileToGCS, registerFile } from '../../api/gcs';
 
 export function useAttachmentManager() {
@@ -138,12 +139,25 @@ export function useAttachmentManager() {
     };
 
     // Для больших бинарных файлов (видео, аудио, архивы)
-    const processBinaryFile = async (file: File): Promise<Attachment> => {
+    const processBinaryFile = async (file: File, config: any): Promise<Attachment> => {
+        let content = '';
+        if (!config.useGcsBucket && file.size < 20 * 1024 * 1024) {
+            // Если GCS выключен и файл < 20MB, читаем его в base64
+            content = await new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const res = e.target?.result as string;
+                    resolve(res.split(',')[1]);
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
         return {
             id: crypto.randomUUID(),
             name: file.name,
-            content: '', // Не храним бинарник в RAM/IndexedDB
-            type: 'link', // Обрабатываем как ссылку, так как Gemini SDK требует fileData для них
+            content: content,
+            type: 'link', // Обрабатываем как ссылку, так как Gemini SDK требует fileData для них (или inlineData если есть контент)
             mimeType: file.type || 'application/octet-stream'
         };
     };
@@ -224,6 +238,7 @@ export function useAttachmentManager() {
     };
 
     const auth = useAuthStore();
+    const config = useConfigStore();
     const addFiles = async (files: FileList | File[]) => {
         const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
 
@@ -241,14 +256,14 @@ export function useAttachmentManager() {
                 } else if (name.endsWith('.epub')) {
                     attachment = await processEpubFile(file);
                 } else if (file.type.startsWith('video/') || file.type.startsWith('audio/') || /\.(mp4|avi|mov|mp3|wav|ogg|zip|rar|7z|tar|gz)$/.test(name)) {
-                    attachment = await processBinaryFile(file);
+                    attachment = await processBinaryFile(file, config);
                 } else {
                     // Fallback to text for unknown files
                     attachment = await processTextFile(file);
                 }
 
                 // ВАЖНО: Прямая загрузка в Google Cloud Storage для Gemini
-                if (attachment.type !== 'text-file') {
+                if (config.useGcsBucket && ['image', 'pdf', 'link'].includes(attachment.type)) {
                     try {
                         let fileToUpload = file;
                         let contentType = file.type || 'application/octet-stream';

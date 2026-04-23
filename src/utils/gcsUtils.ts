@@ -61,11 +61,12 @@ export async function ensureGcsFilesExist(
                     console.log(`Attempting to recover missing GCS file: ${att.name}`);
                     let blob: Blob;
                     let mimeType = att.mimeType || 'application/octet-stream';
+                    const aType = att.type as string;
                     
-                    if (att.type === 'text-file') {
+                    if (aType === 'text-file') {
                         mimeType = 'text/plain';
                         blob = new Blob([att.content], { type: mimeType });
-                    } else if (att.type === 'image' || att.type === 'pdf') {
+                    } else if (aType === 'image' || aType === 'pdf') {
                         blob = base64ToBlob(att.content, mimeType);
                     } else {
                         throw new Error(`Unsupported recovery type: ${att.type}`);
