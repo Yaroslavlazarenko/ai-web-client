@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref, watch } from 'vue';
+import { initTokenizer } from '../utils/tokenizer';
 
 const DEFAULT_BASE_URL = import.meta.env.VITE_GEMINI_API_BASE_URL;
 const LS_KEY = 'gemini_api_key';

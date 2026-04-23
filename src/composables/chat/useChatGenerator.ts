@@ -335,9 +335,14 @@ export function useChatGenerator(
                     if (finalUsage) {
                         const historyTokens = finalUsage.historyPrompt + finalUsage.historyResponse;
                         const billedInput = finalUsage.historyPrompt + finalUsage.toolTokens;
-                        const billedOutput = finalUsage.historyResponse + finalUsage.thoughtTokens;
+                        const billedOutput = finalUsage.historyResponse + finalUsage.thoughtTokens; // В Gemini токены ответа уже содержат токены мыслей, так что нам не нужно их еще раз суммировать в historyTokens!
 
                         callbacks.onTokensUpdate(targetSessionId, historyTokens, billedInput, billedOutput, newUserTokens);
+                        
+                        // Также принудительно скажем счетчику токенов обновить свое состояние
+                        if (sessionStore.currentSessionId === targetSessionId) {
+                            callbacks.onTokensRefresh();
+                        }
                     } else {
                         if (sessionStore.currentSessionId === targetSessionId) {
                             callbacks.onTokensRefresh();

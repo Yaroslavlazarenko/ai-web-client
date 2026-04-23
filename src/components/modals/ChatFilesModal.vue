@@ -6,8 +6,7 @@ import { useChatStore } from '../../stores/chat';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseButton from '../ui/BaseButton.vue';
 import ConfirmButton from '../ui/ConfirmButton.vue';
-import { 
-  Trash2, ArrowRightCircle, ArrowUpDown, Eye,
+import { Trash2, ArrowRightCircle, ArrowUpDown, Eye,
   FileText, FileCode, FileSpreadsheet, FileCheck,
   Presentation, BookOpen, FileBox, Link, Quote, 
   FileVideo, FileAudio, FileArchive, Loader2
@@ -73,27 +72,18 @@ const getAttachmentBytes = (att: Attachment) => {
 
 const getAttachmentTokens = (att: Attachment) => {
   if (att.type === 'image') return 258;
-  if (att.type === 'pdf') return 258 * (att.pageCount || 1); // Точное количество страниц, полученное через pdf-lib
+  if (att.type === 'pdf') return 258 * (att.pageCount || 1); 
   if (att.mimeType?.startsWith('video/')) return 263 * (att.durationSeconds || 0);
   if (att.mimeType?.startsWith('audio/')) return 32 * (att.durationSeconds || 0);
-  
+
   if (!att.content) return 0;
   
-  let charsPerToken = 4.0;
-  const name = att.name.toLowerCase();
-  const isTableOrCode = /\.(xlsx|xlsm|csv|json|md|html|xml|yaml|yml|js|ts|py|go|rs|java|cpp|c|h|css|scss)$/i.test(name);
-  
-  if (isTableOrCode) {
-      if (/[а-яА-Я]/.test(att.content.slice(0, 1000))) {
-          charsPerToken = 2.95;
-      } else {
-          charsPerToken = 3.2;
-      }
-  } else if (/[а-яА-Я]/.test(att.content.slice(0, 1000))) {
-      charsPerToken = 3.3;
+  if (att.tokenCount !== undefined) {
+      return att.tokenCount;
   }
   
-  return Math.ceil(att.content.length / charsPerToken);
+  // Фолбэк, если точный подсчет по какой-то причине не сохранился
+  return Math.ceil(att.content.length / 3);
 };
 
 const allAttachments = computed(() => {
