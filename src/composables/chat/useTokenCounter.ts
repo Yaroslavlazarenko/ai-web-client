@@ -99,11 +99,9 @@ export function useTokenCounter() {
                     // (одна страница изображения = 258 токенов, но у нас нет количества страниц, поэтому полагаемся на текст)
                     if (att.content && !att.gcsUri) charsCount += att.content.length;
                 } else if (att.mimeType?.startsWith('video/')) {
-                    // Видео ~ 263 токена в секунду. Так как у нас нет длины, берем заглушку или 0
-                    fileTokens += 263 * 60; // предполагаем 1 минуту как fallback
+                    fileTokens += 263 * (att.durationSeconds || 0); // Видео: 263 токена в секунду
                 } else if (att.mimeType?.startsWith('audio/')) {
-                    // Аудио ~ 32 токена в секунду
-                    fileTokens += 32 * 60; // предполагаем 1 минуту как fallback
+                    fileTokens += 32 * (att.durationSeconds || 0); // Аудио: 32 токена в секунду
                 }
             });
         }

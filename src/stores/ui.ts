@@ -27,6 +27,7 @@ export const useUIStore = defineStore('ui', () => {
     const editingFile = ref<Attachment | null>(null);
     const editingImageFile = ref<Attachment | null>(null);
     const isLinkModalOpen = ref(false);
+    const isChatFilesModalOpen = ref(false);
     const isPrinting = ref(false);
     const errorMessage = ref<string | null>(null);
 
@@ -69,7 +70,7 @@ export const useUIStore = defineStore('ui', () => {
         // State
         isLeftSidebarOpen, isRightSidebarOpen,
         leftSidebarWidth, rightSidebarWidth,
-        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isPrinting, errorMessage,
+        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isChatFilesModalOpen, isPrinting, errorMessage,
 
         // Callbacks
         onFileSave, onImageSave, onLinkAttach,

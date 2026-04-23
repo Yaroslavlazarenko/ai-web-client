@@ -28,9 +28,9 @@ const isImporting = ref(false);
 const { isDragging: isDraggingLeft, startDrag: startDragLeft } = useResizable(
     'left',
     (newWidth) => { ui.leftSidebarWidth = newWidth; },
-    200,
-    500
-);
+    230,
+    450
+    );
 
 const handleShortcuts = (e: KeyboardEvent) => {
   const code = e.code;

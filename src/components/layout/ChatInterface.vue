@@ -8,6 +8,7 @@ import MessageMediaViewer from '../modals/MessageMediaViewer.vue';
 import FileEditorModal from '../modals/FileEditorModal.vue';
 import ImageEditorModal from '../modals/ImageEditorModal.vue';
 import AttachLinkModal from '../modals/AttachLinkModal.vue';
+import ChatFilesModal from '../modals/ChatFilesModal.vue';
 </script>
 
 <template>
@@ -29,6 +30,7 @@ import AttachLinkModal from '../modals/AttachLinkModal.vue';
     <FileEditorModal />
     <ImageEditorModal />
     <AttachLinkModal />
+    <ChatFilesModal />
   </section>
 </template>
 
