@@ -7,6 +7,7 @@ import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
 import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
+import { PDFDocument } from 'pdf-lib';
 
 export function useAttachmentManager() {
     const attachments = ref<Attachment[]>([]);
@@ -122,7 +123,16 @@ export function useAttachmentManager() {
         });
     };
 
-    const processPdfFile = (file: File): Promise<Attachment> => {
+    const processPdfFile = async (file: File): Promise<Attachment> => {
+        let pageCount = 1;
+        try {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+            pageCount = pdfDoc.getPageCount();
+        } catch (e) {
+            console.warn('Failed to parse PDF page count, defaulting to 1', e);
+        }
+
         return new Promise((resolve) => {
             const reader = new FileReader();
             reader.onload = (event) => {
@@ -132,7 +142,8 @@ export function useAttachmentManager() {
                     name: file.name,
                     content: base64String,
                     type: 'pdf',
-                    mimeType: 'application/pdf'
+                    mimeType: 'application/pdf',
+                    pageCount
                 });
             };
             reader.readAsDataURL(file);

@@ -84,20 +84,45 @@ export function useTokenCounter() {
         }
     }
 
+    function estimateTextTokensFast(text: string, filename?: string): number {
+        if (!text) return 0;
+        let charsPerToken = 4.0; // Базовый английский
+        
+        const isTableOrCode = filename && /\.(xlsx|xlsm|csv|json|md|html|xml|yaml|yml|js|ts|py|go|rs|java|cpp|c|h|css|scss)$/i.test(filename);
+        
+        if (isTableOrCode) {
+            // Для таблиц и кода проверяем на наличие кириллицы
+            const sample = text.slice(0, 1000);
+            if (/[а-яА-Я]/.test(sample)) {
+                charsPerToken = 2.95; // Точный коэффициент для кириллических таблиц с цифрами
+            } else {
+                charsPerToken = 3.2; // Обычные таблицы и код
+            }
+        } else {
+            // Обычный текст
+            const sample = text.slice(0, 1000);
+            if (/[а-яА-Я]/.test(sample)) {
+                charsPerToken = 3.3; // Обычный русский текст
+            }
+        }
+        
+        return Math.ceil(text.length / charsPerToken);
+    }
+
     function estimateTokensForMessage(text: string, attachments?: Attachment[]) {
-        let charsCount = text ? text.length : 0;
+        let textTokens = estimateTextTokensFast(text);
         let fileTokens = 0;
 
         if (attachments) {
             attachments.forEach(att => {
                 if (att.type === 'text-file') {
-                    charsCount += att.content?.length || 0;
+                    fileTokens += estimateTextTokensFast(att.content, att.name);
                 } else if (att.type === 'image') {
                     fileTokens += 258;
                 } else if (att.type === 'pdf') {
-                    // PDF грубо считаем по тексту, если он извлечен, иначе фиксированно 
-                    // (одна страница изображения = 258 токенов, но у нас нет количества страниц, поэтому полагаемся на текст)
-                    if (att.content && !att.gcsUri) charsCount += att.content.length;
+                    // PDF в Gemini API обрабатывается как картинки (одна страница = 258 токенов).
+                    // Теперь мы получаем точное количество страниц через pdf-lib при загрузке
+                    fileTokens += 258 * (att.pageCount || 1);
                 } else if (att.mimeType?.startsWith('video/')) {
                     fileTokens += 263 * (att.durationSeconds || 0); // Видео: 263 токена в секунду
                 } else if (att.mimeType?.startsWith('audio/')) {
@@ -106,7 +131,7 @@ export function useTokenCounter() {
             });
         }
 
-        return Math.ceil(charsCount / 4) + fileTokens;
+        return textTokens + fileTokens;
     }
 
     function updatePromptTokens(text: string, attachments: Attachment[]) {

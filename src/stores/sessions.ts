@@ -9,6 +9,8 @@ import { getOrCreateAppFolder, saveChatToDrive, loadChatFromDrive, deleteDriveFi
 
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 
+import { PDFDocument } from 'pdf-lib';
+
 export const useSessionStore = defineStore('sessions', () => {
     const sessions = shallowRef<ChatSession[]>([]);
     const isCloudSyncing = ref(false);
@@ -412,6 +414,42 @@ export const useSessionStore = defineStore('sessions', () => {
     async function loadMessagesForSession(id: string) {
         currentMessages.value = [];
         const msgs = await db.getMessagesBySession(id);
+        
+        let dbModified = false;
+        if (msgs && msgs.length > 0) {
+            for (const msg of msgs) {
+                if (msg.attachments) {
+                    for (const att of msg.attachments) {
+                        if (att.type === 'pdf' && !att.pageCount && att.content) {
+                            try {
+                                console.log(`Migrating PDF page count for ${att.name}...`);
+                                const binaryString = window.atob(att.content);
+                                const len = binaryString.length;
+                                const bytes = new Uint8Array(len);
+                                for (let i = 0; i < len; i++) {
+                                    bytes[i] = binaryString.charCodeAt(i);
+                                }
+                                const pdfDoc = await PDFDocument.load(bytes.buffer, { ignoreEncryption: true });
+                                att.pageCount = pdfDoc.getPageCount();
+                                dbModified = true;
+                            } catch (e) {
+                                console.warn(`Failed to migrate PDF page count for ${att.name}, fallback to 1`);
+                                att.pageCount = 1;
+                                dbModified = true;
+                            }
+                        }
+                    }
+                }
+            }
+            if (dbModified) {
+                for (const msg of msgs) {
+                    await db.putMessage(msg);
+                }
+                // Также обновим общий размер в сессии (пересчет токенов)
+                setTimeout(() => updateSessionMeta(id), 0);
+            }
+        }
+        
         currentMessages.value = msgs || [];
     }
 
