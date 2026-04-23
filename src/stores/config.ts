@@ -15,6 +15,7 @@ const LS_THINKING_LEVEL = 'gemini_thinking_level';
 const LS_THINKING_BUDGET = 'gemini_thinking_budget';
 const LS_CLOUD_SYNC_MODE = 'gemini_cloud_sync_mode';
 const LS_TITLE_MODEL = 'gemini_title_model';
+const LS_USE_GCS_BUCKET = 'gemini_use_gcs_bucket';
 
 const GROK_MODELS: GeminiModel[] = [
     { name: 'grok-3-auto', displayName: 'Grok 3 (Auto)', description: 'xAI Grok Model' },
@@ -38,6 +39,8 @@ export const useConfigStore = defineStore('config', () => {
 
     const cloudSyncMode = ref<'auto'|'manual'>((localStorage.getItem(LS_CLOUD_SYNC_MODE) as any) || 'manual');
 
+    const useGcsBucket = ref(localStorage.getItem(LS_USE_GCS_BUCKET) === 'true');
+
     // Статистика использования моделей: { 'models/gemini-1.5-flash': 12, ... }
     const modelUsageStats = ref<Record<string, number>>(
         JSON.parse(localStorage.getItem(LS_MODEL_USAGE) || '{}')
@@ -45,6 +48,9 @@ export const useConfigStore = defineStore('config', () => {
 
     watch(cloudSyncMode, (val) =>
         localStorage.setItem(LS_CLOUD_SYNC_MODE, val));
+
+    watch(useGcsBucket, (val) =>
+        localStorage.setItem(LS_USE_GCS_BUCKET, String(val)));
 
     const titleModelId = ref(localStorage.getItem(LS_TITLE_MODEL) || 'models/gemini-2.5-flash');
     watch(titleModelId, (val) => localStorage.setItem(LS_TITLE_MODEL, val));
@@ -177,6 +183,7 @@ export const useConfigStore = defineStore('config', () => {
         modelUsageStats,
         thinkingLevel,     // <--- ДОБАВИТЬ
         thinkingBudget,
+        useGcsBucket,
 
         useGrokSearch,
         grokModel,
