@@ -387,7 +387,7 @@ export function useChatGenerator(
         }
 
         const cleanAttachments = attachments ? JSON.parse(JSON.stringify(attachments)) : undefined;
-        const newUserInputTokens = callbacks.estimateMessageTokens(text, cleanAttachments);
+        let newUserInputTokens = callbacks.estimateMessageTokens(text, cleanAttachments);
 
         const newMsg: Message = {
             id: crypto.randomUUID(),
@@ -398,6 +398,7 @@ export function useChatGenerator(
             timestamp: Date.now()
         };
 
+        // Добавляем сообщение в UI мгновенно (даже если файлы еще грузятся)
         sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg];
         await db.putMessage(newMsg);
 
@@ -410,6 +411,46 @@ export function useChatGenerator(
         }
 
         sessionStore.touchSession(session.id, true);
+        
+        // Помечаем генерацию начатой, чтобы заблокировать инпут
+        activeGenerations.value[session.id] = true;
+        generationStartTime.value[session.id] = Date.now();
+
+        // Ждем завершения загрузки всех вложений, если они еще загружаются, перед вызовом AI
+        if (attachments && attachments.length > 0) {
+            const promises = attachments.map(a => a.uploadPromise).filter(Boolean);
+            if (promises.length > 0) {
+                console.log(`Waiting for ${promises.length} attachments to finish uploading...`);
+                try {
+                    await Promise.all(promises);
+                } catch (e) {
+                    console.error('Some attachments failed to upload', e);
+                }
+            }
+            
+            // Обновляем newMsg.attachments из оригинальных объектов (так как они были мутированы)
+            const resolvedAttachments = JSON.parse(JSON.stringify(attachments.filter(a => a.uploadStatus !== 'error')));
+            resolvedAttachments.forEach((a: any) => {
+                delete a.uploadStatus;
+                delete a.uploadPromise;
+            });
+            newMsg.attachments = resolvedAttachments;
+            
+            // Обновляем сообщение в БД и UI с актуальными ссылками
+            await db.putMessage(newMsg);
+            const uiMsg = sessionStore.currentMessages.find(m => m.id === newMsg.id);
+            if (uiMsg) uiMsg.attachments = resolvedAttachments;
+            
+            if (!text.trim() && (!newMsg.attachments || newMsg.attachments.length === 0)) {
+                activeGenerations.value[session.id] = false;
+                return;
+            }
+            
+            // Нужно также обновить newUserInputTokens с актуальными данными файлов
+            newUserInputTokens = callbacks.estimateMessageTokens(text, newMsg.attachments);
+        }
+
+        // Вызываем ИИ
         _executeAI(session.id, newUserInputTokens);
     }
 

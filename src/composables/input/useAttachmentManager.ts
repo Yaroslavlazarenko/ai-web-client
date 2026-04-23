@@ -5,7 +5,8 @@ import { read, utils } from 'xlsx';
 import { useAttachmentActions } from './useAttachmentActions';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
-import { generateUploadUrl, uploadFileToGCS, registerFile } from '../../api/gcs';
+import { useSessionStore } from '../../stores/sessions';
+import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
 
 export function useAttachmentManager() {
     const attachments = ref<Attachment[]>([]);
@@ -139,9 +140,9 @@ export function useAttachmentManager() {
     };
 
     // Для больших бинарных файлов (видео, аудио, архивы)
-    const processBinaryFile = async (file: File, config: any): Promise<Attachment> => {
+    const processBinaryFile = async (file: File, shouldUseGcs: boolean): Promise<Attachment> => {
         let content = '';
-        if (!config.useGcsBucket && file.size < 20 * 1024 * 1024) {
+        if (!shouldUseGcs && file.size < 20 * 1024 * 1024) {
             // Если GCS выключен и файл < 20MB, читаем его в base64
             content = await new Promise((resolve) => {
                 const reader = new FileReader();
@@ -239,75 +240,110 @@ export function useAttachmentManager() {
 
     const auth = useAuthStore();
     const config = useConfigStore();
+    const sessionStore = useSessionStore();
+    
     const addFiles = async (files: FileList | File[]) => {
         const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
 
+        // Проверяем размер текущей сессии
+        const currentSessionSize = sessionStore.currentSession?.sizeBytes || 0;
+        const forceGcs = currentSessionSize > 5 * 1024 * 1024; // > 5MB
+        const shouldUseGcs = config.useGcsBucket || forceGcs;
+
         for (const file of Array.from(files)) {
             try {
-                let attachment: Attachment;
-                const name = file.name.toLowerCase();
-
-                if (file.type.startsWith('image/')) {
-                    attachment = await processImageFile(file);
-                } else if (file.type === 'application/pdf' || name.endsWith('.pdf')) {
-                    attachment = await processPdfFile(file);
-                } else if (/\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name)) {
-                    attachment = await processXlsxFile(file);
-                } else if (name.endsWith('.epub')) {
-                    attachment = await processEpubFile(file);
-                } else if (file.type.startsWith('video/') || file.type.startsWith('audio/') || /\.(mp4|avi|mov|mp3|wav|ogg|zip|rar|7z|tar|gz)$/.test(name)) {
-                    attachment = await processBinaryFile(file, config);
-                } else {
-                    // Fallback to text for unknown files
-                    attachment = await processTextFile(file);
+                const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+                const maxSize = isPdf ? 50 * 1024 * 1024 : 100 * 1024 * 1024;
+                if (file.size > maxSize) {
+                    throw new Error(`File size limit exceeded. Max size for ${isPdf ? 'PDFs is 50MB' : 'this file is 100MB'}.`);
                 }
 
-                // ВАЖНО: Прямая загрузка в Google Cloud Storage для Gemini
-                if (config.useGcsBucket && ['image', 'pdf', 'link'].includes(attachment.type)) {
+                const placeholderId = crypto.randomUUID();
+                const placeholderType = file.type.startsWith('image/') ? 'image' : (isPdf ? 'pdf' : 'text-file');
+                
+                const placeholder: Attachment = {
+                    id: placeholderId,
+                    name: file.name,
+                    content: '',
+                    type: placeholderType as any,
+                    uploadStatus: 'uploading'
+                };
+                
+                attachments.value.push(placeholder);
+
+                // Асинхронно обрабатываем и загружаем файл, не блокируя UI
+                const uploadPromise = (async () => {
                     try {
-                        let fileToUpload = file;
-                        let contentType = file.type || 'application/octet-stream';
-                        let fileSize = file.size;
-                        
-                        if (attachment.type === 'image' && attachment.url) {
-                            const res = await fetch(attachment.url);
-                            const blob = await res.blob();
-                            fileToUpload = new File([blob], attachment.name, { type: attachment.mimeType || 'image/jpeg' });
-                            contentType = fileToUpload.type;
-                            fileSize = fileToUpload.size;
+                        let attachment: Attachment;
+                        const name = file.name.toLowerCase();
+
+                        if (file.type.startsWith('image/')) {
+                            attachment = await processImageFile(file);
+                        } else if (file.type === 'application/pdf' || name.endsWith('.pdf')) {
+                            attachment = await processPdfFile(file);
+                        } else if (/\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name)) {
+                            attachment = await processXlsxFile(file);
+                        } else if (name.endsWith('.epub')) {
+                            attachment = await processEpubFile(file);
+                        } else if (file.type.startsWith('video/') || file.type.startsWith('audio/') || /\.(mp4|avi|mov|mp3|wav|ogg|zip|rar|7z|tar|gz)$/.test(name)) {
+                            attachment = await processBinaryFile(file, shouldUseGcs);
+                        } else {
+                            attachment = await processTextFile(file);
                         }
 
-                        const uniqueFilename = `${Date.now()}_${attachment.name || file.name}`;
-                        
-                        const gcsData = await generateUploadUrl(
-                            auth.apiKey,
-                            API_BASE,
-                            uniqueFilename,
-                            fileSize,
-                            contentType
-                        );
+                        // Мутируем оригинальный объект, чтобы изменения отражались везде
+                        Object.assign(placeholder, attachment, { id: placeholderId, uploadStatus: 'uploading' });
 
-                        await uploadFileToGCS(fileToUpload, gcsData.upload_url);
-                        attachment.gcsUri = gcsData.gcs_uri;
-                        console.log(`File uploaded to GCS: ${gcsData.gcs_uri}`);
-                        
-                        const geminiData = await registerFile(auth.apiKey, API_BASE, gcsData.gcs_uri);
-                        attachment.geminiUri = geminiData.gemini_uri;
-                        attachment.mimeType = geminiData.mime_type || attachment.mimeType;
-                        console.log(`File registered with Gemini: ${geminiData.gemini_uri}`);
-                    } catch (gcsErr: any) {
-                        console.warn(`GCS Upload failed for ${file.name}:`, gcsErr);
-                        if (gcsErr.message && gcsErr.message.includes('2 ГБ')) {
-                            alert(gcsErr.message);
+                        // ВАЖНО: Прямая загрузка в Google Cloud Storage для Gemini
+                        if (shouldUseGcs && ['image', 'pdf', 'link'].includes(attachment.type)) {
+                            try {
+                                let fileToUpload = file;
+                                let contentType = file.type || 'application/octet-stream';
+                                let fileSize = file.size;
+                                
+                                if (attachment.type === 'image' && attachment.url) {
+                                    const res = await fetch(attachment.url);
+                                    const blob = await res.blob();
+                                    fileToUpload = new File([blob], attachment.name, { type: attachment.mimeType || 'image/jpeg' });
+                                    contentType = fileToUpload.type;
+                                    fileSize = fileToUpload.size;
+                                }
+
+                                const uniqueFilename = `${Date.now()}_${attachment.name || file.name}`;
+                                
+                                const gcsData = await generateUploadUrl(
+                                    auth.apiKey,
+                                    API_BASE,
+                                    uniqueFilename,
+                                    fileSize,
+                                    contentType
+                                );
+
+                                await uploadFileToGCS(fileToUpload, gcsData.upload_url);
+                                placeholder.gcsUri = gcsData.external_url;
+                                placeholder.geminiUri = gcsData.external_url;
+                                console.log(`File uploaded to GCS and mapped as external URL: ${gcsData.external_url}`);
+                            } catch (gcsErr: any) {
+                                console.warn(`GCS Upload failed for ${file.name}:`, gcsErr);
+                                if (gcsErr.message && gcsErr.message.includes('2 ГБ')) {
+                                    alert(gcsErr.message);
+                                }
+                            }
                         }
-                        // Если не получилось загрузить, просто продолжаем (fallback на фронтенд-данные)
+
+                        placeholder.uploadStatus = 'ready';
+                    } catch (err: any) {
+                        console.error('Error processing file async:', err);
+                        placeholder.uploadStatus = 'error';
+                        alert(err.message || `Error loading file: ${file.name}`);
+                        throw err;
                     }
-                }
-
-                attachments.value.push(attachment);
-            } catch (err) {
-                console.error('Error processing file:', err);
-                alert(`Error loading file: ${file.name}`);
+                })();
+                
+                placeholder.uploadPromise = uploadPromise;
+            } catch (err: any) {
+                console.error('Error initiating file upload:', err);
+                alert(err.message || `Error loading file: ${file.name}`);
             }
         }
     };

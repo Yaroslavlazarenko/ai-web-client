@@ -17,7 +17,7 @@ export async function generateUploadUrl(apiKey: string, baseUrl: string, filenam
         throw new Error(err || 'Failed to generate upload URL');
     }
 
-    return await response.json(); // { upload_url, gcs_uri, filename }
+    return await response.json(); // { upload_url, external_url, filename }
 }
 
 export async function uploadFileToGCS(file: File, uploadUrl: string) {
@@ -55,14 +55,14 @@ export async function checkFilesExist(apiKey: string, baseUrl: string, fileUrls:
 }
 
 
-export async function registerFile(apiKey: string, baseUrl: string, gcsUri: string) {
+export async function registerFile(apiKey: string, baseUrl: string, fileUrl: string) {
     const response = await fetch(`${baseUrl}/gcs/register-file`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
             'X-API-Key': apiKey
         },
-        body: JSON.stringify({ gcs_uri: gcsUri })
+        body: JSON.stringify({ file_url: fileUrl })
     });
 
     if (!response.ok) {

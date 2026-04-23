@@ -8,7 +8,7 @@ import ConfirmButton from '../ui/ConfirmButton.vue';
 import {
   FileText, FileCode, FileSpreadsheet, FileCheck,
   Presentation, BookOpen, FileBox, Eye, Edit2,
-  Maximize2, Trash2, Link, Quote, FileVideo, FileAudio, FileArchive
+  Maximize2, Trash2, Link, Quote, FileVideo, FileAudio, FileArchive, Loader2
 } from 'lucide-vue-next';
 
 export interface AttachmentContext {
@@ -109,17 +109,20 @@ const handleView = () => {
 
 <template>
   <div class="file-card" :class="[mode, { 'is-image': file.type === 'image' }]">
-    <div class="icon-box clickable" @click="handleView">
+    <div class="icon-box clickable" @click="file.uploadStatus === 'uploading' ? null : handleView">
       <img v-if="file.type === 'image'" :src="imageSrc" class="preview-img" alt="preview" />
       <component v-else :is="fileIconComponent" :size="20" :stroke-width="1.5" />
+      <div v-if="file.uploadStatus === 'uploading'" class="upload-overlay">
+        <Loader2 class="spin-icon" :size="16" />
+      </div>
     </div>
 
     <div class="file-info">
       <span class="file-name" :title="file.name">{{ file.name }}</span>
       <div class="file-meta" :title="fileLabel + ' • ' + formattedSize">
-        <span class="meta-type">{{ fileLabel }}</span>
+        <span class="meta-type">{{ file.uploadStatus === 'uploading' ? 'Uploading...' : fileLabel }}</span>
         <span class="meta-dot">•</span>
-        <span class="meta-size">{{ formattedSize }}</span>
+        <span class="meta-size">{{ file.uploadStatus === 'uploading' ? '' : formattedSize }}</span>
       </div>
     </div>
 
@@ -215,6 +218,26 @@ const handleView = () => {
     height: 100%;
     object-fit: cover;
   }
+  
+  position: relative;
+  
+  .upload-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+  }
+  
+  .spin-icon {
+    animation: spin 1s linear infinite;
+  }
+}
+
+@keyframes spin {
+  100% { transform: rotate(360deg); }
 }
 
 .file-info {
