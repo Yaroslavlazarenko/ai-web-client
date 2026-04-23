@@ -289,8 +289,9 @@ export const useChatStore = defineStore('chat', () => {
         isCountingTokens: tokenCounter.isCountingTokens,
         updateSessionTokens: tokenCounter.updateSessionTokens,
         updatePromptTokens: tokenCounter.updatePromptTokens,
+        calibrateSessionTokens: tokenCounter.calibrateSessionTokens,
 
-        // Message Manager
+        // 3. Генерация AI
         editMessage: messageManager.editMessage,
         deleteMessage: messageManager.deleteMessage,
         updateAttachment: messageManager.updateAttachment,
