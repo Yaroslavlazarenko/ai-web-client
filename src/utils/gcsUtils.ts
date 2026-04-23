@@ -74,19 +74,21 @@ export async function ensureGcsFilesExist(
                     
                     const file = new File([blob], att.name, { type: mimeType });
                     
+                    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+                    const maxSize = isPdf ? 50 * 1024 * 1024 : 100 * 1024 * 1024;
+                    if (file.size > maxSize) {
+                        throw new Error(`File size limit exceeded. Max size for ${isPdf ? 'PDFs is 50MB' : 'this file is 100MB'}.`);
+                    }
+
                     const uniqueFilename = `${Date.now()}_recovered_${att.name}`;
                     const gcsData = await generateUploadUrl(apiKey, baseUrl, uniqueFilename, file.size, mimeType);
                     await uploadFileToGCS(file, gcsData.upload_url);
-                    
+
                     // Обновляем gcsUri
-                    att.gcsUri = gcsData.gcs_uri;
-                    console.log(`Recovered GCS file to new URI: ${att.gcsUri}`);
-                    
-                    const geminiData = await registerFile(apiKey, baseUrl, att.gcsUri!);
-                    att.geminiUri = geminiData.gemini_uri;
-                    att.mimeType = geminiData.mime_type || att.mimeType;
-                    console.log(`Registered recovered file with Gemini: ${att.geminiUri}`);
-                    
+                    att.gcsUri = gcsData.external_url;
+                    att.geminiUri = gcsData.external_url;
+                    console.log(`Recovered GCS file to external URI: ${att.gcsUri}`);
+
                     // Обновляем сообщение в БД
                     const msg = messages.find(m => m.id === msgId);
                     if (msg) {

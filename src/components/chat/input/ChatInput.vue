@@ -116,7 +116,6 @@ const handleSend = () => {
   if (!canSend.value || chat.isGenerating) return;
   chat.sendMessage(text.value.trim(), [...attachments.value]);
   clearDraft();
-  if (textareaRef.value) textareaRef.value.blur();
   nextTick(adjustHeight);
 };
 

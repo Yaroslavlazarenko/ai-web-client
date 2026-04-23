@@ -14,13 +14,14 @@ export async function countTokens(
     modelName: string,
     history: Message[],
     currentUserText?: string,
-    currentUserAttachments?: Attachment[]
+    currentUserAttachments?: Attachment[],
+    signal?: AbortSignal
 ): Promise<number> {
     if (!apiKey || !modelName) return 0;
 
     if (modelName.startsWith('grok-')) return 0;
 
-    const ai = getClient(apiKey, baseUrl);
+    const ai = getClient(apiKey, baseUrl, signal);
 
     const contents = history
         .filter(m => m.role !== 'error')
@@ -28,10 +29,7 @@ export async function countTokens(
             const parts: any[] = [{ text: m.text }];
             if (m.attachments) {
                 m.attachments.forEach(att => {
-                    if (att.type === 'text-file') {
-                        parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
-                    }
-                    else if (att.type === 'quote') {
+                    if (att.type === 'quote') {
                         const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
                         parts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
                     }
@@ -42,6 +40,9 @@ export async function countTokens(
                                 mimeType: att.mimeType || 'application/octet-stream'
                             }
                         });
+                    }
+                    else if (att.type === 'text-file') {
+                        parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                     }
                     else if (att.content && (['image', 'pdf', 'link'] as string[]).includes(att.type)) {
                         parts.push({ inlineData: { mimeType: att.mimeType || 'application/octet-stream', data: att.content } });
@@ -63,10 +64,7 @@ export async function countTokens(
         const userParts: any[] = [{ text: currentUserText || '' }];
         if (currentUserAttachments) {
             currentUserAttachments.forEach(att => {
-                if (att.type === 'text-file') {
-                    userParts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
-                }
-                else if (att.type === 'quote') {
+                if (att.type === 'quote') {
                     const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
                     userParts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
                 }
@@ -77,6 +75,9 @@ export async function countTokens(
                             mimeType: att.mimeType || 'application/octet-stream'
                         }
                     });
+                }
+                else if (att.type === 'text-file') {
+                    userParts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                 }
                 else if (att.content && (['image', 'pdf', 'link'] as string[]).includes(att.type)) {
                     userParts.push({ inlineData: { mimeType: att.mimeType || 'application/octet-stream', data: att.content } });
@@ -191,13 +192,13 @@ export async function* generateResponseStream(
 
             if (m.attachments) {
                 m.attachments.forEach(att => {
-                    if (att.type === 'text-file') {
-                        parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
-                    } else if (att.type === 'quote') {
+                    if (att.type === 'quote') {
                         const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
                         parts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
                     } else if (att.geminiUri || att.gcsUri) {
                         parts.push({ fileData: { fileUri: att.geminiUri || att.gcsUri, mimeType: att.mimeType || 'application/octet-stream' } });
+                    } else if (att.type === 'text-file') {
+                        parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                     } else if (att.content && (['image', 'pdf', 'link'] as string[]).includes(att.type)) {
                         parts.push({ inlineData: { mimeType: att.mimeType || 'application/octet-stream', data: att.content } });
                     }

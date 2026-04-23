@@ -16,6 +16,8 @@ export interface Attachment {
     url?: string;
     gcsUri?: string;
     geminiUri?: string;
+    uploadStatus?: 'uploading' | 'ready' | 'error';
+    uploadPromise?: Promise<void>;
 }
 
 export interface Message {
