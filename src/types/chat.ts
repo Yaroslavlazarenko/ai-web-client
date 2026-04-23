@@ -18,6 +18,8 @@ export interface Attachment {
     geminiUri?: string;
     uploadStatus?: 'uploading' | 'ready' | 'error';
     uploadPromise?: Promise<void>;
+    sizeBytes?: number;
+    durationSeconds?: number;
 }
 
 export interface Message {

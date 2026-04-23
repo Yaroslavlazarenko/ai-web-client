@@ -15,6 +15,7 @@ import PanelReasoning from './PanelReasoning.vue';
 import PanelFileStorage from './PanelFileStorage.vue';
 import PanelCloudSync from './PanelCloudSync.vue';
 import PanelEnvironment from './PanelEnvironment.vue';
+import PanelChatFiles from './PanelChatFiles.vue';
 
 const router = useRouter();
 const config = useConfigStore();
@@ -64,6 +65,9 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 
     <!-- 1. System Prompt -->
     <PanelSystemPrompt />
+
+    <!-- Chat Files Button -->
+    <PanelChatFiles />
 
     <!-- 4. Proxies -->
     <div class="settings-group">

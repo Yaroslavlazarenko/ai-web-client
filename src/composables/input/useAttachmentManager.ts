@@ -139,27 +139,46 @@ export function useAttachmentManager() {
         });
     };
 
+    const getMediaDuration = (file: File): Promise<number> => {
+        return new Promise((resolve) => {
+            if (!file.type.startsWith('video/') && !file.type.startsWith('audio/')) {
+                return resolve(0);
+            }
+            const el = document.createElement(file.type.startsWith('video/') ? 'video' : 'audio');
+            const url = URL.createObjectURL(file);
+            el.onloadedmetadata = () => {
+                resolve(Math.ceil(el.duration));
+                URL.revokeObjectURL(url);
+            };
+            el.onerror = () => {
+                resolve(0);
+                URL.revokeObjectURL(url);
+            };
+            el.src = url;
+        });
+    };
+
     // Для больших бинарных файлов (видео, аудио, архивы)
     const processBinaryFile = async (file: File, shouldUseGcs: boolean): Promise<Attachment> => {
-        let content = '';
-        if (!shouldUseGcs && file.size < 20 * 1024 * 1024) {
-            // Если GCS выключен и файл < 20MB, читаем его в base64
-            content = await new Promise((resolve) => {
-                const reader = new FileReader();
-                reader.onload = (e) => {
-                    const res = e.target?.result as string;
-                    resolve(res.split(',')[1]);
-                };
-                reader.readAsDataURL(file);
-            });
-        }
+        // Всегда читаем в base64 для локального сохранения и возможности восстановления
+        const content: string = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const res = e.target?.result as string;
+                resolve(res.split(',')[1]);
+            };
+            reader.readAsDataURL(file);
+        });
+
+        const durationSeconds = await getMediaDuration(file);
 
         return {
             id: crypto.randomUUID(),
             name: file.name,
             content: content,
             type: 'link', // Обрабатываем как ссылку, так как Gemini SDK требует fileData для них (или inlineData если есть контент)
-            mimeType: file.type || 'application/octet-stream'
+            mimeType: file.type || 'application/octet-stream',
+            durationSeconds
         };
     };
 
@@ -266,7 +285,8 @@ export function useAttachmentManager() {
                     name: file.name,
                     content: '',
                     type: placeholderType as any,
-                    uploadStatus: 'uploading'
+                    uploadStatus: 'uploading',
+                    sizeBytes: file.size
                 };
                 
                 attachments.value.push(placeholder);
@@ -291,8 +311,15 @@ export function useAttachmentManager() {
                             attachment = await processTextFile(file);
                         }
 
-                        // Мутируем оригинальный объект, чтобы изменения отражались везде
-                        Object.assign(placeholder, attachment, { id: placeholderId, uploadStatus: 'uploading' });
+                        // Получаем реактивный элемент из массива
+                        const reactiveItem = attachments.value.find(a => a.id === placeholderId);
+                        if (reactiveItem) {
+                            Object.assign(reactiveItem, attachment, { 
+                                id: placeholderId, 
+                                uploadStatus: 'uploading',
+                                sizeBytes: file.size
+                            });
+                        }
 
                         // ВАЖНО: Прямая загрузка в Google Cloud Storage для Gemini
                         if (shouldUseGcs && ['image', 'pdf', 'link'].includes(attachment.type)) {
@@ -320,8 +347,10 @@ export function useAttachmentManager() {
                                 );
 
                                 await uploadFileToGCS(fileToUpload, gcsData.upload_url);
-                                placeholder.gcsUri = gcsData.external_url;
-                                placeholder.geminiUri = gcsData.external_url;
+                                if (reactiveItem) {
+                                    reactiveItem.gcsUri = gcsData.external_url;
+                                    reactiveItem.geminiUri = gcsData.external_url;
+                                }
                                 console.log(`File uploaded to GCS and mapped as external URL: ${gcsData.external_url}`);
                             } catch (gcsErr: any) {
                                 console.warn(`GCS Upload failed for ${file.name}:`, gcsErr);
@@ -331,16 +360,20 @@ export function useAttachmentManager() {
                             }
                         }
 
-                        placeholder.uploadStatus = 'ready';
+                        if (reactiveItem) reactiveItem.uploadStatus = 'ready';
                     } catch (err: any) {
                         console.error('Error processing file async:', err);
-                        placeholder.uploadStatus = 'error';
+                        const reactiveItem = attachments.value.find(a => a.id === placeholderId);
+                        if (reactiveItem) reactiveItem.uploadStatus = 'error';
                         alert(err.message || `Error loading file: ${file.name}`);
                         throw err;
                     }
                 })();
                 
-                placeholder.uploadPromise = uploadPromise;
+                const reactiveItemOuter = attachments.value.find(a => a.id === placeholderId);
+                if (reactiveItemOuter) {
+                    reactiveItemOuter.uploadPromise = uploadPromise;
+                }
             } catch (err: any) {
                 console.error('Error initiating file upload:', err);
                 alert(err.message || `Error loading file: ${file.name}`);

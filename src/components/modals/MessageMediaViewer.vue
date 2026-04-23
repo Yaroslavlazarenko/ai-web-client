@@ -47,6 +47,7 @@ onUnmounted(() => {
       :is-open="!!ui.viewingFile"
       :max-width="isTableFile ? '95vw' : '1000px'"
       @close="ui.viewingFile = null"
+      style="z-index: 10005;"
   >
     <template #header>
       <div class="title-group">
@@ -91,7 +92,7 @@ onUnmounted(() => {
     </template>
   </BaseModal>
 
-  <ImageLightbox :image="ui.fullScreenImage" @close="ui.fullScreenImage = null" />
+  <ImageLightbox :image="ui.fullScreenImage" @close="ui.fullScreenImage = null" style="z-index: 10010;" />
 </template>
 
 

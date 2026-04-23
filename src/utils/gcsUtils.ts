@@ -52,8 +52,17 @@ export async function ensureGcsFilesExist(
 
     // 3. Попытаться восстановить отсутствующие
     let someFailed = false;
-    for (const uri of missingUris) {
-        const item = uriToAttachment.get(uri);
+    for (const missingNameOrUri of missingUris) {
+        // Найдем нужный аттачмент, так как бекенд может вернуть только имя файла, а не полный URL
+        let item: { msgId: string; att: Attachment } | undefined;
+        
+        for (const [uri, mapItem] of uriToAttachment.entries()) {
+            if (uri === missingNameOrUri || uri.endsWith('/' + missingNameOrUri) || uri.endsWith(missingNameOrUri)) {
+                item = mapItem;
+                break;
+            }
+        }
+
         if (item) {
             const { att, msgId } = item;
             if (att.content) {
@@ -66,7 +75,7 @@ export async function ensureGcsFilesExist(
                     if (aType === 'text-file') {
                         mimeType = 'text/plain';
                         blob = new Blob([att.content], { type: mimeType });
-                    } else if (aType === 'image' || aType === 'pdf') {
+                    } else if (aType === 'image' || aType === 'pdf' || aType === 'link') {
                         blob = base64ToBlob(att.content, mimeType);
                     } else {
                         throw new Error(`Unsupported recovery type: ${att.type}`);
@@ -112,7 +121,8 @@ export async function ensureGcsFilesExist(
 
     // 4. Убедимся, что для всех валидных файлов есть geminiUri
     for (const [uri, item] of uriToAttachment.entries()) {
-        if (!missingUris.includes(uri) && !item.att.geminiUri) {
+        const isMissing = missingUris.some(missing => uri === missing || uri.endsWith('/' + missing) || uri.endsWith(missing));
+        if (!isMissing && !item.att.geminiUri) {
             try {
                 const geminiData = await registerFile(apiKey, baseUrl, uri);
                 item.att.geminiUri = geminiData.gemini_uri;
