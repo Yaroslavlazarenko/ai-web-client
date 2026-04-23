@@ -74,6 +74,7 @@ export interface ChatSession {
     useGrokSearch?: boolean;
     grokModel?: string;
     grokExtraData?: any; // Для хранения контекста Grok
+    charsPerToken?: number;
 }
 
 export interface GeminiModel {

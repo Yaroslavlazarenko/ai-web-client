@@ -31,16 +31,6 @@ export function useTokenCounter() {
             return;
         }
 
-        // Если API-токены уже обновлены через useChatGenerator (onTokensUpdate),
-        // и мы вызываем updateSessionTokens без force, мы можем просто прочитать значение из сессии,
-        // вместо того чтобы делать API вызов!
-        if (!force && sessionStore.currentSession.sizeBytes !== undefined && sessionStore.currentSession.sizeBytes > 0) {
-             // Но подождите, sizeBytes в сессии — это байты. Мы храним токены в отдельном свойстве.
-             // В sessionStore `updateSessionTokenCount` обновляет токен. 
-             // К сожалению, он не сохраняется перманентно в объект session.
-             // Но это не страшно.
-        }
-
         const executeCount = async () => {
             if (sessionAbortController) {
                 sessionAbortController.abort();
@@ -97,8 +87,102 @@ export function useTokenCounter() {
         } else {
             if (sessionDebounceTimer) clearTimeout(sessionDebounceTimer);
             sessionDebounceTimer = setTimeout(() => {
-                executeCount();
-            }, 1500); 
+                let total = 0;
+                
+                // 1. Считаем System Prompt
+                const sysPrompt = sessionStore.currentSession?.systemInstruction || config.systemPrompt || '';
+                if (sysPrompt) {
+                    total += estimateTextTokensFast(sysPrompt);
+                }
+                
+                // 2. Считаем все сообщения
+                sessionStore.currentMessages.forEach(msg => {
+                    total += estimateTokensForMessage(msg.text, msg.attachments);
+                });
+                
+                totalSessionTokens.value = total;
+                sessionStore.updateSessionTokenCount(sessionStore.currentSession.id, total);
+            }, 300); // 300ms для локального пересчета вполне достаточно
+        }
+    }
+
+    async function calibrateSessionTokens(exactPromptTokens: number) {
+        if (!sessionStore.currentSession || sessionStore.currentMessages.length === 0) return;
+
+        let knownTokens = 0;
+        let totalUnknownChars = 0;
+        let unknownAttachments: Attachment[] = [];
+
+        // 1. Учитываем System Prompt как текст
+        const sysPrompt = sessionStore.currentSession?.systemInstruction || config.systemPrompt || '';
+        totalUnknownChars += sysPrompt.length;
+
+        // 2. Проходим по ВСЕЙ истории и разделяем точные токены и неизвестный текст
+        sessionStore.currentMessages.forEach(msg => {
+            totalUnknownChars += msg.text.length;
+            if (msg.role === 'model' && msg.thought) {
+                totalUnknownChars += msg.thought.length;
+            }
+
+            if (msg.attachments) {
+                msg.attachments.forEach(att => {
+                    if (att.tokenCount !== undefined && att.type !== 'text-file') {
+                        knownTokens += att.tokenCount;
+                    } else if (att.type === 'image') {
+                        knownTokens += 258;
+                    } else if (att.type === 'pdf') {
+                        knownTokens += 258 * (att.pageCount || 1);
+                    } else if (att.mimeType?.startsWith('video/')) {
+                        knownTokens += 263 * (att.durationSeconds || 0);
+                    } else if (att.mimeType?.startsWith('audio/')) {
+                        knownTokens += 32 * (att.durationSeconds || 0);
+                    } else if (att.type === 'text-file') {
+                        if (att.tokenCount !== undefined && att.tokenCount > 0 && att.content === undefined) {
+                            // Большой файл, который был откалиброван через API напрямую
+                            knownTokens += att.tokenCount;
+                        } else {
+                            totalUnknownChars += (att.content?.length || 0);
+                            unknownAttachments.push(att);
+                        }
+                    }
+                });
+            }
+        });
+
+        // 3. Вычисляем "остаток" токенов, который приходится на ВЕСЬ текст в чате
+        const textTokens = Math.max(1, exactPromptTokens - knownTokens);
+
+        // 4. Вычисляем ИДЕАЛЬНЫЙ коэффициент сжатия для данного конкретного чата
+        const actualCharsPerToken = totalUnknownChars > 0 ? (totalUnknownChars / textTokens) : 4.0;
+
+        let dbModified = false;
+
+        // 5. Сохраняем коэффициент в саму сессию, чтобы использовать его для ввода нового текста!
+        if (sessionStore.currentSession.charsPerToken !== actualCharsPerToken) {
+            sessionStore.currentSession.charsPerToken = actualCharsPerToken;
+            dbModified = true;
+        }
+
+        // 6. Ретроспективно обновляем размеры всех неизвестных текстовых вложений
+        unknownAttachments.forEach(att => {
+            if (att.content) {
+                const calibratedTokens = Math.ceil(att.content.length / actualCharsPerToken);
+                // Обновляем, только если разница существенная
+                if (att.tokenCount === undefined || Math.abs(att.tokenCount - calibratedTokens) > 2) {
+                    att.tokenCount = calibratedTokens;
+                    dbModified = true;
+                }
+            }
+        });
+
+        if (dbModified) {
+            const { putMessage, set } = await import('../../utils/db');
+            for (const msg of sessionStore.currentMessages) {
+                await putMessage(msg);
+            }
+            // Сохраняем сессию с новым коэффициентом
+            const s = JSON.parse(JSON.stringify(sessionStore.currentSession));
+            await set(`session_${s.id}`, s);
         }
     }
 
@@ -107,6 +191,11 @@ export function useTokenCounter() {
         
         if (isThought) {
             return Math.ceil(text.length / 4.6);
+        }
+
+        // Если для этой сессии мы уже рассчитали идеальный коэффициент, используем его!
+        if (sessionStore.currentSession?.charsPerToken) {
+            return Math.ceil(text.length / sessionStore.currentSession.charsPerToken);
         }
 
         let charsPerToken = 4.0; 
@@ -179,6 +268,7 @@ export function useTokenCounter() {
         promptTokens,
         isCountingTokens,
         updateSessionTokens,
-        updatePromptTokens
+        updatePromptTokens,
+        calibrateSessionTokens
     };
 }

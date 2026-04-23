@@ -339,9 +339,10 @@ export function useChatGenerator(
 
                         callbacks.onTokensUpdate(targetSessionId, historyTokens, billedInput, billedOutput, newUserTokens);
                         
-                        // Также принудительно скажем счетчику токенов обновить свое состояние
+                        // Ретроспективная калибровка текстовых вложений
                         if (sessionStore.currentSessionId === targetSessionId) {
-                            callbacks.onTokensRefresh();
+                            const { useChatStore } = await import('../../stores/chat');
+                            useChatStore().calibrateSessionTokens(finalUsage.historyPrompt);
                         }
                     } else {
                         if (sessionStore.currentSessionId === targetSessionId) {

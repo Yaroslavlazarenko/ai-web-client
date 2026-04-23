@@ -82,8 +82,26 @@ const getAttachmentTokens = (att: Attachment) => {
       return att.tokenCount;
   }
   
-  // Фолбэк, если точный подсчет по какой-то причине не сохранился
-  return Math.ceil(att.content.length / 3);
+  const customSessionMultiplier = chat.currentSession?.charsPerToken;
+  if (customSessionMultiplier) {
+      return Math.ceil(att.content.length / customSessionMultiplier);
+  }
+  
+  let charsPerToken = 4.0;
+  const name = att.name.toLowerCase();
+  const isTableOrCode = /\.(xlsx|xlsm|csv|json|md|html|xml|yaml|yml|js|ts|py|go|rs|java|cpp|c|h|css|scss)$/i.test(name);
+  
+  if (isTableOrCode) {
+      if (/[а-яА-Я]/.test(att.content.slice(0, 1000))) {
+          charsPerToken = 2.95;
+      } else {
+          charsPerToken = 3.2;
+      }
+  } else if (/[а-яА-Я]/.test(att.content.slice(0, 1000))) {
+      charsPerToken = 4.85;
+  }
+  
+  return Math.ceil(att.content.length / charsPerToken);
 };
 
 const allAttachments = computed(() => {
