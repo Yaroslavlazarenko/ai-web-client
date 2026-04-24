@@ -62,7 +62,7 @@ export function useAudioRecorder(onTextDelta: (text: string) => void) {
                     const response = await fetch(`${base}/transcribe`, {
                         method: 'POST',
                         headers: {
-                            'Authorization': `Bearer ${auth.apiKey}`
+                            'X-API-Key': auth.apiKey
                         },
                         body: formData
                     });
