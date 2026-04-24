@@ -274,13 +274,72 @@ export function useAttachmentManager() {
     const config = useConfigStore();
     const sessionStore = useSessionStore();
     
+    const splitPdf = async (file: File): Promise<File[]> => {
+        const MAX_PDF_SIZE = 14.5 * 1024 * 1024; // 14.5 MB для запаса
+        if (file.size <= 15 * 1024 * 1024) return [file];
+
+        console.log(`Splitting large PDF (${(file.size / 1024 / 1024).toFixed(2)} MB)...`);
+        
+        try {
+            const arrayBuffer = await file.arrayBuffer();
+            const srcDoc = await PDFDocument.load(arrayBuffer);
+            const pageCount = srcDoc.getPageCount();
+            const resultFiles: File[] = [];
+            
+            // Оценка: сколько страниц в среднем в 14МБ
+            const sizePerPage = file.size / pageCount;
+            let pagesPerChunk = Math.floor(MAX_PDF_SIZE / sizePerPage);
+            if (pagesPerChunk < 1) pagesPerChunk = 1;
+
+            let startPage = 0;
+            while (startPage < pageCount) {
+                const endPage = Math.min(startPage + pagesPerChunk, pageCount);
+                
+                const newDoc = await PDFDocument.create();
+                const pages = await newDoc.copyPages(srcDoc, Array.from({length: endPage - startPage}, (_, i) => startPage + i));
+                pages.forEach(p => newDoc.addPage(p));
+                
+                const pdfBytes = await newDoc.save();
+                
+                // Если кусок всё еще больше порога и в нем больше 1 страницы, пробуем меньше страниц
+                if (pdfBytes.length > MAX_PDF_SIZE && (endPage - startPage) > 1) {
+                    pagesPerChunk = Math.max(1, Math.floor((endPage - startPage) * 0.8));
+                    continue; 
+                }
+
+                const chunkName = file.name.replace(/\.[^/.]+$/, "") + `_part${resultFiles.length + 1}.pdf`;
+                resultFiles.push(new File([pdfBytes], chunkName, { type: 'application/pdf' }));
+                
+                startPage = endPage;
+                // Сбрасываем оценку для следующего куска (можно оптимизировать, но так надежнее)
+            }
+            
+            return resultFiles;
+        } catch (e) {
+            console.error("PDF splitting failed:", e);
+            return [file]; // Если не вышло — возвращаем оригинал
+        }
+    };
+
     const addFiles = async (files: FileList | File[]) => {
         const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
 
         // Проверяем размер текущей сессии
         let currentSessionSize = sessionStore.currentSession?.sizeBytes || 0;
 
+        // Предварительно обрабатываем список файлов (нарезка PDF)
+        const processedFiles: File[] = [];
         for (const file of Array.from(files)) {
+            const name = file.name.toLowerCase();
+            if ((file.type === 'application/pdf' || name.endsWith('.pdf')) && file.size > 15 * 1024 * 1024) {
+                const chunks = await splitPdf(file);
+                processedFiles.push(...chunks);
+            } else {
+                processedFiles.push(file);
+            }
+        }
+
+        for (const file of processedFiles) {
             const name = file.name.toLowerCase();
             const isImage = file.type.startsWith('image/');
             const isPdf = file.type === 'application/pdf' || name.endsWith('.pdf');
