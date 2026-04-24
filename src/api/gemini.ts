@@ -33,10 +33,10 @@ export async function countTokens(
                         const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
                         parts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
                     }
-                    else if (att.geminiUri || att.gcsUri) {
+                    else if (att.gcsUri) {
                         parts.push({
                             fileData: {
-                                fileUri: att.geminiUri || att.gcsUri,
+                                fileUri: att.gcsUri,
                                 mimeType: att.mimeType || 'application/octet-stream'
                             }
                         });
@@ -68,10 +68,10 @@ export async function countTokens(
                     const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
                     userParts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
                 }
-                else if (att.geminiUri || att.gcsUri) {
+                else if (att.gcsUri) {
                     userParts.push({
                         fileData: {
-                            fileUri: att.geminiUri || att.gcsUri,
+                            fileUri: att.gcsUri,
                             mimeType: att.mimeType || 'application/octet-stream'
                         }
                     });
@@ -195,8 +195,8 @@ export async function* generateResponseStream(
                     if (att.type === 'quote') {
                         const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
                         parts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
-                    } else if (att.geminiUri || att.gcsUri) {
-                        parts.push({ fileData: { fileUri: att.geminiUri || att.gcsUri, mimeType: att.mimeType || 'application/octet-stream' } });
+                    } else if (att.gcsUri) {
+                        parts.push({ fileData: { fileUri: att.gcsUri, mimeType: att.mimeType || 'application/octet-stream' } });
                     } else if (att.type === 'text-file') {
                         parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                     } else if (att.content && (['image', 'pdf', 'link'] as string[]).includes(att.type)) {

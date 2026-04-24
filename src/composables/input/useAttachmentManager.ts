@@ -281,25 +281,40 @@ export function useAttachmentManager() {
         let currentSessionSize = sessionStore.currentSession?.sizeBytes || 0;
 
         for (const file of Array.from(files)) {
+            const name = file.name.toLowerCase();
+            const isImage = file.type.startsWith('image/');
+            const isPdf = file.type === 'application/pdf' || name.endsWith('.pdf');
+            const isExcel = /\.(xlsx|xlsm|xlsb|xls|ods|csv)$/.test(name);
+            const isEpub = name.endsWith('.epub');
+            const isBinary = file.type.startsWith('video/') || 
+                             file.type.startsWith('audio/') || 
+                             /\.(mp4|avi|mov|mp3|wav|ogg|zip|rar|7z|tar|gz|exe|dll|bin|iso|dmg|apk|msi|deb|rpm|7z)$/.test(name) ||
+                             (file.size > 2 * 1024 * 1024 && !isImage && !isPdf && !isExcel && !isEpub); // Любой большой файл не-текст
+
             currentSessionSize += file.size;
-            const isOver5MB = currentSessionSize > 5 * 1024 * 1024; // > 5MB
-            const shouldUseGcs = config.useGcsBucket && isOver5MB;
+            const isOver5MB = currentSessionSize > 5 * 1024 * 1024; // > 5MB суммарно
+            const isLargeFile = file.size > 5 * 1024 * 1024;       // > 5MB один файл
+            
+            // Автоматически переключаемся на GCS если включен в настройках И превышен порог 5МБ (суммарно или один файл)
+            const shouldUseGcs = config.useGcsBucket && (isOver5MB || isLargeFile);
 
             try {
-                const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-                const maxSize = isPdf ? 50 * 1024 * 1024 : 100 * 1024 * 1024;
+                const maxSize = (isPdf || isImage) ? 50 * 1024 * 1024 : 100 * 1024 * 1024;
                 if (file.size > maxSize) {
-                    throw new Error(`File size limit exceeded. Max size for ${isPdf ? 'PDFs is 50MB' : 'this file is 100MB'}.`);
+                    throw new Error(`File size limit exceeded. Max size for this file is ${maxSize / (1024 * 1024)}MB.`);
                 }
 
                 const placeholderId = crypto.randomUUID();
-                const placeholderType = file.type.startsWith('image/') ? 'image' : (isPdf ? 'pdf' : 'text-file');
+                let placeholderType: any = 'text-file';
+                if (isImage) placeholderType = 'image';
+                else if (isPdf) placeholderType = 'pdf';
+                else if (isBinary) placeholderType = 'link';
                 
                 const placeholder: Attachment = {
                     id: placeholderId,
                     name: file.name,
                     content: '',
-                    type: placeholderType as any,
+                    type: placeholderType,
                     uploadStatus: 'uploading',
                     sizeBytes: file.size
                 };
@@ -310,17 +325,16 @@ export function useAttachmentManager() {
                 const uploadPromise = (async () => {
                     try {
                         let attachment: Attachment;
-                        const name = file.name.toLowerCase();
 
-                        if (file.type.startsWith('image/')) {
+                        if (isImage) {
                             attachment = await processImageFile(file);
-                        } else if (file.type === 'application/pdf' || name.endsWith('.pdf')) {
+                        } else if (isPdf) {
                             attachment = await processPdfFile(file);
-                        } else if (/\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name)) {
+                        } else if (isExcel) {
                             attachment = await processXlsxFile(file);
-                        } else if (name.endsWith('.epub')) {
+                        } else if (isEpub) {
                             attachment = await processEpubFile(file);
-                        } else if (file.type.startsWith('video/') || file.type.startsWith('audio/') || /\.(mp4|avi|mov|mp3|wav|ogg|zip|rar|7z|tar|gz)$/.test(name)) {
+                        } else if (isBinary) {
                             attachment = await processBinaryFile(file, shouldUseGcs);
                         } else {
                             attachment = await processTextFile(file);
@@ -362,15 +376,12 @@ export function useAttachmentManager() {
                                 );
 
                                 await uploadFileToGCS(fileToUpload, gcsData.upload_url);
+                                
                                 if (reactiveItem) {
                                     reactiveItem.gcsUri = gcsData.external_url;
-                                    reactiveItem.geminiUri = gcsData.external_url;
-                                    // Remove base64 content to save memory/DB space and force usage of GCS URI
-                                    if (reactiveItem.type !== 'image') {
-                                        delete reactiveItem.content;
-                                    }
+                                    // Мы НЕ удаляем content, чтобы иметь локальную копию (на случай удаления из бакета)
                                 }
-                                console.log(`File uploaded to GCS and mapped as external URL: ${gcsData.external_url}`);
+                                console.log(`File uploaded to GCS: ${gcsData.external_url}`);
                             } catch (gcsErr: any) {
                                 console.warn(`GCS Upload failed for ${file.name}:`, gcsErr);
                                 if (gcsErr.message && gcsErr.message.includes('2 ГБ')) {
