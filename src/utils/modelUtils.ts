@@ -89,3 +89,43 @@ export function getModelCapabilities(modelName: string): ModelCapabilities {
 
     return { supportsThinking: false, thinkingType: 'none' };
 }
+
+/**
+ * Определяет стоимость страницы PDF в токенах в зависимости от версии модели.
+ */
+export function getPdfTokensPerPage(modelName: string | undefined): number {
+    if (!modelName) return 258; // По умолчанию для старых моделей
+    
+    const match = modelName.match(/gemini-(\d+)(?:\.(\d+))?/i);
+    if (!match) return 258;
+    
+    const major = parseInt(match[1], 10);
+    
+    // Для Gemini 3.0+ стоимость 560 токенов
+    if (major >= 3) {
+        return 560;
+    }
+    
+    // Для 1.5, 2.0, 2.5 стоимость 258 токенов
+    return 258;
+}
+
+/**
+ * Определяет стоимость изображения в токенах в зависимости от версии модели.
+ */
+export function getImageTokens(modelName: string | undefined): number {
+    if (!modelName) return 258; // По умолчанию для старых моделей
+    
+    const match = modelName.match(/gemini-(\d+)(?:\.(\d+))?/i);
+    if (!match) return 258;
+    
+    const major = parseInt(match[1], 10);
+    
+    // Для Gemini 3.0+ стоимость 1075 токенов
+    if (major >= 3) {
+        return 1075;
+    }
+    
+    // Для 1.5, 2.0, 2.5 стоимость 258 токенов
+    return 258;
+}

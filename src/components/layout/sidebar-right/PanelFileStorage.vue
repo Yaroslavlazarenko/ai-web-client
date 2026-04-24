@@ -19,7 +19,7 @@ const config = useConfigStore();
           </div>
           <p class="desc">
             {{ config.useGcsBucket 
-                ? 'Files are uploaded to Google Cloud Storage (recommended for large files).' 
+                ? 'Files are uploaded to Google Cloud Storage (only when session > 5MB).' 
                 : 'Files are sent as Base64 (suitable for small images/documents).' 
             }}
           </p>

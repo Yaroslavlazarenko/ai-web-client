@@ -3,6 +3,7 @@ import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
 import { countTokens } from '../../api/gemini';
+import { getPdfTokensPerPage, getImageTokens } from '../../utils/modelUtils';
 import type { Attachment } from '../../types/chat';
 
 export function useTokenCounter() {
@@ -129,9 +130,9 @@ export function useTokenCounter() {
                     if (att.tokenCount !== undefined && att.type !== 'text-file') {
                         knownTokens += att.tokenCount;
                     } else if (att.type === 'image') {
-                        knownTokens += 258;
+                        knownTokens += getImageTokens(config.selectedModelId);
                     } else if (att.type === 'pdf') {
-                        knownTokens += 258 * (att.pageCount || 1);
+                        knownTokens += getPdfTokensPerPage(config.selectedModelId) * (att.pageCount || 1);
                     } else if (att.mimeType?.startsWith('video/')) {
                         knownTokens += 263 * (att.durationSeconds || 0);
                     } else if (att.mimeType?.startsWith('audio/')) {
@@ -231,9 +232,9 @@ export function useTokenCounter() {
                 }
                 
                 if (att.type === 'image') {
-                    fileTokens += 258;
+                    fileTokens += getImageTokens(config.selectedModelId);
                 } else if (att.type === 'pdf') {
-                    fileTokens += 258 * (att.pageCount || 1);
+                    fileTokens += getPdfTokensPerPage(config.selectedModelId) * (att.pageCount || 1);
                 } else if (att.mimeType?.startsWith('video/')) {
                     fileTokens += 263 * (att.durationSeconds || 0);
                 } else if (att.mimeType?.startsWith('audio/')) {
