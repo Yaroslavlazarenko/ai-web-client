@@ -41,7 +41,10 @@ onMounted(() => {
         </svg>
       </BaseButton>
 
-      <p v-if="attachments.length > 0" class="info-text mobile-hide">
+      <p v-if="isRecording" class="info-text recording-text">
+        <span class="recording-dot"></span> Listening...
+      </p>
+      <p v-else-if="attachments.length > 0" class="info-text mobile-hide">
         {{ attachments.length }} file{{ attachments.length > 1 ? 's' : '' }} attached
       </p>
     </div>
@@ -133,6 +136,28 @@ onMounted(() => {
     margin: 0;
     white-space: nowrap;
   }
+
+  .recording-text {
+    color: #ff4d4f !important;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+
+    .recording-dot {
+      width: 8px;
+      height: 8px;
+      background-color: #ff4d4f;
+      border-radius: 50%;
+      animation: pulse-dot 1.5s infinite;
+    }
+  }
+}
+
+@keyframes pulse-dot {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 77, 79, 0.7); }
+  70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(255, 77, 79, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 77, 79, 0); }
 }
 
 .actions-right {

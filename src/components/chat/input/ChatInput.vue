@@ -76,32 +76,35 @@ const { isDragging, handlePaste } = useFileHandlers({
   pasteThreshold: 1000
 });
 
-const insertTextAtCursor = (textToInsert: string) => {
-  const el = textareaRef.value;
-  if (!el) { text.value += textToInsert; return; }
-  const start = el.selectionStart;
-  const end = el.selectionEnd;
-  text.value = text.value.substring(0, start) + textToInsert + text.value.substring(end);
-  const newPos = start + textToInsert.length;
-  nextTick(() => { el.selectionStart = newPos; el.selectionEnd = newPos; adjustHeight(); });
-};
-
-const { isRecording, isTranscribing, startRecording, stopRecording } = useAudioRecorder((deltaText) => insertTextAtCursor(deltaText));
+const { isRecording, isTranscribing, startRecording, stopRecording } = useAudioRecorder((deltaText) => {
+  text.value += deltaText;
+  nextTick(() => {
+    adjustHeight();
+    const el = textareaRef.value;
+    if (el) {
+      el.selectionStart = text.value.length;
+      el.selectionEnd = text.value.length;
+      el.scrollTop = el.scrollHeight;
+    }
+  });
+});
 
 const handleToggleMic = async () => {
   if (isRecording.value) stopRecording();
   else {
-    const el = textareaRef.value;
-    if (el && text.value.length > 0) {
-      const start = el.selectionStart;
-      if (start > 0) {
-        const prevChar = text.value[start - 1];
-        if (prevChar !== ' ' && prevChar !== '\n') insertTextAtCursor(' ');
-      }
-    } else if (text.value && !text.value.endsWith(' ') && !text.value.endsWith('\n')) text.value += ' ';
+    if (text.value.length > 0 && !text.value.endsWith(' ') && !text.value.endsWith('\n')) {
+      text.value += ' ';
+    }
     await startRecording();
   }
-  nextTick(() => textareaRef.value?.focus());
+  nextTick(() => {
+    const el = textareaRef.value;
+    if (el) {
+      el.focus();
+      el.selectionStart = text.value.length;
+      el.selectionEnd = text.value.length;
+    }
+  });
 };
 
 const canSend = computed(() => text.value.trim().length > 0 || attachments.value.length > 0);
@@ -216,7 +219,7 @@ provide('chatInputContext', {
             @change="handleFileUpload"
         />
         <textarea class="measurer" ref="measurerRef" rows="1" tabindex="-1" aria-hidden="true"></textarea>
-        <textarea class="real-input" ref="textareaRef" v-model="text" placeholder="Message Gemini..." rows="1" @input="adjustHeight"></textarea>
+        <textarea class="real-input" ref="textareaRef" v-model="text" :placeholder="isRecording ? 'Listening...' : 'Message Gemini...'" rows="1" @input="adjustHeight"></textarea>
       </div>
 
       <ChatInputActions />

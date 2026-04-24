@@ -9,112 +9,105 @@ export function useAudioRecorder(onTextDelta: (text: string) => void) {
     const error = ref('');
 
     let stream: MediaStream | null = null;
-    let audioContext: AudioContext | null = null;
-    let source: MediaStreamAudioSourceNode | null = null;
-    let processor: ScriptProcessorNode | null = null;
-    let gainNode: GainNode | null = null;
-    let ws: WebSocket | null = null;
+    let mediaRecorder: MediaRecorder | null = null;
+    let audioChunks: Blob[] = [];
 
     const startRecording = async () => {
         error.value = '';
-
-        let base = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
-        base = base.replace(/\/$/, '').replace(/^http/, 'ws');
-        const wsUrl = `${base}/ws/transcribe?api_key=${auth.apiKey}`;
+        audioChunks = [];
 
         try {
-            ws = new WebSocket(wsUrl);
+            stream = await navigator.mediaDevices.getUserMedia({
+                audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
+            });
 
-            ws.onopen = async () => {
-                isRecording.value = true;
+            // Определяем поддерживаемый MIME-тип
+            let mimeType = 'audio/webm';
+            if (!MediaRecorder.isTypeSupported(mimeType)) {
+                if (MediaRecorder.isTypeSupported('audio/mp4')) {
+                    mimeType = 'audio/mp4';
+                } else if (MediaRecorder.isTypeSupported('audio/ogg')) {
+                    mimeType = 'audio/ogg';
+                } else {
+                    mimeType = ''; // Браузер выберет по умолчанию
+                }
+            }
 
-                // Просим у браузера микрофон с эхоподавлением
-                stream = await navigator.mediaDevices.getUserMedia({
-                    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
-                });
+            mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
 
-                // Создаем контекст БЕЗ принудительного указания sampleRate (браузер выберет сам, обычно 48000)
-                audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-                const inputSampleRate = audioContext.sampleRate; // Узнаем, какую частоту выбрал браузер
-                const targetSampleRate = 16000; // То, что нужно для Mistral
-
-                source = audioContext.createMediaStreamSource(stream);
-                processor = audioContext.createScriptProcessor(4096, 1, 1);
-
-                processor.onaudioprocess = (e) => {
-                    if (!isRecording.value || ws?.readyState !== WebSocket.OPEN) return;
-
-                    const inputData = e.inputBuffer.getChannelData(0);
-
-                    // --- Быстрый ресэмплинг "на лету" из родной частоты (48k) в нужную (16k) ---
-                    const ratio = inputSampleRate / targetSampleRate;
-                    const outLength = Math.round(inputData.length / ratio);
-                    const pcm16 = new Int16Array(outLength);
-
-                    for (let i = 0; i < outLength; i++) {
-                        const inIndex = Math.round(i * ratio);
-                        let s = inputData[inIndex] || 0;
-                        // Конвертация Float32 -> Int16
-                        s = Math.max(-1, Math.min(1, s));
-                        pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
-                    }
-
-                    ws.send(pcm16.buffer);
-                };
-
-                gainNode = audioContext.createGain();
-                gainNode.gain.value = 0;
-
-                source.connect(processor);
-                processor.connect(gainNode);
-                gainNode.connect(audioContext.destination);
-            };
-
-            ws.onmessage = (event) => {
-                const data = JSON.parse(event.data);
-                if (data.type === 'delta' && data.text) {
-                    onTextDelta(data.text);
-                } else if (data.type === 'error') {
-                    console.error("Transcription WS Error:", data.message);
-                    error.value = data.message;
-                    stopRecording();
+            mediaRecorder.ondataavailable = (event) => {
+                if (event.data.size > 0) {
+                    audioChunks.push(event.data);
                 }
             };
 
-            ws.onerror = (err) => {
-                console.error("WS Error:", err);
-                error.value = "WebSocket connection failed.";
-                stopRecording();
+            mediaRecorder.onstop = async () => {
+                isRecording.value = false;
+                isTranscribing.value = true;
+
+                const audioBlob = new Blob(audioChunks, { type: mimeType || 'audio/webm' });
+                
+                // Расширение файла для Groq Whisper должно быть поддерживаемым
+                let extension = 'webm';
+                if (mimeType.includes('mp4')) extension = 'm4a';
+                if (mimeType.includes('ogg')) extension = 'ogg';
+
+                let base = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
+                base = base.replace(/\/$/, '');
+                
+                const formData = new FormData();
+                formData.append('file', audioBlob, `recording.${extension}`);
+
+                try {
+                    const response = await fetch(`${base}/transcribe?api_key=${auth.apiKey}`, {
+                        method: 'POST',
+                        body: formData
+                    });
+
+                    if (!response.ok) {
+                        const errText = await response.text();
+                        throw new Error(`Ошибка сервера: ${response.status} ${errText}`);
+                    }
+
+                    const result = await response.json();
+                    if (result.text) {
+                        onTextDelta(result.text + ' ');
+                    }
+                } catch (err: any) {
+                    console.error("Transcription error:", err);
+                    error.value = err.message || "Failed to transcribe audio.";
+                } finally {
+                    isTranscribing.value = false;
+                    cleanup();
+                }
             };
 
-            ws.onclose = () => {
-                stopRecording();
-            };
+            isRecording.value = true;
+            mediaRecorder.start();
 
         } catch (err: any) {
             console.error('Mic error:', err);
             error.value = err.message || 'Microphone access denied.';
             alert(error.value);
-            stopRecording();
+            cleanup();
         }
     };
 
     const stopRecording = () => {
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+            mediaRecorder.stop();
+        } else {
+            cleanup();
+        }
+    };
+
+    const cleanup = () => {
         isRecording.value = false;
-
-        if (processor) processor.disconnect();
-        if (source) source.disconnect();
-        if (gainNode) gainNode.disconnect();
-        if (audioContext && audioContext.state !== 'closed') audioContext.close();
-        if (stream) stream.getTracks().forEach(track => track.stop());
-        if (ws && ws.readyState === WebSocket.OPEN) ws.close();
-
-        processor = null;
-        source = null;
-        gainNode = null;
-        audioContext = null;
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+        }
         stream = null;
-        ws = null;
+        mediaRecorder = null;
     };
 
     return {
