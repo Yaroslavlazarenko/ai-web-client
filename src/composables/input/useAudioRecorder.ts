@@ -59,8 +59,11 @@ export function useAudioRecorder(onTextDelta: (text: string) => void) {
                 formData.append('file', audioBlob, `recording.${extension}`);
 
                 try {
-                    const response = await fetch(`${base}/transcribe?api_key=${auth.apiKey}`, {
+                    const response = await fetch(`${base}/transcribe`, {
                         method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${auth.apiKey}`
+                        },
                         body: formData
                     });
 
