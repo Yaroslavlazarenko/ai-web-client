@@ -8,6 +8,7 @@ import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
 import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
 import { countTokens } from '../../api/gemini';
+import { getPdfTokensPerPage, getImageTokens } from '../../utils/modelUtils';
 import { PDFDocument } from 'pdf-lib';
 
 export function useAttachmentManager() {
@@ -277,11 +278,13 @@ export function useAttachmentManager() {
         const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
 
         // Проверяем размер текущей сессии
-        const currentSessionSize = sessionStore.currentSession?.sizeBytes || 0;
-        const forceGcs = currentSessionSize > 5 * 1024 * 1024; // > 5MB
-        const shouldUseGcs = config.useGcsBucket || forceGcs;
+        let currentSessionSize = sessionStore.currentSession?.sizeBytes || 0;
 
         for (const file of Array.from(files)) {
+            currentSessionSize += file.size;
+            const isOver5MB = currentSessionSize > 5 * 1024 * 1024; // > 5MB
+            const shouldUseGcs = config.useGcsBucket && isOver5MB;
+
             try {
                 const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
                 const maxSize = isPdf ? 50 * 1024 * 1024 : 100 * 1024 * 1024;
@@ -362,6 +365,10 @@ export function useAttachmentManager() {
                                 if (reactiveItem) {
                                     reactiveItem.gcsUri = gcsData.external_url;
                                     reactiveItem.geminiUri = gcsData.external_url;
+                                    // Remove base64 content to save memory/DB space and force usage of GCS URI
+                                    if (reactiveItem.type !== 'image') {
+                                        delete reactiveItem.content;
+                                    }
                                 }
                                 console.log(`File uploaded to GCS and mapped as external URL: ${gcsData.external_url}`);
                             } catch (gcsErr: any) {
@@ -377,8 +384,8 @@ export function useAttachmentManager() {
                             
                             // Определяем токены локально для медиа (100% точность)
                             let deterministicTokens: number | null = null;
-                            if (attachment.type === 'image') deterministicTokens = 258;
-                            else if (attachment.type === 'pdf') deterministicTokens = 258 * (attachment.pageCount || 1);
+                            if (attachment.type === 'image') deterministicTokens = getImageTokens(config.selectedModelId);
+                            else if (attachment.type === 'pdf') deterministicTokens = getPdfTokensPerPage(config.selectedModelId) * (attachment.pageCount || 1);
                             else if (attachment.mimeType?.startsWith('video/')) deterministicTokens = 263 * (attachment.durationSeconds || 0);
                             else if (attachment.mimeType?.startsWith('audio/')) deterministicTokens = 32 * (attachment.durationSeconds || 0);
 

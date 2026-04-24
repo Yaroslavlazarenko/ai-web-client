@@ -3,6 +3,8 @@
 import { ref, computed } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import { useChatStore } from '../../stores/chat';
+import { useConfigStore } from '../../stores/config';
+import { getPdfTokensPerPage, getImageTokens } from '../../utils/modelUtils';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseButton from '../ui/BaseButton.vue';
 import ConfirmButton from '../ui/ConfirmButton.vue';
@@ -15,6 +17,7 @@ import type { Attachment, Message } from '../../types/chat';
 
 const ui = useUIStore();
 const chat = useChatStore();
+const config = useConfigStore();
 
 const activeTab = ref('all');
 const sortBy = ref<'date' | 'size' | 'tokens'>('tokens');
@@ -71,8 +74,8 @@ const getAttachmentBytes = (att: Attachment) => {
 };
 
 const getAttachmentTokens = (att: Attachment) => {
-  if (att.type === 'image') return 258;
-  if (att.type === 'pdf') return 258 * (att.pageCount || 1); 
+  if (att.type === 'image') return getImageTokens(config.selectedModelId);
+  if (att.type === 'pdf') return getPdfTokensPerPage(config.selectedModelId) * (att.pageCount || 1); 
   if (att.mimeType?.startsWith('video/')) return 263 * (att.durationSeconds || 0);
   if (att.mimeType?.startsWith('audio/')) return 32 * (att.durationSeconds || 0);
 

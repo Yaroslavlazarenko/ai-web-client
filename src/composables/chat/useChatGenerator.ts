@@ -449,7 +449,10 @@ export function useChatGenerator(
             // Обновляем сообщение в БД и UI с актуальными ссылками
             await db.putMessage(newMsg);
             const uiMsg = sessionStore.currentMessages.find(m => m.id === newMsg.id);
-            if (uiMsg) uiMsg.attachments = resolvedAttachments;
+            if (uiMsg) {
+                uiMsg.attachments = resolvedAttachments;
+                sessionStore.currentMessages = [...sessionStore.currentMessages];
+            }
             
             if (!text.trim() && (!newMsg.attachments || newMsg.attachments.length === 0)) {
                 delete activeGenerations.value[session.id];
