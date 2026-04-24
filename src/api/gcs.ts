@@ -55,20 +55,4 @@ export async function checkFilesExist(apiKey: string, baseUrl: string, fileUrls:
 }
 
 
-export async function registerFile(apiKey: string, baseUrl: string, fileUrl: string) {
-    const response = await fetch(`${baseUrl}/gcs/register-file`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-API-Key': apiKey
-        },
-        body: JSON.stringify({ file_url: fileUrl })
-    });
 
-    if (!response.ok) {
-        const err = await response.text();
-        throw new Error(err || 'Failed to register file in Gemini');
-    }
-
-    return await response.json(); // { gemini_uri, mime_type, name }
-}

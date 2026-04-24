@@ -1,4 +1,4 @@
-import { checkFilesExist, generateUploadUrl, uploadFileToGCS, registerFile } from '../api/gcs';
+import { checkFilesExist, generateUploadUrl, uploadFileToGCS } from '../api/gcs';
 import type { Message, Attachment } from '../types/chat';
 import * as db from './db';
 
@@ -39,7 +39,7 @@ export async function ensureGcsFilesExist(
 
     if (gcsUris.size === 0) return true;
 
-    // 2. Проверить, существуют ли они
+    // 2. Проверить, существуют ли они на бекенде
     let missingUris: string[] = [];
     try {
         missingUris = await checkFilesExist(apiKey, baseUrl, Array.from(gcsUris));
@@ -50,10 +50,12 @@ export async function ensureGcsFilesExist(
     
     if (missingUris.length === 0) return true;
 
+    console.log(`Found ${missingUris.length} missing GCS files, attempting recovery...`);
+
     // 3. Попытаться восстановить отсутствующие
     let someFailed = false;
     for (const missingNameOrUri of missingUris) {
-        // Найдем нужный аттачмент, так как бекенд может вернуть только имя файла, а не полный URL
+        // Найдем нужный аттачмент в нашей карте
         let item: { msgId: string; att: Attachment } | undefined;
         
         for (const [uri, mapItem] of uriToAttachment.entries()) {
@@ -65,9 +67,10 @@ export async function ensureGcsFilesExist(
 
         if (item) {
             const { att, msgId } = item;
+            // У нас теперь всегда должен быть content, так как мы перестали его удалять
             if (att.content) {
                 try {
-                    console.log(`Attempting to recover missing GCS file: ${att.name}`);
+                    console.log(`Recovering missing GCS file from local backup: ${att.name}`);
                     let blob: Blob;
                     let mimeType = att.mimeType || 'application/octet-stream';
                     const aType = att.type as string;
@@ -83,22 +86,16 @@ export async function ensureGcsFilesExist(
                     
                     const file = new File([blob], att.name, { type: mimeType });
                     
-                    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-                    const maxSize = isPdf ? 50 * 1024 * 1024 : 100 * 1024 * 1024;
-                    if (file.size > maxSize) {
-                        throw new Error(`File size limit exceeded. Max size for ${isPdf ? 'PDFs is 50MB' : 'this file is 100MB'}.`);
-                    }
-
                     const uniqueFilename = `${Date.now()}_recovered_${att.name}`;
                     const gcsData = await generateUploadUrl(apiKey, baseUrl, uniqueFilename, file.size, mimeType);
                     await uploadFileToGCS(file, gcsData.upload_url);
 
-                    // Обновляем gcsUri
+                    // Обновляем gcsUri на новый
                     att.gcsUri = gcsData.external_url;
-                    att.geminiUri = gcsData.external_url;
-                    console.log(`Recovered GCS file to external URI: ${att.gcsUri}`);
+                    
+                    console.log(`Successfully re-uploaded missing file: ${att.gcsUri}`);
 
-                    // Обновляем сообщение в БД
+                    // Обновляем сообщение в локальной БД
                     const msg = messages.find(m => m.id === msgId);
                     if (msg) {
                         await db.putMessage(msg);
@@ -108,36 +105,15 @@ export async function ensureGcsFilesExist(
                     someFailed = true;
                 }
             } else {
-                // Нет контента для восстановления
+                console.error(`Cannot recover ${att.name}: local content is missing.`);
                 someFailed = true;
             }
         }
     }
 
     if (someFailed) {
-        alert("Некоторые файлы были удалены сервером для экономии места и их не удалось восстановить. Пожалуйста, загрузите их заново.");
+        alert("Некоторые файлы были удалены сервером и их не удалось восстановить автоматически. Пожалуйста, загрузите их заново.");
         return false;
-    }
-
-    // 4. Убедимся, что для всех валидных файлов есть geminiUri
-    for (const [uri, item] of uriToAttachment.entries()) {
-        const isMissing = missingUris.some(missing => uri === missing || uri.endsWith('/' + missing) || uri.endsWith(missing));
-        if (!isMissing && !item.att.geminiUri) {
-            try {
-                const geminiData = await registerFile(apiKey, baseUrl, uri);
-                item.att.geminiUri = geminiData.gemini_uri;
-                item.att.mimeType = geminiData.mime_type || item.att.mimeType;
-                console.log(`Registered existing GCS file with Gemini: ${item.att.geminiUri}`);
-                // Сохраним в БД, чтобы не регистрировать каждый раз
-                const msg = messages.find(m => m.id === item.msgId);
-                if (msg) {
-                    await db.putMessage(msg);
-                }
-            } catch (err) {
-                console.error(`Failed to register existing GCS file ${uri}:`, err);
-                return false;
-            }
-        }
     }
 
     return true;

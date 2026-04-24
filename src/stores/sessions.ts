@@ -628,7 +628,14 @@ export const useSessionStore = defineStore('sessions', () => {
             let size = 0;
             currentMessages.value.forEach((m: Message) => {
                 size += (m.text?.length || 0);
-                m.attachments?.forEach((a: Attachment) => size += (a.content?.length || 0));
+                m.attachments?.forEach((a: Attachment) => {
+                    // Используем сохраненный размер или длину контента (base64)
+                    if (a.sizeBytes) {
+                        size += a.sizeBytes;
+                    } else if (a.content) {
+                        size += a.content.length;
+                    }
+                });
             });
             session.sizeBytes = size;
 

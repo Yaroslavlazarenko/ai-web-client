@@ -15,7 +15,6 @@ export interface Attachment {
     mimeType?: string;
     url?: string;
     gcsUri?: string;
-    geminiUri?: string;
     uploadStatus?: 'uploading' | 'ready' | 'error';
     uploadPromise?: Promise<void>;
     sizeBytes?: number;
