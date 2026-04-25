@@ -49,9 +49,9 @@ const runExport = (type: 'md' | 'txt' | 'pdf') => {
 
         <button class="menu-item" @click.stop="() => handleGetShareLink('reader')" :disabled="isSharing">
           <BaseSpinner v-if="sharingRole === 'reader'" size="sm" style="color: var(--accent-color)" />
-          <CheckCircle2 v-else-if="successRole === 'reader'" :size="16" style="color: #4caf50;" />
+          <CheckCircle2 v-else-if="successRole === 'reader'" :size="16" style="color: var(--color-success);" />
           <Cloud v-else :size="16" />
-          <div class="item-text" :style="successRole === 'reader' ? 'color: #4caf50;' : ''">
+          <div class="item-text" :style="successRole === 'reader' ? 'color: var(--color-success);' : ''">
             <span v-if="successRole === 'reader'" style="font-weight: bold;">Copied!</span>
             <span v-else-if="sharingRole === 'reader'">Generating...</span>
             <span v-else>Share Link</span>
@@ -70,14 +70,14 @@ const runExport = (type: 'md' | 'txt' | 'pdf') => {
 </template>
 
 <style scoped lang="scss">
-.toggle-sidebar-btn { background: transparent !important; border: none !important; color: #888 !important; padding: 0.5rem !important; border-radius: 0.5rem !important; width: auto; height: auto; &:hover { background: rgba(255, 255, 255, 0.05) !important; color: #fff !important; } &.active { background: rgba(255, 255, 255, 0.1) !important; color: #fff !important; } }
+.toggle-sidebar-btn { background: transparent !important; border: none !important; color: var(--color-text-muted) !important; padding: 0.5rem !important; border-radius: 0.5rem !important; width: auto; height: auto; &:hover { background: var(--color-background-soft) !important; color: var(--color-text-primary) !important; } &.active { background: rgba(var(--accent-rgb), 0.1) !important; color: var(--color-text-primary) !important; } }
 .export-dropdown-wrapper { position: relative; }
 .fade-scale-enter-active, .fade-scale-leave-active { transition: all var(--transition-normal) ease; }
 .fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: scale(0.95) translateY(-0.3125rem); }
 .export-menu {
-  position: absolute; top: calc(100% + 0.5rem); right: 0; width: 11.25rem; background: #1e1e1e; border: 0.0625rem solid #333; border-radius: var(--radius-xl); box-shadow: 0 0.625rem 1.5625rem rgba(0,0,0,0.5); display: flex; flex-direction: column; padding: 0.375rem; z-index: var(--z-dropdown);
-  .menu-header { font-size: 0.7rem; text-transform: uppercase; color: #666; font-weight: 700; padding: 0.375rem 0.625rem; letter-spacing: 0.0313rem; }
-  .menu-item { display: flex; align-items: center; gap: 0.625rem; background: transparent; border: none; width: 100%; padding: 0.5rem 0.625rem; border-radius: 0.5rem; cursor: pointer; color: #ccc; text-align: left; transition: all var(--transition-normal); &:hover { background: #2a2a2a; color: #fff; } &:disabled { opacity: 0.5; cursor: not-allowed; } .item-text { display: flex; flex-direction: column; span { font-size: 0.85rem; font-weight: 500; } small { font-size: 0.7rem; color: #666; } } }
-  .menu-divider { height: 0.0625rem; background: #333; margin: 0.25rem 0; }
+  position: absolute; top: calc(100% + 0.5rem); right: 0; width: 11.25rem; background: var(--color-card); border: 0.0625rem solid var(--color-border); border-radius: var(--radius-xl); box-shadow: 0 0.625rem 1.5625rem rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; padding: 0.375rem; z-index: var(--z-dropdown);
+  .menu-header { font-size: 0.7rem; text-transform: uppercase; color: var(--color-text-muted); font-weight: 700; padding: 0.375rem 0.625rem; letter-spacing: 0.0313rem; }
+  .menu-item { display: flex; align-items: center; gap: 0.625rem; background: transparent; border: none; width: 100%; padding: 0.5rem 0.625rem; border-radius: 0.5rem; cursor: pointer; color: var(--color-text-secondary); text-align: left; transition: all var(--transition-normal); &:hover { background: var(--color-border); color: var(--color-text-primary); } &:disabled { opacity: 0.5; cursor: not-allowed; } .item-text { display: flex; flex-direction: column; span { font-size: 0.85rem; font-weight: 500; } small { font-size: 0.7rem; color: var(--color-text-muted); } } }
+  .menu-divider { height: 0.0625rem; background: var(--color-border); margin: 0.25rem 0; }
 }
 </style>

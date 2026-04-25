@@ -132,11 +132,11 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
   display: flex;
   justify-content: center;
   padding: 1.5rem 0;
-  border-bottom: 0.0625rem solid rgba(255, 255, 255, 0.03);
+  border-bottom: 0.0625rem solid var(--color-border);
   scroll-margin-top: 3.75rem;
   transition: background 0.3s;
 
-  &.user { background: rgba(255, 255, 255, 0.02); }
+  &.user { background: var(--color-background-soft); }
 
   /* Показываем кнопки при наведении на весь блок сообщения */
   &:hover :deep(.action-buttons) { opacity: 1; }
@@ -263,7 +263,7 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
     page-break-inside: auto !important;
     break-inside: auto !important;
     padding: 1rem 0 !important;
-    border-bottom: 0.0625rem solid #333 !important;
+    border-bottom: 0.0625rem solid var(--color-border) !important;
 
     .message-content { padding: 0 1.25rem !important; max-width: 100% !important; }
     .text-block { padding-right: 0 !important; }

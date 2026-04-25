@@ -258,7 +258,7 @@ provide('chatInputContext', {
 .global-drag-overlay {
   position: fixed;
   inset: 0.75rem;
-  background: rgba(18, 18, 18, 0.85);
+  background: rgba(var(--color-background-rgb), 0.85);
   backdrop-filter: blur(0.3125rem);
   z-index: var(--z-typing-indicator);
   display: flex;
@@ -280,8 +280,8 @@ provide('chatInputContext', {
       font-size: 1.5rem;
       font-weight: 600;
       margin: 0;
-      color: #fff;
-      text-shadow: 0 0.125rem 0.625rem rgba(0, 0, 0, 0.5);
+      color: var(--color-text-primary);
+      text-shadow: 0 0.125rem 0.625rem rgba(var(--color-background-rgb), 0.5);
     }
   }
 }
@@ -290,8 +290,8 @@ provide('chatInputContext', {
 .chat-input-wrapper {
   display: flex;
   flex-direction: column;
-  background: #2f2f2f;
-  border: 0.0625rem solid #424242;
+  background: var(--color-input);
+  border: 0.0625rem solid var(--color-border);
   border-radius: 1rem;
   padding: 0.4375rem 0.875rem 0.5rem 0.875rem;
   margin-bottom: 0;
@@ -300,8 +300,8 @@ provide('chatInputContext', {
   box-shadow: 0 0.5rem 1.5rem -0.375rem rgba(0, 0, 0, 0.3);
 
   &:focus-within {
-    border-color: #555;
-    background: #353535;
+    border-color: var(--color-text-muted);
+    background: var(--color-background-mute);
     box-shadow: 0 0.75rem 2rem -0.5rem rgba(0, 0, 0, 0.4);
   }
 
@@ -318,7 +318,7 @@ provide('chatInputContext', {
     box-sizing: border-box;
     background: transparent;
     border: none;
-    color: #ececec;
+    color: var(--color-text-primary);
     font-family: inherit;
     font-size: 1rem;
     line-height: 1.5rem;
@@ -345,10 +345,10 @@ provide('chatInputContext', {
   .real-input {
     overflow-y: hidden;
 
-    &::placeholder { color: #777; }
+    &::placeholder { color: var(--color-text-muted); }
     &::-webkit-scrollbar { width: 0.3125rem; }
     &::-webkit-scrollbar-track { background: transparent; }
-    &::-webkit-scrollbar-thumb { background: #555; border-radius: var(--radius-lg); }
+    &::-webkit-scrollbar-thumb { background: var(--color-border-hover); border-radius: var(--radius-lg); }
   }
 }
 </style>

@@ -283,12 +283,12 @@ const handleAttach = async () => {
               @keydown.enter="handleAttach"
           >
             <template #prefix>
-              <Youtube v-if="isYoutubeUrl" :size="18" style="margin-left: 0.875rem; color: #ff0000; flex-shrink: 0;" />
-              <Link2 v-else :size="18" style="margin-left: 0.875rem; color: #888; flex-shrink: 0;" />
+              <Youtube v-if="isYoutubeUrl" :size="18" style="margin-left: 0.875rem; color: var(--color-error); flex-shrink: 0;" />
+              <Link2 v-else :size="18" style="margin-left: 0.875rem; color: var(--color-text-muted); flex-shrink: 0;" />
             </template>
             <template #suffix>
               <div class="status-icon-wrapper">
-                <BaseSpinner v-if="isValidating" size="sm" color="#888" />
+                <BaseSpinner v-if="isValidating" size="sm" color="var(--color-text-muted)" />
                 <CheckCircle2 v-else-if="urlSuccess" :size="18" class="success-icon" />
               </div>
             </template>
@@ -332,8 +332,8 @@ const handleAttach = async () => {
               </BaseButton>
 
               <BaseButton variant="ghost" size="icon" :disabled="isUpdating" @click="handleAdminUpdate" title="Update yt-dlp on server">
-                <CheckCircle2 v-if="updateSuccess" :size="16" style="color: #4caf50;" />
-                <RefreshCw v-else :size="16" :class="{ 'spinning': isUpdating }" style="color: #666;" />
+                <CheckCircle2 v-if="updateSuccess" :size="16" style="color: var(--color-success);" />
+                <RefreshCw v-else :size="16" :class="{ 'spinning': isUpdating }" style="color: var(--color-text-muted);" />
               </BaseButton>
             </div>
 
@@ -379,7 +379,7 @@ const handleAttach = async () => {
                 @keydown.enter="handleAttach"
             >
               <template #prefix>
-                <FileType :size="18" style="margin-left: 0.875rem; color: #888; flex-shrink: 0;" />
+                <FileType :size="18" style="margin-left: 0.875rem; color: var(--color-text-muted); flex-shrink: 0;" />
               </template>
             </BaseInput>
           </div>
@@ -408,19 +408,19 @@ const handleAttach = async () => {
 .spinning { animation: spin 1s linear infinite; }
 
 .modal-body-content { display: flex; flex-direction: column; gap: 1.25rem; }
-.description-text { color: #aaa; font-size: 0.9rem; line-height: 1.5; margin: 0; }
-.description-text code { background: #252525; border: 0.0625rem solid #333; padding: 0.125rem 0.375rem; border-radius: var(--radius-sm); font-size: 0.85rem; color: #ddd; }
+.description-text { color: var(--color-text-secondary); font-size: 0.9rem; line-height: 1.5; margin: 0; }
+.description-text code { background: var(--color-input); border: 0.0625rem solid var(--color-border); padding: 0.125rem 0.375rem; border-radius: var(--radius-sm); font-size: 0.85rem; color: var(--color-text-primary); }
 
 /* Styles for Helper Panel */
 .helper-panel {
-  background: rgba(255, 255, 255, 0.03);
-  border: 0.0625rem solid #333;
+  background: var(--color-background-mute);
+  border: 0.0625rem solid var(--color-border);
   border-radius: 0.5rem;
   padding: 0.875rem;
 }
 .helper-title {
   font-size: 0.8rem;
-  color: #ccc;
+  color: var(--color-text-secondary);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.0313rem;
@@ -439,54 +439,54 @@ const handleAttach = async () => {
   align-items: flex-start;
   gap: 0.5rem;
   font-size: 0.85rem;
-  color: #aaa;
+  color: var(--color-text-secondary);
   line-height: 1.4;
 }
 .helper-list code {
-  background: #252525;
-  border: 0.0625rem solid #333;
+  background: var(--color-input);
+  border: 0.0625rem solid var(--color-border);
   padding: 0.0625rem 0.25rem;
   border-radius: var(--radius-sm);
   font-size: 0.8rem;
-  color: #ddd;
+  color: var(--color-text-primary);
 }
-.icon-success { color: #4caf50; flex-shrink: 0; margin-top: 0.125rem; }
-.icon-error { color: #ff6b6b; flex-shrink: 0; margin-top: 0.125rem; }
+.icon-success { color: var(--color-success); flex-shrink: 0; margin-top: 0.125rem; }
+.icon-error { color: var(--color-error); flex-shrink: 0; margin-top: 0.125rem; }
 .disabled-item { opacity: 0.8; }
 
 .input-container { display: flex; flex-direction: column; gap: 0.5rem; }
 
 .status-icon-wrapper { display: flex; align-items: center; justify-content: center; width: 2.5rem; height: 100%; }
-.success-icon { color: #4caf50; }
+.success-icon { color: var(--color-success); }
 
 .alert-box { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.625rem 0.75rem; border-radius: 0.5rem; font-size: 0.85rem; line-height: 1.4; }
 .alert-box .icon { flex-shrink: 0; margin-top: 0.125rem; }
-.alert-box.error { background: rgba(255, 107, 107, 0.1); border: 0.0625rem solid rgba(255, 107, 107, 0.2); color: #ff6b6b; }
-.alert-box.warning { background: rgba(255, 152, 0, 0.1); border: 0.0625rem solid rgba(255, 152, 0, 0.2); color: #ff9800; }
+.alert-box.error { background: rgba(var(--accent-rgb), 0.1); border: 0.0625rem solid rgba(var(--accent-rgb), 0.2); color: var(--color-error); }
+.alert-box.warning { background: rgba(255, 152, 0, 0.1); border: 0.0625rem solid rgba(255, 152, 0, 0.2); color: var(--color-warning); }
 
-.mime-type-section { display: flex; flex-direction: column; gap: 0.5rem; background: #1a1a1a; padding: 1rem; border-radius: var(--radius-xl); border: 0.0625rem solid #333; transition: opacity 0.3s; }
+.mime-type-section { display: flex; flex-direction: column; gap: 0.5rem; background: var(--color-background-soft); padding: 1rem; border-radius: var(--radius-xl); border: 0.0625rem solid var(--color-border); transition: opacity 0.3s; }
 .disabled-section { opacity: 0.5; pointer-events: none; }
 .mime-header { display: flex; justify-content: space-between; align-items: center; }
-.custom-label { font-size: 0.8rem; color: #ccc; font-weight: 500; text-transform: uppercase; letter-spacing: 0.0313rem; }
+.custom-label { font-size: 0.8rem; color: var(--color-text-secondary); font-weight: 500; text-transform: uppercase; letter-spacing: 0.0313rem; }
 
-.switch-mode-btn { background: transparent; border: none; color: var(--accent-color, #007aff); font-size: 0.8rem; cursor: pointer; padding: 0; transition: opacity var(--transition-normal); }
+.switch-mode-btn { background: transparent; border: none; color: var(--accent-color); font-size: 0.8rem; cursor: pointer; padding: 0; transition: opacity var(--transition-normal); }
 .switch-mode-btn:hover { text-decoration: underline; opacity: 0.8; }
 .mime-control-group { display: flex; flex-direction: column; gap: 0.375rem; }
 .status-hint { font-size: 0.75rem; min-height: 1rem; }
-.status-success { color: #4caf50; }
-.status-warning { color: #ff9800; }
+.status-success { color: var(--color-success); }
+.status-warning { color: var(--color-warning); }
 
 /* Youtube Specific Styles */
 .youtube-section { display: flex; flex-direction: column; gap: 0.75rem; }
-.segmented-control { display: flex; background: #1a1a1a; padding: 0.25rem; border-radius: 0.5rem; border: 0.0625rem solid #333; }
-.segmented-control button { flex: 1; background: transparent; border: none; color: #888; padding: 0.5rem 0; border-radius: var(--radius-md); cursor: pointer; font-size: 0.85rem; font-weight: 500; transition: all var(--transition-normal); }
-.segmented-control button.active { background: #333; color: #fff; box-shadow: 0 0.125rem 0.25rem rgba(0,0,0,0.2); }
+.segmented-control { display: flex; background: var(--color-background-soft); padding: 0.25rem; border-radius: 0.5rem; border: 0.0625rem solid var(--color-border); }
+.segmented-control button { flex: 1; background: transparent; border: none; color: var(--color-text-muted); padding: 0.5rem 0; border-radius: var(--radius-md); cursor: pointer; font-size: 0.85rem; font-weight: 500; transition: all var(--transition-normal); }
+.segmented-control button.active { background: var(--color-border); color: var(--color-text-primary); box-shadow: 0 0.125rem 0.25rem rgba(0,0,0,0.2); }
 
-.yt-info-box { display: flex; align-items: flex-start; gap: 0.75rem; background: rgba(var(--accent-rgb), 0.1); padding: 0.875rem; border-radius: 0.5rem; border: 0.0625rem solid rgba(var(--accent-rgb), 0.2); color: #ddd; font-size: 0.85rem; line-height: 1.4; }
+.yt-info-box { display: flex; align-items: flex-start; gap: 0.75rem; background: rgba(var(--accent-rgb), 0.1); padding: 0.875rem; border-radius: 0.5rem; border: 0.0625rem solid rgba(var(--accent-rgb), 0.2); color: var(--color-text-primary); font-size: 0.85rem; line-height: 1.4; }
 .yt-info-box .icon { color: var(--accent-color); flex-shrink: 0; margin-top: 0.125rem; }
-.yt-info-box strong { display: block; margin-bottom: 0.25rem; color: #fff; }
+.yt-info-box strong { display: block; margin-bottom: 0.25rem; color: var(--color-text-primary); }
 
-.yt-subtitles-box { background: #1a1a1a; padding: 0.875rem; border-radius: 0.5rem; border: 0.0625rem solid #333; }
+.yt-subtitles-box { background: var(--color-background-soft); padding: 0.875rem; border-radius: 0.5rem; border: 0.0625rem solid var(--color-border); }
 .row-between { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
 
 .fade-slide-enter-active, .fade-slide-leave-active { transition: all 0.3s ease; }

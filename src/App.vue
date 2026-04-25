@@ -216,7 +216,7 @@ onUnmounted(() => {
   right: 0;
   bottom: 0;
   overflow: hidden;
-  background: #121212;
+  background: var(--color-background);
 }
 
 .main-content {
@@ -235,7 +235,7 @@ onUnmounted(() => {
   height: 100vh;
   align-items: center;
   justify-content: center;
-  background: #121212;
+  background: var(--color-background);
   color: var(--accent-color);
   font-family: system-ui, sans-serif;
   z-index: var(--z-overlay);
@@ -245,7 +245,7 @@ onUnmounted(() => {
   }
 
   p {
-    color: #888;
+    color: var(--color-text-muted);
     font-size: 0.9rem;
   }
 }
@@ -254,8 +254,8 @@ onUnmounted(() => {
   width: var(--left-width);
   height: 100%;
   flex-shrink: 0;
-  border-right: 0.0625rem solid #2a2a2a;
-  background: #171717;
+  border-right: 0.0625rem solid var(--color-border);
+  background: var(--color-sidebar);
   transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), width 0.3s ease;
   z-index: var(--z-sidebar);
   position: relative;
@@ -275,7 +275,7 @@ onUnmounted(() => {
 
     @media (max-width: 48rem) {
       transform: translateX(-100%);
-      border-right: 0.0625rem solid #2a2a2a;
+      border-right: 0.0625rem solid var(--color-border);
     }
   }
 
@@ -286,7 +286,7 @@ onUnmounted(() => {
     bottom: 0;
     width: 17.5rem !important;
     transform: translateX(0);
-    box-shadow: 0.3125rem 0 0.9375rem rgba(0,0,0,0.5);
+    box-shadow: 0.3125rem 0 0.9375rem rgba(0, 0, 0, 0.5);
   }
 }
 
@@ -345,10 +345,10 @@ onUnmounted(() => {
 }
 
 .share-box {
-  background: #1e1e1e;
+  background: var(--color-card);
   padding: 1.875rem;
   border-radius: 1rem;
-  border: 0.0625rem solid #333;
+  border: 0.0625rem solid var(--color-border);
   max-width: 25rem;
   text-align: center;
 
@@ -360,12 +360,12 @@ onUnmounted(() => {
 
   h2 {
     margin: 0 0 0.625rem 0;
-    color: #fff;
+    color: var(--color-text-primary);
   }
 
   p {
     margin: 0;
-    color: #aaa;
+    color: var(--color-text-secondary);
     font-size: 0.9rem;
     line-height: 1.5;
   }
@@ -376,7 +376,7 @@ onUnmounted(() => {
     height: auto !important;
     overflow: visible !important;
     position: static !important;
-    background: #121212 !important;
+    background: var(--color-background) !important;
   }
 
   :global(.app-container), :global(.main-content) {

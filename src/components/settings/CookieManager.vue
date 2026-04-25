@@ -54,8 +54,8 @@ const {
 }
 
 .error-banner {
-  background: rgba(255, 107, 107, 0.1);
-  color: #ff6b6b;
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--color-error);
   padding: 0.875rem 1.25rem;
   border-radius: var(--radius-xl);
   border: 0.0625rem solid rgba(255, 107, 107, 0.2);

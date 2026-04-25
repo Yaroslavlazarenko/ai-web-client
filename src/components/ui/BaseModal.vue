@@ -59,17 +59,17 @@ useEscapeKey(() => emit('close'), () => props.isOpen);
 }
 
 .modal-content {
-  background: #1e1e1e; width: 100%; border-radius: 1rem; border: 0.0625rem solid #333;
+  background: var(--color-card); width: 100%; border-radius: 1rem; border: 0.0625rem solid var(--color-border);
   box-shadow: 0 1.875rem 3.75rem rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; transition: transform var(--transition-normal) ease;
 }
 
 .modal-header {
-  padding: 1rem 1.25rem; border-bottom: 0.0625rem solid #333; display: flex; justify-content: space-between; align-items: center;
-  h3 { margin: 0; font-size: 1.1rem; color: #fff; }
+  padding: 1rem 1.25rem; border-bottom: 0.0625rem solid var(--color-border); display: flex; justify-content: space-between; align-items: center;
+  h3 { margin: 0; font-size: 1.1rem; color: var(--color-text-primary); }
   .close-btn { 
     background: transparent; 
     border: none; 
-    color: #888; 
+    color: var(--color-text-muted); 
     cursor: pointer; 
     font-size: 1.25rem;
     line-height: 1;
@@ -78,10 +78,10 @@ useEscapeKey(() => emit('close'), () => props.isOpen);
     justify-content: center;
     transition: color var(--transition-normal);
     
-    &:hover { color: #fff; } 
+    &:hover { color: var(--color-text-primary); } 
   }
 }
 
 .modal-body { padding: 1.25rem; overflow-y: auto; }
-.modal-footer { padding: 1rem 1.25rem; border-top: 0.0625rem solid #333; display: flex; justify-content: flex-end; gap: 0.625rem; }
+.modal-footer { padding: 1rem 1.25rem; border-top: 0.0625rem solid var(--color-border); display: flex; justify-content: flex-end; gap: 0.625rem; }
 </style>

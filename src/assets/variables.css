@@ -1,5 +1,8 @@
+@import './themes/light.css';
+@import './themes/dark.css';
+
 :root {
-  /* --- Color Palette (Base) --- */
+  /* --- Color Palette (Base - used by themes) --- */
   --vt-c-white: #ffffff;
   --vt-c-white-soft: #f8f8f8;
   --vt-c-white-mute: #f2f2f2;
@@ -17,19 +20,6 @@
   --vt-c-text-light-2: rgba(60, 60, 60, 0.66);
   --vt-c-text-dark-1: var(--vt-c-white);
   --vt-c-text-dark-2: rgba(235, 235, 235, 0.64);
-
-  /* --- Accent Colors --- */
-  --accent-color: #b3204d;
-  --accent-rgb: 179, 32, 77;
-
-  /* --- Semantic Colors --- */
-  --color-background: var(--vt-c-white);
-  --color-background-soft: var(--vt-c-white-soft);
-  --color-background-mute: var(--vt-c-white-mute);
-  --color-border: var(--vt-c-divider-light-2);
-  --color-border-hover: var(--vt-c-divider-light-1);
-  --color-heading: var(--vt-c-text-light-1);
-  --color-text: var(--vt-c-text-light-1);
 
   /* --- Layout Dimensions --- */
   --header-height: 3.75rem;
@@ -59,16 +49,4 @@
   --radius-lg: 0.625rem;
   --radius-xl: 0.75rem;
   --radius-round: 50%;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-background: var(--vt-c-black);
-    --color-background-soft: var(--vt-c-black-soft);
-    --color-background-mute: var(--vt-c-black-mute);
-    --color-border: var(--vt-c-divider-dark-2);
-    --color-border-hover: var(--vt-c-divider-dark-1);
-    --color-heading: var(--vt-c-text-dark-1);
-    --color-text: var(--vt-c-text-dark-2);
-  }
 }

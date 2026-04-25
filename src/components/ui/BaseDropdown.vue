@@ -99,9 +99,9 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
 
 .dropdown-trigger {
   width: 100%;
-  background: #252525;
-  border: 0.0625rem solid #333;
-  color: #ddd;
+  background: var(--color-input);
+  border: 0.0625rem solid var(--color-border);
+  color: var(--color-text-primary);
   padding: 0.625rem 0.875rem;
   border-radius: var(--radius-lg);
   font-size: 0.85rem;
@@ -111,9 +111,9 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   cursor: pointer;
   transition: all var(--transition-normal) ease;
 
-  &:hover { background: #2a2a2a; border-color: #555; }
+  &:hover { background: var(--color-border); border-color: var(--color-text-muted); }
   &.is-active {
-    background: #1a1a1a;
+    background: var(--color-background-soft);
     border-color: var(--accent-color);
     box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.15);
   }
@@ -126,7 +126,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
 }
 
 .chevron {
-  color: #888;
+  color: var(--color-text-muted);
   transition: transform 0.3s ease;
   flex-shrink: 0;
   &.is-rotated { transform: rotate(180deg); }
@@ -137,10 +137,10 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   top: calc(100% + 0.25rem);
   left: 0;
   right: 0;
-  background: #1e1e1e;
-  border: 0.0625rem solid #333;
+  background: var(--color-card);
+  border: 0.0625rem solid var(--color-border);
   border-radius: var(--radius-lg);
-  box-shadow: 0 0.625rem 1.5625rem rgba(0,0,0,0.5);
+  box-shadow: 0 0.625rem 1.5625rem rgba(0, 0, 0, 0.5);
   z-index: var(--z-dropdown);
   padding: 0.25rem;
 }
@@ -160,7 +160,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   width: 100%;
   background: transparent;
   border: none;
-  color: #ccc;
+  color: var(--color-text-secondary);
   padding: 0.625rem 0.75rem;
   text-align: left;
   border-radius: var(--radius-md);
@@ -170,7 +170,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   align-items: center;
   transition: all var(--transition-normal);
 
-  &:hover { background: #2a2a2a; color: #fff; }
+  &:hover { background: var(--color-border); color: var(--color-text-primary); }
   &.is-selected {
     background: rgba(var(--accent-rgb), 0.15);
     color: var(--accent-color);
@@ -178,7 +178,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
 
   .item-content { display: flex; flex-direction: column; gap: 0.125rem; }
   .item-label { font-size: 0.85rem; font-weight: 500; }
-  .item-desc { font-size: 0.7rem; color: #666; }
+  .item-desc { font-size: 0.7rem; color: var(--color-text-muted); }
   .check-icon { color: var(--accent-color); flex-shrink: 0; }
 }
 

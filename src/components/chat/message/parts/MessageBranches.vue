@@ -45,9 +45,9 @@ const goToSession = (sessionId: string) => chat.switchSession(sessionId);
 </template>
 
 <style scoped lang="scss">
-.branch-links-container { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; margin-top: 1rem; padding-top: 0.75rem; border-top: 0.0625rem dashed rgba(255, 255, 255, 0.1); }
+.branch-links-container { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; margin-top: 1rem; padding-top: 0.75rem; border-top: 0.0625rem dashed rgba(var(--accent-rgb), 0.1); }
 @media print { .branch-links-container { display: none !important; } }
-.branch-link { background: rgba(255, 255, 255, 0.03) !important; border: 0.0625rem solid rgba(255, 255, 255, 0.08) !important; color: #aaa !important; &:hover { background: rgba(255, 255, 255, 0.08) !important; color: #fff !important; } }
+.branch-link { background: var(--color-background-mute) !important; border: 0.0625rem solid var(--color-border) !important; color: var(--color-text-secondary) !important; &:hover { background: var(--color-border) !important; color: var(--color-text-primary) !important; } }
 .link-back { border-color: rgba(var(--accent-rgb), 0.2) !important; color: var(--accent-color) !important; &:hover { background: rgba(var(--accent-rgb), 0.1) !important; } }
-.link-forward { border-color: rgba(156, 39, 176, 0.3) !important; color: #ce93d8 !important; &:hover { background: rgba(156, 39, 176, 0.15) !important; } }
+.link-forward { border-color: rgba(var(--color-secondary-rgb), 0.3) !important; color: var(--color-secondary) !important; &:hover { background: rgba(var(--color-secondary-rgb), 0.15) !important; } }
 </style>

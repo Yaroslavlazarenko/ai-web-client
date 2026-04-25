@@ -14,7 +14,7 @@
   text-align: center;
   padding: 2.5rem;
 
-  h3 { color: #fff; margin-bottom: 0.5rem; font-weight: 500; }
-  p { color: #666; font-size: 0.9rem; }
+  h3 { color: var(--color-text-primary); margin-bottom: 0.5rem; font-weight: 500; }
+  p { color: var(--color-text-muted); font-size: 0.9rem; }
 }
 </style>
