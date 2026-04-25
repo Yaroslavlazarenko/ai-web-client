@@ -12,7 +12,6 @@ import PanelGrokSearch from './PanelGrokSearch.vue';
 // Импорт разбитых панелей
 import PanelSystemPrompt from './PanelSystemPrompt.vue';
 import PanelReasoning from './PanelReasoning.vue';
-import PanelFileStorage from './PanelFileStorage.vue';
 import PanelCloudSync from './PanelCloudSync.vue';
 import PanelEnvironment from './PanelEnvironment.vue';
 import PanelChatFiles from './PanelChatFiles.vue';
@@ -86,8 +85,6 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
     <PanelReasoning />
 
     <PanelTitleModel />
-
-    <PanelFileStorage />
 
     <!-- 5. Cloud Sync -->
     <PanelCloudSync />

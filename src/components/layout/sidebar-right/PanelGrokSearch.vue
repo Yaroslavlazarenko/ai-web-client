@@ -49,6 +49,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 };
 
 const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
+  if (config.isBanana) return;
   // Prevent toggling if clicking on the dropdown or switch itself
   if ((e.target as HTMLElement).closest('.base-switch')) return;
   if ((e.target as HTMLElement).closest('.grok-model-select')) return;
@@ -59,9 +60,9 @@ const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
 </script>
 
 <template>
-  <div class="settings-group">
+  <div class="settings-group" :class="{ 'is-disabled': config.isBanana }">
     <label class="group-label">Grok AI</label>
-    <div class="card-box interactive-card" @click="toggleGrokSearch">
+    <div class="card-box interactive-card" @click="toggleGrokSearch" :title="config.isBanana ? 'Search disabled for Nano Banana' : ''">
       <div class="ripple-container"></div>
 
       <div class="row-between">
@@ -69,13 +70,13 @@ const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
           <Search class="tool-icon" :size="18" />
           <div class="tool-text">
             <span class="tool-title">Enable Grok Search</span>
-            <span class="tool-desc">Pre-process via xAI</span>
+            <span class="tool-desc">{{ config.isBanana ? 'Disabled for current model' : 'Pre-process via xAI' }}</span>
           </div>
         </div>
-        <BaseSwitch v-model="config.useGrokSearch" size="md" />
+        <BaseSwitch v-model="config.useGrokSearch" size="md" :disabled="config.isBanana" />
       </div>
 
-      <div v-if="config.useGrokSearch" class="grok-model-select" @click.stop>
+      <div v-if="config.useGrokSearch && !config.isBanana" class="grok-model-select" @click.stop>
         <label class="sub-label">Grok Model</label>
         <BaseDropdown v-model="config.grokModel" :options="grokModels" />
       </div>
@@ -91,6 +92,12 @@ const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
   flex-direction: column;
   position: relative;
   z-index: 10;
+  
+  &.is-disabled {
+    opacity: 0.5;
+    pointer-events: none;
+    filter: grayscale(1);
+  }
 }
 
 .group-label {
