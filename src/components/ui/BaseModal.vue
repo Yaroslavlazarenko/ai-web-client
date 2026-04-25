@@ -49,39 +49,39 @@ useEscapeKey(() => emit('close'), () => props.isOpen);
 </template>
 
 <style scoped lang="scss">
-.modal-fade-enter-active, .modal-fade-leave-active { transition: opacity 0.2s ease; }
+.modal-fade-enter-active, .modal-fade-leave-active { transition: opacity var(--transition-normal) ease; }
 .modal-fade-enter-from, .modal-fade-leave-to { opacity: 0; }
 .modal-fade-enter-from .modal-content, .modal-fade-leave-to .modal-content { transform: scale(0.95) translateY(0.625rem); }
 
 .modal-overlay {
-  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8); backdrop-filter: blur(0.5rem);
-  z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 1.25rem;
+  position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(0.125rem);
+  z-index: var(--z-modal); display: flex; align-items: center; justify-content: center; padding: 1.25rem;
 }
 
 .modal-content {
-  background: #1e1e1e; width: 100%; border-radius: 1rem; border: 0.0625rem solid #333;
-  box-shadow: 0 1.875rem 3.75rem rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; transition: transform 0.2s ease;
+  background: var(--color-card); width: 100%; border-radius: 1rem; border: 0.0625rem solid var(--color-border);
+  box-shadow: 0 1.875rem 3.75rem rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; transition: transform var(--transition-normal) ease;
 }
 
 .modal-header {
-  padding: 1rem 1.25rem; border-bottom: 0.0625rem solid #333; display: flex; justify-content: space-between; align-items: center;
-  h3 { margin: 0; font-size: 1.1rem; color: #fff; }
+  padding: 1rem 1.25rem; border-bottom: 0.0625rem solid var(--color-border); display: flex; justify-content: space-between; align-items: center;
+  h3 { margin: 0; font-size: 1.1rem; color: var(--color-text-primary); }
   .close-btn { 
     background: transparent; 
     border: none; 
-    color: #888; 
+    color: var(--color-text-muted); 
     cursor: pointer; 
     font-size: 1.25rem;
     line-height: 1;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: color 0.2s;
+    transition: color var(--transition-normal);
     
-    &:hover { color: #fff; } 
+    &:hover { color: var(--color-text-primary); } 
   }
 }
 
 .modal-body { padding: 1.25rem; overflow-y: auto; }
-.modal-footer { padding: 1rem 1.25rem; border-top: 0.0625rem solid #333; display: flex; justify-content: flex-end; gap: 0.625rem; }
+.modal-footer { padding: 1rem 1.25rem; border-top: 0.0625rem solid var(--color-border); display: flex; justify-content: flex-end; gap: 0.625rem; }
 </style>

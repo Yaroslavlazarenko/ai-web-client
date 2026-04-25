@@ -61,15 +61,15 @@ onMounted(() => {
 
 .base-label {
   font-size: 0.8rem;
-  color: #888;
+  color: var(--color-text-muted);
   font-weight: 600;
 }
 
 .textarea-wrapper {
-  background: #252525;
-  border: 0.0625rem solid #333;
-  border-radius: 0.625rem;
-  transition: all 0.2s ease;
+  background: var(--color-input);
+  border: 0.0625rem solid var(--color-border);
+  border-radius: var(--radius-lg);
+  transition: all var(--transition-normal) ease;
 
   /* ИЗМЕНЕНО: Убрали display: flex, чтобы не ломать resize и вычисление высоты */
   display: block;
@@ -78,7 +78,7 @@ onMounted(() => {
 
   &:focus-within {
     border-color: var(--accent-color);
-    background: #1a1a1a;
+    background: var(--color-background-soft);
     box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.1);
   }
 }
@@ -90,7 +90,7 @@ onMounted(() => {
   box-sizing: border-box;
   background: transparent;
   border: none;
-  color: #ddd;
+  color: var(--color-text-primary);
   padding: 0.75rem;
   font-size: 0.85rem;
   font-family: inherit;
@@ -106,13 +106,13 @@ onMounted(() => {
     width: 0.375rem;
   }
   &::-webkit-scrollbar-thumb {
-    background: #444;
-    border-radius: 0.625rem;
+    background: var(--color-border-hover);
+    border-radius: var(--radius-lg);
   }
 }
 
 .hint-text {
   font-size: 0.7rem;
-  color: #555;
+  color: var(--color-text-muted);
 }
 </style>

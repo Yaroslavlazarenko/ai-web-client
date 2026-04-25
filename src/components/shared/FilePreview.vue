@@ -164,18 +164,18 @@ const handleView = () => {
 </template>
 
 <style scoped lang="scss">
-.slide-in-enter-active, .slide-in-leave-active { transition: all 0.2s; }
+.slide-in-enter-active, .slide-in-leave-active { transition: all var(--transition-normal); }
 .slide-in-enter-from, .slide-in-leave-to { opacity: 0; transform: translateX(0.3125rem); }
 
 .file-card {
   display: flex;
   align-items: center;
-  background: #252525;
-  border: 0.0625rem solid #333;
+  background: var(--color-input);
+  border: 0.0625rem solid var(--color-border);
   padding: 0.5rem 0.625rem;
-  border-radius: 0.625rem;
+  border-radius: var(--radius-lg);
   gap: 0.75rem;
-  transition: all 0.2s ease;
+  transition: all var(--transition-normal) ease;
   position: relative;
   overflow: hidden;
   max-width: 100%;
@@ -186,8 +186,8 @@ const handleView = () => {
   }
 
   &:hover {
-    background: #2a2a2a;
-    border-color: #444;
+    background: var(--color-border);
+    border-color: var(--color-border-hover);
 
     .actions-group {
       opacity: 1;
@@ -199,9 +199,9 @@ const handleView = () => {
 .icon-box {
   width: 2rem;
   height: 2rem;
-  background: #1e1e1e;
+  background: var(--color-card);
   color: var(--accent-color);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -224,11 +224,11 @@ const handleView = () => {
   .upload-overlay {
     position: absolute;
     top: 0; left: 0; right: 0; bottom: 0;
-    background: rgba(0,0,0,0.5);
+    background: rgba(0, 0, 0, 0.5);
     display: flex;
     align-items: center;
     justify-content: center;
-    color: white;
+    color: var(--color-text-primary);
   }
   
   .spin-icon {
@@ -249,7 +249,7 @@ const handleView = () => {
 
   .file-name {
     font-size: 0.85rem;
-    color: #eee;
+    color: var(--color-text-primary);
     font-weight: 500;
     white-space: nowrap;
     overflow: hidden;
@@ -262,7 +262,7 @@ const handleView = () => {
     align-items: center;
     gap: 0.25rem;
     font-size: 0.7rem;
-    color: #777;
+    color: var(--color-text-muted);
     margin-top: 0.125rem;
     width: 100%;
 
@@ -288,16 +288,16 @@ const handleView = () => {
   gap: 0.25rem;
   opacity: 0;
   transform: translateX(0.625rem);
-  transition: all 0.2s ease;
+  transition: all var(--transition-normal) ease;
 
   .trash-icon {
-    color: #888;
-    transition: color 0.2s;
+    color: var(--color-text-muted);
+    transition: color var(--transition-normal);
   }
 
   /* Красим корзину в красный при наведении, если это не состояние confirm */
   :deep(.base-button:hover) .trash-icon {
-    color: #ff6b6b;
+    color: var(--color-error);
   }
 
   .delete-wrapper {

@@ -83,29 +83,42 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
 
 <style scoped lang="scss">
 .chat-header {
-  height: 3.75rem; min-height: 3.75rem; display: flex; align-items: center; justify-content: space-between; padding: 0 1rem; background-color: rgba(33, 33, 33, 0.8); backdrop-filter: blur(0.625rem); border-bottom: 0.0625rem solid #333; z-index: 10;
+  height: var(--header-height); min-height: var(--header-height); display: flex; align-items: center; justify-content: space-between; padding: 0 1rem; background-color: var(--color-header); backdrop-filter: blur(0.625rem); border-bottom: 0.0625rem solid var(--color-border); z-index: 500;
 }
 
 .header-left { display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 0; padding-right: 1rem; }
 .header-right { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
 
-.toggle-sidebar-btn { background: transparent !important; border: none !important; color: #888 !important; padding: 0.5rem !important; border-radius: 0.5rem !important; width: auto; height: auto; &:hover { background: rgba(255, 255, 255, 0.05) !important; color: #fff !important; } }
-.typing-indicator { font-size: 0.8rem; color: #888; font-style: italic; white-space: nowrap; }
+.toggle-sidebar-btn { background: transparent !important; border: none !important; color: var(--color-text-muted) !important; padding: 0.5rem !important; border-radius: 0.5rem !important; width: auto; height: auto; &:hover { background: var(--color-background-soft) !important; color: var(--color-text-primary) !important; } }
+.typing-indicator { font-size: 0.8rem; color: var(--color-text-muted); font-style: italic; white-space: nowrap; }
 
 .header-sync-toggle {
-  display: flex; align-items: center; gap: 0.375rem; background: rgba(255, 255, 255, 0.03); padding: 0.25rem 0.5rem 0.25rem 0.25rem; border-radius: 0.5rem; border: 0.0625rem solid rgba(255, 255, 255, 0.08);
-  &:hover { background: rgba(255, 255, 255, 0.08); }
+  display: flex; align-items: center; gap: 0.375rem; 
+  background: var(--color-background); 
+  padding: 0.25rem 0.5rem 0.25rem 0.25rem; 
+  border-radius: 0.5rem; 
+  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3);
+  &:hover { background: var(--color-background-soft); border-color: var(--color-text-muted); }
 }
 
 .sync-icon-btn {
-  display: flex; align-items: center; justify-content: center; width: 1.625rem; height: 1.625rem; background: transparent; border: none; padding: 0; border-radius: 0.375rem; cursor: pointer; transition: background 0.2s;
-  &:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); svg { color: #fff; } .synced-icon { color: #81c784; } }
+  display: flex; align-items: center; justify-content: center; width: 1.625rem; height: 1.625rem; 
+  background: transparent; 
+  border: none; 
+  padding: 0; border-radius: var(--radius-md); cursor: pointer; transition: all var(--transition-normal);
+  &:hover:not(:disabled) { 
+    background: var(--color-background-mute); 
+    border-color: var(--accent-color);
+    svg { color: var(--color-text-primary); } 
+    .synced-icon { color: var(--color-success); } 
+  }
   &:disabled { cursor: default; }
   .active-sync-spinner { color: var(--accent-color); width: 0.875rem; height: 0.875rem; }
-  svg { color: #888; transition: color 0.3s; &.synced-icon { color: #4caf50; } }
+  svg { color: var(--color-text-muted); transition: color 0.3s; &.synced-icon { color: var(--color-success); } }
 }
 
-.sync-divider { width: 0.0625rem; height: 0.875rem; background: rgba(255, 255, 255, 0.1); margin: 0 0.125rem; }
+.sync-divider { width: 0.0625rem; height: 0.875rem; background: rgba(var(--accent-rgb), 0.1); margin: 0 0.125rem; }
+
 .mobile-hide { @media (max-width: 37.5rem) { display: none !important; } }
 
 /* --- ЖЕСТКИЙ АДАПТИВ ДЛЯ МОБИЛОК --- */

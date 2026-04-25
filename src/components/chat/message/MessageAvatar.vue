@@ -23,24 +23,24 @@ defineProps<{ role: 'user' | 'model' | 'error' }>();
   justify-content: center;
   position: sticky;
   top: 0.625rem;
-  background: #333;
-  color: #aaa;
+  background: var(--color-border);
+  color: var(--color-text-secondary);
 
   &.user {
     background: var(--accent-color);
-    color: white;
+    color: var(--color-on-accent);
   }
 
   &.model {
-    background: #2f2f2f;
+    background: var(--color-input);
     color: var(--accent-color);
-    border: 0.0625rem solid #444;
+    border: 0.0625rem solid var(--color-border);
   }
 
   &.error {
-    background: rgba(255, 107, 107, 0.1);
-    color: #ff6b6b;
-    border: 0.0625rem solid rgba(255, 107, 107, 0.3);
+    background: rgba(var(--accent-rgb), 0.1);
+    color: var(--color-error);
+    border: 0.0625rem solid var(--color-error);
   }
 }
 </style>

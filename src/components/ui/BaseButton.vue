@@ -35,7 +35,7 @@ withDefaults(defineProps<{
   border-radius: 0.5rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--transition-normal) ease;
   border: 0.0625rem solid transparent;
   position: relative;
 
@@ -47,32 +47,32 @@ withDefaults(defineProps<{
   /* Размеры */
   &.size-sm { padding: 0.375rem 0.75rem; font-size: 0.8rem; }
   &.size-md { padding: 0.625rem 1rem; font-size: 0.9rem; }
-  &.size-lg { padding: 0.875rem 1.25rem; font-size: 1rem; border-radius: 0.75rem; }
+  &.size-lg { padding: 0.875rem 1.25rem; font-size: 1rem; border-radius: var(--radius-xl); }
   &.size-icon { padding: 0.5rem; border-radius: 0.5rem; }
 
   /* Варианты */
   &.var-primary {
     background: var(--accent-color);
-    color: white;
+    color: var(--color-on-accent);
     &:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-0.0625rem); }
   }
 
   &.var-secondary {
-    background: #252525;
-    border-color: #333;
-    color: #ccc;
-    &:hover:not(:disabled) { background: #2a2a2a; border-color: #555; color: #fff; }
+    background: var(--color-input);
+    border-color: var(--color-border);
+    color: var(--color-text-secondary);
+    &:hover:not(:disabled) { background: var(--color-border); border-color: var(--color-text-muted); color: var(--color-text-primary); }
   }
 
   &.var-ghost {
     background: transparent;
-    color: #888;
-    &:hover:not(:disabled) { background: rgba(255,255,255,0.05); color: #fff; }
+    color: var(--color-text-muted);
+    &:hover:not(:disabled) { background: var(--color-background-soft); color: var(--color-text-primary); }
   }
 
   &.var-danger {
-    background: rgba(255, 107, 107, 0.1);
-    color: #ff6b6b;
+    background: rgba(var(--accent-rgb), 0.1);
+    color: var(--color-error);
     border-color: transparent;
     &:hover:not(:disabled) { background: rgba(255, 107, 107, 0.2); border-color: rgba(255, 107, 107, 0.3); }
   }
@@ -85,7 +85,7 @@ withDefaults(defineProps<{
   width: 1rem; height: 1rem;
   border: 0.125rem solid currentColor;
   border-top-color: transparent;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   animation: spin 0.8s linear infinite;
 }
 

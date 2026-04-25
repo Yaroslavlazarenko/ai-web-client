@@ -74,10 +74,15 @@ const isDynamicBudget = computed({
     filter: grayscale(1);
   }
 }
-.group-label { font-size: 0.8rem; color: #888; font-weight: 600; margin-bottom: 0.5rem; }
-.card-box { background: #1e1e1e; border: 0.0625rem solid #2a2a2a; padding: 1rem; border-radius: 0.75rem; }
-.tool-desc { font-size: 0.7rem; color: #888; margin: 0; }
+.group-label { font-size: 0.8rem; color: var(--color-text-muted); font-weight: 600; margin-bottom: 0.5rem; }
+.card-box { 
+  background: var(--color-card); 
+  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3); 
+  padding: 1rem; 
+  border-radius: var(--radius-xl); 
+}
+.tool-desc { font-size: 0.7rem; color: var(--color-text-muted); margin: 0; }
 .mb-2 { margin-bottom: 0.5rem; }
 .mb-3 { margin-bottom: 0.75rem; }
-.range-labels { display: flex; justify-content: space-between; font-size: 0.7rem; color: #666; font-family: 'Fira Code', monospace; margin-top: 0.5rem; }
+.range-labels { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--color-text-muted); font-family: 'Fira Code', monospace; margin-top: 0.5rem; }
 </style>

@@ -1,27 +1,174 @@
 import { defineStore } from 'pinia';
-import { ref, watch } from 'vue';
+import { ref, watch, computed, onMounted } from 'vue';
 import type { Attachment } from '../types/chat';
 
+interface ThemeSettings {
+    accentColor: string;
+    customColors: Record<string, string>;
+}
+
+interface CustomTheme extends ThemeSettings {
+    id: string;
+    name: string;
+    isDark: boolean;
+}
+
 export const useUIStore = defineStore('ui', () => {
-    // --- СОХРАНЕНИЕ СОСТОЯНИЯ ПАНЕЛЕЙ В LOCALSTORAGE ---
+    // --- ПАНЕЛИ ---
     const savedLeftOpen = localStorage.getItem('gemini_ui_left_open');
-    // По умолчанию на мобилках скрываем, на десктопах - читаем из кэша или открываем
     const isLeftSidebarOpen = ref(savedLeftOpen !== null ? savedLeftOpen === 'true' : window.innerWidth >= 768);
-
-    const savedRightOpen = localStorage.getItem('gemini_ui_right_open');
-    const isRightSidebarOpen = ref(savedRightOpen === 'true'); // По умолчанию правая панель закрыта
-
-    // Также сохраняем кастомную ширину панелей, если юзер её менял ползунком
+    const isRightSidebarOpen = ref(localStorage.getItem('gemini_ui_right_open') === 'true');
     const leftSidebarWidth = ref(Number(localStorage.getItem('gemini_ui_left_width')) || 260);
     const rightSidebarWidth = ref(Number(localStorage.getItem('gemini_ui_right_width')) || 320);
 
-    // Автоматическое сохранение при любых изменениях
+    // --- ТЕМЫ (ОСНОВНОЕ) ---
+    const isDark = ref(localStorage.getItem('gemini_ui_theme') !== 'false');
+
+    // Настройки для светлой темы
+    const lightSettings = ref<ThemeSettings>(JSON.parse(localStorage.getItem('gemini_ui_light_settings') || JSON.stringify({
+        accentColor: '#d32f2f',
+        customColors: {}
+    })));
+
+    // Настройки для темной темы
+    const darkSettings = ref<ThemeSettings>(JSON.parse(localStorage.getItem('gemini_ui_dark_settings') || JSON.stringify({
+        accentColor: '#b3204d',
+        customColors: {}
+    })));
+
+    // Список пользовательских тем
+    const customThemes = ref<CustomTheme[]>(JSON.parse(localStorage.getItem('gemini_ui_custom_themes') || '[]'));
+
+    // Геттеры для текущих активных настроек
+    const currentSettings = computed(() => isDark.value ? darkSettings.value : lightSettings.value);
+    
+    // Вспомогательные сокращения для реактивности в компонентах
+    const accentColor = computed({
+        get: () => currentSettings.value.accentColor,
+        set: (val) => {
+            if (isDark.value) darkSettings.value.accentColor = val;
+            else lightSettings.value.accentColor = val;
+        }
+    });
+
+    const customColors = computed(() => currentSettings.value.customColors);
+
+    // --- WATCHERS ---
     watch(isLeftSidebarOpen, (val) => localStorage.setItem('gemini_ui_left_open', String(val)));
     watch(isRightSidebarOpen, (val) => localStorage.setItem('gemini_ui_right_open', String(val)));
     watch(leftSidebarWidth, (val) => localStorage.setItem('gemini_ui_left_width', String(val)));
     watch(rightSidebarWidth, (val) => localStorage.setItem('gemini_ui_right_width', String(val)));
 
-    // --- СТЕЙТЫ ДЛЯ МОДАЛОК ---
+    watch(isDark, (val) => {
+        localStorage.setItem('gemini_ui_theme', String(val));
+        applyFullTheme();
+    });
+
+    watch(lightSettings, (val) => {
+        localStorage.setItem('gemini_ui_light_settings', JSON.stringify(val));
+        if (!isDark.value) applyFullTheme();
+    }, { deep: true });
+
+    watch(darkSettings, (val) => {
+        localStorage.setItem('gemini_ui_dark_settings', JSON.stringify(val));
+        if (isDark.value) applyFullTheme();
+    }, { deep: true });
+
+    watch(customThemes, (val) => {
+        localStorage.setItem('gemini_ui_custom_themes', JSON.stringify(val));
+    }, { deep: true });
+
+    // --- ПРИМЕНЕНИЕ СТИЛЕЙ ---
+    function applyFullTheme() {
+        const dark = isDark.value;
+        // 1. Класс темы
+        if (dark) {
+            document.documentElement.classList.add('dark-theme');
+            document.documentElement.classList.remove('light-theme');
+        } else {
+            document.documentElement.classList.add('light-theme');
+            document.documentElement.classList.remove('dark-theme');
+        }
+
+        // 2. Очистка старых инлайновых стилей перед применением новых
+        document.documentElement.removeAttribute('style');
+
+        // 3. Акцент
+        applyAccentColor(accentColor.value);
+
+        // 4. Кастомные переменные
+        Object.entries(customColors.value).forEach(([key, value]) => {
+            document.documentElement.style.setProperty(key, value);
+            const rgb = hexToRgb(value);
+            if (rgb) document.documentElement.style.setProperty(`${key}-rgb`, `${rgb.r}, ${rgb.g}, ${rgb.b}`);
+        });
+    }
+
+    function applyAccentColor(color: string) {
+        document.documentElement.style.setProperty('--accent-color', color);
+        const rgb = hexToRgb(color);
+        if (rgb) document.documentElement.style.setProperty('--accent-rgb', `${rgb.r}, ${rgb.g}, ${rgb.b}`);
+    }
+
+    function hexToRgb(hex: string) {
+        const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+        return result ? {
+            r: parseInt(result[1], 16),
+            g: parseInt(result[2], 16),
+            b: parseInt(result[3], 16)
+        } : null;
+    }
+
+    // Инициализация при загрузке
+    onMounted(() => {
+        applyFullTheme();
+    });
+
+    // --- ACTIONS ---
+    const updateCustomColor = (variable: string, value: string) => {
+        if (isDark.value) darkSettings.value.customColors[variable] = value;
+        else lightSettings.value.customColors[variable] = value;
+    };
+
+    const resetToDefaults = () => {
+        if (isDark.value) {
+            darkSettings.value = { accentColor: '#b3204d', customColors: {} };
+        } else {
+            lightSettings.value = { accentColor: '#d32f2f', customColors: {} };
+        }
+    };
+
+    const saveCurrentAsTheme = (name: string) => {
+        const newTheme: CustomTheme = {
+            id: Date.now().toString(),
+            name,
+            isDark: isDark.value,
+            accentColor: accentColor.value,
+            customColors: JSON.parse(JSON.stringify(customColors.value))
+        };
+        customThemes.value.push(newTheme);
+    };
+
+    const applyCustomTheme = (theme: CustomTheme) => {
+        isDark.value = theme.isDark;
+        if (theme.isDark) {
+            darkSettings.value = {
+                accentColor: theme.accentColor,
+                customColors: JSON.parse(JSON.stringify(theme.customColors))
+            };
+        } else {
+            lightSettings.value = {
+                accentColor: theme.accentColor,
+                customColors: JSON.parse(JSON.stringify(theme.customColors))
+            };
+        }
+    };
+
+    const deleteTheme = (id: string) => {
+        customThemes.value = customThemes.value.filter(t => t.id !== id);
+    };
+
+    // --- МОДАЛКИ (ОСТАВЛЯЕМ БЕЗ ИЗМЕНЕНИЙ) ---
     const viewingFile = ref<Attachment | null>(null);
     const fullScreenImage = ref<Attachment | null>(null);
     const editingFile = ref<Attachment | null>(null);
@@ -30,53 +177,39 @@ export const useUIStore = defineStore('ui', () => {
     const isChatFilesModalOpen = ref(false);
     const isPrinting = ref(false);
     const errorMessage = ref<string | null>(null);
-
-    // --- КОЛЛБЭКИ ДЛЯ ВОЗВРАТА ДАННЫХ ИЗ МОДАЛОК ---
     const onFileSave = ref<((content: string, regenerate: boolean) => void) | null>(null);
     const onImageSave = ref<((content: string) => void) | null>(null);
     const onLinkAttach = ref<((data: any) => void) | null>(null);
 
-    // --- МЕТОДЫ ОТКРЫТИЯ ---
-    const showError = (msg: string) => {
-        errorMessage.value = msg;
-    };
-
+    const showError = (msg: string) => { errorMessage.value = msg; };
     const viewMedia = (file: Attachment) => {
         if (file.type === 'image') fullScreenImage.value = file;
         else viewingFile.value = file;
     };
-
     const openFileEditor = (file: Attachment, onSave: (content: string, regenerate: boolean) => void) => {
-        editingFile.value = { ...file }; // Копируем, чтобы не менять оригинал до сейва
+        editingFile.value = { ...file };
         onFileSave.value = onSave;
     };
-
     const openImageEditor = (file: Attachment, onSave: (content: string) => void) => {
         editingImageFile.value = { ...file };
         onImageSave.value = onSave;
     };
-
     const openLinkModal = (onAttach: (data: any) => void) => {
         isLinkModalOpen.value = true;
         onLinkAttach.value = onAttach;
     };
 
-    // --- УПРАВЛЕНИЕ ПАНЕЛЯМИ ---
     const toggleLeft = () => { isLeftSidebarOpen.value = !isLeftSidebarOpen.value; };
     const toggleRight = () => { isRightSidebarOpen.value = !isRightSidebarOpen.value; };
     const closeAll = () => { isLeftSidebarOpen.value = false; isRightSidebarOpen.value = false; };
 
     return {
-        // State
-        isLeftSidebarOpen, isRightSidebarOpen,
+        isLeftSidebarOpen, isRightSidebarOpen, isDark, accentColor, customColors, customThemes,
         leftSidebarWidth, rightSidebarWidth,
         viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isChatFilesModalOpen, isPrinting, errorMessage,
-
-        // Callbacks
         onFileSave, onImageSave, onLinkAttach,
-
-        // Actions
         showError, viewMedia, openFileEditor, openImageEditor, openLinkModal,
-        toggleLeft, toggleRight, closeAll
+        toggleLeft, toggleRight, closeAll, updateCustomColor, resetToDefaults,
+        saveCurrentAsTheme, applyCustomTheme, deleteTheme
     };
 });

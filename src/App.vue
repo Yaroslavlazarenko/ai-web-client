@@ -216,7 +216,7 @@ onUnmounted(() => {
   right: 0;
   bottom: 0;
   overflow: hidden;
-  background: #121212;
+  background: var(--color-background);
 }
 
 .main-content {
@@ -235,17 +235,17 @@ onUnmounted(() => {
   height: 100vh;
   align-items: center;
   justify-content: center;
-  background: #121212;
+  background: var(--color-background);
   color: var(--accent-color);
   font-family: system-ui, sans-serif;
-  z-index: 9999;
+  z-index: var(--z-overlay);
 
   .spinner-wrapper {
     margin-bottom: 1rem;
   }
 
   p {
-    color: #888;
+    color: var(--color-text-muted);
     font-size: 0.9rem;
   }
 }
@@ -254,10 +254,10 @@ onUnmounted(() => {
   width: var(--left-width);
   height: 100%;
   flex-shrink: 0;
-  border-right: 0.0625rem solid #2a2a2a;
-  background: #171717;
+  border-right: 0.0625rem solid var(--color-border);
+  background: var(--color-sidebar);
   transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), width 0.3s ease;
-  z-index: 50;
+  z-index: var(--z-sidebar);
   position: relative;
 
   &.no-transition {
@@ -275,7 +275,7 @@ onUnmounted(() => {
 
     @media (max-width: 48rem) {
       transform: translateX(-100%);
-      border-right: 0.0625rem solid #2a2a2a;
+      border-right: 0.0625rem solid var(--color-border);
     }
   }
 
@@ -286,20 +286,20 @@ onUnmounted(() => {
     bottom: 0;
     width: 17.5rem !important;
     transform: translateX(0);
-    box-shadow: 0.3125rem 0 0.9375rem rgba(0,0,0,0.5);
+    box-shadow: 0.3125rem 0 0.9375rem rgba(0, 0, 0, 0.5);
   }
 }
 
 .sidebar-resizer {
   position: absolute;
   top: 0;
-  right: -0.1875rem;
+  right: calc(var(--sidebar-resizer-width) / -2);
   bottom: 0;
-  width: 0.375rem;
+  width: var(--sidebar-resizer-width);
   cursor: col-resize;
-  z-index: 55;
+  z-index: var(--z-sidebar-resizer);
   background: transparent;
-  transition: background 0.2s ease;
+  transition: background var(--transition-normal) ease;
 
   &:hover,
   .sidebar-left-wrapper.no-transition & {
@@ -338,17 +338,17 @@ onUnmounted(() => {
   inset: 0;
   background: rgba(0,0,0,0.8);
   backdrop-filter: blur(0.3125rem);
-  z-index: 100000;
+  z-index: var(--z-tooltip);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .share-box {
-  background: #1e1e1e;
+  background: var(--color-card);
   padding: 1.875rem;
   border-radius: 1rem;
-  border: 0.0625rem solid #333;
+  border: 0.0625rem solid var(--color-border);
   max-width: 25rem;
   text-align: center;
 
@@ -360,12 +360,12 @@ onUnmounted(() => {
 
   h2 {
     margin: 0 0 0.625rem 0;
-    color: #fff;
+    color: var(--color-text-primary);
   }
 
   p {
     margin: 0;
-    color: #aaa;
+    color: var(--color-text-secondary);
     font-size: 0.9rem;
     line-height: 1.5;
   }
@@ -376,7 +376,7 @@ onUnmounted(() => {
     height: auto !important;
     overflow: visible !important;
     position: static !important;
-    background: #121212 !important;
+    background: var(--color-background) !important;
   }
 
   :global(.app-container), :global(.main-content) {

@@ -222,11 +222,11 @@ const sortedAccounts = computed(() => {
     <!-- МОДАЛКА ОБНОВЛЕНИЯ КУКИСОВ -->
     <BaseModal :is-open="isEditModalOpen" max-width="30rem" @close="closeEditModal">
       <template #header>
-        <h3 style="margin: 0; color: #fff;">Update Cookies</h3>
+        <h3 style="margin: 0; color: var(--color-text-primary);">Update Cookies</h3>
       </template>
 
       <template #default>
-        <div style="margin-bottom: 1.25rem; color: #aaa; font-size: 0.9rem;">
+        <div style="margin-bottom: 1.25rem; color: var(--color-text-secondary); font-size: 0.9rem;">
           Updating credentials for <strong>{{ getDisplayedEmail(editingAccount?.email || '') }}</strong>
         </div>
 
@@ -270,15 +270,15 @@ const sortedAccounts = computed(() => {
 .spinning { animation: spin 1.5s linear infinite; }
 
 .card {
-  background: #1e1e1e; border: 0.0625rem solid #2a2a2a; border-radius: 1rem; padding: 1.5rem; box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.2);
+  background: var(--color-card); border: 0.0625rem solid var(--color-border); border-radius: 1rem; padding: 1.5rem; box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.2);
   @media (max-width: 48rem) { padding: 1rem; }
 }
 
 .list-header {
-  display: flex; align-items: center; border-bottom: 0.0625rem solid #2a2a2a;
-  justify-content: space-between; position: sticky; top: -2.5rem; background: rgba(30, 30, 30, 0.95); backdrop-filter: blur(0.625rem);
+  display: flex; align-items: center; border-bottom: 0.0625rem solid var(--color-border);
+  justify-content: space-between; position: sticky; top: -2.5rem; background: var(--color-card); backdrop-filter: blur(0.625rem);
   z-index: 20; margin: -1.5rem -1.5rem 1.5rem -1.5rem; padding: 1.5rem 1.5rem 1rem 1.5rem; border-radius: 1rem 1rem 0 0;
-  h3 { margin: 0; font-size: 1.1rem; font-weight: 600; color: #fff; }
+  h3 { margin: 0; font-size: 1.1rem; font-weight: 600; color: var(--color-text-primary); }
   @media (max-width: 48rem) { margin: -1rem -1rem 1rem -1rem; padding: 1rem; }
 }
 
@@ -288,15 +288,15 @@ const sortedAccounts = computed(() => {
   border: none;
   padding: 0.25rem;
   cursor: pointer;
-  color: #888;
+  color: var(--color-text-muted);
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 0.25rem;
-  transition: all 0.2s;
+  border-radius: var(--radius-sm);
+  transition: all var(--transition-normal);
   &:hover {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.1);
+    color: var(--color-text-primary);
+    background: rgba(var(--accent-rgb), 0.1);
   }
 }
 
@@ -308,13 +308,13 @@ const sortedAccounts = computed(() => {
   table-layout: fixed;
 
   th {
-    text-align: left; color: #777; font-size: 0.75rem; text-transform: uppercase;
-    padding: 0 1rem 1rem 1rem; border-bottom: 0.0625rem solid #333; font-weight: 600;
+    text-align: left; color: var(--color-text-muted); font-size: 0.75rem; text-transform: uppercase;
+    padding: 0 1rem 1rem 1rem; border-bottom: 0.0625rem solid var(--color-border); font-weight: 600;
   }
 
   th.sortable {
     cursor: pointer;
-    transition: color 0.2s;
+    transition: color var(--transition-normal);
     user-select: none;
 
     .th-content {
@@ -325,22 +325,22 @@ const sortedAccounts = computed(() => {
 
     .sort-icon {
       display: flex;
-      color: #555;
-      transition: color 0.2s, transform 0.2s;
+      color: var(--color-text-muted);
+      transition: color var(--transition-normal), transform 0.2s;
     }
 
     &:hover {
-      color: #fff;
+      color: var(--color-text-primary);
       .sort-icon {
         color: var(--accent-color);
       }
     }
   }
 
-  td { padding: 1rem; border-bottom: 0.0625rem solid #252525; vertical-align: middle; }
+  td { padding: 1rem; border-bottom: 0.0625rem solid var(--color-input); vertical-align: middle; }
   tr:last-child td { border-bottom: none; }
 
-  .col-index { width: 2.8125rem; text-align: center; color: #666; font-family: 'Fira Code', monospace; }
+  .col-index { width: 2.8125rem; text-align: center; color: var(--color-text-muted); font-family: 'Fira Code', monospace; }
   .col-name { width: 40%; }
   .col-status { width: 9.375rem; }
   .col-activity { width: 7.5rem; }
@@ -348,18 +348,18 @@ const sortedAccounts = computed(() => {
 
   @media (max-width: 48rem) {
     display: block; width: 100%; thead { display: none; } tbody { display: block; width: 100%; }
-    tr { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "name name" "status activity" "actions actions"; background: #252525; border: 0.0625rem solid #333; border-radius: 0.75rem; padding: 1rem; margin-bottom: 1rem; gap: 1rem; }
-    td { display: flex; flex-direction: column; align-items: flex-start; padding: 0; border: none; width: 100% !important; &[data-label]::before { content: attr(data-label); font-size: 0.65rem; color: #888; text-transform: uppercase; font-weight: 600; margin-bottom: 0.5rem; } }
+    tr { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "name name" "status activity" "actions actions"; background: var(--color-input); border: 0.0625rem solid var(--color-border); border-radius: var(--radius-xl); padding: 1rem; margin-bottom: 1rem; gap: 1rem; }
+    td { display: flex; flex-direction: column; align-items: flex-start; padding: 0; border: none; width: 100% !important; &[data-label]::before { content: attr(data-label); font-size: 0.65rem; color: var(--color-text-muted); text-transform: uppercase; font-weight: 600; margin-bottom: 0.5rem; } }
 
     .col-index { display: none !important; }
-    .col-name { grid-area: name; border-bottom: 0.0625rem solid #333; padding-bottom: 1rem !important; &::before { display: none; } }
+    .col-name { grid-area: name; border-bottom: 0.0625rem solid var(--color-border); padding-bottom: 1rem !important; &::before { display: none; } }
     .col-status { grid-area: status; }
     .col-activity { grid-area: activity; }
     .col-actions { grid-area: actions; margin-top: 0.5rem; align-items: stretch !important; &::before { display: none; } }
   }
 }
 
-.name-wrapper { display: flex; align-items: flex-start; gap: 0.75rem; width: 100%; .account-name { flex: 1; min-width: 0; color: #fff; font-weight: 500; font-size: 0.95rem; word-break: break-all; } }
+.name-wrapper { display: flex; align-items: flex-start; gap: 0.75rem; width: 100%; .account-name { flex: 1; min-width: 0; color: var(--color-text-primary); font-weight: 500; font-size: 0.95rem; word-break: break-all; } }
 
 .status-toggle-btn {
   width: 5.25rem;
@@ -382,7 +382,7 @@ const sortedAccounts = computed(() => {
   gap: 0.25rem;
 }
 
-.empty-list { text-align: center; padding: 2.5rem; color: #666; font-style: italic; font-size: 0.9rem; }
+.empty-list { text-align: center; padding: 2.5rem; color: var(--color-text-muted); font-style: italic; font-size: 0.9rem; }
 
 .edit-form-grid {
   display: flex;
@@ -394,7 +394,7 @@ const sortedAccounts = computed(() => {
   background: rgba(var(--accent-rgb), 0.05);
   border: 0.0625rem solid rgba(var(--accent-rgb), 0.15);
   padding: 1rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-xl);
   margin-top: 0.5rem;
 }
 
@@ -402,10 +402,10 @@ const sortedAccounts = computed(() => {
   margin: 0.625rem 0 0 0;
   font-size: 0.8rem;
   line-height: 1.4;
-  color: #aaa;
+  color: var(--color-text-secondary);
 
   strong {
-    color: #eee;
+    color: var(--color-text-primary);
   }
 }
 </style>

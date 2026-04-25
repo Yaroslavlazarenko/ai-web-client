@@ -55,6 +55,21 @@ const getSessionTitle = (sessionId: string) => {
 // Таймер для задержки появления превью
 let hoverTimer: ReturnType<typeof setTimeout> | null = null;
 
+const createRipple = (e: MouseEvent) => {
+  const target = e.currentTarget as HTMLElement;
+  const circle = document.createElement('span');
+  const diameter = Math.max(target.clientWidth, target.clientHeight);
+  const radius = diameter / 2;
+  const rect = target.getBoundingClientRect();
+
+  circle.style.width = circle.style.height = `${diameter}px`;
+  circle.style.left = `${e.clientX - rect.left - radius}px`;
+  circle.style.top = `${e.clientY - rect.top - radius}px`;
+  circle.classList.add('ripple');
+  target.appendChild(circle);
+  setTimeout(() => circle.remove(), 600);
+};
+
 const handleHoverEnter = (msg: Message) => {
   if (hoverTimer) clearTimeout(hoverTimer);
   hoverTimer = setTimeout(() => {
@@ -67,7 +82,8 @@ const handleHoverLeave = () => {
   chat.setPreviewContext(null, null);
 };
 
-const handleMessageClick = async (msg: Message) => {
+const handleMessageClick = async (e: MouseEvent, msg: Message) => {
+  createRipple(e);
   if (hoverTimer) clearTimeout(hoverTimer);
   chat.setPreviewContext(null, null);
 
@@ -79,7 +95,8 @@ const handleMessageClick = async (msg: Message) => {
   if (window.innerWidth < 768) ui.closeAll();
 };
 
-const handleChatClick = async (session: ChatSession) => {
+const handleChatClick = async (e: MouseEvent, session: ChatSession) => {
+  createRipple(e);
   if (hoverTimer) clearTimeout(hoverTimer);
   chat.setPreviewContext(null, null);
 
@@ -109,7 +126,7 @@ const handleChatClick = async (session: ChatSession) => {
             v-for="session in chatResults"
             :key="'chat-' + session.id"
             class="result-item"
-            @click="handleChatClick(session)"
+            @click="handleChatClick($event, session)"
         >
           <div class="result-header">
             <span class="chat-name" style="font-weight: 500;">{{ session.title }}</span>
@@ -127,7 +144,7 @@ const handleChatClick = async (session: ChatSession) => {
             class="result-item"
             @mouseenter="handleHoverEnter(msg)"
             @mouseleave="handleHoverLeave"
-            @click="handleMessageClick(msg)"
+            @click="handleMessageClick($event, msg)"
         >
           <div class="result-header">
             <span class="chat-name">{{ getSessionTitle(msg.sessionId) }}</span>
@@ -145,19 +162,21 @@ const handleChatClick = async (session: ChatSession) => {
 </template>
 
 <style scoped lang="scss">
+@keyframes ripple-effect { to { transform: scale(4); opacity: 0; } }
+
 .search-results-area {
   flex: 1;
   overflow-y: auto;
   padding: 0 0.625rem;
   &::-webkit-scrollbar { width: 0.25rem; }
-  &::-webkit-scrollbar-thumb { background: #333; border-radius: 0.25rem; }
+  &::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: var(--radius-sm); }
 }
 
 .search-section-title {
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #666;
+  color: var(--color-text-muted);
   padding: 0.5rem 1rem 0.25rem 1rem;
   font-weight: 600;
 }
@@ -165,21 +184,38 @@ const handleChatClick = async (session: ChatSession) => {
 .loading-state, .empty-state {
   padding: 1.25rem;
   text-align: center;
-  color: #666;
+  color: var(--color-text-muted);
   font-size: 0.85rem;
 }
 
 .result-item {
+  position: relative;
+  overflow: hidden;
   padding: 0.75rem;
-  background: #252525;
-  border-radius: 0.625rem;
+  background: var(--color-background-mute);
+  border-radius: var(--radius-lg);
   margin-bottom: 0.5rem;
   cursor: pointer;
-  border: 0.0625rem solid transparent;
-  transition: all 0.2s ease;
+  border: 0.0625rem solid var(--color-border);
+  transition: all var(--transition-normal) ease;
+
+  &:deep(.ripple) {
+    position: absolute;
+    border-radius: var(--radius-round);
+    transform: scale(0);
+    animation: ripple-effect 0.6s linear;
+    background: rgba(var(--accent-rgb), 0.25);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  > * {
+    position: relative;
+    z-index: 2;
+  }
 
   &:hover {
-    background: #2a2a2a;
+    background: var(--color-border);
     border-color: var(--accent-color);
   }
 
@@ -189,13 +225,13 @@ const handleChatClick = async (session: ChatSession) => {
     margin-bottom: 0.375rem;
     font-size: 0.75rem;
 
-    .chat-name { font-weight: 600; color: #fff; }
-    .msg-date { color: #888; }
+    .chat-name { font-weight: 600; color: var(--color-text-primary); }
+    .msg-date { color: var(--color-text-muted); }
   }
 
   .result-snippet {
     font-size: 0.8rem;
-    color: #aaa;
+    color: var(--color-text-secondary);
     line-height: 1.4;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -205,13 +241,13 @@ const handleChatClick = async (session: ChatSession) => {
     .role-badge {
       font-size: 0.65rem;
       padding: 0.0625rem 0.25rem;
-      border-radius: 0.25rem;
+      border-radius: var(--radius-sm);
       margin-right: 0.25rem;
-      background: #444;
-      color: #fff;
+      background: var(--color-border-hover);
+      color: var(--color-text-primary);
     }
     &.user .role-badge { background: var(--accent-color); }
-    &.model .role-badge { background: #3fb950; }
+    &.model .role-badge { background: var(--color-success); }
   }
 }
 </style>

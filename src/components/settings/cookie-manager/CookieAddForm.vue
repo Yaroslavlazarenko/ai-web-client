@@ -71,13 +71,13 @@ const handleSubmit = () => {
 
 <style scoped lang="scss">
 .card {
-  background: #1e1e1e; border: 0.0625rem solid #2a2a2a; border-radius: 1rem; padding: 1.5rem; box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.2);
+  background: var(--color-card); border: 0.0625rem solid var(--color-border); border-radius: 1rem; padding: 1.5rem; box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.2);
   @media (max-width: 48rem) { padding: 1rem; }
 }
 
 .card-header {
-  display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 0.0625rem solid #2a2a2a;
-  h3 { margin: 0; font-size: 1.1rem; font-weight: 600; color: #fff; }
+  display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 0.0625rem solid var(--color-border);
+  h3 { margin: 0; font-size: 1.1rem; font-weight: 600; color: var(--color-text-primary); }
   .icon-plus { color: var(--accent-color); background: rgba(var(--accent-rgb), 0.1); padding: 0.375rem; border-radius: 0.5rem; display: flex; }
 }
 

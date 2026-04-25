@@ -66,7 +66,7 @@ const displayedEmail = computed(() => {
               :disabled="auth.isGoogleSyncing"
               @click="auth.loginWithGoogle()"
           >
-            <BaseSpinner v-if="auth.isGoogleSyncing" size="sm" color="#fff" />
+            <BaseSpinner v-if="auth.isGoogleSyncing" size="sm" color="var(--vt-c-white)" />
             <template v-else>
               <svg class="drive-logo" viewBox="0 0 87.3 78" xmlns="http://www.w3.org/2000/svg">
                 <path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/>
@@ -152,16 +152,16 @@ const displayedEmail = computed(() => {
 
 .group-label {
   font-size: 0.8rem;
-  color: #888;
+  color: var(--color-text-muted);
   font-weight: 600;
   margin-bottom: 0.5rem;
 }
 
 .card-box {
-  background: #1e1e1e;
-  border: 0.0625rem solid #2a2a2a;
+  background: var(--color-card);
+  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3);
   padding: 1rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-xl);
 }
 
 /* --- СОСТОЯНИЕ: НЕ ПОДКЛЮЧЕН --- */
@@ -177,16 +177,16 @@ const displayedEmail = computed(() => {
     width: 3rem;
     height: 3rem;
     margin-bottom: 0.75rem;
-    color: #555;
+    color: var(--color-text-muted);
 
     .icon { position: absolute; }
     .back { bottom: 0; left: 0; opacity: 0.5; }
-    .front { top: 0; right: 0; color: #888; }
+    .front { top: 0; right: 0; color: var(--color-text-muted); }
   }
 
   .tool-desc {
     font-size: 0.75rem;
-    color: #888;
+    color: var(--color-text-muted);
     line-height: 1.4;
     margin: 0 0 1rem 0;
   }
@@ -198,11 +198,11 @@ const displayedEmail = computed(() => {
   align-items: center;
   justify-content: center;
   gap: 0.625rem;
-  background: linear-gradient(135deg, #1e1e1e 0%, #2a2a2a 100%);
-  border: 0.0625rem solid #444;
-  color: #fff;
+  background: linear-gradient(135deg, var(--color-card) 0%, var(--color-border) 100%);
+  border: 0.0625rem solid var(--color-border);
+  color: var(--color-text-primary);
   padding: 0.75rem 1rem;
-  border-radius: 0.625rem;
+  border-radius: var(--radius-lg);
   font-family: inherit;
   font-size: 0.9rem;
   font-weight: 600;
@@ -225,7 +225,7 @@ const displayedEmail = computed(() => {
   span { z-index: 1; letter-spacing: 0.0187rem; }
 
   &:hover:not(:disabled) {
-    border-color: #555;
+    border-color: var(--color-text-muted);
     transform: translateY(-0.125rem);
     box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.3);
     &::before { opacity: 1; }
@@ -237,9 +237,9 @@ const displayedEmail = computed(() => {
   }
 
   &.is-loading {
-    background: #252525;
-    color: #888;
-    border-color: #333;
+    background: var(--color-input);
+    color: var(--color-text-muted);
+    border-color: var(--color-border);
     cursor: wait;
   }
 }
@@ -258,9 +258,9 @@ const displayedEmail = computed(() => {
 }
 
 .drive-badge {
-  background: rgba(15, 157, 88, 0.15) !important;
-  color: #0f9d58 !important;
-  border-color: rgba(15, 157, 88, 0.3) !important;
+  background: rgba(var(--color-success-rgb), 0.15) !important;
+  color: var(--color-success) !important;
+  border-color: rgba(var(--color-success-rgb), 0.3) !important;
   white-space: nowrap; /* Запрещаем перенос текста внутри бейджа */
 }
 
@@ -269,17 +269,17 @@ const displayedEmail = computed(() => {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  background: rgba(255, 107, 107, 0.08) !important;
-  color: #ff6b6b !important;
-  border: 0.0625rem solid rgba(255, 107, 107, 0.2) !important;
+  background: rgba(var(--color-error-rgb), 0.08) !important;
+  color: var(--color-error) !important;
+  border: 0.0625rem solid rgba(var(--color-error-rgb), 0.2) !important;
   white-space: nowrap;
   padding: 0.25rem 0.625rem !important;
-  border-radius: 0.375rem;
-  transition: all 0.2s;
+  border-radius: var(--radius-md);
+  transition: all var(--transition-normal);
 
   &:hover {
-    background: rgba(255, 107, 107, 0.15) !important;
-    border-color: rgba(255, 107, 107, 0.4) !important;
+    background: rgba(var(--color-error-rgb), 0.15) !important;
+    border-color: rgba(var(--color-error-rgb), 0.4) !important;
   }
 }
 
@@ -287,22 +287,22 @@ const displayedEmail = computed(() => {
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  background: #171717;
-  padding: 0.625rem 0.875rem;
-  border-radius: 0.5rem;
-  border: 0.0625rem solid #2a2a2a;
+  background: var(--color-background-soft);
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-lg);
+  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3);
   margin-bottom: 1rem;
 
   .email-wrapper {
     display: flex;
     align-items: center;
-    gap: 0.375rem;
+    gap: 0.5rem;
     overflow: hidden;
     flex: 1;
 
     .email-text {
-      font-size: 0.85rem;
-      color: #ccc;
+      font-size: 0.8rem;
+      color: var(--color-text-primary);
       font-weight: 500;
       white-space: nowrap;
       overflow: hidden;
@@ -310,21 +310,21 @@ const displayedEmail = computed(() => {
     }
 
     .visibility-btn {
-      background: none;
+      background: transparent;
       border: none;
       padding: 0.25rem;
       cursor: pointer;
-      color: #888;
+      color: var(--color-text-secondary);
       display: flex;
       align-items: center;
       justify-content: center;
-      border-radius: 0.25rem;
-      transition: all 0.2s;
+      border-radius: var(--radius-sm);
+      transition: all var(--transition-normal);
       flex-shrink: 0;
 
       &:hover {
-        color: #fff;
-        background: rgba(255, 255, 255, 0.1);
+        color: var(--color-text-primary);
+        background: rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.1);
       }
     }
   }
@@ -333,18 +333,18 @@ const displayedEmail = computed(() => {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: transparent;
-    border: none;
-    color: #888;
+    background: transparent !important;
+    border: none !important;
+    color: var(--color-text-secondary);
     cursor: pointer;
     padding: 0.375rem;
-    margin: -0.375rem;
-    border-radius: 0.375rem;
-    transition: all 0.2s;
+    border-radius: var(--radius-md);
+    transition: all var(--transition-normal);
+    flex-shrink: 0;
 
     &:hover:not(:disabled) {
       color: var(--accent-color);
-      background: rgba(255, 255, 255, 0.05);
+      background: rgba(var(--accent-rgb), 0.1) !important;
     }
 
     &:disabled {
@@ -360,13 +360,13 @@ const displayedEmail = computed(() => {
 }
 
 .sync-settings {
-  border-top: 0.0625rem dashed #333;
+  border-top: 0.0625rem dashed rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.2);
   padding-top: 0.75rem;
 
   .sub-label {
     display: block;
     font-size: 0.75rem;
-    color: #666;
+    color: var(--color-text-muted);
     font-weight: 600;
     text-transform: uppercase;
     margin-bottom: 0.5rem;

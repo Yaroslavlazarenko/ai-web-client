@@ -100,8 +100,8 @@ onUnmounted(() => {
 <style lang="scss">
 .media-viewer-overlay {
   .modal-content { max-height: 85vh !important; display: flex !important; flex-direction: column !important; border-radius: 1rem !important; padding: 0 !important; overflow: hidden !important; }
-  .modal-header { padding: 1rem 1.5rem !important; background: #252525 !important; border-bottom: 0.0625rem solid #333 !important; flex-shrink: 0 !important; }
-  .modal-body { padding: 1.5rem !important; background: #171717 !important; flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; }
+  .modal-header { padding: 1rem 1.5rem !important; background: var(--color-input) !important; border-bottom: 0.0625rem solid var(--color-border) !important; flex-shrink: 0 !important; }
+  .modal-body { padding: 1.5rem !important; background: var(--color-sidebar) !important; flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; }
 
   &.media-viewer-flush {
     .modal-content {
@@ -123,22 +123,22 @@ onUnmounted(() => {
 .title-group {
   display: flex; align-items: center; gap: 0.75rem;
   .icon-accent { color: var(--accent-color); }
-  h3 { margin: 0; font-size: 1rem; color: #fff; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 25rem; }
+  h3 { margin: 0; font-size: 1rem; color: var(--color-text-primary); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 25rem; }
 }
 
 .header-actions {
   display: flex; align-items: center; gap: 0.75rem;
   .base-button.copy-file-btn {
-    background: transparent !important; border: 0.0625rem solid #444 !important; color: #ccc !important;
-    border-radius: 0.375rem !important; padding: 0.375rem 0.875rem !important; font-size: 0.8rem !important;
-    display: flex !important; align-items: center !important; gap: 0.5rem !important; transition: all 0.2s !important;
-    &:hover { background: #333 !important; color: #fff !important; border-color: #666 !important; }
-    &.copied { border-color: #4caf50 !important; color: #4caf50 !important; background: rgba(76, 175, 80, 0.1) !important; }
+    background: transparent !important; border: 0.0625rem solid var(--color-border) !important; color: var(--color-text-secondary) !important;
+    border-radius: var(--radius-md) !important; padding: 0.375rem 0.875rem !important; font-size: 0.8rem !important;
+    display: flex !important; align-items: center !important; gap: 0.5rem !important; transition: all var(--transition-normal) !important;
+    &:hover { background: var(--color-border) !important; color: var(--color-text-primary) !important; border-color: var(--color-text-muted) !important; }
+    &.copied { border-color: var(--color-success) !important; color: var(--color-success) !important; background: rgba(76, 175, 80, 0.1) !important; }
   }
-  .separator { width: 0.0625rem; height: 1.25rem; background: #333; margin: 0 0.25rem; }
-  .base-button.close-btn { background: transparent !important; border: none !important; color: #666 !important; padding: 0.25rem !important; width: auto !important; height: auto !important; &:hover { color: #fff !important; } }
+  .separator { width: 0.0625rem; height: 1.25rem; background: var(--color-border); margin: 0 0.25rem; }
+  .base-button.close-btn { background: transparent !important; border: none !important; color: var(--color-text-muted) !important; padding: 0.25rem !important; width: auto !important; height: auto !important; &:hover { color: var(--color-text-primary) !important; } }
 }
 
-.pdf-frame { flex: 1; width: 100%; height: 100%; border: none; background: #fff; }
-.raw-text { margin: 0; color: #d1d1d1; font-family: 'Fira Code', monospace; font-size: 0.95rem; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+.pdf-frame { flex: 1; width: 100%; height: 100%; border: none; background: var(--vt-c-white); }
+.raw-text { margin: 0; color: var(--color-text-primary); font-family: 'Fira Code', monospace; font-size: 0.95rem; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 </style>

@@ -20,6 +20,18 @@ const ui = useUIStore();
 </template>
 
 <style scoped lang="scss">
-.settings-group { display: flex; flex-direction: column; }
-.group-label { font-size: 0.8rem; color: #888; font-weight: 600; margin-bottom: 0.5rem; }
+.settings-group { 
+  display: flex; 
+  flex-direction: column; 
+
+  :deep(.base-button) {
+    background: var(--color-card) !important;
+    border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) !important;
+    &:hover {
+      background: var(--color-background) !important;
+      border-color: var(--color-text-muted) !important;
+    }
+  }
+}
+.group-label { font-size: 0.8rem; color: var(--color-text-muted); font-weight: 600; margin-bottom: 0.5rem; }
 </style>

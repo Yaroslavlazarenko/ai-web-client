@@ -77,10 +77,10 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
 .sidebar-right-wrapper {
   width: var(--right-width); /* Используем CSS переменную */
   flex-shrink: 0;
-  border-left: 0.0625rem solid #2a2a2a;
-  background: #171717;
+  border-left: 0.0625rem solid var(--color-border);
+  background: var(--color-sidebar);
   transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), width 0.3s ease;
-  z-index: 50;
+  z-index: var(--z-sidebar);
   position: relative;
   overflow: visible; /* Должно быть visible, чтобы ползунок выходил за край */
 
@@ -102,7 +102,7 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
 
     @media (max-width: 48rem) {
       transform: translateX(100%);
-      border-left: 0.0625rem solid #2a2a2a;
+      border-left: 0.0625rem solid var(--color-border);
     }
   }
 
@@ -123,7 +123,7 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
     right: 0;
     width: 18.75rem !important; /* Жестко на мобилках */
     transform: translateX(0);
-    box-shadow: -0.3125rem 0 0.9375rem rgba(0,0,0,0.5);
+    box-shadow: -0.3125rem 0 0.9375rem rgba(0, 0, 0, 0.5);
   }
 }
 
@@ -135,9 +135,9 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
   bottom: 0;
   width: 0.375rem;
   cursor: col-resize;
-  z-index: 55;
+  z-index: var(--z-sidebar-resizer);
   background: transparent;
-  transition: background 0.2s ease;
+  transition: background var(--transition-normal) ease;
 
   // Подсвечиваем при наведении ИЛИ когда родитель перетаскивается (имеет класс .no-transition)
   &:hover,

@@ -50,13 +50,13 @@ const activeTab = ref<'all' | 'favorites'>('all'); // Стейт вкладок 
 <style scoped lang="scss">
 .sidebar-left {
   width: 100%;
-  background-color: #171717;
-  border-right: 0.0625rem solid #2a2a2a;
+  background-color: var(--color-sidebar);
+  border-right: 0.0625rem solid var(--color-border);
   display: flex;
   flex-direction: column;
   height: 100%;
   flex-shrink: 0;
-  color: #ececec;
+  color: var(--color-text-primary);
   overflow: hidden;
 
   .top-section {
@@ -72,33 +72,37 @@ const activeTab = ref<'all' | 'favorites'>('all'); // Стейт вкладок 
   flex-shrink: 0;
 
   .search-icon {
-    color: #666;
+    color: var(--color-text-muted);
     margin-left: 0.75rem;
   }
 
   .clear-btn {
     background: none;
     border: none;
-    color: #888;
+    color: var(--color-text-muted);
     margin-right: 0.75rem;
     cursor: pointer;
     display: flex;
     padding: 0.125rem;
-    &:hover { color: #fff; }
+    &:hover { color: var(--color-text-primary); }
   }
 
   :deep(.input-wrapper) {
-    background: #1e1e1e;
-    border-color: #333;
+    background: var(--color-card);
+    border-color: var(--color-border);
   }
 }
 
 .nav-tabs {
   display: flex; gap: 0.5rem; padding: 0 1rem 0.625rem;
   button {
-    background: none; border: none; color: #555; font-size: 0.75rem; text-transform: uppercase; font-weight: 800; letter-spacing: 0.0313rem; cursor: pointer; padding: 0.25rem 0.5rem; border-radius: 0.375rem; transition: all 0.2s;
-    &.active { color: #fff; background: rgba(255,255,255,0.1); }
-    &:hover:not(.active) { color: #ddd; background: rgba(255,255,255,0.05); }
+    background: none; border: 0.0625rem solid transparent; color: var(--color-text-muted); font-size: 0.75rem; text-transform: uppercase; font-weight: 800; letter-spacing: 0.0313rem; cursor: pointer; padding: 0.25rem 0.5rem; border-radius: var(--radius-md); transition: all var(--transition-normal);
+    &.active {
+      color: var(--color-text-primary);
+      background: var(--color-active-item-bg);
+      border-color: var(--color-border);
+    }
+    &:hover:not(.active) { color: var(--color-text-primary); background: var(--color-background-soft); border-color: var(--color-border); }
   }
 }
 </style>

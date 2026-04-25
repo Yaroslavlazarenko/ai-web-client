@@ -49,27 +49,27 @@ const emit = defineEmits(['update:modelValue']);
   &::-webkit-slider-runnable-track {
     width: 100%;
     height: 0.375rem;
-    background: #333;
-    border-radius: 0.25rem;
-    transition: background 0.2s ease;
+    background: var(--color-border);
+    border-radius: var(--radius-sm);
+    transition: background var(--transition-normal) ease;
   }
 
   /* Трек - Firefox */
   &::-moz-range-track {
     width: 100%;
     height: 0.375rem;
-    background: #333;
-    border-radius: 0.25rem;
+    background: var(--color-border);
+    border-radius: var(--radius-sm);
   }
 
-  &:hover::-webkit-slider-runnable-track { background: #444; }
+  &:hover::-webkit-slider-runnable-track { background: var(--color-border-hover); }
 
   /* Ползунок (шарик) - Chrome/Safari */
   &::-webkit-slider-thumb {
     -webkit-appearance: none;
     height: 1rem;
     width: 1rem;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--accent-color);
     cursor: pointer;
     margin-top: -0.3125rem; /* Центрирование */
@@ -82,7 +82,7 @@ const emit = defineEmits(['update:modelValue']);
     }
     &:active {
       transform: scale(1.1);
-      background: #fff;
+      background: var(--vt-c-white);
     }
   }
 
@@ -91,14 +91,14 @@ const emit = defineEmits(['update:modelValue']);
     height: 1rem;
     width: 1rem;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--accent-color);
     cursor: pointer;
     box-shadow: 0 0.125rem 0.3125rem rgba(0, 0, 0, 0.5);
     transition: transform 0.15s ease, box-shadow 0.15s ease;
 
     &:hover { transform: scale(1.2); box-shadow: 0 0 0.75rem rgba(var(--accent-rgb), 0.6); }
-    &:active { transform: scale(1.1); background: #fff; }
+    &:active { transform: scale(1.1); background: var(--vt-c-white); }
   }
 }
 </style>

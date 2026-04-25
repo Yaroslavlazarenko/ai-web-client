@@ -60,9 +60,9 @@ const handleStartDrag = (e: MouseEvent) => {
   left: 0;
   width: 100vw;
   height: 100vh;
-  background: rgba(0, 0, 0, 0.85);
+  background: rgba(var(--color-background-rgb), 0.95);
   backdrop-filter: blur(0.3125rem);
-  z-index: 99999; /* Поверх всего */
+  z-index: var(--z-typing-indicator); /* Поверх всего */
   display: flex;
   justify-content: center;
   align-items: center;
@@ -73,23 +73,25 @@ const handleStartDrag = (e: MouseEvent) => {
   position: absolute;
   top: 1.25rem;
   right: 1.25rem;
-  background: rgba(0, 0, 0, 0.5);
-  border: none;
-  color: #fff;
+  background: var(--color-background-mute);
+  border: 0.0625rem solid var(--color-border);
+  color: var(--color-text-primary);
   font-size: 1.25rem;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   cursor: pointer;
-  z-index: 10;
+  z-index: var(--z-header);
   display: flex;
   justify-content: center;
   align-items: center;
-  transition: background 0.2s;
+  transition: all var(--transition-normal);
 }
 
 .lightbox-close:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--color-background-soft);
+  border-color: var(--color-border-hover);
+  transform: rotate(90deg);
 }
 
 .zoom-wrapper {
@@ -114,8 +116,9 @@ const handleStartDrag = (e: MouseEvent) => {
   bottom: 1.25rem;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(0, 0, 0, 0.6);
-  color: #fff;
+  background: var(--color-background-mute);
+  border: 0.0625rem solid var(--color-border);
+  color: var(--color-text-primary);
   padding: 0.5rem 1rem;
   border-radius: 1.25rem;
   font-size: 0.875rem;

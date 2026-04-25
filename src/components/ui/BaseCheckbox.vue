@@ -51,13 +51,13 @@ const emit = defineEmits(['update:modelValue']);
 .custom-box {
   width: 1.125rem;
   height: 1.125rem;
-  border-radius: 0.25rem;
-  border: 0.125rem solid #555;
+  border-radius: var(--radius-sm);
+  border: 0.125rem solid var(--color-border-hover);
   background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s ease;
+  transition: all var(--transition-normal) ease;
   flex-shrink: 0;
 
   .hidden-input:checked + & {
@@ -73,13 +73,13 @@ const emit = defineEmits(['update:modelValue']);
 .check-icon {
   width: 0.75rem;
   height: 0.75rem;
-  color: #fff;
+  color: #ffffff;
   animation: popIn 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
 .label-text {
   font-size: 0.85rem;
-  color: #ccc;
+  color: var(--color-text-secondary);
 }
 
 @keyframes popIn {
