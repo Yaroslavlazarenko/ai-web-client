@@ -6,6 +6,7 @@ import BaseButton from '../../ui/BaseButton.vue';
 
 const ui = useUIStore();
 const isOpen = ref(false);
+const activeVar = ref<string | null>(null);
 const dropdownRef = ref<HTMLElement | null>(null);
 const triggerRef = ref<any>(null);
 const dropdownStyle = reactive({
