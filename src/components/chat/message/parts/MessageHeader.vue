@@ -20,23 +20,23 @@ defineProps<{
 
 <style scoped lang="scss">
 .mobile-avatar { display: none; }
-.header-row { margin-bottom: 8px; display: flex; align-items: center; }
-.role-name { font-weight: 700; font-size: 0.85rem; color: #fff; text-transform: capitalize; letter-spacing: 0.5px; }
+.header-row { margin-bottom: 0.5rem; display: flex; align-items: center; }
+.role-name { font-weight: 700; font-size: 0.85rem; color: #fff; text-transform: capitalize; letter-spacing: 0.0313rem; }
 .generation-time {
   font-size: 0.7rem;
   color: #666;
-  margin-left: 4px;
+  margin-left: 0.25rem;
   font-weight: 500;
   font-family: 'Fira Code', monospace;
 }
 .generation-time::before {
   content: '·';
-  margin-right: 4px;
+  margin-right: 0.25rem;
   color: #555;
 }
 
 /* --- МОБИЛЬНАЯ ВЕРСТКА --- */
-@media (max-width: 768px) {
+@media (max-width: 48rem) {
   /* Полностью скрываем аватар и имя */
   .mobile-avatar {
     display: none !important;

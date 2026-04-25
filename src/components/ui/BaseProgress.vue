@@ -32,15 +32,15 @@ const progressClass = computed(() => {
 <style scoped lang="scss">
 .base-progress-track {
   width: 100%;
-  height: 6px;
+  height: 0.375rem;
   background: #2a2a2a;
-  border-radius: 4px;
+  border-radius: 0.25rem;
   overflow: hidden;
 }
 
 .base-progress-fill {
   height: 100%;
-  border-radius: 4px;
+  border-radius: 0.25rem;
   transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.3s ease;
 
   &.is-warning { background-color: #fb8c00 !important; }

@@ -28,13 +28,13 @@ onMounted(() => {
   <div class="controls-row">
     <!-- ЛЕВАЯ ЧАСТЬ -->
     <div class="actions-left">
-      <BaseButton class="action-icon-btn" @click="triggerFileInput" title="Attach file or image">
+      <BaseButton class="action-icon-btn" @click="triggerFileInput" title="Attach file or image" :disabled="config.isBanana">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
         </svg>
       </BaseButton>
 
-      <BaseButton class="action-icon-btn" @click="handleOpenLinkModal" title="Attach Cloud Link or YouTube">
+      <BaseButton class="action-icon-btn" @click="handleOpenLinkModal" title="Attach Cloud Link or YouTube" :disabled="config.isBanana">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
           <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
@@ -64,8 +64,8 @@ onMounted(() => {
           class="action-icon-btn mic-btn"
           :class="{ 'is-recording': isRecording, 'is-transcribing': isTranscribing }"
           @click="handleToggleMic"
-          :disabled="isTranscribing"
-          :title="isRecording ? 'Stop recording' : 'Voice input (Whisper)'"
+          :disabled="isTranscribing || config.isBanana"
+          :title="config.isBanana ? 'Voice disabled for Nano Banana' : (isRecording ? 'Stop recording' : 'Voice input (Whisper)')"
       >
         <BaseSpinner v-if="isTranscribing" size="sm" />
         <Square v-else-if="isRecording" :size="18" fill="currentColor" />
@@ -104,7 +104,7 @@ onMounted(() => {
 /* Добавляем небольшой фикс шрифта для значка ⌘, чтобы он смотрелся ровно */
 .key.mac-key {
   font-size: 0.75rem !important;
-  padding: 0px 4px !important;
+  padding: 0rem 0.25rem !important;
 }
 
 .controls-row {
@@ -112,21 +112,21 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   padding: 0;
-  min-height: 40px;
-  gap: 12px;
+  min-height: 2.5rem;
+  gap: 0.75rem;
   width: 100%;
 
-  @media (max-width: 600px) { gap: 8px; }
+  @media (max-width: 37.5rem) { gap: 0.5rem; }
 }
 
 .mobile-hide {
-  @media (max-width: 600px) { display: none !important; }
+  @media (max-width: 37.5rem) { display: none !important; }
 }
 
 .actions-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
   flex-shrink: 0;
 
   .info-text {
@@ -141,12 +141,12 @@ onMounted(() => {
     color: #ff4d4f !important;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375rem;
     font-weight: 600;
 
     .recording-dot {
-      width: 8px;
-      height: 8px;
+      width: 0.5rem;
+      height: 0.5rem;
       background-color: #ff4d4f;
       border-radius: 50%;
       animation: pulse-dot 1.5s infinite;
@@ -156,21 +156,21 @@ onMounted(() => {
 
 @keyframes pulse-dot {
   0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 77, 79, 0.7); }
-  70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(255, 77, 79, 0); }
+  70% { transform: scale(1); box-shadow: 0 0 0 0.375rem rgba(255, 77, 79, 0); }
   100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 77, 79, 0); }
 }
 
 .actions-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.625rem;
   margin-left: auto;
   flex: 1;
   justify-content: flex-end;
   min-width: 0;
 
-  @media (max-width: 600px) {
-    gap: 6px;
+  @media (max-width: 37.5rem) {
+    gap: 0.375rem;
   }
 }
 
@@ -178,8 +178,8 @@ onMounted(() => {
   background: transparent !important;
   border: none !important;
   color: #888 !important;
-  padding: 8px !important;
-  border-radius: 8px !important;
+  padding: 0.5rem !important;
+  border-radius: 0.5rem !important;
   width: auto; height: auto;
   transition: all 0.2s ease;
 
@@ -203,13 +203,13 @@ onMounted(() => {
 
 @keyframes pulse-red {
   0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 77, 79, 0.4); }
-  70% { transform: scale(1.05); box-shadow: 0 0 0 8px rgba(255, 77, 79, 0); }
+  70% { transform: scale(1.05); box-shadow: 0 0 0 0.5rem rgba(255, 77, 79, 0); }
   100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 77, 79, 0); }
 }
 
 .model-select-wrapper {
   flex: 1;
-  max-width: 280px;
+  max-width: 17.5rem;
   min-width: 0;
   display: flex;
   justify-content: flex-end;
@@ -219,34 +219,34 @@ onMounted(() => {
   }
 
   :deep() {
-    .dropdown-menu { top: auto; bottom: calc(100% + 8px); box-shadow: 0 -10px 25px rgba(0, 0, 0, 0.4); }
+    .dropdown-menu { top: auto; bottom: calc(100% + 0.5rem); box-shadow: 0 -0.625rem 1.5625rem rgba(0, 0, 0, 0.4); }
     .selector-trigger {
-      height: 38px; padding: 0 12px; background: transparent; border: 1px solid #444; border-radius: 10px;
+      height: 2.375rem; padding: 0 0.75rem; background: transparent; border: 0.0625rem solid #444; border-radius: 0.625rem;
       &:hover { background: rgba(255, 255, 255, 0.05); border-color: #666; }
     }
   }
 }
 
 .base-button.send-btn {
-  height: 38px !important;
-  padding: 0 14px !important;
-  border-radius: 10px !important;
-  border: 1px solid #444 !important;
+  height: 2.375rem !important;
+  padding: 0 0.875rem !important;
+  border-radius: 0.625rem !important;
+  border: 0.0625rem solid #444 !important;
   background: #2a2a2a !important;
   color: #888 !important;
   flex-shrink: 0;
-  min-width: 80px; /* Чтобы кнопка "Grok..." не сужалась/расширялась резко */
+  min-width: 5rem; /* Чтобы кнопка "Grok..." не сужалась/расширялась резко */
   justify-content: center;
 
-  @media (max-width: 600px) { padding: 0 12px !important; }
+  @media (max-width: 37.5rem) { padding: 0 0.75rem !important; }
 
   &:not(:disabled):not(.generating) {
     background: #ececec !important;
     border-color: #fff !important;
     color: #000 !important;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2) !important;
+    box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.2) !important;
 
-    &:hover { background: #fff !important; transform: translateY(-1px); }
+    &:hover { background: #fff !important; transform: translateY(-0.0625rem); }
   }
 
   &.generating {
@@ -263,16 +263,16 @@ onMounted(() => {
     cursor: not-allowed;
   }
 
-  .btn-content { display: flex; align-items: center; gap: 8px; justify-content: center; width: 100%; }
-  .run-text { font-weight: 700; font-size: 0.85rem; letter-spacing: 0.2px; }
+  .btn-content { display: flex; align-items: center; gap: 0.5rem; justify-content: center; width: 100%; }
+  .run-text { font-weight: 700; font-size: 0.85rem; letter-spacing: 0.0125rem; }
   .loader-wrapper { display: flex; align-items: center; justify-content: center; }
 
   .shortcut-keys {
-    display: flex; align-items: center; gap: 4px; opacity: 0.5;
-    @media (max-width: 600px) { display: none !important; }
+    display: flex; align-items: center; gap: 0.25rem; opacity: 0.5;
+    @media (max-width: 37.5rem) { display: none !important; }
     .key {
       font-size: 0.65rem; font-family: system-ui, sans-serif; font-weight: 800;
-      padding: 1px 4px; border-radius: 4px; background: rgba(0, 0, 0, 0.1); border: 1px solid rgba(0, 0, 0, 0.1);
+      padding: 0.0625rem 0.25rem; border-radius: 0.25rem; background: rgba(0, 0, 0, 0.1); border: 0.0625rem solid rgba(0, 0, 0, 0.1);
       &.icon { font-size: 0.85rem; }
     }
   }

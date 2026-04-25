@@ -71,21 +71,21 @@ const handleSubmit = () => {
 
 <style scoped lang="scss">
 .card {
-  background: #1e1e1e; border: 1px solid #2a2a2a; border-radius: 16px; padding: 24px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
-  @media (max-width: 768px) { padding: 16px; }
+  background: #1e1e1e; border: 0.0625rem solid #2a2a2a; border-radius: 1rem; padding: 1.5rem; box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.2);
+  @media (max-width: 48rem) { padding: 1rem; }
 }
 
 .card-header {
-  display: flex; align-items: center; gap: 12px; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid #2a2a2a;
+  display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 0.0625rem solid #2a2a2a;
   h3 { margin: 0; font-size: 1.1rem; font-weight: 600; color: #fff; }
-  .icon-plus { color: var(--accent-color); background: rgba(var(--accent-rgb), 0.1); padding: 6px; border-radius: 8px; display: flex; }
+  .icon-plus { color: var(--accent-color); background: rgba(var(--accent-rgb), 0.1); padding: 0.375rem; border-radius: 0.5rem; display: flex; }
 }
 
 .form-grid {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px;
-  @media (max-width: 768px) { grid-template-columns: 1fr; gap: 16px; }
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr)); gap: 1.25rem;
+  @media (max-width: 48rem) { grid-template-columns: 1fr; gap: 1rem; }
 }
 
-.input-group { display: flex; flex-direction: column; gap: 8px; &.align-bottom { justify-content: flex-end; } }
-.pb-2 { padding-bottom: 8px; }
+.input-group { display: flex; flex-direction: column; gap: 0.5rem; &.align-bottom { justify-content: flex-end; } }
+.pb-2 { padding-bottom: 0.5rem; }
 </style>

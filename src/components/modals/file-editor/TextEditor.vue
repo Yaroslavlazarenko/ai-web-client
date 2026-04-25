@@ -64,8 +64,8 @@ onMounted(async () => {
 
 <style scoped lang="scss">
 .editor-wrapper { display: flex; flex-direction: column; flex: 1; height: 100%; width: 100%; }
-.file-textarea { flex: 1; background: transparent; border: none; color: #d1d1d1; padding: 24px; font-family: 'Fira Code', monospace; font-size: 0.95rem; line-height: 1.6; resize: none; outline: none; &::-webkit-scrollbar { width: 8px; } &::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; } }
-.footer-bar { display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; background: #252525; border-top: 1px solid #333; flex-shrink: 0; }
+.file-textarea { flex: 1; background: transparent; border: none; color: #d1d1d1; padding: 1.5rem; font-family: 'Fira Code', monospace; font-size: 0.95rem; line-height: 1.6; resize: none; outline: none; &::-webkit-scrollbar { width: 0.5rem; } &::-webkit-scrollbar-thumb { background: #333; border-radius: 0.625rem; } }
+.footer-bar { display: flex; justify-content: space-between; align-items: center; padding: 0.625rem 1.25rem; background: #252525; border-top: 0.0625rem solid #333; flex-shrink: 0; }
 .char-count { color: #555; font-size: 0.75rem; }
-.hint { color: #666; font-size: 0.75rem; margin: 0; .key { background: rgba(255, 255, 255, 0.05); padding: 1px 4px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.1); font-weight: 600; } }
+.hint { color: #666; font-size: 0.75rem; margin: 0; .key { background: rgba(255, 255, 255, 0.05); padding: 0.0625rem 0.25rem; border-radius: 0.25rem; border: 0.0625rem solid rgba(255, 255, 255, 0.1); font-weight: 600; } }
 </style>

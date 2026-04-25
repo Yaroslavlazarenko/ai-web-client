@@ -161,19 +161,19 @@ onUnmounted(() => {
 
 /* --- Кнопка --- */
 .selector-trigger {
-  width: 100%; background: #252525; border: 1px solid #333; border-radius: 10px;
-  padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; background: #252525; border: 0.0625rem solid #333; border-radius: 0.625rem;
+  padding: 0.5rem 0.75rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
   cursor: pointer; transition: all 0.2s ease; color: #ddd;
 
   &:hover:not(:disabled) { border-color: #555; background: #2a2a2a; }
-  &.is-active { border-color: var(--accent-color); background: #1a1a1a; box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1); }
+  &.is-active { border-color: var(--accent-color); background: #1a1a1a; box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.1); }
 }
 
 /* --- Внутренности кнопки --- */
 .current-info {
-  display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;
+  display: flex; align-items: center; gap: 0.5rem; min-width: 0; flex: 1;
   font-size: 0.9rem; font-weight: 500;
-  @media (max-width: 600px) { font-size: 0.8rem; gap: 6px; }
+  @media (max-width: 37.5rem) { font-size: 0.8rem; gap: 0.375rem; }
 }
 
 .model-label {
@@ -190,32 +190,32 @@ onUnmounted(() => {
 
 /* --- Выпадающее меню --- */
 .dropdown-menu {
-  position: absolute; top: calc(100% + 8px); left: 0; right: 0;
-  background: #1e1e1e; border: 1px solid #333; border-radius: 12px;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4); z-index: 100; overflow: hidden;
+  position: absolute; top: calc(100% + 0.5rem); left: 0; right: 0;
+  background: #1e1e1e; border: 0.0625rem solid #333; border-radius: 0.75rem;
+  box-shadow: 0 0.625rem 1.5625rem rgba(0, 0, 0, 0.4); z-index: 100; overflow: hidden;
   display: flex; flex-direction: column;
 
-  @media (max-width: 600px) { min-width: 250px; right: 0; left: auto; }
+  @media (max-width: 37.5rem) { min-width: 15.625rem; right: 0; left: auto; }
 }
 
 .dropdown-header {
   display: flex; justify-content: space-between; align-items: center;
-  padding: 8px 12px; background: #1a1a1a; border-bottom: 1px solid #2a2a2a;
+  padding: 0.5rem 0.75rem; background: #1a1a1a; border-bottom: 0.0625rem solid #2a2a2a;
 }
 
-.models-count { font-size: 0.7rem; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: 0.5px; @media (max-width: 600px) { font-size: 0.65rem; } }
+.models-count { font-size: 0.7rem; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: 0.0313rem; @media (max-width: 37.5rem) { font-size: 0.65rem; } }
 
-.refresh-btn { width: 24px !important; height: 24px !important; padding: 0 !important; color: #888 !important; &:hover:not(:disabled) { color: var(--accent-color) !important; background: rgba(var(--accent-rgb), 0.1) !important; } }
+.refresh-btn { width: 1.5rem !important; height: 1.5rem !important; padding: 0 !important; color: #888 !important; &:hover:not(:disabled) { color: var(--accent-color) !important; background: rgba(var(--accent-rgb), 0.1) !important; } }
 
 .menu-scroll-area {
-  max-height: 280px; overflow-y: auto; padding: 6px;
-  &::-webkit-scrollbar { width: 4px; } &::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+  max-height: 17.5rem; overflow-y: auto; padding: 0.375rem;
+  &::-webkit-scrollbar { width: 0.25rem; } &::-webkit-scrollbar-thumb { background: #333; border-radius: 0.25rem; }
 }
 
 /* --- Опции в списке --- */
 .model-option {
-  width: 100%; text-align: left; background: transparent; border: none; border-radius: 8px;
-  padding: 10px 12px; cursor: pointer; transition: background-color 0.2s; margin-bottom: 2px;
+  width: 100%; text-align: left; background: transparent; border: none; border-radius: 0.5rem;
+  padding: 0.625rem 0.75rem; cursor: pointer; transition: background-color 0.2s; margin-bottom: 0.125rem;
 
   &:hover {
     background: #2a2a2a;
@@ -225,7 +225,7 @@ onUnmounted(() => {
   &.is-selected { background: rgba(var(--accent-rgb), 0.1); }
 
   .option-main { display: flex; justify-content: space-between; align-items: center; }
-  .option-name { color: #fff; font-size: 0.85rem; font-weight: 500; @media (max-width: 600px) { font-size: 0.8rem; } }
+  .option-name { color: #fff; font-size: 0.85rem; font-weight: 500; @media (max-width: 37.5rem) { font-size: 0.8rem; } }
   .check-icon { color: var(--accent-color); display: flex; }
 
   /* Новый блок для выравнивания ID и кнопки */
@@ -233,7 +233,7 @@ onUnmounted(() => {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-top: 2px;
+    margin-top: 0.125rem;
   }
 
   .option-id { font-size: 0.7rem; color: #666; }
@@ -244,8 +244,8 @@ onUnmounted(() => {
     align-items: center;
     justify-content: center;
     color: #888;
-    padding: 4px;
-    border-radius: 4px;
+    padding: 0.25rem;
+    border-radius: 0.25rem;
     opacity: 0; /* Скрыта по умолчанию */
     transition: all 0.2s ease;
 
@@ -259,5 +259,5 @@ onUnmounted(() => {
 /* --- Анимации --- */
 .slide-fade-enter-active { transition: all 0.2s ease-out; }
 .slide-fade-leave-active { transition: all 0.2s cubic-bezier(1, 0.5, 0.8, 1); }
-.slide-fade-enter-from, .slide-fade-leave-to { transform: translateY(-10px); opacity: 0; }
+.slide-fade-enter-from, .slide-fade-leave-to { transform: translateY(-0.625rem); opacity: 0; }
 </style>

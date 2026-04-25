@@ -37,7 +37,7 @@ const handleSave = async () => {
 </script>
 
 <template>
-  <BaseModal :is-open="auth.showAuthModal" max-width="440px" @close="() => {}" class="api-modal-override">
+  <BaseModal :is-open="auth.showAuthModal" max-width="27.5rem" @close="() => {}" class="api-modal-override">
     <template #header>
       <div class="header-centered">
         <div class="icon-circle">
@@ -76,27 +76,27 @@ const handleSave = async () => {
 </template>
 
 <style scoped lang="scss">
-:deep(.modal-content) { border-radius: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); }
-:deep(.modal-header) { padding: 32px 32px 20px !important; border-bottom: none !important; display: block; }
-:deep(.modal-body) { padding: 0 32px 24px !important; }
-:deep(.modal-footer) { padding: 0 32px 32px !important; border-top: none !important; justify-content: center !important; }
+:deep(.modal-content) { border-radius: 1.25rem; box-shadow: 0 1.25rem 3.125rem rgba(0, 0, 0, 0.5); }
+:deep(.modal-header) { padding: 2rem 2rem 1.25rem !important; border-bottom: none !important; display: block; }
+:deep(.modal-body) { padding: 0 2rem 1.5rem !important; }
+:deep(.modal-footer) { padding: 0 2rem 2rem !important; border-top: none !important; justify-content: center !important; }
 
 .header-centered {
   text-align: center;
-  h2 { margin: 0 0 8px; color: #fff; font-size: 1.5rem; font-weight: 600; }
+  h2 { margin: 0 0 0.5rem; color: #fff; font-size: 1.5rem; font-weight: 600; }
   p { color: #888; font-size: 0.9rem; line-height: 1.4; margin: 0; }
 }
 
-.icon-circle { width: 50px; height: 50px; background: rgba(var(--accent-rgb), 0.1); color: var(--accent-color); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; }
-.input-group { margin-bottom: 20px; }
-.helper-link { display: inline-block; margin-top: 8px; color: var(--accent-color); font-size: 0.75rem; text-decoration: none; &:hover { text-decoration: underline; } }
-small { display: block; margin-top: 6px; color: #555; font-size: 0.75rem; }
-.error-msg { background: rgba(255, 107, 107, 0.1); color: #ff6b6b; padding: 10px 14px; border-radius: 8px; font-size: 0.8rem; display: flex; align-items: center; gap: 8px; border: 1px solid rgba(255, 107, 107, 0.2); }
+.icon-circle { width: 3.125rem; height: 3.125rem; background: rgba(var(--accent-rgb), 0.1); color: var(--accent-color); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem; }
+.input-group { margin-bottom: 1.25rem; }
+.helper-link { display: inline-block; margin-top: 0.5rem; color: var(--accent-color); font-size: 0.75rem; text-decoration: none; &:hover { text-decoration: underline; } }
+small { display: block; margin-top: 0.375rem; color: #555; font-size: 0.75rem; }
+.error-msg { background: rgba(255, 107, 107, 0.1); color: #ff6b6b; padding: 0.625rem 0.875rem; border-radius: 0.5rem; font-size: 0.8rem; display: flex; align-items: center; gap: 0.5rem; border: 0.0625rem solid rgba(255, 107, 107, 0.2); }
 
 .base-button.submit-btn {
   width: 100% !important; background: #fff !important; color: #000 !important; border: none !important;
-  padding: 14px !important; border-radius: 12px !important; font-weight: 600 !important; font-size: 1rem !important;
-  &:hover:not(:disabled) { background: #e0e0e0 !important; transform: translateY(-1px); }
+  padding: 0.875rem !important; border-radius: 0.75rem !important; font-weight: 600 !important; font-size: 1rem !important;
+  &:hover:not(:disabled) { background: #e0e0e0 !important; transform: translateY(-0.0625rem); }
   &:disabled { background: #333 !important; color: #666 !important; transform: none; }
 }
 </style>

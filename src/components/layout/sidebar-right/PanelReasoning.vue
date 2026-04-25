@@ -31,25 +31,25 @@ const isDynamicBudget = computed({
 </script>
 
 <template>
-  <div class="settings-group" v-if="modelCaps.supportsThinking">
+  <div class="settings-group" v-if="modelCaps.supportsThinking" :class="{ 'is-disabled': config.isBanana }">
     <label class="group-label">Reasoning (Thinking Process)</label>
-    <div class="card-box">
+    <div class="card-box" :title="config.isBanana ? 'Reasoning disabled for Nano Banana' : ''">
 
       <!-- Модели v3+ (Levels) -->
       <div v-if="modelCaps.thinkingType === 'level'">
         <p class="tool-desc mb-3">Controls depth of thought for <b>{{ config.selectedModelId.split('/').pop() }}</b>.</p>
-        <BaseDropdown v-model="config.thinkingLevel" :options="availableThinkingLevels" />
+        <BaseDropdown v-model="config.thinkingLevel" :options="availableThinkingLevels" :disabled="config.isBanana" />
       </div>
 
       <!-- Модели v2.5 (Budget) -->
       <div v-else-if="modelCaps.thinkingType === 'budget'">
         <p class="tool-desc mb-3">Token budget for internal reasoning.</p>
-        <BaseCheckbox v-model="isDynamicBudget" label="Dynamic (Auto budget)" class="mb-2" />
+        <BaseCheckbox v-model="isDynamicBudget" label="Dynamic (Auto budget)" class="mb-2" :disabled="config.isBanana" />
 
         <BaseRange
             v-model="config.thinkingBudget"
             :min="0" :max="24576" :step="512"
-            :disabled="isDynamicBudget"
+            :disabled="isDynamicBudget || config.isBanana"
         />
 
         <div class="range-labels">
@@ -64,11 +64,20 @@ const isDynamicBudget = computed({
 </template>
 
 <style scoped lang="scss">
-.settings-group { display: flex; flex-direction: column; }
-.group-label { font-size: 0.8rem; color: #888; font-weight: 600; margin-bottom: 8px; }
-.card-box { background: #1e1e1e; border: 1px solid #2a2a2a; padding: 16px; border-radius: 12px; }
+.settings-group { 
+  display: flex; 
+  flex-direction: column; 
+  
+  &.is-disabled {
+    opacity: 0.5;
+    pointer-events: none;
+    filter: grayscale(1);
+  }
+}
+.group-label { font-size: 0.8rem; color: #888; font-weight: 600; margin-bottom: 0.5rem; }
+.card-box { background: #1e1e1e; border: 0.0625rem solid #2a2a2a; padding: 1rem; border-radius: 0.75rem; }
 .tool-desc { font-size: 0.7rem; color: #888; margin: 0; }
-.mb-2 { margin-bottom: 8px; }
-.mb-3 { margin-bottom: 12px; }
-.range-labels { display: flex; justify-content: space-between; font-size: 0.7rem; color: #666; font-family: 'Fira Code', monospace; margin-top: 8px; }
+.mb-2 { margin-bottom: 0.5rem; }
+.mb-3 { margin-bottom: 0.75rem; }
+.range-labels { display: flex; justify-content: space-between; font-size: 0.7rem; color: #666; font-family: 'Fira Code', monospace; margin-top: 0.5rem; }
 </style>

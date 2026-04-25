@@ -28,15 +28,15 @@ defineSlots<{
 .base-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
   font-family: 'Fira Code', 'Cascadia Code', monospace;
   font-weight: 600;
-  border: 1px solid transparent;
+  border: 0.0625rem solid transparent;
   white-space: nowrap;
 
   /* Размеры */
-  &.size-sm { padding: 2px 6px; font-size: 0.7rem; border-radius: 4px; }
-  &.size-md { padding: 4px 10px; font-size: 0.75rem; border-radius: 6px; }
+  &.size-sm { padding: 0.125rem 0.375rem; font-size: 0.7rem; border-radius: 0.25rem; }
+  &.size-md { padding: 0.25rem 0.625rem; font-size: 0.75rem; border-radius: 0.375rem; }
 
   /* Варианты цветов */
   &.var-default { background: rgba(255,255,255,0.05); color: #aaa; border-color: rgba(255,255,255,0.1); }

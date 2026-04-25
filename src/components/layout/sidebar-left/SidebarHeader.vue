@@ -37,7 +37,7 @@ const handleNewChat = () => {
       </BaseButton>
 
       <BaseButton class="mobile-close-btn" @click="ui.toggleLeft">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <line x1="18" y1="6" x2="6" y2="18"></line>
           <line x1="6" y1="6" x2="18" y2="18"></line>
         </svg>
@@ -48,12 +48,12 @@ const handleNewChat = () => {
 
 <style scoped lang="scss">
 .header-actions {
-  display: flex; justify-content: space-between; align-items: center; padding: 16px; margin-bottom: 4px;
-  .logo-wrapper { display: flex; align-items: center; gap: 10px; img { width: 32px; height: 32px; } .logo-text { font-weight: 700; font-size: 1rem; color: #ececec; letter-spacing: -0.2px; } }
+  display: flex; justify-content: space-between; align-items: center; padding: 1rem; margin-bottom: 0.25rem;
+  .logo-wrapper { display: flex; align-items: center; gap: 0.625rem; img { width: 2rem; height: 2rem; } .logo-text { font-weight: 700; font-size: 1rem; color: #ececec; letter-spacing: -0.0125rem; } }
 
-  .action-buttons-group { display: flex; gap: 6px; } /* <--- НОВОЕ */
+  .action-buttons-group { display: flex; gap: 0.375rem; } /* <--- НОВОЕ */
 
-  .base-button.new-chat-btn { width: 34px !important; height: 34px !important; border-radius: 8px !important; background: #252525 !important; border: 1px solid #333 !important; color: #fff !important; padding: 0 !important; &:hover { background: #333 !important; border-color: var(--accent-color) !important; color: var(--accent-color) !important; } }
-  .base-button.mobile-close-btn { display: none !important; width: 34px !important; height: 34px !important; background: transparent !important; border: 1px solid #333 !important; border-radius: 8px !important; color: #888 !important; padding: 0 !important; &:hover { color: #fff !important; } @media (max-width: 768px) { display: flex !important; } }
+  .base-button.new-chat-btn { width: 2.125rem !important; height: 2.125rem !important; border-radius: 0.5rem !important; background: #252525 !important; border: 0.0625rem solid #333 !important; color: #fff !important; padding: 0 !important; &:hover { background: #333 !important; border-color: var(--accent-color) !important; color: var(--accent-color) !important; } }
+  .base-button.mobile-close-btn { display: none !important; width: 2.125rem !important; height: 2.125rem !important; background: transparent !important; border: 0.0625rem solid #333 !important; border-radius: 0.5rem !important; color: #888 !important; padding: 0 !important; &:hover { color: #fff !important; } @media (max-width: 48rem) { display: flex !important; } }
 }
 </style>

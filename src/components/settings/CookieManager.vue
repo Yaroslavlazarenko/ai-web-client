@@ -49,16 +49,16 @@ const {
 .manager-container {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 1.5rem;
   width: 100%;
 }
 
 .error-banner {
   background: rgba(255, 107, 107, 0.1);
   color: #ff6b6b;
-  padding: 14px 20px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 107, 107, 0.2);
+  padding: 0.875rem 1.25rem;
+  border-radius: 0.75rem;
+  border: 0.0625rem solid rgba(255, 107, 107, 0.2);
   font-size: 0.9rem;
   font-weight: 500;
 }

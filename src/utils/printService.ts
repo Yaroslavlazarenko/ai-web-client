@@ -21,29 +21,29 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
             font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; 
             line-height: 1.6; 
             color: #222; 
-            max-width: 800px; 
+            max-width: 50rem; 
             margin: 0 auto; 
-            padding: 40px 20px; 
+            padding: 2.5rem 1.25rem; 
           }
-          h1 { border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 30px; }
+          h1 { border-bottom: 0.125rem solid #000; padding-bottom: 0.625rem; margin-bottom: 1.875rem; }
           a { color: #0366d6; text-decoration: none; }
-          blockquote { border-left: 4px solid #ced4da; padding-left: 15px; color: #6c757d; font-style: italic; }
+          blockquote { border-left: 0.25rem solid #ced4da; padding-left: 0.9375rem; color: #6c757d; font-style: italic; }
           
           /* --- ИСПРАВЛЕНИЕ ДУБЛИРОВАНИЯ ФОРМУЛ --- */
           .katex-mathml { display: none !important; }
           
           /* --- СООБЩЕНИЯ --- */
           .message { 
-            margin-bottom: 24px; 
-            padding-bottom: 24px; 
-            border-bottom: 1px solid #ddd; 
+            margin-bottom: 1.5rem; 
+            padding-bottom: 1.5rem; 
+            border-bottom: 0.0625rem solid #ddd; 
             page-break-inside: auto; 
             break-inside: auto;
           }
           
           .role { 
             font-weight: bold; 
-            margin-bottom: 8px; 
+            margin-bottom: 0.5rem; 
             font-size: 1.1em; 
             page-break-after: avoid; 
             break-after: avoid;
@@ -55,9 +55,9 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
           /* --- БЛОКИ КОДА --- */
           .code-wrapper { 
             background: #f8f9fa; 
-            border: 1px solid #dee2e6; 
-            border-radius: 8px; 
-            margin: 16px 0; 
+            border: 0.0625rem solid #dee2e6; 
+            border-radius: 0.5rem; 
+            margin: 1rem 0; 
             page-break-inside: auto; 
             break-inside: auto;
             -webkit-box-decoration-break: clone;
@@ -66,10 +66,10 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
           
           .code-header { 
             background: #e9ecef; 
-            padding: 8px 12px; 
+            padding: 0.5rem 0.75rem; 
             font-weight: bold; 
             font-family: monospace;
-            border-bottom: 1px solid #dee2e6; 
+            border-bottom: 0.0625rem solid #dee2e6; 
             font-size: 0.85em; 
             color: #495057; 
             page-break-after: avoid;
@@ -80,7 +80,7 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
           
           pre { 
             margin: 0; 
-            padding: 16px; 
+            padding: 1rem; 
             background: transparent;
             page-break-inside: auto;
             break-inside: auto;
@@ -91,26 +91,26 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
           
           code { 
             font-family: 'Fira Code', Consolas, Monaco, monospace; 
-            font-size: 13px; 
+            font-size: 0.8125rem; 
           }
           
           p code, li code { 
             background: #f1f3f5; 
-            padding: 2px 5px; 
-            border-radius: 4px; 
+            padding: 0.125rem 0.3125rem; 
+            border-radius: 0.25rem; 
             color: #d63384; 
           }
           
           /* --- ТАБЛИЦЫ --- */
           table { width: 100%; border-collapse: collapse; margin-bottom: 1em; page-break-inside: auto; }
           tr { page-break-inside: avoid; page-break-after: auto; }
-          th, td { border: 1px solid #dee2e6; padding: 8px 12px; text-align: left; }
+          th, td { border: 0.0625rem solid #dee2e6; padding: 0.5rem 0.75rem; text-align: left; }
           th { background-color: #f8f9fa; }
           
           /* --- ВЛОЖЕНИЯ --- */
-          img { max-width: 100%; height: auto; border-radius: 8px; margin-top: 10px; page-break-inside: avoid; }
-          .attachment { background: #f8f9fa; border: 1px solid #dadce0; padding: 10px; border-radius: 8px; margin-top: 10px; page-break-inside: avoid; }
-          .attachment-title { font-weight: bold; font-size: 0.85em; color: #5f6368; margin-bottom: 5px; }
+          img { max-width: 100%; height: auto; border-radius: 0.5rem; margin-top: 0.625rem; page-break-inside: avoid; }
+          .attachment { background: #f8f9fa; border: 0.0625rem solid #dadce0; padding: 0.625rem; border-radius: 0.5rem; margin-top: 0.625rem; page-break-inside: avoid; }
+          .attachment-title { font-weight: bold; font-size: 0.85em; color: #5f6368; margin-bottom: 0.3125rem; }
         </style>
       </head>
       <body>
@@ -180,9 +180,9 @@ export const printSingleMessageAsPdf = (htmlContent: string) => {
             font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; 
             line-height: 1.6; 
             color: #222; 
-            max-width: 800px; 
+            max-width: 50rem; 
             margin: 0 auto; 
-            padding: 40px 20px; 
+            padding: 2.5rem 1.25rem; 
           }
           
           /* --- ИСПРАВЛЕНИЕ ДУБЛИРОВАНИЯ ФОРМУЛ --- */
@@ -191,13 +191,13 @@ export const printSingleMessageAsPdf = (htmlContent: string) => {
           h1, h2, h3, h4 { color: #111; margin-top: 1.5em; margin-bottom: 0.5em; page-break-after: avoid; }
           p { margin-bottom: 1em; page-break-inside: avoid; }
           a { color: #0366d6; text-decoration: none; }
-          blockquote { border-left: 4px solid #ced4da; padding-left: 15px; color: #6c757d; font-style: italic; }
+          blockquote { border-left: 0.25rem solid #ced4da; padding-left: 0.9375rem; color: #6c757d; font-style: italic; }
           
           .code-wrapper { 
             background: #f8f9fa; 
-            border: 1px solid #dee2e6; 
-            border-radius: 8px; 
-            margin: 16px 0; 
+            border: 0.0625rem solid #dee2e6; 
+            border-radius: 0.5rem; 
+            margin: 1rem 0; 
             page-break-inside: auto; 
             break-inside: auto;
             -webkit-box-decoration-break: clone;
@@ -206,10 +206,10 @@ export const printSingleMessageAsPdf = (htmlContent: string) => {
           
           .code-header { 
             background: #e9ecef; 
-            padding: 8px 12px; 
+            padding: 0.5rem 0.75rem; 
             font-weight: bold; 
             font-family: monospace;
-            border-bottom: 1px solid #dee2e6; 
+            border-bottom: 0.0625rem solid #dee2e6; 
             font-size: 0.85em; 
             color: #495057;
             page-break-after: avoid;
@@ -220,7 +220,7 @@ export const printSingleMessageAsPdf = (htmlContent: string) => {
           
           pre { 
             margin: 0; 
-            padding: 16px; 
+            padding: 1rem; 
             background: transparent;
             page-break-inside: auto;
             break-inside: auto;
@@ -229,12 +229,12 @@ export const printSingleMessageAsPdf = (htmlContent: string) => {
             overflow-wrap: anywhere !important;
           }
           
-          code { font-family: 'Fira Code', Consolas, Monaco, monospace; font-size: 13px; }
-          p code, li code { background: #f1f3f5; padding: 2px 5px; border-radius: 4px; color: #d63384; }
+          code { font-family: 'Fira Code', Consolas, Monaco, monospace; font-size: 0.8125rem; }
+          p code, li code { background: #f1f3f5; padding: 0.125rem 0.3125rem; border-radius: 0.25rem; color: #d63384; }
           
           table { width: 100%; border-collapse: collapse; margin-bottom: 1em; page-break-inside: auto; }
           tr { page-break-inside: avoid; page-break-after: auto; }
-          th, td { border: 1px solid #dee2e6; padding: 8px 12px; text-align: left; }
+          th, td { border: 0.0625rem solid #dee2e6; padding: 0.5rem 0.75rem; text-align: left; }
           th { background-color: #f8f9fa; }
         </style>
       </head>

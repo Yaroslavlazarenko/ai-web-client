@@ -74,23 +74,23 @@ import ChatFilesModal from '../modals/ChatFilesModal.vue';
   left: 0;
   right: 0;
   /* Убрали огромный верхний отступ, вернули 0 */
-  padding: 0 24px 12px 24px;
+  padding: 0 1.5rem 0.75rem 1.5rem;
   display: flex;
   justify-content: center;
   background: transparent;
   pointer-events: none;
   z-index: 20;
 
-  @media (max-width: 768px) { padding: 0 12px 8px 12px; }
-  @media (max-width: 600px) { padding: 0 10px 8px 10px; }
+  @media (max-width: 48rem) { padding: 0 0.75rem 0.5rem 0.75rem; }
+  @media (max-width: 37.5rem) { padding: 0 0.625rem 0.5rem 0.625rem; }
   @media print { display: none !important; }
 
   .input-wrapper {
     width: 100%;
-    max-width: 800px;
+    max-width: 50rem;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 0.75rem;
     pointer-events: auto;
     position: relative;
 
@@ -100,9 +100,9 @@ import ChatFilesModal from '../modals/ChatFilesModal.vue';
       position: absolute;
       /* Начинается ровно от верхнего края инпута (или вложений), ни пикселя выше! */
       top: 0;
-      bottom: -12px;
-      left: -24px;
-      right: -24px;
+      bottom: -0.75rem;
+      left: -1.5rem;
+      right: -1.5rem;
       z-index: -1;
       pointer-events: none;
 
@@ -110,15 +110,15 @@ import ChatFilesModal from '../modals/ChatFilesModal.vue';
       background: #212121;
 
       /* Горизонтальное размытие по бокам оставляем, чтобы края не были квадратными */
-      mask-image: linear-gradient(to right, transparent 0%, black 24px, black calc(100% - 24px), transparent 100%);
-      -webkit-mask-image: linear-gradient(to right, transparent 0%, black 24px, black calc(100% - 24px), transparent 100%);
+      mask-image: linear-gradient(to right, transparent 0%, black 1.5rem, black calc(100% - 1.5rem), transparent 100%);
+      -webkit-mask-image: linear-gradient(to right, transparent 0%, black 1.5rem, black calc(100% - 1.5rem), transparent 100%);
     }
 
-    @media (max-width: 768px) {
+    @media (max-width: 48rem) {
       &::before {
-        bottom: -8px;
-        left: -12px;
-        right: -12px;
+        bottom: -0.5rem;
+        left: -0.75rem;
+        right: -0.75rem;
         mask-image: none;
         -webkit-mask-image: none;
       }

@@ -17,7 +17,7 @@ export function useTimeline(
         const clientHeight = containerRef.value.clientHeight;
         const scrollHeight = containerRef.value.scrollHeight;
 
-        // 1. Если скролл уперся в самый низ (с погрешностью 10px),
+        // 1. Если скролл уперся в самый низ (с погрешностью 0.625rem),
         // активно строго последнее сообщение
         if (Math.ceil(scrollTop + clientHeight) >= scrollHeight - 10) {
             activeMessageIndex.value = chatStore.messages.length - 1;
@@ -25,7 +25,7 @@ export function useTimeline(
         }
 
         // 2. Ищем первое сообщение, которое реально видно сверху
-        // (отступаем 10px от самого верха, чтобы исключить баги с padding)
+        // (отступаем 0.625rem от самого верха, чтобы исключить баги с padding)
         const targetY = scrollTop + 10;
 
         const items = virtualizer.value.getVirtualItems();

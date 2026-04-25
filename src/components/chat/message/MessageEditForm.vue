@@ -117,17 +117,17 @@ const handleLocalPaste = (e: ClipboardEvent) => {
 
 <style lang="scss" scoped>
 .edit-container {
-  display: flex; flex-direction: column; gap: 8px; margin-top: 8px; background: #1a1a1a;
-  border: 1px solid #444; border-radius: 12px; transition: border-color 0.2s, box-shadow 0.2s;
+  display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.5rem; background: #1a1a1a;
+  border: 0.0625rem solid #444; border-radius: 0.75rem; transition: border-color 0.2s, box-shadow 0.2s;
   position: relative;
-  &:focus-within { border-color: var(--accent-color); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1); }
+  &:focus-within { border-color: var(--accent-color); box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.1); }
   &.is-drag-over { border-color: var(--accent-color); background: rgba(var(--accent-rgb), 0.05); }
 }
 
-.edit-attachments { padding: 10px 14px 0; }
+.edit-attachments { padding: 0.625rem 0.875rem 0; }
 
 .edit-textarea {
-  width: 100%; min-height: 60px; background: transparent; border: none; color: #fff; padding: 14px;
+  width: 100%; min-height: 3.75rem; background: transparent; border: none; color: #fff; padding: 0.875rem;
   font-family: 'Fira Code', monospace; font-size: 0.95rem; line-height: 1.6; outline: none; resize: none; overflow: hidden;
 }
 </style>

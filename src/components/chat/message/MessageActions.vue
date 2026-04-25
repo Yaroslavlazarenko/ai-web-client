@@ -104,22 +104,22 @@ const handleToNotes = () => {
 
 <style lang="scss" scoped>
 @keyframes popIn { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-@keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+@keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-0.125rem); } 75% { transform: translateX(0.125rem); } }
 
 .action-buttons {
-  display: flex; flex-direction: row; justify-content: flex-end; align-items: flex-start; gap: 6px;
+  display: flex; flex-direction: row; justify-content: flex-end; align-items: flex-start; gap: 0.375rem;
   position: sticky; top: 0; padding: 0; opacity: 0; pointer-events: auto; z-index: 10;
-  transform: translateX(-44px) translateY(-6px); transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform: translateX(-2.75rem) translateY(-0.375rem); transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 
   &.is-vertical {
-    flex-direction: column; justify-content: flex-start; align-items: flex-end; transform: translateX(0) translateY(4px);
+    flex-direction: column; justify-content: flex-start; align-items: flex-end; transform: translateX(0) translateY(0.25rem);
     .base-button.action-btn {
-      background: rgba(35, 35, 35, 0.85) !important; backdrop-filter: blur(8px); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2); border-color: rgba(255, 255, 255, 0.08) !important;
+      background: rgba(35, 35, 35, 0.85) !important; backdrop-filter: blur(0.5rem); box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.2); border-color: rgba(255, 255, 255, 0.08) !important;
       &:hover:not(:disabled) { background: rgba(70, 70, 70, 0.95) !important; border-color: #888 !important; }
     }
   }
 
-  @media (max-width: 768px) {
+  @media (max-width: 48rem) {
     &, &.is-vertical {
       position: static;
       opacity: 1 !important;
@@ -127,7 +127,7 @@ const handleToNotes = () => {
       flex-direction: row !important;
       justify-content: flex-start;
       align-items: center;
-      gap: 4px;
+      gap: 0.25rem;
       padding: 0;
 
       flex-wrap: nowrap !important;
@@ -139,11 +139,11 @@ const handleToNotes = () => {
 }
 
 .base-button.action-btn {
-  background: #2a2a2a !important; border: 1px solid #444 !important; color: #aaa !important;
-  min-width: 28px !important; width: auto !important; height: 28px !important; padding: 0 6px !important;
-  flex-shrink: 0; border-radius: 6px !important;
+  background: #2a2a2a !important; border: 0.0625rem solid #444 !important; color: #aaa !important;
+  min-width: 1.75rem !important; width: auto !important; height: 1.75rem !important; padding: 0 0.375rem !important;
+  flex-shrink: 0; border-radius: 0.375rem !important;
 
-  svg { width: 14px; height: 14px; stroke: currentColor; fill: none; display: block; }
+  svg { width: 0.875rem; height: 0.875rem; stroke: currentColor; fill: none; display: block; }
 
   &:hover:not(:disabled) { color: #fff !important; border-color: #666 !important; background: #333 !important; }
   &:active:not(:disabled) { transform: scale(0.85); }
@@ -151,7 +151,7 @@ const handleToNotes = () => {
   /* Стиль для заблокированной кнопки */
   &:disabled { opacity: 0.3; cursor: not-allowed; }
 
-  .state-icon { display: flex; align-items: center; gap: 4px; font-size: 0.7rem; font-weight: 700; animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+  .state-icon { display: flex; align-items: center; gap: 0.25rem; font-size: 0.7rem; font-weight: 700; animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
   .txt-label { font-family: 'Fira Code', monospace; font-size: 0.65rem; font-weight: 800; white-space: nowrap; }
 
   &.delete-btn {
@@ -159,14 +159,14 @@ const handleToNotes = () => {
     &.confirm-state:not(:disabled) { background: #442222 !important; color: #ff6b6b !important; border-color: #ff6b6b !important; animation: shake 0.3s ease-in-out; }
   }
 
-  @media (max-width: 768px) {
+  @media (max-width: 48rem) {
     &, &.is-vertical {
       position: static;
       opacity: 1 !important;
       transform: none !important;
       flex-direction: row !important;
       align-items: center;
-      gap: 4px;
+      gap: 0.25rem;
       padding: 0;
 
       flex-wrap: nowrap !important;

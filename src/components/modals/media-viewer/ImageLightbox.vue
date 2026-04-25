@@ -61,7 +61,7 @@ const handleStartDrag = (e: MouseEvent) => {
   width: 100vw;
   height: 100vh;
   background: rgba(0, 0, 0, 0.85);
-  backdrop-filter: blur(5px);
+  backdrop-filter: blur(0.3125rem);
   z-index: 99999; /* Поверх всего */
   display: flex;
   justify-content: center;
@@ -71,14 +71,14 @@ const handleStartDrag = (e: MouseEvent) => {
 
 .lightbox-close {
   position: absolute;
-  top: 20px;
-  right: 20px;
+  top: 1.25rem;
+  right: 1.25rem;
   background: rgba(0, 0, 0, 0.5);
   border: none;
   color: #fff;
-  font-size: 20px;
-  width: 40px;
-  height: 40px;
+  font-size: 1.25rem;
+  width: 2.5rem;
+  height: 2.5rem;
   border-radius: 50%;
   cursor: pointer;
   z-index: 10;
@@ -111,14 +111,14 @@ const handleStartDrag = (e: MouseEvent) => {
 
 .lightbox-caption {
   position: absolute;
-  bottom: 20px;
+  bottom: 1.25rem;
   left: 50%;
   transform: translateX(-50%);
   background: rgba(0, 0, 0, 0.6);
   color: #fff;
-  padding: 8px 16px;
-  border-radius: 20px;
-  font-size: 14px;
+  padding: 0.5rem 1rem;
+  border-radius: 1.25rem;
+  font-size: 0.875rem;
   pointer-events: none;
   max-width: 80%;
   white-space: nowrap;

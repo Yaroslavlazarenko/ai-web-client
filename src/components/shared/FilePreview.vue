@@ -165,24 +165,24 @@ const handleView = () => {
 
 <style scoped lang="scss">
 .slide-in-enter-active, .slide-in-leave-active { transition: all 0.2s; }
-.slide-in-enter-from, .slide-in-leave-to { opacity: 0; transform: translateX(5px); }
+.slide-in-enter-from, .slide-in-leave-to { opacity: 0; transform: translateX(0.3125rem); }
 
 .file-card {
   display: flex;
   align-items: center;
   background: #252525;
-  border: 1px solid #333;
-  padding: 8px 10px;
-  border-radius: 10px;
-  gap: 12px;
+  border: 0.0625rem solid #333;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.625rem;
+  gap: 0.75rem;
   transition: all 0.2s ease;
   position: relative;
   overflow: hidden;
   max-width: 100%;
 
   &.draft {
-    height: 48px;
-    max-width: 320px;
+    height: 3rem;
+    max-width: 20rem;
   }
 
   &:hover {
@@ -197,11 +197,11 @@ const handleView = () => {
 }
 
 .icon-box {
-  width: 32px;
-  height: 32px;
+  width: 2rem;
+  height: 2rem;
   background: #1e1e1e;
   color: var(--accent-color);
-  border-radius: 6px;
+  border-radius: 0.375rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -260,10 +260,10 @@ const handleView = () => {
   .file-meta {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 0.25rem;
     font-size: 0.7rem;
     color: #777;
-    margin-top: 2px;
+    margin-top: 0.125rem;
     width: 100%;
 
     .meta-type {
@@ -285,9 +285,9 @@ const handleView = () => {
 .actions-group {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
   opacity: 0;
-  transform: translateX(10px);
+  transform: translateX(0.625rem);
   transition: all 0.2s ease;
 
   .trash-icon {
@@ -308,14 +308,14 @@ const handleView = () => {
     .confirm-badge {
       position: absolute;
       right: 100%;
-      margin-right: 8px;
+      margin-right: 0.5rem;
       pointer-events: none;
     }
   }
 }
 
 /* На мобильных устройствах кнопки видны всегда */
-@media (max-width: 768px) {
+@media (max-width: 48rem) {
   .actions-group {
     opacity: 1;
     transform: translateX(0);

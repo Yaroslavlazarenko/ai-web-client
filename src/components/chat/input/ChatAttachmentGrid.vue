@@ -19,25 +19,25 @@ defineProps<{ attachments: Attachment[] }>();
 
 <style lang="scss" scoped>
 @keyframes slideIn {
-  from { opacity: 0; transform: translateY(5px); }
+  from { opacity: 0; transform: translateY(0.3125rem); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 .attachments-preview-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.5rem;
 
   /* Фон и отступы */
   background: rgba(30, 30, 30, 0.85);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
-  padding: 12px;
+  backdrop-filter: blur(0.75rem);
+  border: 0.0625rem solid rgba(255, 255, 255, 0.08);
+  border-radius: 1rem;
+  padding: 0.75rem;
 
-  /* УДАЛИЛИ: box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.6); */
+  /* УДАЛИЛИ: box-shadow: 0 0.5rem 1.5rem -0.375rem rgba(0, 0, 0, 0.6); */
 
-  max-height: 160px;
+  max-height: 10rem;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #333 transparent;
@@ -45,7 +45,7 @@ defineProps<{ attachments: Attachment[] }>();
 
   /* Кастомный скроллбар */
   &::-webkit-scrollbar {
-    width: 6px;
+    width: 0.375rem;
   }
 
   &::-webkit-scrollbar-track {
@@ -54,7 +54,7 @@ defineProps<{ attachments: Attachment[] }>();
 
   &::-webkit-scrollbar-thumb {
     background: #444;
-    border-radius: 10px;
+    border-radius: 0.625rem;
     transition: background 0.2s;
 
     &:hover {

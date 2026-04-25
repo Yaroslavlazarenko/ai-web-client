@@ -45,7 +45,7 @@ onUnmounted(() => {
       class="media-viewer-overlay"
       :class="{ 'media-viewer-flush': ui.viewingFile?.type === 'pdf' || isTableFile }"
       :is-open="!!ui.viewingFile"
-      :max-width="isTableFile ? '95vw' : '1000px'"
+      :max-width="isTableFile ? '95vw' : '62.5rem'"
       @close="ui.viewingFile = null"
       style="z-index: 10005;"
   >
@@ -99,9 +99,9 @@ onUnmounted(() => {
 <!-- 1. ГЛОБАЛЬНЫЕ СТИЛИ (ПРОБИВАЮТ TELEPORT) -->
 <style lang="scss">
 .media-viewer-overlay {
-  .modal-content { max-height: 85vh !important; display: flex !important; flex-direction: column !important; border-radius: 16px !important; padding: 0 !important; overflow: hidden !important; }
-  .modal-header { padding: 16px 24px !important; background: #252525 !important; border-bottom: 1px solid #333 !important; flex-shrink: 0 !important; }
-  .modal-body { padding: 24px !important; background: #171717 !important; flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; }
+  .modal-content { max-height: 85vh !important; display: flex !important; flex-direction: column !important; border-radius: 1rem !important; padding: 0 !important; overflow: hidden !important; }
+  .modal-header { padding: 1rem 1.5rem !important; background: #252525 !important; border-bottom: 0.0625rem solid #333 !important; flex-shrink: 0 !important; }
+  .modal-body { padding: 1.5rem !important; background: #171717 !important; flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; }
 
   &.media-viewer-flush {
     .modal-content {
@@ -121,22 +121,22 @@ onUnmounted(() => {
 <!-- 2. ЛОКАЛЬНЫЕ СТИЛИ -->
 <style scoped lang="scss">
 .title-group {
-  display: flex; align-items: center; gap: 12px;
+  display: flex; align-items: center; gap: 0.75rem;
   .icon-accent { color: var(--accent-color); }
-  h3 { margin: 0; font-size: 1rem; color: #fff; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 400px; }
+  h3 { margin: 0; font-size: 1rem; color: #fff; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 25rem; }
 }
 
 .header-actions {
-  display: flex; align-items: center; gap: 12px;
+  display: flex; align-items: center; gap: 0.75rem;
   .base-button.copy-file-btn {
-    background: transparent !important; border: 1px solid #444 !important; color: #ccc !important;
-    border-radius: 6px !important; padding: 6px 14px !important; font-size: 0.8rem !important;
-    display: flex !important; align-items: center !important; gap: 8px !important; transition: all 0.2s !important;
+    background: transparent !important; border: 0.0625rem solid #444 !important; color: #ccc !important;
+    border-radius: 0.375rem !important; padding: 0.375rem 0.875rem !important; font-size: 0.8rem !important;
+    display: flex !important; align-items: center !important; gap: 0.5rem !important; transition: all 0.2s !important;
     &:hover { background: #333 !important; color: #fff !important; border-color: #666 !important; }
     &.copied { border-color: #4caf50 !important; color: #4caf50 !important; background: rgba(76, 175, 80, 0.1) !important; }
   }
-  .separator { width: 1px; height: 20px; background: #333; margin: 0 4px; }
-  .base-button.close-btn { background: transparent !important; border: none !important; color: #666 !important; padding: 4px !important; width: auto !important; height: auto !important; &:hover { color: #fff !important; } }
+  .separator { width: 0.0625rem; height: 1.25rem; background: #333; margin: 0 0.25rem; }
+  .base-button.close-btn { background: transparent !important; border: none !important; color: #666 !important; padding: 0.25rem !important; width: auto !important; height: auto !important; &:hover { color: #fff !important; } }
 }
 
 .pdf-frame { flex: 1; width: 100%; height: 100%; border: none; background: #fff; }

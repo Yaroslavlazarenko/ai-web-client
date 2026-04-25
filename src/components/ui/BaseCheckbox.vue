@@ -31,7 +31,7 @@ const emit = defineEmits(['update:modelValue']);
 .base-checkbox-wrapper {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.625rem;
   cursor: pointer;
   user-select: none;
 
@@ -49,10 +49,10 @@ const emit = defineEmits(['update:modelValue']);
 }
 
 .custom-box {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  border: 2px solid #555;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 0.25rem;
+  border: 0.125rem solid #555;
   background: transparent;
   display: flex;
   align-items: center;
@@ -66,13 +66,13 @@ const emit = defineEmits(['update:modelValue']);
   }
 
   .hidden-input:focus-visible + & {
-    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.3);
+    box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.3);
   }
 }
 
 .check-icon {
-  width: 12px;
-  height: 12px;
+  width: 0.75rem;
+  height: 0.75rem;
   color: #fff;
   animation: popIn 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }

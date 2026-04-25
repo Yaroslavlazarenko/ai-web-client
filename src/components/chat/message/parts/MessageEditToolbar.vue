@@ -39,19 +39,19 @@ const emit = defineEmits(['attach', 'cancel', 'save', 'saveRegenerate']);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 8px 14px;
+  padding: 0.5rem 0.875rem;
   background: #222;
-  border-top: 1px solid #333;
+  border-top: 0.0625rem solid #333;
   position: sticky;
-  bottom: 115px;
+  bottom: 7.1875rem;
   z-index: 10;
-  border-bottom-left-radius: 11px;
-  border-bottom-right-radius: 11px;
-  box-shadow: 0 -5px 15px rgba(0,0,0,0.15);
+  border-bottom-left-radius: 0.6875rem;
+  border-bottom-right-radius: 0.6875rem;
+  box-shadow: 0 -0.3125rem 0.9375rem rgba(0,0,0,0.15);
 }
 
 .edit-actions {
   display: flex;
-  gap: 8px;
+  gap: 0.5rem;
 }
 </style>

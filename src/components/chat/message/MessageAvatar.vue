@@ -15,14 +15,14 @@ defineProps<{ role: 'user' | 'model' | 'error' }>();
 
 <style lang="scss" scoped>
 .avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
   display: flex;
   align-items: center;
   justify-content: center;
   position: sticky;
-  top: 10px;
+  top: 0.625rem;
   background: #333;
   color: #aaa;
 
@@ -34,13 +34,13 @@ defineProps<{ role: 'user' | 'model' | 'error' }>();
   &.model {
     background: #2f2f2f;
     color: var(--accent-color);
-    border: 1px solid #444;
+    border: 0.0625rem solid #444;
   }
 
   &.error {
     background: rgba(255, 107, 107, 0.1);
     color: #ff6b6b;
-    border: 1px solid rgba(255, 107, 107, 0.3);
+    border: 0.0625rem solid rgba(255, 107, 107, 0.3);
   }
 }
 </style>

@@ -143,7 +143,7 @@ onUnmounted(() => {
     >
       <div class="error-modal-content">
         <p>{{ ui.errorMessage }}</p>
-        <div class="modal-actions" style="margin-top: 20px; display: flex; justify-content: flex-end;">
+        <div class="modal-actions" style="margin-top: 1.25rem; display: flex; justify-content: flex-end;">
           <BaseButton variant="primary" @click="ui.errorMessage = null">OK</BaseButton>
         </div>
       </div>
@@ -162,7 +162,7 @@ onUnmounted(() => {
         <template v-else>
           <h2>Shared Chat Detected</h2>
           <p>Someone shared a Gemini chat with you. Connect your Google Drive to download and view it.</p>
-          <div style="display: flex; gap: 12px; margin-top: 20px;">
+          <div style="display: flex; gap: 0.75rem; margin-top: 1.25rem;">
             <BaseButton
                 variant="primary"
                 :loading="auth.isGoogleSyncing || isImporting"
@@ -241,7 +241,7 @@ onUnmounted(() => {
   z-index: 9999;
 
   .spinner-wrapper {
-    margin-bottom: 16px;
+    margin-bottom: 1rem;
   }
 
   p {
@@ -254,7 +254,7 @@ onUnmounted(() => {
   width: var(--left-width);
   height: 100%;
   flex-shrink: 0;
-  border-right: 1px solid #2a2a2a;
+  border-right: 0.0625rem solid #2a2a2a;
   background: #171717;
   transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), width 0.3s ease;
   z-index: 50;
@@ -273,29 +273,29 @@ onUnmounted(() => {
       pointer-events: none;
     }
 
-    @media (max-width: 768px) {
+    @media (max-width: 48rem) {
       transform: translateX(-100%);
-      border-right: 1px solid #2a2a2a;
+      border-right: 0.0625rem solid #2a2a2a;
     }
   }
 
-  @media (max-width: 768px) {
+  @media (max-width: 48rem) {
     position: absolute;
     left: 0;
     top: 0;
     bottom: 0;
-    width: 280px !important;
+    width: 17.5rem !important;
     transform: translateX(0);
-    box-shadow: 5px 0 15px rgba(0,0,0,0.5);
+    box-shadow: 0.3125rem 0 0.9375rem rgba(0,0,0,0.5);
   }
 }
 
 .sidebar-resizer {
   position: absolute;
   top: 0;
-  right: -3px;
+  right: -0.1875rem;
   bottom: 0;
-  width: 6px;
+  width: 0.375rem;
   cursor: col-resize;
   z-index: 55;
   background: transparent;
@@ -307,7 +307,7 @@ onUnmounted(() => {
     opacity: 0.5;
   }
 
-  @media (max-width: 768px) {
+  @media (max-width: 48rem) {
     display: none;
   }
 }
@@ -317,13 +317,13 @@ onUnmounted(() => {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(2px);
+  backdrop-filter: blur(0.125rem);
   z-index: 40;
   opacity: 0;
   transition: opacity 0.3s;
   pointer-events: none;
 
-  @media (max-width: 768px) {
+  @media (max-width: 48rem) {
     display: block;
 
     &.is-visible {
@@ -337,7 +337,7 @@ onUnmounted(() => {
   position: fixed;
   inset: 0;
   background: rgba(0,0,0,0.8);
-  backdrop-filter: blur(5px);
+  backdrop-filter: blur(0.3125rem);
   z-index: 100000;
   display: flex;
   align-items: center;
@@ -346,20 +346,20 @@ onUnmounted(() => {
 
 .share-box {
   background: #1e1e1e;
-  padding: 30px;
-  border-radius: 16px;
-  border: 1px solid #333;
-  max-width: 400px;
+  padding: 1.875rem;
+  border-radius: 1rem;
+  border: 0.0625rem solid #333;
+  max-width: 25rem;
   text-align: center;
 
   .spinner-wrapper {
     display: flex;
     justify-content: center;
-    margin-bottom: 16px;
+    margin-bottom: 1rem;
   }
 
   h2 {
-    margin: 0 0 10px 0;
+    margin: 0 0 0.625rem 0;
     color: #fff;
   }
 
