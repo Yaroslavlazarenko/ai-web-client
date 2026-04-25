@@ -6,8 +6,9 @@ import { useUIStore } from '../../../stores/ui';
 
 import BaseButton from '../../ui/BaseButton.vue';
 import PanelTitleModel from './PanelTitleModel.vue';
-import { X, Settings2, Sun, Moon } from 'lucide-vue-next';
+import { X, Settings2 } from 'lucide-vue-next';
 import PanelGrokSearch from './PanelGrokSearch.vue';
+import ThemeSettings from '../header/ThemeSettings.vue';
 
 // Импорт разбитых панелей
 import PanelSystemPrompt from './PanelSystemPrompt.vue';
@@ -58,16 +59,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
     <div class="sidebar-header-row">
       <div class="header-main-info">
         <div class="panel-header">Configuration</div>
-        <BaseButton
-            variant="ghost"
-            size="icon"
-            class="theme-toggle-btn"
-            @click="ui.isDark = !ui.isDark"
-            :title="ui.isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'"
-        >
-          <Sun v-if="ui.isDark" :size="16" />
-          <Moon v-else :size="16" />
-        </BaseButton>
+        <ThemeSettings class="theme-mgmt-trigger" />
       </div>
       
       <BaseButton variant="ghost" size="icon" class="mobile-close-btn" @click="ui.toggleRight">
@@ -82,7 +74,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
     <PanelChatFiles />
 
     <!-- 4. Proxies -->
-    <div class="settings-group">
+    <div class="settings-group account-management-group">
       <label class="group-label">Proxy Settings</label>
       <BaseButton variant="secondary" size="md" @click="router.push({ name: 'cookies' })" style="justify-content: space-between; width: 100%;">
         <div style="display: flex; align-items: center; gap: 0.5rem;">
@@ -129,21 +121,30 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 .header-main-info { display: flex; align-items: center; gap: 0.75rem; }
 .panel-header { font-size: 0.7rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.125rem; }
 
-.theme-toggle-btn {
-  width: 1.75rem !important;
-  height: 1.75rem !important;
-  border-radius: var(--radius-md) !important;
-  color: var(--color-text-muted) !important;
-  padding: 0 !important;
-  
-  &:hover {
-    background: var(--color-background-soft) !important;
-    color: var(--accent-color) !important;
+.theme-mgmt-trigger {
+  :deep(.settings-trigger) {
+    width: 1.75rem !important;
+    height: 1.75rem !important;
+    padding: 0 !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-md) !important;
   }
 }
 
 .mobile-close-btn { display: none; @media (max-width: 48rem) { display: flex; } }
 .settings-group { display: flex; flex-direction: column; }
+.account-management-group {
+  :deep(.base-button) {
+    background: var(--color-card) !important;
+    border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) !important;
+    &:hover {
+      background: var(--color-background) !important;
+      border-color: var(--color-text-muted) !important;
+    }
+  }
+}
 .group-label { font-size: 0.8rem; color: var(--color-text-muted); font-weight: 600; margin-bottom: 0.5rem; }
 .card-box { 
   background: var(--color-card); 

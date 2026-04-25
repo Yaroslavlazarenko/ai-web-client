@@ -83,7 +83,7 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
 
 <style scoped lang="scss">
 .chat-header {
-  height: var(--header-height); min-height: var(--header-height); display: flex; align-items: center; justify-content: space-between; padding: 0 1rem; background-color: var(--color-header); backdrop-filter: blur(0.625rem); border-bottom: 0.0625rem solid var(--color-border); z-index: var(--z-header);
+  height: var(--header-height); min-height: var(--header-height); display: flex; align-items: center; justify-content: space-between; padding: 0 1rem; background-color: var(--color-header); backdrop-filter: blur(0.625rem); border-bottom: 0.0625rem solid var(--color-border); z-index: 500;
 }
 
 .header-left { display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 0; padding-right: 1rem; }

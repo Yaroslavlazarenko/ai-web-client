@@ -152,6 +152,12 @@ const router = useRouter();
 }
 
 .metrics-btn {
+  background: var(--color-card) !important;
+  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) !important;
+  &:hover {
+    background: var(--color-background) !important;
+    border-color: var(--color-text-muted) !important;
+  }
   @media (max-width: 48rem) {
     width: 100%;
   }

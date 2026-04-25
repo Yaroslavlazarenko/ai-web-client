@@ -53,7 +53,7 @@ const handleNewChat = () => {
 
   .action-buttons-group { display: flex; gap: 0.375rem; } /* <--- НОВОЕ */
 
-  .base-button.new-chat-btn { width: 2.125rem !important; height: 2.125rem !important; border-radius: 0.5rem !important; background: var(--color-input) !important; border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) !important; color: var(--color-text-primary) !important; padding: 0 !important; &:hover { background: var(--color-border) !important; border-color: var(--accent-color) !important; color: var(--accent-color) !important; } }
+  .base-button.new-chat-btn { width: 2.125rem !important; height: 2.125rem !important; border-radius: 0.5rem !important; background: var(--color-card) !important; border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) !important; color: var(--color-text-primary) !important; padding: 0 !important; &:hover { background: var(--color-border) !important; border-color: var(--accent-color) !important; color: var(--accent-color) !important; } }
   .base-button.mobile-close-btn { display: none !important; width: 2.125rem !important; height: 2.125rem !important; background: transparent !important; border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) !important; border-radius: 0.5rem !important; color: var(--color-text-muted) !important; padding: 0 !important; &:hover { color: var(--color-text-primary) !important; } @media (max-width: 48rem) { display: flex !important; } }
 }
 </style>

@@ -25,8 +25,10 @@ const ui = useUIStore();
   flex-direction: column; 
 
   :deep(.base-button) {
+    background: var(--color-card) !important;
     border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) !important;
     &:hover {
+      background: var(--color-background) !important;
       border-color: var(--color-text-muted) !important;
     }
   }
