@@ -11,7 +11,7 @@ const ui = useUIStore();
   <div class="settings-group">
     <label class="group-label">Chat Content</label>
     <BaseButton variant="secondary" size="md" @click="ui.isChatFilesModalOpen = true" style="justify-content: space-between; width: 100%;">
-      <div style="display: flex; align-items: center; gap: 8px;">
+      <div style="display: flex; align-items: center; gap: 0.5rem;">
         <Paperclip :size="16" />
         View Chat Files
       </div>
@@ -21,5 +21,5 @@ const ui = useUIStore();
 
 <style scoped lang="scss">
 .settings-group { display: flex; flex-direction: column; }
-.group-label { font-size: 0.8rem; color: #888; font-weight: 600; margin-bottom: 8px; }
+.group-label { font-size: 0.8rem; color: #888; font-weight: 600; margin-bottom: 0.5rem; }
 </style>

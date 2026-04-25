@@ -268,26 +268,26 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
 .modal-controls {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
 }
 
 .tabs-container {
   display: flex;
-  gap: 8px;
+  gap: 0.5rem;
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding-bottom: 0.25rem;
   
   &::-webkit-scrollbar {
-    height: 4px;
+    height: 0.25rem;
   }
 }
 
 .sort-controls {
   display: flex;
-  gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #333;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 0.0625rem solid #333;
 }
 
 .sort-btn {
@@ -297,10 +297,10 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
   font-size: 0.8rem;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
   cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 6px;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
   transition: all 0.2s;
   
   &:hover {
@@ -323,10 +323,10 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
 
 .tab-btn {
   background: transparent;
-  border: 1px solid #333;
+  border: 0.0625rem solid #333;
   color: #888;
-  padding: 6px 12px;
-  border-radius: 20px;
+  padding: 0.375rem 0.75rem;
+  border-radius: 1.25rem;
   font-size: 0.85rem;
   cursor: pointer;
   white-space: nowrap;
@@ -347,21 +347,21 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
 .files-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0.5rem;
   max-height: 60vh;
   overflow-y: auto;
   
   /* Кастомный скроллбар */
-  &::-webkit-scrollbar { width: 6px; }
+  &::-webkit-scrollbar { width: 0.375rem; }
   &::-webkit-scrollbar-track { background: transparent; }
-  &::-webkit-scrollbar-thumb { background: #444; border-radius: 4px; }
+  &::-webkit-scrollbar-thumb { background: #444; border-radius: 0.25rem; }
   &::-webkit-scrollbar-thumb:hover { background: #555; }
 }
 
 .empty-state {
   text-align: center;
   color: #666;
-  padding: 32px 0;
+  padding: 2rem 0;
   font-style: italic;
 }
 
@@ -369,11 +369,11 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px;
+  padding: 0.75rem;
   background: #1e1e1e;
-  border: 1px solid #2a2a2a;
-  border-radius: 8px;
-  gap: 12px;
+  border: 0.0625rem solid #2a2a2a;
+  border-radius: 0.5rem;
+  gap: 0.75rem;
   
   &:hover {
     background: #252525;
@@ -382,9 +382,9 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
 }
 
 .icon-box {
-  width: 40px;
-  height: 40px;
-  border-radius: 8px;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.5rem;
   background: #2a2a2a;
   display: flex;
   align-items: center;
@@ -424,7 +424,7 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    margin-bottom: 4px;
+    margin-bottom: 0.25rem;
     transition: color 0.2s;
   }
   
@@ -435,20 +435,20 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 0.25rem;
     
     .token-badge {
       color: #b08ceb;
       background: rgba(176, 140, 235, 0.1);
-      padding: 0 4px;
-      border-radius: 4px;
+      padding: 0 0.25rem;
+      border-radius: 0.25rem;
     }
   }
 }
 
 .file-actions {
   display: flex;
-  gap: 4px;
+  gap: 0.25rem;
   flex-shrink: 0;
   
   :deep(.trash-icon-btn) {

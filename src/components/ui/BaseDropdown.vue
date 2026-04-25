@@ -100,10 +100,10 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
 .dropdown-trigger {
   width: 100%;
   background: #252525;
-  border: 1px solid #333;
+  border: 0.0625rem solid #333;
   color: #ddd;
-  padding: 10px 14px;
-  border-radius: 10px;
+  padding: 0.625rem 0.875rem;
+  border-radius: 0.625rem;
   font-size: 0.85rem;
   display: flex;
   justify-content: space-between;
@@ -115,7 +115,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   &.is-active {
     background: #1a1a1a;
     border-color: var(--accent-color);
-    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15);
+    box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.15);
   }
 }
 
@@ -134,26 +134,26 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
 
 .dropdown-menu {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + 0.25rem);
   left: 0;
   right: 0;
   background: #1e1e1e;
-  border: 1px solid #333;
-  border-radius: 10px;
-  box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+  border: 0.0625rem solid #333;
+  border-radius: 0.625rem;
+  box-shadow: 0 0.625rem 1.5625rem rgba(0,0,0,0.5);
   z-index: 100;
-  padding: 4px;
+  padding: 0.25rem;
 }
 
 .menu-scroll {
-  max-height: 250px;
+  max-height: 15.625rem;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0.125rem;
 
-  &::-webkit-scrollbar { width: 4px; }
-  &::-webkit-scrollbar-thumb { background: #444; border-radius: 4px; }
+  &::-webkit-scrollbar { width: 0.25rem; }
+  &::-webkit-scrollbar-thumb { background: #444; border-radius: 0.25rem; }
 }
 
 .dropdown-item {
@@ -161,9 +161,9 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   background: transparent;
   border: none;
   color: #ccc;
-  padding: 10px 12px;
+  padding: 0.625rem 0.75rem;
   text-align: left;
-  border-radius: 6px;
+  border-radius: 0.375rem;
   cursor: pointer;
   display: flex;
   justify-content: space-between;
@@ -176,12 +176,12 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
     color: var(--accent-color);
   }
 
-  .item-content { display: flex; flex-direction: column; gap: 2px; }
+  .item-content { display: flex; flex-direction: column; gap: 0.125rem; }
   .item-label { font-size: 0.85rem; font-weight: 500; }
   .item-desc { font-size: 0.7rem; color: #666; }
   .check-icon { color: var(--accent-color); flex-shrink: 0; }
 }
 
 .dropdown-fade-enter-active, .dropdown-fade-leave-active { transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1); }
-.dropdown-fade-enter-from, .dropdown-fade-leave-to { opacity: 0; transform: translateY(-10px); }
+.dropdown-fade-enter-from, .dropdown-fade-leave-to { opacity: 0; transform: translateY(-0.625rem); }
 </style>

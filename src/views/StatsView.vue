@@ -322,7 +322,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
                 <div class="day-title">
                   <Calendar :size="16" />
                   <span>{{ day.date }}</span>
-                  <span class="text-dim" style="font-size: 0.8em; margin-left: 8px;">({{ day.data.requests || 0 }} requests)</span>
+                  <span class="text-dim" style="font-size: 0.8em; margin-left: 0.5rem;">({{ day.data.requests || 0 }} requests)</span>
                 </div>
                 <div class="day-total">{{ formatCost(day.data.total) }}</div>
               </div>
@@ -365,43 +365,43 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
 }
 
 .page-header {
-  background-color: #171717; border-bottom: 1px solid #2a2a2a; padding: 16px 0; flex-shrink: 0;
+  background-color: #171717; border-bottom: 0.0625rem solid #2a2a2a; padding: 1rem 0; flex-shrink: 0;
 }
 
 .header-container {
-  max-width: 1000px; /* Немного расширил для 4-х карточек */
-  margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 24px;
+  max-width: 62.5rem; /* Немного расширил для 4-х карточек */
+  margin: 0 auto; padding: 0 2rem; display: flex; align-items: center; gap: 1.5rem;
 }
 
 .back-link {
-  color: #888; padding: 8px 16px 8px 12px; border-radius: 8px; white-space: nowrap;
+  color: #888; padding: 0.5rem 1rem 0.5rem 0.75rem; border-radius: 0.5rem; white-space: nowrap;
   &:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
 }
 
 .title-section {
-  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
   h1 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #fff; }
-  .subtitle { margin: 0; color: #666; font-size: 0.85rem; border-left: 1px solid #333; padding-left: 16px; }
+  .subtitle { margin: 0; color: #666; font-size: 0.85rem; border-left: 0.0625rem solid #333; padding-left: 1rem; }
 }
 
 .page-content {
-  flex: 1; overflow-y: auto; padding: 32px 0;
-  &::-webkit-scrollbar { width: 8px; }
-  &::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; &:hover { background: #444; } }
+  flex: 1; overflow-y: auto; padding: 2rem 0;
+  &::-webkit-scrollbar { width: 0.5rem; }
+  &::-webkit-scrollbar-thumb { background: #333; border-radius: 0.625rem; &:hover { background: #444; } }
 }
 
 .content-container {
-  max-width: 1000px; margin: 0 auto; padding: 0 32px;
+  max-width: 62.5rem; margin: 0 auto; padding: 0 2rem;
 }
 
 /* --- КАРТОЧКИ --- */
 .overview-grid {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 20px; margin-bottom: 40px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(13.125rem, 1fr)); gap: 1.25rem; margin-bottom: 2.5rem;
 }
 
 .stat-card {
-  background: #1e1e1e; border: 1px solid #2a2a2a; border-radius: 16px; padding: 20px;
-  display: flex; align-items: center; gap: 16px; box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+  background: #1e1e1e; border: 0.0625rem solid #2a2a2a; border-radius: 1rem; padding: 1.25rem;
+  display: flex; align-items: center; gap: 1rem; box-shadow: 0 0.5rem 1.5rem rgba(0,0,0,0.1);
 
   &.highlight {
     border-color: rgba(46, 204, 113, 0.4);
@@ -412,7 +412,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
 
   .card-icon {
     display: flex; align-items: center; justify-content: center;
-    width: 48px; height: 48px; border-radius: 12px;
+    width: 3rem; height: 3rem; border-radius: 0.75rem;
     background: rgba(255, 255, 255, 0.05); color: #aaa;
     &.input-icon { color: #e67e22; background: rgba(230, 126, 34, 0.1); }
     &.output-icon { color: #e74c3c; background: rgba(231, 76, 60, 0.1); }
@@ -421,27 +421,27 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
 
   .card-info {
     display: flex; flex-direction: column;
-    .label { font-size: 0.8rem; color: #888; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; }
-    .value { font-size: 1.5rem; font-weight: 800; font-family: 'Fira Code', monospace; margin-top: 4px; }
+    .label { font-size: 0.8rem; color: #888; text-transform: uppercase; font-weight: 600; letter-spacing: 0.0313rem; }
+    .value { font-size: 1.5rem; font-weight: 800; font-family: 'Fira Code', monospace; margin-top: 0.25rem; }
   }
 }
 
 /* --- БЛОК ЗАГОЛОВКА С ФИЛЬТРАМИ --- */
 .section-header {
   display: flex; justify-content: space-between; align-items: center;
-  margin-bottom: 20px; border-bottom: 1px solid #333; padding-bottom: 10px;
+  margin-bottom: 1.25rem; border-bottom: 0.0625rem solid #333; padding-bottom: 0.625rem;
 
   .section-title { margin: 0; border: none; padding: 0; }
 }
 
 .time-filters {
-  display: flex; gap: 4px; background: #1a1a1a; padding: 4px;
-  border-radius: 8px; border: 1px solid #333;
+  display: flex; gap: 0.25rem; background: #1a1a1a; padding: 0.25rem;
+  border-radius: 0.5rem; border: 0.0625rem solid #333;
 }
 
 .filter-btn {
   background: transparent; border: none; color: #888;
-  padding: 6px 12px; border-radius: 6px; font-size: 0.8rem;
+  padding: 0.375rem 0.75rem; border-radius: 0.375rem; font-size: 0.8rem;
   font-weight: 600; cursor: pointer; transition: all 0.2s;
 
   &.active { background: #333; color: #fff; }
@@ -450,29 +450,29 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
 
 /* --- ГРАФИК --- */
 .chart-wrapper {
-  background: #1e1e1e; border: 1px solid #2a2a2a; border-radius: 16px;
-  padding: 20px; margin-bottom: 40px; height: 320px; /* Слегка увеличил высоту для двух линий */
-  box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+  background: #1e1e1e; border: 0.0625rem solid #2a2a2a; border-radius: 1rem;
+  padding: 1.25rem; margin-bottom: 2.5rem; height: 20rem; /* Слегка увеличил высоту для двух линий */
+  box-shadow: 0 0.5rem 1.5rem rgba(0,0,0,0.1);
 }
 
 /* --- СПИСОК ПО ДНЯМ --- */
 .section-title {
-  font-size: 1.1rem; color: #fff; margin-bottom: 20px; border-bottom: 1px solid #333; padding-bottom: 10px;
+  font-size: 1.1rem; color: #fff; margin-bottom: 1.25rem; border-bottom: 0.0625rem solid #333; padding-bottom: 0.625rem;
 }
 
-.mt-40 { margin-top: 40px; }
-.empty-state { text-align: center; padding: 40px; color: #666; font-style: italic; }
-.days-list { display: flex; flex-direction: column; gap: 24px; }
+.mt-40 { margin-top: 2.5rem; }
+.empty-state { text-align: center; padding: 2.5rem; color: #666; font-style: italic; }
+.days-list { display: flex; flex-direction: column; gap: 1.5rem; }
 
 .day-block {
-  background: #1a1a1a; border: 1px solid #252525; border-radius: 12px; overflow: hidden;
+  background: #1a1a1a; border: 0.0625rem solid #252525; border-radius: 0.75rem; overflow: hidden;
 }
 
 .day-header {
   display: flex; justify-content: space-between; align-items: center;
-  background: #222; padding: 12px 20px; border-bottom: 1px solid #333;
+  background: #222; padding: 0.75rem 1.25rem; border-bottom: 0.0625rem solid #333;
 
-  .day-title { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #ddd; }
+  .day-title { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; color: #ddd; }
   .day-total { font-weight: 700; color: #2ecc71; font-family: 'Fira Code', monospace; }
 }
 
@@ -481,8 +481,8 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
 .stats-table {
   width: 100%; border-collapse: collapse; font-size: 0.9rem;
 
-  th { text-align: left; padding: 12px 20px; color: #888; font-weight: 500; font-size: 0.8rem; text-transform: uppercase; border-bottom: 1px solid #2a2a2a; }
-  td { padding: 12px 20px; border-bottom: 1px solid #252525; vertical-align: middle; }
+  th { text-align: left; padding: 0.75rem 1.25rem; color: #888; font-weight: 500; font-size: 0.8rem; text-transform: uppercase; border-bottom: 0.0625rem solid #2a2a2a; }
+  td { padding: 0.75rem 1.25rem; border-bottom: 0.0625rem solid #252525; vertical-align: middle; }
   tr:last-child td { border-bottom: none; }
   tr:hover td { background: rgba(255,255,255,0.02); }
 
@@ -492,12 +492,12 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
   .font-bold { font-weight: 600; color: #fff; }
 }
 
-@media (max-width: 768px) {
-  .header-container { flex-direction: column; align-items: flex-start; gap: 12px; padding: 0 20px; }
-  .content-container { padding: 0 16px; }
+@media (max-width: 48rem) {
+  .header-container { flex-direction: column; align-items: flex-start; gap: 0.75rem; padding: 0 1.25rem; }
+  .content-container { padding: 0 1rem; }
   .title-section .subtitle { border-left: none; padding-left: 0; }
-  .stats-table { th, td { padding: 10px 12px; } }
-  .chart-wrapper { height: 260px; }
-  .section-header { flex-direction: column; align-items: flex-start; gap: 16px; }
+  .stats-table { th, td { padding: 0.625rem 0.75rem; } }
+  .chart-wrapper { height: 16.25rem; }
+  .section-header { flex-direction: column; align-items: flex-start; gap: 1rem; }
 }
 </style>

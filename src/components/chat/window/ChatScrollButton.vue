@@ -14,8 +14,8 @@ const props = defineProps<{
 const emit = defineEmits(['click']);
 
 const buttonRef = ref<ComponentPublicInstance | null>(null);
-const dynamicRightPosition = ref('24px');
-const dynamicBottomPosition = ref('120px'); // Новая переменная для высоты
+const dynamicRightPosition = ref('1.5rem');
+const dynamicBottomPosition = ref('7.5rem'); // Новая переменная для высоты
 let resizeObserver: ResizeObserver | null = null;
 let mutationObserver: MutationObserver | null = null;
 
@@ -97,20 +97,20 @@ onUnmounted(() => {
 /* --- Анимация появления (Пружина) --- */
 .pop-up-enter-active { transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .pop-up-leave-active { transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); }
-.pop-up-enter-from, .pop-up-leave-to { opacity: 0; transform: translateY(20px) scale(0.8); }
+.pop-up-enter-from, .pop-up-leave-to { opacity: 0; transform: translateY(1.25rem) scale(0.8); }
 
 .scroll-down-btn {
   position: absolute;
-  width: 44px !important;
-  height: 44px !important;
+  width: 2.75rem !important;
+  height: 2.75rem !important;
   padding: 0 !important;
   border-radius: 50% !important;
   z-index: 30;
   background: rgba(30, 30, 30, 0.75) !important;
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  backdrop-filter: blur(0.75rem);
+  border: 0.0625rem solid rgba(255, 255, 255, 0.08) !important;
   color: #aaa !important;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3), 0 8px 30px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 0.25rem 0.9375rem rgba(0, 0, 0, 0.3), 0 0.5rem 1.875rem rgba(0, 0, 0, 0.2);
   transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
 
   .icon-wrapper { display: flex; align-items: center; justify-content: center; transition: transform 0.2s ease; }
@@ -119,34 +119,34 @@ onUnmounted(() => {
     background: rgba(45, 45, 45, 0.9) !important;
     color: #fff !important;
     border-color: rgba(255, 255, 255, 0.2) !important;
-    transform: translateY(-2px) scale(1.05);
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4), 0 12px 40px rgba(0, 0, 0, 0.3);
-    .icon-wrapper { transform: translateY(2px); }
+    transform: translateY(-0.125rem) scale(1.05);
+    box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.4), 0 0.75rem 2.5rem rgba(0, 0, 0, 0.3);
+    .icon-wrapper { transform: translateY(0.125rem); }
   }
 
   &.has-unread {
     color: var(--accent-color) !important;
     border-color: rgba(var(--accent-rgb), 0.4) !important;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3), 0 0 20px rgba(var(--accent-rgb), 0.2);
+    box-shadow: 0 0.25rem 0.9375rem rgba(0, 0, 0, 0.3), 0 0 1.25rem rgba(var(--accent-rgb), 0.2);
   }
 
-  @media (max-width: 768px) {
-    &.hidden-by-panels { opacity: 0 !important; pointer-events: none !important; transform: translateY(20px) scale(0.8) !important; }
+  @media (max-width: 48rem) {
+    &.hidden-by-panels { opacity: 0 !important; pointer-events: none !important; transform: translateY(1.25rem) scale(0.8) !important; }
   }
 }
 
 /* --- СТИЛИЗОВАННЫЙ ЗНАЧОК НЕПРОЧИТАННЫХ С ЦИФРОЙ --- */
 .unread-dot {
   position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 4px;
+  top: -0.25rem;
+  right: -0.25rem;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.25rem;
   background-color: var(--accent-color);
-  border-radius: 10px;
-  border: 2px solid #222;
-  box-shadow: 0 0 10px var(--accent-color);
+  border-radius: 0.625rem;
+  border: 0.125rem solid #222;
+  box-shadow: 0 0 0.625rem var(--accent-color);
   z-index: 2;
   display: flex;
   align-items: center;
@@ -161,9 +161,9 @@ onUnmounted(() => {
 
   .pulse-ring {
     position: absolute;
-    inset: -2px;
-    border-radius: 10px;
-    border: 2px solid var(--accent-color);
+    inset: -0.125rem;
+    border-radius: 0.625rem;
+    border: 0.125rem solid var(--accent-color);
     animation: ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
   }
 }

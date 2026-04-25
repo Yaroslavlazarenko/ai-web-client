@@ -70,45 +70,45 @@ const router = useRouter();
 
 .page-header {
   background-color: #171717;
-  border-bottom: 1px solid #2a2a2a;
-  padding: 16px 0;
+  border-bottom: 0.0625rem solid #2a2a2a;
+  padding: 1rem 0;
   flex-shrink: 0;
 }
 
 .header-container {
-  max-width: 1000px;
+  max-width: 62.5rem;
   margin: 0 auto;
-  padding: 0 32px;
+  padding: 0 2rem;
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between; /* Разносит заголовок и кнопку по краям */
-  gap: 24px;
+  gap: 1.5rem;
 
-  @media (max-width: 768px) {
+  @media (max-width: 48rem) {
     flex-direction: column;
     align-items: flex-start;
-    gap: 16px;
-    padding: 0 20px;
+    gap: 1rem;
+    padding: 0 1.25rem;
   }
 }
 
 .header-left {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 1.5rem;
 
-  @media (max-width: 768px) {
+  @media (max-width: 48rem) {
     flex-direction: column;
     align-items: flex-start;
-    gap: 16px;
+    gap: 1rem;
   }
 }
 
 .back-link {
   color: #888;
-  padding: 8px 16px 8px 12px;
-  border-radius: 8px;
+  padding: 0.5rem 1rem 0.5rem 0.75rem;
+  border-radius: 0.5rem;
   white-space: nowrap;
 
   &:hover {
@@ -120,13 +120,13 @@ const router = useRouter();
 .title-section {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 1rem;
   flex-wrap: wrap;
 
-  @media (max-width: 768px) {
+  @media (max-width: 48rem) {
     flex-direction: column;
     align-items: flex-start;
-    gap: 6px;
+    gap: 0.375rem;
   }
 
   h1 {
@@ -141,10 +141,10 @@ const router = useRouter();
     margin: 0;
     color: #666;
     font-size: 0.85rem;
-    border-left: 1px solid #333;
-    padding-left: 16px;
+    border-left: 0.0625rem solid #333;
+    padding-left: 1rem;
 
-    @media (max-width: 768px) {
+    @media (max-width: 48rem) {
       border-left: none;
       padding-left: 0;
     }
@@ -152,7 +152,7 @@ const router = useRouter();
 }
 
 .metrics-btn {
-  @media (max-width: 768px) {
+  @media (max-width: 48rem) {
     width: 100%;
   }
 }
@@ -160,32 +160,32 @@ const router = useRouter();
 .page-content {
   flex: 1;
   overflow-y: auto;
-  padding: 32px 0;
+  padding: 2rem 0;
 
-  &::-webkit-scrollbar { width: 8px; }
+  &::-webkit-scrollbar { width: 0.5rem; }
   &::-webkit-scrollbar-track { background: transparent; }
-  &::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; &:hover { background: #444; } }
+  &::-webkit-scrollbar-thumb { background: #333; border-radius: 0.625rem; &:hover { background: #444; } }
 }
 
 .content-container {
-  max-width: 1000px;
+  max-width: 62.5rem;
   margin: 0 auto;
-  padding: 0 32px;
+  padding: 0 2rem;
 
-  @media (max-width: 768px) {
-    padding: 0 20px;
+  @media (max-width: 48rem) {
+    padding: 0 1.25rem;
   }
 }
 
 .info-alert {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 0.75rem;
   background: rgba(var(--accent-rgb), 0.05);
-  border: 1px solid rgba(var(--accent-rgb), 0.2);
-  padding: 14px 20px;
-  border-radius: 12px;
-  margin-bottom: 24px;
+  border: 0.0625rem solid rgba(var(--accent-rgb), 0.2);
+  padding: 0.875rem 1.25rem;
+  border-radius: 0.75rem;
+  margin-bottom: 1.5rem;
   color: var(--accent-color);
   font-size: 0.85rem;
 
@@ -198,17 +198,17 @@ const router = useRouter();
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 80px 20px;
+  padding: 5rem 1.25rem;
   background: #1a1a1a;
-  border-radius: 20px;
-  border: 1px dashed #333;
+  border-radius: 1.25rem;
+  border: 0.0625rem dashed #333;
 
   .empty-icon {
     color: #444;
-    margin-bottom: 20px;
+    margin-bottom: 1.25rem;
   }
 
-  h2 { margin: 0 0 10px; color: #fff; }
-  p { color: #666; max-width: 320px; margin-bottom: 24px; }
+  h2 { margin: 0 0 0.625rem; color: #fff; }
+  p { color: #666; max-width: 20rem; margin-bottom: 1.5rem; }
 }
 </style>

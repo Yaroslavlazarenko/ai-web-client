@@ -73,18 +73,18 @@ const handleClearConfig = () => {
 
 <style scoped lang="scss">
 .storage-panel {
-  flex-shrink: 0; padding: 16px; background: #1e1e1e; border-top: 1px solid #2a2a2a; display: flex; flex-direction: column; gap: 12px;
+  flex-shrink: 0; padding: 1rem; background: #1e1e1e; border-top: 0.0625rem solid #2a2a2a; display: flex; flex-direction: column; gap: 0.75rem;
   .storage-item {
-    display: flex; flex-direction: column; gap: 6px;
+    display: flex; flex-direction: column; gap: 0.375rem;
     .storage-header {
       display: flex; justify-content: space-between; align-items: center; font-size: 0.7rem;
-      .storage-label { color: #888; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; }
-      .storage-actions { display: flex; align-items: center; gap: 8px; .storage-value { color: #bbb; font-family: 'Fira Code', monospace; } }
-      .clear-storage-btn { width: 24px !important; height: 24px !important; background: transparent !important; border: none !important; padding: 0 !important; color: #666 !important; &:hover:not(:disabled) { color: #ff6b6b !important; background: rgba(255, 107, 107, 0.1) !important; } &:disabled { opacity: 0.3 !important; } }
+      .storage-label { color: #888; text-transform: uppercase; letter-spacing: 0.0313rem; font-weight: 600; }
+      .storage-actions { display: flex; align-items: center; gap: 0.5rem; .storage-value { color: #bbb; font-family: 'Fira Code', monospace; } }
+      .clear-storage-btn { width: 1.5rem !important; height: 1.5rem !important; background: transparent !important; border: none !important; padding: 0 !important; color: #666 !important; &:hover:not(:disabled) { color: #ff6b6b !important; background: rgba(255, 107, 107, 0.1) !important; } &:disabled { opacity: 0.3 !important; } }
     }
     .progress-bar {
-      width: 100%; height: 6px; background: #2a2a2a; border-radius: 4px; overflow: hidden;
-      .progress-fill { height: 100%; border-radius: 4px; transition: width 0.5s ease, background-color 0.3s ease; &.db-fill { background-color: var(--accent-color); } &.ls-fill { background-color: #ce93d8; } &.warning { background-color: #fb8c00 !important; } &.danger { background-color: #ff6b6b !important; } }
+      width: 100%; height: 0.375rem; background: #2a2a2a; border-radius: 0.25rem; overflow: hidden;
+      .progress-fill { height: 100%; border-radius: 0.25rem; transition: width 0.5s ease, background-color 0.3s ease; &.db-fill { background-color: var(--accent-color); } &.ls-fill { background-color: #ce93d8; } &.warning { background-color: #fb8c00 !important; } &.danger { background-color: #ff6b6b !important; } }
     }
   }
 }

@@ -97,14 +97,14 @@ const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
   font-size: 0.8rem;
   color: #888;
   font-weight: 600;
-  margin-bottom: 8px;
+  margin-bottom: 0.5rem;
 }
 
 .card-box {
   background: #1e1e1e;
-  border: 1px solid #2a2a2a;
-  padding: 16px;
-  border-radius: 12px;
+  border: 0.0625rem solid #2a2a2a;
+  padding: 1rem;
+  border-radius: 0.75rem;
 }
 
 .row-between {
@@ -116,7 +116,7 @@ const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
 .tool-info {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .tool-icon {
@@ -143,9 +143,9 @@ const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
 
 /* Специфичные стили для выпадающего списка Grok */
 .grok-model-select {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid #2a2a2a;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 0.0625rem solid #2a2a2a;
   animation: slideDownFade 0.3s ease-out forwards;
 }
 
@@ -153,14 +153,14 @@ const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
   display: block;
   font-size: 0.75rem;
   color: #888;
-  margin-bottom: 8px;
+  margin-bottom: 0.5rem;
 }
 
 /* Плавное появление списка при включении тумблера */
 @keyframes slideDownFade {
   from {
     opacity: 0;
-    transform: translateY(-8px);
+    transform: translateY(-0.5rem);
   }
   to {
     opacity: 1;

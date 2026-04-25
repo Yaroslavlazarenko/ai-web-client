@@ -62,25 +62,25 @@ watch([() => chat.searchPreviewSessionId, () => chat.searchPreviewMessageId], as
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 40px;
+  padding: 2.5rem;
 }
 
 .preview-backdrop {
   position: absolute;
   inset: 0;
   background: rgba(18, 18, 18, 0.85);
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(0.25rem);
 }
 
 .preview-container {
   position: relative;
   width: 100%;
-  max-width: 840px;
+  max-width: 52.5rem;
   max-height: 80vh;
   background: #212121;
-  border: 1px solid #333;
-  border-radius: 16px;
-  box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+  border: 0.0625rem solid #333;
+  border-radius: 1rem;
+  box-shadow: 0 1.25rem 3.125rem rgba(0,0,0,0.5);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -88,24 +88,24 @@ watch([() => chat.searchPreviewSessionId, () => chat.searchPreviewMessageId], as
 
 .preview-header {
   text-align: center;
-  padding: 10px;
+  padding: 0.625rem;
   background: rgba(var(--accent-rgb), 0.15);
   color: var(--accent-color);
   font-size: 0.75rem;
   text-transform: uppercase;
-  letter-spacing: 2px;
+  letter-spacing: 0.125rem;
   font-weight: 700;
-  border-bottom: 1px solid rgba(var(--accent-rgb), 0.3);
+  border-bottom: 0.0625rem solid rgba(var(--accent-rgb), 0.3);
   z-index: 10;
 }
 
 .preview-messages {
   overflow-y: auto;
-  padding: 20px 0;
+  padding: 1.25rem 0;
   flex: 1;
 
-  &::-webkit-scrollbar { width: 6px; }
-  &::-webkit-scrollbar-thumb { background-color: #555; border-radius: 10px; }
+  &::-webkit-scrollbar { width: 0.375rem; }
+  &::-webkit-scrollbar-thumb { background-color: #555; border-radius: 0.625rem; }
 
   // Подсвечиваем искомое сообщение
   .is-target {
@@ -115,7 +115,7 @@ watch([() => chat.searchPreviewSessionId, () => chat.searchPreviewMessageId], as
       position: absolute;
       inset: 0;
       background: rgba(var(--accent-rgb), 0.05);
-      border-left: 3px solid var(--accent-color);
+      border-left: 0.1875rem solid var(--accent-color);
       pointer-events: none;
     }
   }

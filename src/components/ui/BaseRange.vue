@@ -31,7 +31,7 @@ const emit = defineEmits(['update:modelValue']);
   width: 100%;
   display: flex;
   align-items: center;
-  padding: 8px 0;
+  padding: 0.5rem 0;
 
   &.is-disabled {
     opacity: 0.4;
@@ -48,18 +48,18 @@ const emit = defineEmits(['update:modelValue']);
   /* Трек (линия) - Chrome/Safari */
   &::-webkit-slider-runnable-track {
     width: 100%;
-    height: 6px;
+    height: 0.375rem;
     background: #333;
-    border-radius: 4px;
+    border-radius: 0.25rem;
     transition: background 0.2s ease;
   }
 
   /* Трек - Firefox */
   &::-moz-range-track {
     width: 100%;
-    height: 6px;
+    height: 0.375rem;
     background: #333;
-    border-radius: 4px;
+    border-radius: 0.25rem;
   }
 
   &:hover::-webkit-slider-runnable-track { background: #444; }
@@ -67,18 +67,18 @@ const emit = defineEmits(['update:modelValue']);
   /* Ползунок (шарик) - Chrome/Safari */
   &::-webkit-slider-thumb {
     -webkit-appearance: none;
-    height: 16px;
-    width: 16px;
+    height: 1rem;
+    width: 1rem;
     border-radius: 50%;
     background: var(--accent-color);
     cursor: pointer;
-    margin-top: -5px; /* Центрирование */
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+    margin-top: -0.3125rem; /* Центрирование */
+    box-shadow: 0 0.125rem 0.3125rem rgba(0, 0, 0, 0.5);
     transition: transform 0.15s ease, box-shadow 0.15s ease;
 
     &:hover {
       transform: scale(1.2);
-      box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.6);
+      box-shadow: 0 0 0.75rem rgba(var(--accent-rgb), 0.6);
     }
     &:active {
       transform: scale(1.1);
@@ -88,16 +88,16 @@ const emit = defineEmits(['update:modelValue']);
 
   /* Ползунок - Firefox */
   &::-moz-range-thumb {
-    height: 16px;
-    width: 16px;
+    height: 1rem;
+    width: 1rem;
     border: none;
     border-radius: 50%;
     background: var(--accent-color);
     cursor: pointer;
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 0.125rem 0.3125rem rgba(0, 0, 0, 0.5);
     transition: transform 0.15s ease, box-shadow 0.15s ease;
 
-    &:hover { transform: scale(1.2); box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.6); }
+    &:hover { transform: scale(1.2); box-shadow: 0 0 0.75rem rgba(var(--accent-rgb), 0.6); }
     &:active { transform: scale(1.1); background: #fff; }
   }
 }

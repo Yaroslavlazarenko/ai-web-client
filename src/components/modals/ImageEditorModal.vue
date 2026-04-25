@@ -32,7 +32,7 @@ const handleSave = () => {
 </script>
 
 <template>
-  <BaseModal :is-open="!!ui.editingImageFile" max-width="1000px" @close="ui.editingImageFile = null">
+  <BaseModal :is-open="!!ui.editingImageFile" max-width="62.5rem" @close="ui.editingImageFile = null">
     <template #header>
       <ImageEditorToolbar
           v-model:mode="editor.mode.value"

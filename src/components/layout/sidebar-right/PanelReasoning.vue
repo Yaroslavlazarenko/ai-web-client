@@ -65,10 +65,10 @@ const isDynamicBudget = computed({
 
 <style scoped lang="scss">
 .settings-group { display: flex; flex-direction: column; }
-.group-label { font-size: 0.8rem; color: #888; font-weight: 600; margin-bottom: 8px; }
-.card-box { background: #1e1e1e; border: 1px solid #2a2a2a; padding: 16px; border-radius: 12px; }
+.group-label { font-size: 0.8rem; color: #888; font-weight: 600; margin-bottom: 0.5rem; }
+.card-box { background: #1e1e1e; border: 0.0625rem solid #2a2a2a; padding: 1rem; border-radius: 0.75rem; }
 .tool-desc { font-size: 0.7rem; color: #888; margin: 0; }
-.mb-2 { margin-bottom: 8px; }
-.mb-3 { margin-bottom: 12px; }
-.range-labels { display: flex; justify-content: space-between; font-size: 0.7rem; color: #666; font-family: 'Fira Code', monospace; margin-top: 8px; }
+.mb-2 { margin-bottom: 0.5rem; }
+.mb-3 { margin-bottom: 0.75rem; }
+.range-labels { display: flex; justify-content: space-between; font-size: 0.7rem; color: #666; font-family: 'Fira Code', monospace; margin-top: 0.5rem; }
 </style>

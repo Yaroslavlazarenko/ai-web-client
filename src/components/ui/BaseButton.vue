@@ -31,12 +31,12 @@ withDefaults(defineProps<{
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px; /* Этот gap будет унаследован внутрь .content */
-  border-radius: 8px;
+  gap: 0.5rem; /* Этот gap будет унаследован внутрь .content */
+  border-radius: 0.5rem;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
-  border: 1px solid transparent;
+  border: 0.0625rem solid transparent;
   position: relative;
 
   &:disabled {
@@ -45,16 +45,16 @@ withDefaults(defineProps<{
   }
 
   /* Размеры */
-  &.size-sm { padding: 6px 12px; font-size: 0.8rem; }
-  &.size-md { padding: 10px 16px; font-size: 0.9rem; }
-  &.size-lg { padding: 14px 20px; font-size: 1rem; border-radius: 12px; }
-  &.size-icon { padding: 8px; border-radius: 8px; }
+  &.size-sm { padding: 0.375rem 0.75rem; font-size: 0.8rem; }
+  &.size-md { padding: 0.625rem 1rem; font-size: 0.9rem; }
+  &.size-lg { padding: 0.875rem 1.25rem; font-size: 1rem; border-radius: 0.75rem; }
+  &.size-icon { padding: 0.5rem; border-radius: 0.5rem; }
 
   /* Варианты */
   &.var-primary {
     background: var(--accent-color);
     color: white;
-    &:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
+    &:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-0.0625rem); }
   }
 
   &.var-secondary {
@@ -82,8 +82,8 @@ withDefaults(defineProps<{
 @keyframes spin { to { transform: rotate(360deg); } }
 .spinner {
   position: absolute;
-  width: 16px; height: 16px;
-  border: 2px solid currentColor;
+  width: 1rem; height: 1rem;
+  border: 0.125rem solid currentColor;
   border-top-color: transparent;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -94,7 +94,7 @@ withDefaults(defineProps<{
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: inherit; /* Наследуем gap от .base-button (8px) */
+  gap: inherit; /* Наследуем gap от .base-button (0.5rem) */
 
   &.hidden {
     opacity: 0;

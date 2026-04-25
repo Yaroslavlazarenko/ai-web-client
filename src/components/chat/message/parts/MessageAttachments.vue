@@ -21,5 +21,5 @@ defineProps<{
 
 
 <style scoped lang="scss">
-.attachments-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.attachments-list { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.875rem; }
 </style>

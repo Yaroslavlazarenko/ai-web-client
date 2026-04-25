@@ -83,48 +83,48 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
 
 <style scoped lang="scss">
 .chat-header {
-  height: 60px; min-height: 60px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; background-color: rgba(33, 33, 33, 0.8); backdrop-filter: blur(10px); border-bottom: 1px solid #333; z-index: 10;
+  height: 3.75rem; min-height: 3.75rem; display: flex; align-items: center; justify-content: space-between; padding: 0 1rem; background-color: rgba(33, 33, 33, 0.8); backdrop-filter: blur(0.625rem); border-bottom: 0.0625rem solid #333; z-index: 10;
 }
 
-.header-left { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding-right: 16px; }
-.header-right { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.header-left { display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 0; padding-right: 1rem; }
+.header-right { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
 
-.toggle-sidebar-btn { background: transparent !important; border: none !important; color: #888 !important; padding: 8px !important; border-radius: 8px !important; width: auto; height: auto; &:hover { background: rgba(255, 255, 255, 0.05) !important; color: #fff !important; } }
+.toggle-sidebar-btn { background: transparent !important; border: none !important; color: #888 !important; padding: 0.5rem !important; border-radius: 0.5rem !important; width: auto; height: auto; &:hover { background: rgba(255, 255, 255, 0.05) !important; color: #fff !important; } }
 .typing-indicator { font-size: 0.8rem; color: #888; font-style: italic; white-space: nowrap; }
 
 .header-sync-toggle {
-  display: flex; align-items: center; gap: 6px; background: rgba(255, 255, 255, 0.03); padding: 4px 8px 4px 4px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex; align-items: center; gap: 0.375rem; background: rgba(255, 255, 255, 0.03); padding: 0.25rem 0.5rem 0.25rem 0.25rem; border-radius: 0.5rem; border: 0.0625rem solid rgba(255, 255, 255, 0.08);
   &:hover { background: rgba(255, 255, 255, 0.08); }
 }
 
 .sync-icon-btn {
-  display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; background: transparent; border: none; padding: 0; border-radius: 6px; cursor: pointer; transition: background 0.2s;
+  display: flex; align-items: center; justify-content: center; width: 1.625rem; height: 1.625rem; background: transparent; border: none; padding: 0; border-radius: 0.375rem; cursor: pointer; transition: background 0.2s;
   &:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); svg { color: #fff; } .synced-icon { color: #81c784; } }
   &:disabled { cursor: default; }
-  .active-sync-spinner { color: var(--accent-color); width: 14px; height: 14px; }
+  .active-sync-spinner { color: var(--accent-color); width: 0.875rem; height: 0.875rem; }
   svg { color: #888; transition: color 0.3s; &.synced-icon { color: #4caf50; } }
 }
 
-.sync-divider { width: 1px; height: 14px; background: rgba(255, 255, 255, 0.1); margin: 0 2px; }
-.mobile-hide { @media (max-width: 600px) { display: none !important; } }
+.sync-divider { width: 0.0625rem; height: 0.875rem; background: rgba(255, 255, 255, 0.1); margin: 0 0.125rem; }
+.mobile-hide { @media (max-width: 37.5rem) { display: none !important; } }
 
 /* --- ЖЕСТКИЙ АДАПТИВ ДЛЯ МОБИЛОК --- */
-@media (max-width: 600px) {
+@media (max-width: 37.5rem) {
   /* Убираем лишние боковые отступы у самой шапки */
-  .chat-header { padding: 0 6px; }
+  .chat-header { padding: 0 0.375rem; }
 
   /* Прижимаем элементы левой и правой части друг к другу */
-  .header-left { gap: 4px; padding-right: 4px; }
-  .header-right { gap: 4px; }
+  .header-left { gap: 0.25rem; padding-right: 0.25rem; }
+  .header-right { gap: 0.25rem; }
 
   /* Уменьшаем невидимые отступы у прозрачных кнопок (меню, настройки, экспорт) */
-  .toggle-sidebar-btn { padding: 4px !important; }
+  .toggle-sidebar-btn { padding: 0.25rem !important; }
 
   /* Уменьшаем блок синхронизации пропорционально на 15% */
   .header-sync-toggle {
     transform: scale(0.85);
     transform-origin: center right;
-    margin: 0 -4px; /* Компенсируем сдвиг от скейла */
+    margin: 0 -0.25rem; /* Компенсируем сдвиг от скейла */
   }
 }
 </style>

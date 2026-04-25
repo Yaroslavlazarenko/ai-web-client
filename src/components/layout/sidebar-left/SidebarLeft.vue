@@ -51,7 +51,7 @@ const activeTab = ref<'all' | 'favorites'>('all'); // Стейт вкладок 
 .sidebar-left {
   width: 100%;
   background-color: #171717;
-  border-right: 1px solid #2a2a2a;
+  border-right: 0.0625rem solid #2a2a2a;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -68,22 +68,22 @@ const activeTab = ref<'all' | 'favorites'>('all'); // Стейт вкладок 
 }
 
 .search-container {
-  padding: 0 16px 12px;
+  padding: 0 1rem 0.75rem;
   flex-shrink: 0;
 
   .search-icon {
     color: #666;
-    margin-left: 12px;
+    margin-left: 0.75rem;
   }
 
   .clear-btn {
     background: none;
     border: none;
     color: #888;
-    margin-right: 12px;
+    margin-right: 0.75rem;
     cursor: pointer;
     display: flex;
-    padding: 2px;
+    padding: 0.125rem;
     &:hover { color: #fff; }
   }
 
@@ -94,9 +94,9 @@ const activeTab = ref<'all' | 'favorites'>('all'); // Стейт вкладок 
 }
 
 .nav-tabs {
-  display: flex; gap: 8px; padding: 0 16px 10px;
+  display: flex; gap: 0.5rem; padding: 0 1rem 0.625rem;
   button {
-    background: none; border: none; color: #555; font-size: 0.75rem; text-transform: uppercase; font-weight: 800; letter-spacing: 0.5px; cursor: pointer; padding: 4px 8px; border-radius: 6px; transition: all 0.2s;
+    background: none; border: none; color: #555; font-size: 0.75rem; text-transform: uppercase; font-weight: 800; letter-spacing: 0.0313rem; cursor: pointer; padding: 0.25rem 0.5rem; border-radius: 0.375rem; transition: all 0.2s;
     &.active { color: #fff; background: rgba(255,255,255,0.1); }
     &:hover:not(.active) { color: #ddd; background: rgba(255,255,255,0.05); }
   }

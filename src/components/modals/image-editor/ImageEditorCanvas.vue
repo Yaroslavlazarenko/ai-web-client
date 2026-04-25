@@ -116,11 +116,11 @@ onUnmounted(() => {
 
 <style scoped lang="scss">
 .canvas-container {
-  flex: 1; background: #111; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 20px; position: relative;
+  flex: 1; background: #111; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 1.25rem; position: relative;
   .canvas-wrapper {
-    position: relative; max-width: 100%; max-height: 100%; box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+    position: relative; max-width: 100%; max-height: 100%; box-shadow: 0 0 1.25rem rgba(0, 0, 0, 0.5);
     .main-canvas { display: block; max-width: 100%; max-height: 75vh; touch-action: none; &.crosshair { cursor: crosshair; } }
-    .crop-overlay { position: absolute; border: 2px dashed #fff; background: rgba(255, 255, 255, 0.1); box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6); pointer-events: none; }
+    .crop-overlay { position: absolute; border: 0.125rem dashed #fff; background: rgba(255, 255, 255, 0.1); box-shadow: 0 0 0 624.9375rem rgba(0, 0, 0, 0.6); pointer-events: none; }
   }
 }
 </style>

@@ -59,7 +59,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
     <div class="sidebar-header-row">
       <div class="panel-header">Configuration</div>
       <BaseButton variant="ghost" size="icon" class="mobile-close-btn" @click="ui.toggleRight">
-        <X :size="20" />
+        <X :size="22" />
       </BaseButton>
     </div>
 
@@ -73,7 +73,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
     <div class="settings-group">
       <label class="group-label">Proxy Settings</label>
       <BaseButton variant="secondary" size="md" @click="router.push({ name: 'cookies' })" style="justify-content: space-between; width: 100%;">
-        <div style="display: flex; align-items: center; gap: 8px;">
+        <div style="display: flex; align-items: center; gap: 0.5rem;">
           <Settings2 :size="16" />
           Manage Cookie Accounts
         </div>
@@ -103,11 +103,11 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
   width: 100%;
   height: 100%;
   background: #171717;
-  border-left: 1px solid #2a2a2a;
-  padding: 24px 20px;
+  border-left: 0.0625rem solid #2a2a2a;
+  padding: 1.5rem 1.25rem;
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 1.75rem;
   overflow-y: auto;
 
   /* Скрываем скроллбар для эстетики, но оставляем скролл */
@@ -115,11 +115,11 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
   &::-webkit-scrollbar { display: none; }
 }
 
-.sidebar-header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-.panel-header { font-size: 0.7rem; font-weight: 700; color: #444; text-transform: uppercase; letter-spacing: 2px; }
-.mobile-close-btn { display: none; @media (max-width: 768px) { display: flex; } }
+.sidebar-header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem; }
+.panel-header { font-size: 0.7rem; font-weight: 700; color: #444; text-transform: uppercase; letter-spacing: 0.125rem; }
+.mobile-close-btn { display: none; @media (max-width: 48rem) { display: flex; } }
 .settings-group { display: flex; flex-direction: column; }
-.group-label { font-size: 0.8rem; color: #888; font-weight: 600; margin-bottom: 8px; }
-.card-box { background: #1e1e1e; border: 1px solid #2a2a2a; padding: 16px; border-radius: 12px; }
+.group-label { font-size: 0.8rem; color: #888; font-weight: 600; margin-bottom: 0.5rem; }
+.card-box { background: #1e1e1e; border: 0.0625rem solid #2a2a2a; padding: 1rem; border-radius: 0.75rem; }
 .row-between { display: flex; align-items: center; justify-content: space-between; }
 </style>

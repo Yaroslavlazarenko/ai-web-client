@@ -33,8 +33,8 @@ withDefaults(defineProps<{
   transform-origin: center;
   flex-shrink: 0;
 
-  &.size-sm { width: 14px; height: 14px; }
-  &.size-md { width: 20px; height: 20px; }
-  &.size-lg { width: 32px; height: 32px; }
+  &.size-sm { width: 0.875rem; height: 0.875rem; }
+  &.size-md { width: 1.25rem; height: 1.25rem; }
+  &.size-lg { width: 2rem; height: 2rem; }
 }
 </style>

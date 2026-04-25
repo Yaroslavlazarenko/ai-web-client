@@ -120,7 +120,7 @@ const handleChatClick = async (session: ChatSession) => {
 
       <!-- НАЙДЕННЫЕ СООБЩЕНИЯ -->
       <template v-if="messageResults.length > 0">
-        <div class="search-section-title" :style="chatResults.length > 0 ? 'margin-top: 12px;' : ''">Messages</div>
+        <div class="search-section-title" :style="chatResults.length > 0 ? 'margin-top: 0.75rem;' : ''">Messages</div>
         <div
             v-for="msg in messageResults"
             :key="msg.id"
@@ -148,9 +148,9 @@ const handleChatClick = async (session: ChatSession) => {
 .search-results-area {
   flex: 1;
   overflow-y: auto;
-  padding: 0 10px;
-  &::-webkit-scrollbar { width: 4px; }
-  &::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+  padding: 0 0.625rem;
+  &::-webkit-scrollbar { width: 0.25rem; }
+  &::-webkit-scrollbar-thumb { background: #333; border-radius: 0.25rem; }
 }
 
 .search-section-title {
@@ -158,24 +158,24 @@ const handleChatClick = async (session: ChatSession) => {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #666;
-  padding: 8px 16px 4px 16px;
+  padding: 0.5rem 1rem 0.25rem 1rem;
   font-weight: 600;
 }
 
 .loading-state, .empty-state {
-  padding: 20px;
+  padding: 1.25rem;
   text-align: center;
   color: #666;
   font-size: 0.85rem;
 }
 
 .result-item {
-  padding: 12px;
+  padding: 0.75rem;
   background: #252525;
-  border-radius: 10px;
-  margin-bottom: 8px;
+  border-radius: 0.625rem;
+  margin-bottom: 0.5rem;
   cursor: pointer;
-  border: 1px solid transparent;
+  border: 0.0625rem solid transparent;
   transition: all 0.2s ease;
 
   &:hover {
@@ -186,7 +186,7 @@ const handleChatClick = async (session: ChatSession) => {
   .result-header {
     display: flex;
     justify-content: space-between;
-    margin-bottom: 6px;
+    margin-bottom: 0.375rem;
     font-size: 0.75rem;
 
     .chat-name { font-weight: 600; color: #fff; }
@@ -204,9 +204,9 @@ const handleChatClick = async (session: ChatSession) => {
 
     .role-badge {
       font-size: 0.65rem;
-      padding: 1px 4px;
-      border-radius: 4px;
-      margin-right: 4px;
+      padding: 0.0625rem 0.25rem;
+      border-radius: 0.25rem;
+      margin-right: 0.25rem;
       background: #444;
       color: #fff;
     }

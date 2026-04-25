@@ -123,7 +123,7 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
   display: flex;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 48rem) {
   .desktop-avatar { display: none; }
 }
 
@@ -131,9 +131,9 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
   width: 100%;
   display: flex;
   justify-content: center;
-  padding: 24px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
-  scroll-margin-top: 60px;
+  padding: 1.5rem 0;
+  border-bottom: 0.0625rem solid rgba(255, 255, 255, 0.03);
+  scroll-margin-top: 3.75rem;
   transition: background 0.3s;
 
   &.user { background: rgba(255, 255, 255, 0.02); }
@@ -145,7 +145,7 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
   &:last-child:not(:has(.generation-time)) :deep(.markdown-body > *:last-child::after) {
     content: '▋';
     display: inline-block;
-    margin-left: 4px;
+    margin-left: 0.25rem;
     color: var(--accent-color);
     animation: blink 1s step-end infinite;
     vertical-align: baseline;
@@ -153,10 +153,10 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
 
   .message-content {
     width: 100%;
-    max-width: 840px;
+    max-width: 52.5rem;
     display: flex;
-    gap: 20px;
-    padding: 0 4px 0 20px;
+    gap: 1.25rem;
+    padding: 0 0.25rem 0 1.25rem;
     position: relative;
   }
 
@@ -164,7 +164,7 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
     flex: 1;
     min-width: 0;
     position: relative;
-    padding-right: 44px; /* Место под фиксированные кнопки (на десктопе) */
+    padding-right: 2.75rem; /* Место под фиксированные кнопки (на десктопе) */
   }
 
   .sticky-actions-container {
@@ -177,13 +177,13 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
   }
 
   /* --- АДАПТИВ (МОБИЛКА) --- */
-  @media (max-width: 768px) {
-    padding: 8px 0;
+  @media (max-width: 48rem) {
+    padding: 0.5rem 0;
     background: transparent !important;
     border-bottom: none;
 
     .message-content {
-      padding: 0 12px;
+      padding: 0 0.75rem;
       gap: 0;
       flex-direction: column;
     }
@@ -201,8 +201,8 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
       align-items: center;
       justify-content: space-between;
       width: 100%;
-      margin-bottom: 6px;
-      gap: 8px;
+      margin-bottom: 0.375rem;
+      gap: 0.5rem;
     }
 
     .sticky-actions-container {
@@ -216,8 +216,8 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
 
     /* Базовый стиль пузыря (используется только для юзера) */
     .bubble-content {
-      padding: 12px 16px;
-      border-radius: 18px;
+      padding: 0.75rem 1rem;
+      border-radius: 1.125rem;
       width: fit-content;
       max-width: 100%;
       overflow-x: auto;
@@ -230,8 +230,8 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
       /* Оставляем розовый пузырь */
       .bubble-content {
         background: rgba(var(--accent-rgb), 0.15);
-        border: 1px solid rgba(var(--accent-rgb), 0.3);
-        border-top-right-radius: 4px;
+        border: 0.0625rem solid rgba(var(--accent-rgb), 0.3);
+        border-top-right-radius: 0.25rem;
       }
 
       .mobile-top-row { flex-direction: row-reverse; }
@@ -244,8 +244,8 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
 
       /* Убираем пузырь, делаем на всю ширину */
       .bubble-content {
-        padding: 12px 16px;
-        border-radius: 18px;
+        padding: 0.75rem 1rem;
+        border-radius: 1.125rem;
         width: fit-content;
         max-width: 100%;
         min-width: 0; /* ДОБАВИТЬ: Критически важно, чтобы контейнер мог сжиматься */
@@ -262,10 +262,10 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
   @media print {
     page-break-inside: auto !important;
     break-inside: auto !important;
-    padding: 16px 0 !important;
-    border-bottom: 1px solid #333 !important;
+    padding: 1rem 0 !important;
+    border-bottom: 0.0625rem solid #333 !important;
 
-    .message-content { padding: 0 20px !important; max-width: 100% !important; }
+    .message-content { padding: 0 1.25rem !important; max-width: 100% !important; }
     .text-block { padding-right: 0 !important; }
     .sticky-actions-container { display: none !important; }
   }

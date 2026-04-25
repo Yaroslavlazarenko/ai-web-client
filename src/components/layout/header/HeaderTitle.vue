@@ -71,17 +71,17 @@ const saveTitle = () => {
 .title-display-wrapper {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
   min-width: 0;
 }
 
 .chat-title-container {
-  display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 6px; cursor: pointer; transition: background 0.2s; min-width: 0; max-width: 350px;
+  display: flex; align-items: center; gap: 0.375rem; padding: 0.25rem 0.5rem; border-radius: 0.375rem; cursor: pointer; transition: background 0.2s; min-width: 0; max-width: 21.875rem;
   &:hover { background: rgba(255, 255, 255, 0.05); .edit-icon { opacity: 1; } }
   .chat-title { font-size: 0.95rem; color: #ddd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .edit-icon { color: #888; opacity: 0; transition: opacity 0.2s; flex-shrink: 0; }
-  @media (max-width: 768px) { max-width: 200px; }
-  @media (max-width: 600px) { max-width: 150px; .chat-title { font-size: 0.9rem; } }
+  @media (max-width: 48rem) { max-width: 12.5rem; }
+  @media (max-width: 37.5rem) { max-width: 9.375rem; .chat-title { font-size: 0.9rem; } }
 }
 
 .auto-gen-btn {
@@ -91,8 +91,8 @@ const saveTitle = () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 6px;
-  border-radius: 6px;
+  padding: 0.375rem;
+  border-radius: 0.375rem;
   cursor: pointer;
   transition: all 0.2s ease;
   flex-shrink: 0;
@@ -109,11 +109,11 @@ const saveTitle = () => {
 }
 
 .chat-title-edit {
-  flex-shrink: 0; width: 250px;
-  input { width: 100%; background: #252525; border: 1px solid var(--accent-color); color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 0.95rem; outline: none; box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15); }
+  flex-shrink: 0; width: 15.625rem;
+  input { width: 100%; background: #252525; border: 0.0625rem solid var(--accent-color); color: #fff; padding: 0.25rem 0.625rem; border-radius: 0.375rem; font-size: 0.95rem; outline: none; box-shadow: 0 0 0 0.125rem rgba(var(--accent-rgb), 0.15); }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 48rem) {
   .title-display-wrapper,
   .chat-title-edit {
     display: none !important;

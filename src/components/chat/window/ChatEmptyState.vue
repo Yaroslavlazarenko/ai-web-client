@@ -12,9 +12,9 @@
 .empty-state {
   margin: auto;
   text-align: center;
-  padding: 40px;
+  padding: 2.5rem;
 
-  h3 { color: #fff; margin-bottom: 8px; font-weight: 500; }
+  h3 { color: #fff; margin-bottom: 0.5rem; font-weight: 500; }
   p { color: #666; font-size: 0.9rem; }
 }
 </style>

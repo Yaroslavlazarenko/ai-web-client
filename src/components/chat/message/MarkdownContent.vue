@@ -82,7 +82,7 @@ const handleCopy = (event: ClipboardEvent) => {
   });
 
   container.style.position = 'absolute';
-  container.style.left = '-9999px';
+  container.style.left = '-624.9375rem';
   document.body.appendChild(container);
 
   const cleanText = container.innerText;
@@ -123,18 +123,18 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 <style lang="scss">
 @keyframes code-dot-jump {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
+  50% { transform: translateY(-0.25rem); }
 }
 </style>
 
 <style lang="scss" scoped>
 @mixin custom-scrollbar {
   &::-webkit-scrollbar {
-    height: 6px;
+    height: 0.375rem;
   }
   &::-webkit-scrollbar-thumb {
     background: #444;
-    border-radius: 10px;
+    border-radius: 0.625rem;
 
     &:hover {
       background: #555;
@@ -189,10 +189,10 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 
     blockquote {
       margin: 1.5em 0;
-      padding: 10px 16px;
-      border-left: 3px solid #444;
+      padding: 0.625rem 1rem;
+      border-left: 0.1875rem solid #444;
       background: rgba(255, 255, 255, 0.02);
-      border-radius: 0 6px 6px 0;
+      border-radius: 0 0.375rem 0.375rem 0;
       color: #8b949e;
       font-style: italic;
 
@@ -200,16 +200,16 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
     }
 
     hr {
-      height: 1px;
+      height: 0.0625rem;
       background-color: rgba(255, 255, 255, 0.1);
       border: none;
-      margin: 24px 0;
+      margin: 1.5rem 0;
     }
 
     img {
       max-width: 100%;
       height: auto;
-      border-radius: 8px;
+      border-radius: 0.5rem;
       margin: 1em 0;
     }
 
@@ -219,7 +219,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
     }
 
     .table-wrapper {
-      margin: 18px 0;
+      margin: 1.125rem 0;
       max-width: 100%;
     }
 
@@ -239,8 +239,8 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
       min-width: max-content;
 
       th, td {
-        border: 1px solid #30363d;
-        padding: 10px 14px;
+        border: 0.0625rem solid #30363d;
+        padding: 0.625rem 0.875rem;
         text-align: left;
       }
 
@@ -257,8 +257,8 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 
     code:not(pre code) {
       background: rgba(255, 255, 255, 0.1);
-      padding: 2px 5px;
-      border-radius: 4px;
+      padding: 0.125rem 0.3125rem;
+      border-radius: 0.25rem;
       font-family: 'Fira Code', 'Cascadia Code', monospace;
       font-size: 0.9em;
     }
@@ -266,16 +266,16 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
     .code-wrapper {
       position: relative;
       background: #282c34;
-      border: 1px solid #30363d;
-      border-radius: 12px;
-      margin: 18px 0;
+      border: 0.0625rem solid #30363d;
+      border-radius: 0.75rem;
+      margin: 1.125rem 0;
       display: flex;
       flex-direction: column;
       overflow: clip;
 
       pre {
         margin: 0;
-        padding: 16px;
+        padding: 1rem;
         overflow-x: auto;
         font-family: 'Fira Code', 'Cascadia Code', monospace;
         font-size: 0.9rem;
@@ -291,10 +291,10 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
       align-items: center;
       justify-content: space-between;
       background: #21252b;
-      padding: 8px 16px;
-      border-bottom: 1px solid #30363d;
+      padding: 0.5rem 1rem;
+      border-bottom: 0.0625rem solid #30363d;
       position: sticky;
-      top: -20px;
+      top: -1.25rem;
       z-index: 4;
     }
 
@@ -311,10 +311,10 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
     .copy-btn {
       margin-left: auto;
       background: transparent;
-      border: 1px solid #444;
+      border: 0.0625rem solid #444;
       color: #c9d1d9;
-      padding: 4px 10px;
-      border-radius: 6px;
+      padding: 0.25rem 0.625rem;
+      border-radius: 0.375rem;
       font-size: 0.75rem;
       font-family: system-ui, sans-serif;
       font-weight: 600;
@@ -344,7 +344,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
     .copy-default, .copy-success {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 0.375rem;
     }
 
     .copy-success { display: none; }
@@ -355,14 +355,14 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
         display: none;
         align-items: center;
         justify-content: center;
-        gap: 3px;
-        height: 14px;
-        margin-right: 4px;
+        gap: 0.1875rem;
+        height: 0.875rem;
+        margin-right: 0.25rem;
 
         span {
           display: block;
-          width: 3px;
-          height: 3px;
+          width: 0.1875rem;
+          height: 0.1875rem;
           background-color: currentColor;
           border-radius: 50%;
           animation: code-dot-jump 1.2s infinite ease-in-out;
@@ -378,7 +378,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 
     /* --- LATEX (МАТЕМАТИКА) --- */
     .math-content {
-      padding: 24px;
+      padding: 1.5rem;
       background: #1a1a1a;
       text-align: center;
       overflow-x: auto;
@@ -390,11 +390,11 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
     .copyable-math {
       cursor: pointer;
       display: inline-block;
-      padding: 0 4px;
-      margin: 0 2px;
-      border-radius: 4px;
+      padding: 0 0.25rem;
+      margin: 0 0.125rem;
+      border-radius: 0.25rem;
       transition: all 0.2s ease;
-      border: 1px solid transparent;
+      border: 0.0625rem solid transparent;
 
       &:hover {
         background: rgba(var(--accent-rgb), 0.1);

@@ -27,5 +27,5 @@ const config = useConfigStore();
 
 <style scoped lang="scss">
 .settings-group { display: flex; flex-direction: column; }
-.time-checkbox { margin-top: 8px; }
+.time-checkbox { margin-top: 0.5rem; }
 </style>

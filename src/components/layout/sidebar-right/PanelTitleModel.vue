@@ -22,6 +22,6 @@ const config = useConfigStore();
 
 <style scoped lang="scss">
 .settings-group { display: flex; flex-direction: column; }
-.group-label { font-size: 0.8rem; color: #888; font-weight: 600; margin-bottom: 8px; }
-.card-box { background: #1e1e1e; border: 1px solid #2a2a2a; padding: 16px; border-radius: 12px; }
+.group-label { font-size: 0.8rem; color: #888; font-weight: 600; margin-bottom: 0.5rem; }
+.card-box { background: #1e1e1e; border: 0.0625rem solid #2a2a2a; padding: 1rem; border-radius: 0.75rem; }
 </style>

@@ -40,21 +40,21 @@ const config = useConfigStore();
   font-size: 0.8rem;
   color: #888;
   font-weight: 600;
-  margin-bottom: 8px;
+  margin-bottom: 0.5rem;
 }
 
 .card-box {
   background: #1e1e1e;
-  border: 1px solid #2a2a2a;
-  padding: 16px;
-  border-radius: 12px;
+  border: 0.0625rem solid #2a2a2a;
+  padding: 1rem;
+  border-radius: 0.75rem;
 }
 
 .row-between {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 1rem;
 }
 
 .info-side {
@@ -64,8 +64,8 @@ const config = useConfigStore();
 .title-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
   color: #eee;
   
   .icon {

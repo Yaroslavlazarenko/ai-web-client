@@ -98,7 +98,7 @@ const sortedAccounts = computed(() => {
 <template>
   <div class="card list-card">
     <div class="card-header list-header">
-      <div style="display: flex; align-items: center; gap: 12px;">
+      <div style="display: flex; align-items: center; gap: 0.75rem;">
         <h3>Managed Accounts ({{ accounts.length }})</h3>
         <button class="visibility-btn" @click="isEmailVisible = !isEmailVisible" title="Toggle email visibility">
           <Eye v-if="!isEmailVisible" :size="16" />
@@ -220,13 +220,13 @@ const sortedAccounts = computed(() => {
     </div>
 
     <!-- МОДАЛКА ОБНОВЛЕНИЯ КУКИСОВ -->
-    <BaseModal :is-open="isEditModalOpen" max-width="480px" @close="closeEditModal">
+    <BaseModal :is-open="isEditModalOpen" max-width="30rem" @close="closeEditModal">
       <template #header>
         <h3 style="margin: 0; color: #fff;">Update Cookies</h3>
       </template>
 
       <template #default>
-        <div style="margin-bottom: 20px; color: #aaa; font-size: 0.9rem;">
+        <div style="margin-bottom: 1.25rem; color: #aaa; font-size: 0.9rem;">
           Updating credentials for <strong>{{ getDisplayedEmail(editingAccount?.email || '') }}</strong>
         </div>
 
@@ -270,29 +270,29 @@ const sortedAccounts = computed(() => {
 .spinning { animation: spin 1.5s linear infinite; }
 
 .card {
-  background: #1e1e1e; border: 1px solid #2a2a2a; border-radius: 16px; padding: 24px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
-  @media (max-width: 768px) { padding: 16px; }
+  background: #1e1e1e; border: 0.0625rem solid #2a2a2a; border-radius: 1rem; padding: 1.5rem; box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.2);
+  @media (max-width: 48rem) { padding: 1rem; }
 }
 
 .list-header {
-  display: flex; align-items: center; border-bottom: 1px solid #2a2a2a;
-  justify-content: space-between; position: sticky; top: -40px; background: rgba(30, 30, 30, 0.95); backdrop-filter: blur(10px);
-  z-index: 20; margin: -24px -24px 24px -24px; padding: 24px 24px 16px 24px; border-radius: 16px 16px 0 0;
+  display: flex; align-items: center; border-bottom: 0.0625rem solid #2a2a2a;
+  justify-content: space-between; position: sticky; top: -2.5rem; background: rgba(30, 30, 30, 0.95); backdrop-filter: blur(0.625rem);
+  z-index: 20; margin: -1.5rem -1.5rem 1.5rem -1.5rem; padding: 1.5rem 1.5rem 1rem 1.5rem; border-radius: 1rem 1rem 0 0;
   h3 { margin: 0; font-size: 1.1rem; font-weight: 600; color: #fff; }
-  @media (max-width: 768px) { margin: -16px -16px 16px -16px; padding: 16px; }
+  @media (max-width: 48rem) { margin: -1rem -1rem 1rem -1rem; padding: 1rem; }
 }
 
 /* Кнопка скрытия/отображения почты */
 .visibility-btn {
   background: none;
   border: none;
-  padding: 4px;
+  padding: 0.25rem;
   cursor: pointer;
   color: #888;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
+  border-radius: 0.25rem;
   transition: all 0.2s;
   &:hover {
     color: #fff;
@@ -309,7 +309,7 @@ const sortedAccounts = computed(() => {
 
   th {
     text-align: left; color: #777; font-size: 0.75rem; text-transform: uppercase;
-    padding: 0 16px 16px 16px; border-bottom: 1px solid #333; font-weight: 600;
+    padding: 0 1rem 1rem 1rem; border-bottom: 0.0625rem solid #333; font-weight: 600;
   }
 
   th.sortable {
@@ -320,7 +320,7 @@ const sortedAccounts = computed(() => {
     .th-content {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 0.375rem;
     }
 
     .sort-icon {
@@ -337,32 +337,32 @@ const sortedAccounts = computed(() => {
     }
   }
 
-  td { padding: 16px; border-bottom: 1px solid #252525; vertical-align: middle; }
+  td { padding: 1rem; border-bottom: 0.0625rem solid #252525; vertical-align: middle; }
   tr:last-child td { border-bottom: none; }
 
-  .col-index { width: 45px; text-align: center; color: #666; font-family: 'Fira Code', monospace; }
+  .col-index { width: 2.8125rem; text-align: center; color: #666; font-family: 'Fira Code', monospace; }
   .col-name { width: 40%; }
-  .col-status { width: 150px; }
-  .col-activity { width: 120px; }
-  .col-actions { width: 130px; } /* РАСШИРЕНО С 100px до 130px ДЛЯ НОВОЙ КНОПКИ */
+  .col-status { width: 9.375rem; }
+  .col-activity { width: 7.5rem; }
+  .col-actions { width: 8.125rem; } /* РАСШИРЕНО С 6.25rem до 8.125rem ДЛЯ НОВОЙ КНОПКИ */
 
-  @media (max-width: 768px) {
+  @media (max-width: 48rem) {
     display: block; width: 100%; thead { display: none; } tbody { display: block; width: 100%; }
-    tr { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "name name" "status activity" "actions actions"; background: #252525; border: 1px solid #333; border-radius: 12px; padding: 16px; margin-bottom: 16px; gap: 16px; }
-    td { display: flex; flex-direction: column; align-items: flex-start; padding: 0; border: none; width: 100% !important; &[data-label]::before { content: attr(data-label); font-size: 0.65rem; color: #888; text-transform: uppercase; font-weight: 600; margin-bottom: 8px; } }
+    tr { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "name name" "status activity" "actions actions"; background: #252525; border: 0.0625rem solid #333; border-radius: 0.75rem; padding: 1rem; margin-bottom: 1rem; gap: 1rem; }
+    td { display: flex; flex-direction: column; align-items: flex-start; padding: 0; border: none; width: 100% !important; &[data-label]::before { content: attr(data-label); font-size: 0.65rem; color: #888; text-transform: uppercase; font-weight: 600; margin-bottom: 0.5rem; } }
 
     .col-index { display: none !important; }
-    .col-name { grid-area: name; border-bottom: 1px solid #333; padding-bottom: 16px !important; &::before { display: none; } }
+    .col-name { grid-area: name; border-bottom: 0.0625rem solid #333; padding-bottom: 1rem !important; &::before { display: none; } }
     .col-status { grid-area: status; }
     .col-activity { grid-area: activity; }
-    .col-actions { grid-area: actions; margin-top: 8px; align-items: stretch !important; &::before { display: none; } }
+    .col-actions { grid-area: actions; margin-top: 0.5rem; align-items: stretch !important; &::before { display: none; } }
   }
 }
 
-.name-wrapper { display: flex; align-items: flex-start; gap: 12px; width: 100%; .account-name { flex: 1; min-width: 0; color: #fff; font-weight: 500; font-size: 0.95rem; word-break: break-all; } }
+.name-wrapper { display: flex; align-items: flex-start; gap: 0.75rem; width: 100%; .account-name { flex: 1; min-width: 0; color: #fff; font-weight: 500; font-size: 0.95rem; word-break: break-all; } }
 
 .status-toggle-btn {
-  width: 84px;
+  width: 5.25rem;
   &.is-active {
     color: var(--accent-color) !important;
     border-color: rgba(var(--accent-rgb), 0.3) !important;
@@ -379,27 +379,27 @@ const sortedAccounts = computed(() => {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 0.25rem;
 }
 
-.empty-list { text-align: center; padding: 40px; color: #666; font-style: italic; font-size: 0.9rem; }
+.empty-list { text-align: center; padding: 2.5rem; color: #666; font-style: italic; font-size: 0.9rem; }
 
 .edit-form-grid {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 1rem;
 }
 
 .checkbox-group {
   background: rgba(var(--accent-rgb), 0.05);
-  border: 1px solid rgba(var(--accent-rgb), 0.15);
-  padding: 16px;
-  border-radius: 12px;
-  margin-top: 8px;
+  border: 0.0625rem solid rgba(var(--accent-rgb), 0.15);
+  padding: 1rem;
+  border-radius: 0.75rem;
+  margin-top: 0.5rem;
 }
 
 .update-hint {
-  margin: 10px 0 0 0;
+  margin: 0.625rem 0 0 0;
   font-size: 0.8rem;
   line-height: 1.4;
   color: #aaa;

@@ -116,7 +116,7 @@ const handleTimelineLeave = () => {
             :key="seg.id"
             class="tl-hitbox"
             :data-index="seg.index"
-            :style="{ height: seg.height + 'px' }"
+            :style="{ height: (seg.height / 16) + 'rem' }"
             @mouseenter="handleSegmentEnter(seg.index)"
             @mouseleave="handleSegmentLeave"
             @click="handleSegmentClick(seg.index)"
@@ -152,25 +152,25 @@ const handleTimelineLeave = () => {
   flex-shrink: 0;
   z-index: 20;
 
-  @media (max-width: 600px) {
+  @media (max-width: 37.5rem) {
     display: none;
   }
 }
 
 .timeline-sidebar {
-  width: 24px;
+  width: 1.5rem;
   background: transparent;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12px 0;
+  padding: 0.75rem 0;
   height: 100%;
 }
 
 .tl-arrow {
   opacity: 0.5;
-  width: 24px !important;
-  height: 24px !important;
+  width: 1.5rem !important;
+  height: 1.5rem !important;
   padding: 0 !important;
 
   &:hover {
@@ -186,8 +186,8 @@ const handleTimelineLeave = () => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 8px 0;
+  gap: 0.375rem;
+  padding: 0.5rem 0;
 
   &::-webkit-scrollbar {
     display: none;
@@ -204,16 +204,16 @@ const handleTimelineLeave = () => {
 
   &:hover {
     .tl-line {
-      width: 6px;
+      width: 0.375rem;
       opacity: 0.8;
     }
   }
 }
 
 .tl-line {
-  width: 2px;
+  width: 0.125rem;
   height: 100%;
-  border-radius: 2px;
+  border-radius: 0.125rem;
   transition: all 0.2s ease-out;
   opacity: 0.3;
 
@@ -226,7 +226,7 @@ const handleTimelineLeave = () => {
   }
 
   &.is-active {
-    width: 4px;
+    width: 0.25rem;
     opacity: 0.9;
   }
 }

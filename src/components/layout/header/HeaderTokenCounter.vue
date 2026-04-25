@@ -59,48 +59,48 @@ const formatCompactCost = (val?: number) => val ? val.toFixed(2) : '0.00';
 </template>
 
 <style scoped lang="scss">
-@keyframes tokenPop { 0% { opacity: 0; transform: scale(0.8) translateX(-5px); } 100% { opacity: 1; transform: scale(1) translateX(0); } }
+@keyframes tokenPop { 0% { opacity: 0; transform: scale(0.8) translateX(-0.3125rem); } 100% { opacity: 1; transform: scale(1) translateX(0); } }
 
-.metrics-wrapper { display: flex; align-items: center; gap: 8px; }
+.metrics-wrapper { display: flex; align-items: center; gap: 0.5rem; }
 
 .token-counter {
-  display: flex; align-items: center; gap: 6px; padding: 5px 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; font-size: 0.75rem; color: #999; cursor: pointer; user-select: none; flex-shrink: 0; transition: all 0.2s;
+  display: flex; align-items: center; gap: 0.375rem; padding: 0.3125rem 0.75rem; background: rgba(255, 255, 255, 0.03); border: 0.0625rem solid rgba(255, 255, 255, 0.1); border-radius: 0.5rem; font-size: 0.75rem; color: #999; cursor: pointer; user-select: none; flex-shrink: 0; transition: all 0.2s;
   &:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.3); color: #ddd; .static-icon { opacity: 1; } }
   &:active { transform: scale(0.96); }
   .token-icon { color: var(--accent-color); flex-shrink: 0; &.static-icon { opacity: 0.6; transition: opacity 0.2s; } }
   .token-label { font-weight: 500; }
   .token-value { color: var(--accent-color); font-weight: 700; font-family: 'Fira Code', monospace; }
-  .token-plus { display: inline-flex; padding: 1px 5px; background: rgba(16, 185, 129, 0.15); color: #10b981; border-radius: 4px; font-weight: 600; font-family: 'Fira Code', monospace; font-size: 0.7rem; animation: tokenPop 0.3s; }
+  .token-plus { display: inline-flex; padding: 0.0625rem 0.3125rem; background: rgba(16, 185, 129, 0.15); color: #10b981; border-radius: 0.25rem; font-weight: 600; font-family: 'Fira Code', monospace; font-size: 0.7rem; animation: tokenPop 0.3s; }
 }
 
 .cost-saver-badge {
-  display: flex; align-items: center; gap: 4px; padding: 5px 10px; background: rgba(46, 204, 113, 0.1); border: 1px solid rgba(46, 204, 113, 0.3); border-radius: 8px; color: #2ecc71; font-size: 0.75rem; font-weight: 700; font-family: 'Fira Code', monospace; user-select: none; cursor: pointer; transition: all 0.3s ease;
-  &:hover { background: rgba(46, 204, 113, 0.2); transform: translateY(-1px); }
+  display: flex; align-items: center; gap: 0.25rem; padding: 0.3125rem 0.625rem; background: rgba(46, 204, 113, 0.1); border: 0.0625rem solid rgba(46, 204, 113, 0.3); border-radius: 0.5rem; color: #2ecc71; font-size: 0.75rem; font-weight: 700; font-family: 'Fira Code', monospace; user-select: none; cursor: pointer; transition: all 0.3s ease;
+  &:hover { background: rgba(46, 204, 113, 0.2); transform: translateY(-0.0625rem); }
 }
 
 .pop-enter-active, .pop-leave-active { transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
-.pop-enter-from, .pop-leave-to { opacity: 0; transform: scale(0.8) translateY(5px); }
+.pop-enter-from, .pop-leave-to { opacity: 0; transform: scale(0.8) translateY(0.3125rem); }
 
 /* --- МАГИЯ АДАПТИВА --- */
 .show-mobile { display: none; }
 
-@media (max-width: 600px) {
+@media (max-width: 37.5rem) {
   .hide-mobile { display: none !important; }
   .show-mobile { display: inline !important; }
 
-  .metrics-wrapper { gap: 4px; }
+  .metrics-wrapper { gap: 0.25rem; }
 
   .token-counter, .cost-saver-badge {
-    padding: 3px 6px;
-    gap: 3px;
+    padding: 0.1875rem 0.375rem;
+    gap: 0.1875rem;
     font-size: 0.7rem;
-    border-radius: 6px;
+    border-radius: 0.375rem;
   }
 
-  .token-icon { width: 12px; height: 12px; }
+  .token-icon { width: 0.75rem; height: 0.75rem; }
 
   .token-counter .token-plus {
-    padding: 0 3px;
+    padding: 0 0.1875rem;
     font-size: 0.65rem;
   }
 }

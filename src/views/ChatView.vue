@@ -77,7 +77,7 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
 .sidebar-right-wrapper {
   width: var(--right-width); /* Используем CSS переменную */
   flex-shrink: 0;
-  border-left: 1px solid #2a2a2a;
+  border-left: 0.0625rem solid #2a2a2a;
   background: #171717;
   transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), width 0.3s ease;
   z-index: 50;
@@ -100,9 +100,9 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
       pointer-events: none;
     }
 
-    @media (max-width: 768px) {
+    @media (max-width: 48rem) {
       transform: translateX(100%);
-      border-left: 1px solid #2a2a2a;
+      border-left: 0.0625rem solid #2a2a2a;
     }
   }
 
@@ -110,20 +110,20 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
   :deep(.sidebar-right) {
     width: var(--right-width);
 
-    @media (max-width: 768px) {
+    @media (max-width: 48rem) {
       width: 100% !important; // Исправление скроллбара
     }
   }
 
   // Мобильный вид сайдбара
-  @media (max-width: 768px) {
+  @media (max-width: 48rem) {
     position: absolute;
     top: 0;
     bottom: 0;
     right: 0;
-    width: 300px !important; /* Жестко на мобилках */
+    width: 18.75rem !important; /* Жестко на мобилках */
     transform: translateX(0);
-    box-shadow: -5px 0 15px rgba(0,0,0,0.5);
+    box-shadow: -0.3125rem 0 0.9375rem rgba(0,0,0,0.5);
   }
 }
 
@@ -131,9 +131,9 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
 .sidebar-resizer {
   position: absolute;
   top: 0;
-  left: -3px; /* Центрируем поверх границы */
+  left: -0.1875rem; /* Центрируем поверх границы */
   bottom: 0;
-  width: 6px;
+  width: 0.375rem;
   cursor: col-resize;
   z-index: 55;
   background: transparent;
@@ -146,7 +146,7 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
     opacity: 0.5;
   }
 
-  @media (max-width: 768px) {
+  @media (max-width: 48rem) {
     display: none;
   }
 }
@@ -162,7 +162,7 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
   transition: opacity 0.3s;
   pointer-events: none;
 
-  @media (max-width: 768px) {
+  @media (max-width: 48rem) {
     display: block;
 
     &.is-visible {

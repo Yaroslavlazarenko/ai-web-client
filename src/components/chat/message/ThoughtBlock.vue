@@ -25,7 +25,7 @@ defineProps<{ thoughtHtml: string }>();
 @keyframes slideDownFade {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(-0.25rem);
   }
   to {
     opacity: 1;
@@ -35,11 +35,11 @@ defineProps<{ thoughtHtml: string }>();
 
 // --- Главный контейнер размышлений ---
 .thought-block {
-  margin-bottom: 20px;
+  margin-bottom: 1.25rem;
   background: rgba(20, 20, 20, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-left: 3px solid #555;
-  border-radius: 12px;
+  border: 0.0625rem solid rgba(255, 255, 255, 0.08);
+  border-left: 0.1875rem solid #555;
+  border-radius: 0.75rem;
   overflow: hidden;
   transition: border-color 0.3s ease, background 0.3s ease;
 
@@ -48,14 +48,14 @@ defineProps<{ thoughtHtml: string }>();
     background: rgba(30, 30, 30, 0.5);
   }
 
-  @media (max-width: 600px) {
-    border-radius: 8px;
+  @media (max-width: 37.5rem) {
+    border-radius: 0.5rem;
   }
 
   // Стили для открытого состояния
   details[open] > summary {
     background: rgba(0, 0, 0, 0.2);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    border-bottom: 0.0625rem solid rgba(255, 255, 255, 0.05);
 
     .chevron-icon {
       transform: rotate(90deg);
@@ -69,7 +69,7 @@ defineProps<{ thoughtHtml: string }>();
 
   // --- Заголовок (Summary) ---
   summary {
-    padding: 12px 16px;
+    padding: 0.75rem 1rem;
     color: #a0a0a0;
     cursor: pointer;
     font-size: 0.85rem;
@@ -93,7 +93,7 @@ defineProps<{ thoughtHtml: string }>();
     .summary-content {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 0.625rem;
     }
 
     .chevron-icon, .brain-icon {
@@ -104,30 +104,30 @@ defineProps<{ thoughtHtml: string }>();
 
 // --- Внутренний контейнер с Markdown ---
 .thought-content {
-  padding: 16px 20px;
+  padding: 1rem 1.25rem;
   color: #999;
   font-size: 0.9rem;
   line-height: 1.6;
   animation: slideDownFade 0.3s ease-out;
 
-  @media (max-width: 600px) {
-    padding: 12px 16px;
+  @media (max-width: 37.5rem) {
+    padding: 0.75rem 1rem;
   }
 }
 
 // --- СПЕЦИФИЧНЫЕ СТИЛИ ДЛЯ ИНЪЕКТИРОВАННОГО MARKDOWN ---
 :deep(.thought-content.markdown-body) {
 
-  p { margin-top: 0; margin-bottom: 10px; }
+  p { margin-top: 0; margin-bottom: 0.625rem; }
   p:last-child { margin-bottom: 0; }
 
   // 1. Стилизация логов поиска (blockquote)
   blockquote {
-    border-left: 3px solid rgba(255, 255, 255, 0.2);
+    border-left: 0.1875rem solid rgba(255, 255, 255, 0.2);
     background: rgba(0, 0, 0, 0.2);
-    padding: 10px 14px;
-    margin: 12px 0;
-    border-radius: 0 8px 8px 0;
+    padding: 0.625rem 0.875rem;
+    margin: 0.75rem 0;
+    border-radius: 0 0.5rem 0.5rem 0;
     color: #bbb;
     font-style: normal;
     font-family: system-ui, -apple-system, sans-serif;
@@ -138,13 +138,13 @@ defineProps<{ thoughtHtml: string }>();
   // 2. ВЛОЖЕННЫЕ СПОЙЛЕРЫ (Результаты от Grok)
   details {
     background: rgba(0, 0, 0, 0.3);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
-    margin: 12px 0;
+    border: 0.0625rem solid rgba(255, 255, 255, 0.08);
+    border-radius: 0.5rem;
+    margin: 0.75rem 0;
     overflow: hidden;
 
     summary {
-      padding: 10px 14px;
+      padding: 0.625rem 0.875rem;
       background: rgba(255, 255, 255, 0.04);
       color: #ddd;
       font-size: 0.85rem;
@@ -159,7 +159,7 @@ defineProps<{ thoughtHtml: string }>();
       &::before {
         content: '▶';
         display: inline-block;
-        margin-right: 8px;
+        margin-right: 0.5rem;
         font-size: 0.8rem;
         transition: transform 0.2s;
         color: #888;
@@ -167,7 +167,7 @@ defineProps<{ thoughtHtml: string }>();
     }
 
     &[open] > summary {
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 0.0625rem solid rgba(255, 255, 255, 0.08);
       &::before { transform: rotate(90deg); color: #bbb; }
     }
   }
@@ -175,18 +175,18 @@ defineProps<{ thoughtHtml: string }>();
   // 3. БЛОКИ КОДА И КНОПКА КОПИРОВАНИЯ
   .code-wrapper {
     background: #161616;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
+    border: 0.0625rem solid rgba(255, 255, 255, 0.08);
+    border-radius: 0.5rem;
     overflow: hidden;
-    margin: 12px 0;
+    margin: 0.75rem 0;
 
     .code-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 8px 12px;
+      padding: 0.5rem 0.75rem;
       background: #1e1e1e;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      border-bottom: 0.0625rem solid rgba(255, 255, 255, 0.05);
 
       .code-lang {
         font-size: 0.75rem;
@@ -202,8 +202,8 @@ defineProps<{ thoughtHtml: string }>();
         cursor: pointer;
         font-size: 0.75rem;
         font-family: system-ui, sans-serif;
-        padding: 4px 8px;
-        border-radius: 4px;
+        padding: 0.25rem 0.5rem;
+        border-radius: 0.25rem;
         transition: all 0.2s;
 
         &:hover {
@@ -215,7 +215,7 @@ defineProps<{ thoughtHtml: string }>();
         .copy-default, .copy-success {
           display: flex;
           align-items: center;
-          gap: 6px;
+          gap: 0.375rem;
         }
 
         // Логика переключения стейтов (копирование)
@@ -228,7 +228,7 @@ defineProps<{ thoughtHtml: string }>();
 
     pre {
       margin: 0;
-      padding: 14px;
+      padding: 0.875rem;
       background: transparent;
       border: none;
       border-radius: 0;
@@ -243,7 +243,7 @@ defineProps<{ thoughtHtml: string }>();
   details > .code-wrapper {
     margin: 0 !important;
     border: none !important;
-    border-radius: 0 0 8px 8px !important;
+    border-radius: 0 0 0.5rem 0.5rem !important;
 
     .code-header { border-top: none; }
   }

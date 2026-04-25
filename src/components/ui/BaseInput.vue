@@ -48,7 +48,7 @@ const emit = defineEmits(['update:modelValue']);
 .base-input-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0.375rem;
   width: 100%;
 
   &.is-disabled {
@@ -61,7 +61,7 @@ const emit = defineEmits(['update:modelValue']);
   color: #ccc;
   font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.0313rem;
 }
 
 .input-wrapper {
@@ -69,8 +69,8 @@ const emit = defineEmits(['update:modelValue']);
   display: flex;
   align-items: center;
   background: #252525;
-  border: 1px solid #333;
-  border-radius: 10px;
+  border: 0.0625rem solid #333;
+  border-radius: 0.625rem;
   transition: all 0.2s ease;
   overflow: hidden;
 
@@ -78,13 +78,13 @@ const emit = defineEmits(['update:modelValue']);
   &:focus-within {
     border-color: var(--accent-color);
     background: #1a1a1a;
-    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15);
+    box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.15);
   }
 
   /* Красная рамка при ошибке */
   .has-error & {
     border-color: #ff6b6b;
-    box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.15);
+    box-shadow: 0 0 0 0.1875rem rgba(255, 107, 107, 0.15);
   }
 }
 
@@ -94,7 +94,7 @@ const emit = defineEmits(['update:modelValue']);
   background: transparent;
   border: none;
   color: #fff;
-  padding: 12px 14px;
+  padding: 0.75rem 0.875rem;
   font-size: 0.95rem;
   outline: none;
 
@@ -106,12 +106,12 @@ const emit = defineEmits(['update:modelValue']);
 .error-text {
   font-size: 0.75rem;
   color: #ff6b6b;
-  margin-top: 2px;
+  margin-top: 0.125rem;
 }
 
 .hint-text {
   font-size: 0.75rem;
   color: #555;
-  margin-top: 2px;
+  margin-top: 0.125rem;
 }
 </style>

@@ -55,7 +55,7 @@ onMounted(() => {
 .base-textarea-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0.375rem;
   width: 100%;
 }
 
@@ -67,8 +67,8 @@ onMounted(() => {
 
 .textarea-wrapper {
   background: #252525;
-  border: 1px solid #333;
-  border-radius: 10px;
+  border: 0.0625rem solid #333;
+  border-radius: 0.625rem;
   transition: all 0.2s ease;
 
   /* ИЗМЕНЕНО: Убрали display: flex, чтобы не ломать resize и вычисление высоты */
@@ -79,7 +79,7 @@ onMounted(() => {
   &:focus-within {
     border-color: var(--accent-color);
     background: #1a1a1a;
-    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
+    box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.1);
   }
 }
 
@@ -91,7 +91,7 @@ onMounted(() => {
   background: transparent;
   border: none;
   color: #ddd;
-  padding: 12px;
+  padding: 0.75rem;
   font-size: 0.85rem;
   font-family: inherit;
   line-height: 1.5;
@@ -103,11 +103,11 @@ onMounted(() => {
   max-height: 40vh;
 
   &::-webkit-scrollbar {
-    width: 6px;
+    width: 0.375rem;
   }
   &::-webkit-scrollbar-thumb {
     background: #444;
-    border-radius: 10px;
+    border-radius: 0.625rem;
   }
 }
 

@@ -194,7 +194,7 @@ onMounted(() => {
 
           <div class="card list-card">
             <div class="card-header">
-              <div style="display: flex; align-items: center; gap: 12px;">
+              <div style="display: flex; align-items: center; gap: 0.75rem;">
                 <h3 style="margin: 0;">Account Usage Metrics</h3>
                 <button class="visibility-btn" @click="isEmailVisible = !isEmailVisible" title="Toggle email visibility">
                   <Eye v-if="!isEmailVisible" :size="16" />
@@ -284,7 +284,7 @@ onMounted(() => {
               </table>
 
               <div v-if="metrics.length === 0 && !isLoading" class="empty-list">
-                <Activity :size="40" style="color: #444; margin-bottom: 10px;" />
+                <Activity :size="40" style="color: #444; margin-bottom: 0.625rem;" />
                 <p v-if="activeAccountFilter">No telemetry data found for {{ getAccountLabel(activeAccountFilter) }} in this time range.</p>
                 <p v-else>No telemetry data found for this time range.</p>
               </div>
@@ -303,16 +303,16 @@ onMounted(() => {
     </main>
 
     <!-- МОДАЛЬНОЕ ОКНО ОШИБОК -->
-    <BaseModal :is-open="isLogModalOpen" max-width="650px" @close="isLogModalOpen = false">
+    <BaseModal :is-open="isLogModalOpen" max-width="40.625rem" @close="isLogModalOpen = false">
       <template #header>
         <h3 style="margin: 0; color: #fff;">Error History ({{ getAccountLabel(activeLogAccountId) }})</h3>
       </template>
 
       <template #default>
-        <div style="display: flex; flex-direction: column; gap: 16px; max-height: 65vh;">
+        <div style="display: flex; flex-direction: column; gap: 1rem; max-height: 65vh;">
 
           <!-- ПАНЕЛЬ КНОПОК ДЛЯ ФИЛЬТРАЦИИ -->
-          <div v-if="!isLogsLoading && errorLogs.length > 0" class="error-filters" style="display: flex; gap: 8px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid #333;">
+          <div v-if="!isLogsLoading && errorLogs.length > 0" class="error-filters" style="display: flex; gap: 0.5rem; flex-wrap: wrap; padding-bottom: 0.5rem; border-bottom: 0.0625rem solid #333;">
             <BaseButton
                 v-for="errType in uniqueErrorTypes"
                 :key="errType"
@@ -321,14 +321,14 @@ onMounted(() => {
                 @click="activeErrorType = errType"
             >
               {{ errType }}
-              <span v-if="errType !== 'All'" style="opacity: 0.6; margin-left: 6px; font-size: 0.9em;">
+              <span v-if="errType !== 'All'" style="opacity: 0.6; margin-left: 0.375rem; font-size: 0.9em;">
                 ({{ errorLogs.filter(l => l.errorType === errType).length }})
               </span>
             </BaseButton>
           </div>
 
           <!-- СПИСОК ОШИБОК -->
-          <div class="logs-scroll-area" style="overflow-y: auto; padding-right: 4px;">
+          <div class="logs-scroll-area" style="overflow-y: auto; padding-right: 0.25rem;">
             <div v-if="isLogsLoading" class="logs-loading">
               <BaseSpinner size="md" color="var(--accent-color)" />
               <span>Fetching error timeline...</span>
@@ -380,74 +380,74 @@ onMounted(() => {
 .page-layout { display: flex; flex-direction: column; height: 100%; width: 100%; background-color: #121212; color: #fff; overflow: hidden; }
 
 /* ИСПРАВЛЕННЫЕ СТИЛИ ЗАГОЛОВКА */
-.page-header { background-color: #171717; border-bottom: 1px solid #2a2a2a; padding: 16px 0; flex-shrink: 0; }
+.page-header { background-color: #171717; border-bottom: 0.0625rem solid #2a2a2a; padding: 1rem 0; flex-shrink: 0; }
 
 .header-container {
-  max-width: 1100px; margin: 0 auto; padding: 0 32px;
-  display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 24px;
-  @media (max-width: 768px) { flex-direction: column; align-items: flex-start; gap: 16px; padding: 0 20px; }
+  max-width: 68.75rem; margin: 0 auto; padding: 0 2rem;
+  display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 1.5rem;
+  @media (max-width: 48rem) { flex-direction: column; align-items: flex-start; gap: 1rem; padding: 0 1.25rem; }
 }
 
 .header-left {
-  display: flex; align-items: center; gap: 24px;
-  @media (max-width: 768px) { flex-direction: column; align-items: flex-start; gap: 16px; }
+  display: flex; align-items: center; gap: 1.5rem;
+  @media (max-width: 48rem) { flex-direction: column; align-items: flex-start; gap: 1rem; }
 }
 
-.back-link { color: #888; padding: 8px 16px 8px 12px; border-radius: 8px; white-space: nowrap; &:hover { color: #fff; background: rgba(255, 255, 255, 0.1); } }
+.back-link { color: #888; padding: 0.5rem 1rem 0.5rem 0.75rem; border-radius: 0.5rem; white-space: nowrap; &:hover { color: #fff; background: rgba(255, 255, 255, 0.1); } }
 
 .title-section {
-  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
-  @media (max-width: 768px) { flex-direction: column; align-items: flex-start; gap: 6px; }
+  display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+  @media (max-width: 48rem) { flex-direction: column; align-items: flex-start; gap: 0.375rem; }
   h1 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #fff; white-space: nowrap; }
   .subtitle {
-    margin: 0; color: #666; font-size: 0.85rem; border-left: 1px solid #333; padding-left: 16px;
-    @media (max-width: 768px) { border-left: none; padding-left: 0; }
+    margin: 0; color: #666; font-size: 0.85rem; border-left: 0.0625rem solid #333; padding-left: 1rem;
+    @media (max-width: 48rem) { border-left: none; padding-left: 0; }
   }
 }
 
-.page-content { flex: 1; overflow-y: auto; padding: 32px 0; }
-.content-container { max-width: 1100px; margin: 0 auto; padding: 0 32px; display: flex; flex-direction: column; gap: 24px; }
+.page-content { flex: 1; overflow-y: auto; padding: 2rem 0; }
+.content-container { max-width: 68.75rem; margin: 0 auto; padding: 0 2rem; display: flex; flex-direction: column; gap: 1.5rem; }
 
-.controls-row { display: flex; align-items: center; .time-filter { width: 250px; } }
+.controls-row { display: flex; align-items: center; .time-filter { width: 15.625rem; } }
 
 .active-filter-badge {
-  display: flex; align-items: center; background: rgba(var(--accent-rgb), 0.1); border: 1px solid rgba(var(--accent-rgb), 0.3); padding: 6px 12px; border-radius: 8px; gap: 8px; margin-left: 16px;
+  display: flex; align-items: center; background: rgba(var(--accent-rgb), 0.1); border: 0.0625rem solid rgba(var(--accent-rgb), 0.3); padding: 0.375rem 0.75rem; border-radius: 0.5rem; gap: 0.5rem; margin-left: 1rem;
   .filter-label { font-size: 0.75rem; color: #aaa; text-transform: uppercase; font-weight: 600; }
   .filter-value { font-size: 0.85rem; color: var(--accent-color); font-weight: 700; font-family: 'Fira Code', monospace; }
-  .filter-clear-btn { display: flex; align-items: center; justify-content: center; background: rgba(255, 107, 107, 0.1); color: #ff6b6b; border: none; border-radius: 4px; padding: 4px; margin-left: 4px; cursor: pointer; transition: all 0.2s; &:hover { background: rgba(255, 107, 107, 0.3); color: #fff; } }
+  .filter-clear-btn { display: flex; align-items: center; justify-content: center; background: rgba(255, 107, 107, 0.1); color: #ff6b6b; border: none; border-radius: 0.25rem; padding: 0.25rem; margin-left: 0.25rem; cursor: pointer; transition: all 0.2s; &:hover { background: rgba(255, 107, 107, 0.3); color: #fff; } }
 }
 .fade-enter-active, .fade-leave-active { transition: opacity 0.2s; } .fade-enter-from, .fade-leave-to { opacity: 0; }
 
-.card { background: #1e1e1e; border: 1px solid #2a2a2a; border-radius: 16px; padding: 24px; box-shadow: 0 8px 24px rgba(0,0,0,0.2); }
-.error-banner { background: rgba(255, 107, 107, 0.1); color: #ff6b6b; padding: 14px 20px; border-radius: 12px; border: 1px solid rgba(255, 107, 107, 0.2); display: flex; align-items: center; gap: 12px; }
+.card { background: #1e1e1e; border: 0.0625rem solid #2a2a2a; border-radius: 1rem; padding: 1.5rem; box-shadow: 0 0.5rem 1.5rem rgba(0,0,0,0.2); }
+.error-banner { background: rgba(255, 107, 107, 0.1); color: #ff6b6b; padding: 0.875rem 1.25rem; border-radius: 0.75rem; border: 0.0625rem solid rgba(255, 107, 107, 0.2); display: flex; align-items: center; gap: 0.75rem; }
 
-.card-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #2a2a2a; padding-bottom: 16px; margin-bottom: 16px; h3 { margin: 0; color: #fff; } }
+.card-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 0.0625rem solid #2a2a2a; padding-bottom: 1rem; margin-bottom: 1rem; h3 { margin: 0; color: #fff; } }
 
 /* КНОПКА СКРЫТИЯ ПОЧТЫ */
 .visibility-btn {
-  background: none; border: none; padding: 4px; cursor: pointer; color: #888;
-  display: flex; align-items: center; justify-content: center; border-radius: 4px; transition: all 0.2s;
+  background: none; border: none; padding: 0.25rem; cursor: pointer; color: #888;
+  display: flex; align-items: center; justify-content: center; border-radius: 0.25rem; transition: all 0.2s;
   &:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
 }
 
 .table-container { overflow-x: auto; }
 .data-table {
   width: 100%; border-collapse: collapse;
-  th { text-align: left; padding: 12px 16px; color: #777; font-size: 0.75rem; text-transform: uppercase; border-bottom: 1px solid #333; }
-  td { padding: 16px; border-bottom: 1px solid #252525; }
+  th { text-align: left; padding: 0.75rem 1rem; color: #777; font-size: 0.75rem; text-transform: uppercase; border-bottom: 0.0625rem solid #333; }
+  td { padding: 1rem; border-bottom: 0.0625rem solid #252525; }
   tr:hover td { background: rgba(255,255,255,0.02); }
 }
 
 /* СТИЛИ ДЛЯ СОРТИРОВКИ */
 .sortable-th {
-  cursor: pointer; user-select: none; transition: background 0.2s, color 0.2s; border-radius: 6px 6px 0 0;
+  cursor: pointer; user-select: none; transition: background 0.2s, color 0.2s; border-radius: 0.375rem 0.375rem 0 0;
   &:hover { background: rgba(255, 255, 255, 0.05); color: #ccc; .sort-icon.inactive { opacity: 0.5; } }
-  .th-content { display: flex; align-items: center; gap: 6px; }
+  .th-content { display: flex; align-items: center; gap: 0.375rem; }
   .sort-icon { color: var(--accent-color); &.inactive { color: #555; opacity: 0; transition: opacity 0.2s; } }
 }
 
 /* СТИЛЬ ВРЕМЕНИ В ЯЧЕЙКЕ */
-.time-cell { display: flex; align-items: center; gap: 8px; font-family: 'Fira Code', monospace; font-size: 0.85rem; color: #ccc; }
+.time-cell { display: flex; align-items: center; gap: 0.5rem; font-family: 'Fira Code', monospace; font-size: 0.85rem; color: #ccc; }
 
 .font-bold { font-weight: bold; color: #ececec; }
 .font-mono { font-family: 'Fira Code', monospace; font-size: 0.9rem; }
@@ -456,32 +456,32 @@ onMounted(() => {
 .text-dim { color: #666; }
 
 .success-rate {
-  display: flex; flex-direction: column; gap: 6px; width: 120px;
+  display: flex; flex-direction: column; gap: 0.375rem; width: 7.5rem;
   .rate-text { font-size: 0.85rem; font-weight: 600; color: #888; }
-  .mini-progress { height: 4px; background: #333; border-radius: 2px; overflow: hidden; }
+  .mini-progress { height: 0.25rem; background: #333; border-radius: 0.125rem; overflow: hidden; }
   .mini-fill { height: 100%; background: #4caf50; transition: width 0.3s ease; }
 }
 
-.badges-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.badges-row { display: flex; flex-wrap: wrap; gap: 0.375rem; }
 .clickable-badge-wrapper {
   cursor: pointer;
-  .hover-badge { transition: all 0.2s ease; &:hover { background: rgba(255, 107, 107, 0.25); border-color: rgba(255, 107, 107, 0.6); transform: translateY(-1px); } }
+  .hover-badge { transition: all 0.2s ease; &:hover { background: rgba(255, 107, 107, 0.25); border-color: rgba(255, 107, 107, 0.6); transform: translateY(-0.0625rem); } }
 }
 
-.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 80px 20px; background: #1a1a1a; border-radius: 20px; border: 1px dashed #333; .empty-icon { color: #444; margin-bottom: 20px; } h2 { margin: 0 0 10px; color: #fff; } p { color: #666; max-width: 320px; margin-bottom: 24px; } }
-.empty-list { text-align: center; padding: 60px 20px; color: #666; display: flex; flex-direction: column; align-items: center; }
+.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 5rem 1.25rem; background: #1a1a1a; border-radius: 1.25rem; border: 0.0625rem dashed #333; .empty-icon { color: #444; margin-bottom: 1.25rem; } h2 { margin: 0 0 0.625rem; color: #fff; } p { color: #666; max-width: 20rem; margin-bottom: 1.5rem; } }
+.empty-list { text-align: center; padding: 3.75rem 1.25rem; color: #666; display: flex; flex-direction: column; align-items: center; }
 
 /* СКРОЛЛ ДЛЯ ИСТОРИИ ОШИБОК */
-.logs-scroll-area { max-height: 60vh; overflow-y: auto; padding-right: 8px; margin-right: -8px; &::-webkit-scrollbar { width: 6px; } &::-webkit-scrollbar-thumb { background: #444; border-radius: 10px; &:hover { background: #666; } } }
-.logs-loading { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px; color: #888; }
-.logs-empty { text-align: center; padding: 30px; color: #666; font-style: italic; }
+.logs-scroll-area { max-height: 60vh; overflow-y: auto; padding-right: 0.5rem; margin-right: -0.5rem; &::-webkit-scrollbar { width: 0.375rem; } &::-webkit-scrollbar-thumb { background: #444; border-radius: 0.625rem; &:hover { background: #666; } } }
+.logs-loading { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; padding: 2.5rem; color: #888; }
+.logs-empty { text-align: center; padding: 1.875rem; color: #666; font-style: italic; }
 
 .logs-timeline {
-  display: flex; flex-direction: column; gap: 16px; padding: 10px 0;
-  .log-item { background: rgba(255, 255, 255, 0.03); border-left: 3px solid #ff6b6b; border-radius: 4px 8px 8px 4px; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
-  .log-time { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: #888; font-family: 'Fira Code', monospace; .time-icon { color: #666; } }
-  .log-content { display: flex; flex-direction: column; gap: 8px; }
-  .log-header { display: flex; align-items: center; gap: 12px; .status-code { font-size: 0.8rem; font-weight: 600; color: #ffc107; background: rgba(255, 193, 7, 0.1); padding: 2px 6px; border-radius: 4px; font-family: 'Fira Code', monospace; } }
-  .log-message { font-size: 0.85rem; color: #ccc; background: #171717; padding: 8px 12px; border-radius: 6px; border: 1px solid #333; font-family: 'Fira Code', monospace; white-space: pre-wrap; word-break: break-all; }
+  display: flex; flex-direction: column; gap: 1rem; padding: 0.625rem 0;
+  .log-item { background: rgba(255, 255, 255, 0.03); border-left: 0.1875rem solid #ff6b6b; border-radius: 0.25rem 0.5rem 0.5rem 0.25rem; padding: 0.75rem 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+  .log-time { display: flex; align-items: center; gap: 0.375rem; font-size: 0.8rem; color: #888; font-family: 'Fira Code', monospace; .time-icon { color: #666; } }
+  .log-content { display: flex; flex-direction: column; gap: 0.5rem; }
+  .log-header { display: flex; align-items: center; gap: 0.75rem; .status-code { font-size: 0.8rem; font-weight: 600; color: #ffc107; background: rgba(255, 193, 7, 0.1); padding: 0.125rem 0.375rem; border-radius: 0.25rem; font-family: 'Fira Code', monospace; } }
+  .log-message { font-size: 0.85rem; color: #ccc; background: #171717; padding: 0.5rem 0.75rem; border-radius: 0.375rem; border: 0.0625rem solid #333; font-family: 'Fira Code', monospace; white-space: pre-wrap; word-break: break-all; }
 }
 </style>

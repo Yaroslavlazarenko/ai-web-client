@@ -83,7 +83,7 @@ const {
 } = useChatScroll(containerRef, virtualizer, chat, updateActiveMessageIndex, isTeleporting);
 
 // --- ЛОГИКА ВЫДЕЛЕНИЯ И ЦИТИРОВАНИЯ ---
-const quoteBtnStyle = ref({ display: 'none', top: '0px', left: '0px' });
+const quoteBtnStyle = ref({ display: 'none', top: '0rem', left: '0rem' });
 const quoteData = ref({ text: '', role: '' });
 
 const handleSelectionChange = () => {
@@ -250,39 +250,39 @@ onUnmounted(() => {
 
 <style scoped lang="scss">
 .chat-container-wrapper { flex: 1; display: flex; position: relative; overflow: hidden; height: 100%; background: #212121; }
-.chat-window { flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: 20px; overflow-anchor: none; &::-webkit-scrollbar { width: 6px; } &::-webkit-scrollbar-track { background: transparent; } &::-webkit-scrollbar-thumb { background-color: #333; border-radius: 10px; } }
+.chat-window { flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: 1.25rem; overflow-anchor: none; &::-webkit-scrollbar { width: 0.375rem; } &::-webkit-scrollbar-track { background: transparent; } &::-webkit-scrollbar-thumb { background-color: #333; border-radius: 0.625rem; } }
 .chat-window *, .virtual-list-inner *, .virtual-row-item * { overflow-anchor: none !important; }
 .virtual-list-inner { width: 100%; position: relative; flex-shrink: 0; overflow-anchor: none; }
 .virtual-row-item { box-sizing: border-box; overflow-anchor: none; }
 .chat-lists-container { width: 100%; position: relative; display: flex; flex-direction: column; }
 .active-generation-item { width: 100%; flex-shrink: 0; }
-.bottom-spacer { height: 160px; min-height: 160px; flex-shrink: 0; }
+.bottom-spacer { height: 10rem; min-height: 10rem; flex-shrink: 0; }
 @media print { .chat-container-wrapper, .chat-window { display: block !important; height: auto !important; overflow: visible !important; position: static !important; padding: 0 !important; } .bottom-spacer { display: none !important; } .print-only-list { display: block !important; width: 100% !important; } }
 
 /* --- ПРЕВЬЮ ТАЙМЛАЙНА --- */
 .fade-preview-enter-active, .fade-preview-leave-active { transition: opacity 0.2s ease, transform 0.2s ease; }
-.fade-preview-enter-from, .fade-preview-leave-to { opacity: 0; transform: translateY(5px); }
+.fade-preview-enter-from, .fade-preview-leave-to { opacity: 0; transform: translateY(0.3125rem); }
 
 .timeline-preview-overlay {
-  position: absolute; top: 0; left: 24px; right: 0; bottom: 0;
-  background: rgba(30, 30, 30, 0.95); backdrop-filter: blur(8px);
+  position: absolute; top: 0; left: 1.5rem; right: 0; bottom: 0;
+  background: rgba(30, 30, 30, 0.95); backdrop-filter: blur(0.5rem);
   z-index: 50; overflow-y: auto; display: flex; flex-direction: column;
-  box-shadow: -5px 0 20px rgba(0,0,0,0.3);
-  &::-webkit-scrollbar { width: 6px; }
-  &::-webkit-scrollbar-thumb { background-color: #555; border-radius: 10px; }
+  box-shadow: -0.3125rem 0 1.25rem rgba(0,0,0,0.3);
+  &::-webkit-scrollbar { width: 0.375rem; }
+  &::-webkit-scrollbar-thumb { background-color: #555; border-radius: 0.625rem; }
 }
 
 .preview-banner {
-  text-align: center; padding: 8px; background: rgba(var(--accent-rgb), 0.15);
+  text-align: center; padding: 0.5rem; background: rgba(var(--accent-rgb), 0.15);
   color: var(--accent-color); font-size: 0.75rem; text-transform: uppercase;
-  letter-spacing: 2px; font-weight: 700; border-bottom: 1px solid rgba(var(--accent-rgb), 0.3);
+  letter-spacing: 0.125rem; font-weight: 700; border-bottom: 0.0625rem solid rgba(var(--accent-rgb), 0.3);
   position: sticky; top: 0; z-index: 10;
 }
 
 .preview-content {
   display: flex;
   flex-direction: column;
-  padding-bottom: 40px;
+  padding-bottom: 2.5rem;
 }
 
 :global(.search-highlight) {
@@ -300,17 +300,17 @@ onUnmounted(() => {
   transform: translateX(-50%);
   z-index: 99999;
   background: #2a2a2a;
-  border: 1px solid #444;
+  border: 0.0625rem solid #444;
   color: #eee;
-  padding: 6px 12px;
-  border-radius: 8px;
-  font-size: 13px;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
   font-weight: 500;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
   cursor: pointer;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  box-shadow: 0 0.25rem 1rem rgba(0,0,0,0.4);
   transition: background 0.1s ease, color 0.1s ease;
   pointer-events: auto;
 
