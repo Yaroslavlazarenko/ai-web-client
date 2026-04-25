@@ -352,15 +352,20 @@ export function useChatGenerator(
                 }
             }
 
-            if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
-                delete activeGenerations.value[targetSessionId];
+            if (sessionStore.currentSessionId === targetSessionId) {
+                // Заменяем реактивный объект сообщения на обычный (plain object).
+                // Это предотвращает состояние гонки, возникающее при асинхронном
+                // db.getMessagesBySession(), если пользователь успел отправить новое сообщение.
+                const idx = sessionStore.currentMessages.findIndex(m => m.id === newMsg.id);
+                if (idx !== -1) {
+                    const newMsgs = [...sessionStore.currentMessages];
+                    newMsgs[idx] = JSON.parse(JSON.stringify(newMsg));
+                    sessionStore.currentMessages = newMsgs;
+                }
             }
 
-            await nextTick();
-
-            if (sessionStore.currentSessionId === targetSessionId) {
-                const freshMessages = await db.getMessagesBySession(targetSessionId);
-                sessionStore.currentMessages = freshMessages || [];
+            if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
+                delete activeGenerations.value[targetSessionId];
             }
         }
     }
@@ -420,7 +425,7 @@ export function useChatGenerator(
         
         // Помечаем генерацию начатой, чтобы заблокировать инпут (создаем пустой стейт)
         activeGenerations.value[session.id] = {
-            runId: 0,
+            runId: '0',
             startTime: Date.now(),
             generatingMessage: newMsg,
             abortController: new AbortController()
