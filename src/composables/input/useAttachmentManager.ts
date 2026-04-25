@@ -308,7 +308,7 @@ export function useAttachmentManager() {
                 }
 
                 const chunkName = file.name.replace(/\.[^/.]+$/, "") + `_part${resultFiles.length + 1}.pdf`;
-                resultFiles.push(new File([pdfBytes], chunkName, { type: 'application/pdf' }));
+                resultFiles.push(new File([pdfBytes as any], chunkName, { type: 'application/pdf' }));
                 
                 startPage = endPage;
                 // Сбрасываем оценку для следующего куска (можно оптимизировать, но так надежнее)
@@ -351,11 +351,11 @@ export function useAttachmentManager() {
                              (file.size > 2 * 1024 * 1024 && !isImage && !isPdf && !isExcel && !isEpub); // Любой большой файл не-текст
 
             currentSessionSize += file.size;
-            const isOver5MB = currentSessionSize > 5 * 1024 * 1024; // > 5MB суммарно
-            const isLargeFile = file.size > 5 * 1024 * 1024;       // > 5MB один файл
+            const isOverThreshold = currentSessionSize > 4.4 * 1024 * 1024; // > 4.4MB суммарно
+            const isLargeFile = file.size > 4.4 * 1024 * 1024;       // > 4.4MB один файл
             
-            // Автоматически переключаемся на GCS если включен в настройках И превышен порог 5МБ (суммарно или один файл)
-            const shouldUseGcs = config.useGcsBucket && (isOver5MB || isLargeFile);
+            // Автоматически переключаемся на GCS если включен в настройках И превышен порог 4.4МБ (суммарно или один файл)
+            const shouldUseGcs = config.useGcsBucket && (isOverThreshold || isLargeFile);
 
             try {
                 const maxSize = (isPdf || isImage) ? 50 * 1024 * 1024 : 100 * 1024 * 1024;
