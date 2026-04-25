@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Theme Test</title>
+    <style>
+        .light {
+            background: #ffffff; color: #334155; padding: 20px;
+            font-family: sans-serif;
+        }
+        .light-sidebar {
+            background: #f8fafc; border-right: 1px solid #e2e8f0; width: 200px; padding: 10px;
+        }
+        .light-active {
+            background: rgba(99, 102, 241, 0.1); color: #0f172a; padding: 5px; border-radius: 4px;
+        }
+        .light-btn {
+            background: #6366f1; color: #ffffff; padding: 8px 16px; border: none; border-radius: 4px;
+        }
+        
+        .dark {
+            background: #0f172a; color: #cbd5e1; padding: 20px;
+            font-family: sans-serif;
+        }
+        .dark-sidebar {
+            background: #0f172a; border-right: 1px solid #334155; width: 200px; padding: 10px;
+        }
+        .dark-active {
+            background: rgba(99, 102, 241, 0.15); color: #f8fafc; padding: 5px; border-radius: 4px;
+        }
+        .dark-btn {
+            background: #6366f1; color: #ffffff; padding: 8px 16px; border: none; border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="light">
+        <div class="light-sidebar">
+            <div class="light-active">Active Item</div>
+            <div>Normal Item</div>
+        </div>
+        <button class="light-btn">Action</button>
+    </div>
+    <div class="dark">
+        <div class="dark-sidebar">
+            <div class="dark-active">Active Item</div>
+            <div>Normal Item</div>
+        </div>
+        <button class="dark-btn">Action</button>
+    </div>
+</body>
+</html>
