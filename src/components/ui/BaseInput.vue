@@ -70,8 +70,8 @@ const emit = defineEmits(['update:modelValue']);
   align-items: center;
   background: #252525;
   border: 0.0625rem solid #333;
-  border-radius: 0.625rem;
-  transition: all 0.2s ease;
+  border-radius: var(--radius-lg);
+  transition: all var(--transition-normal) ease;
   overflow: hidden;
 
   /* Эффект фокуса на обёртке */

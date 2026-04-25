@@ -409,7 +409,7 @@ const handleAttach = async () => {
 
 .modal-body-content { display: flex; flex-direction: column; gap: 1.25rem; }
 .description-text { color: #aaa; font-size: 0.9rem; line-height: 1.5; margin: 0; }
-.description-text code { background: #252525; border: 0.0625rem solid #333; padding: 0.125rem 0.375rem; border-radius: 0.25rem; font-size: 0.85rem; color: #ddd; }
+.description-text code { background: #252525; border: 0.0625rem solid #333; padding: 0.125rem 0.375rem; border-radius: var(--radius-sm); font-size: 0.85rem; color: #ddd; }
 
 /* Styles for Helper Panel */
 .helper-panel {
@@ -446,7 +446,7 @@ const handleAttach = async () => {
   background: #252525;
   border: 0.0625rem solid #333;
   padding: 0.0625rem 0.25rem;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   font-size: 0.8rem;
   color: #ddd;
 }
@@ -464,12 +464,12 @@ const handleAttach = async () => {
 .alert-box.error { background: rgba(255, 107, 107, 0.1); border: 0.0625rem solid rgba(255, 107, 107, 0.2); color: #ff6b6b; }
 .alert-box.warning { background: rgba(255, 152, 0, 0.1); border: 0.0625rem solid rgba(255, 152, 0, 0.2); color: #ff9800; }
 
-.mime-type-section { display: flex; flex-direction: column; gap: 0.5rem; background: #1a1a1a; padding: 1rem; border-radius: 0.75rem; border: 0.0625rem solid #333; transition: opacity 0.3s; }
+.mime-type-section { display: flex; flex-direction: column; gap: 0.5rem; background: #1a1a1a; padding: 1rem; border-radius: var(--radius-xl); border: 0.0625rem solid #333; transition: opacity 0.3s; }
 .disabled-section { opacity: 0.5; pointer-events: none; }
 .mime-header { display: flex; justify-content: space-between; align-items: center; }
 .custom-label { font-size: 0.8rem; color: #ccc; font-weight: 500; text-transform: uppercase; letter-spacing: 0.0313rem; }
 
-.switch-mode-btn { background: transparent; border: none; color: var(--accent-color, #007aff); font-size: 0.8rem; cursor: pointer; padding: 0; transition: opacity 0.2s; }
+.switch-mode-btn { background: transparent; border: none; color: var(--accent-color, #007aff); font-size: 0.8rem; cursor: pointer; padding: 0; transition: opacity var(--transition-normal); }
 .switch-mode-btn:hover { text-decoration: underline; opacity: 0.8; }
 .mime-control-group { display: flex; flex-direction: column; gap: 0.375rem; }
 .status-hint { font-size: 0.75rem; min-height: 1rem; }
@@ -479,7 +479,7 @@ const handleAttach = async () => {
 /* Youtube Specific Styles */
 .youtube-section { display: flex; flex-direction: column; gap: 0.75rem; }
 .segmented-control { display: flex; background: #1a1a1a; padding: 0.25rem; border-radius: 0.5rem; border: 0.0625rem solid #333; }
-.segmented-control button { flex: 1; background: transparent; border: none; color: #888; padding: 0.5rem 0; border-radius: 0.375rem; cursor: pointer; font-size: 0.85rem; font-weight: 500; transition: all 0.2s; }
+.segmented-control button { flex: 1; background: transparent; border: none; color: #888; padding: 0.5rem 0; border-radius: var(--radius-md); cursor: pointer; font-size: 0.85rem; font-weight: 500; transition: all var(--transition-normal); }
 .segmented-control button.active { background: #333; color: #fff; box-shadow: 0 0.125rem 0.25rem rgba(0,0,0,0.2); }
 
 .yt-info-box { display: flex; align-items: flex-start; gap: 0.75rem; background: rgba(var(--accent-rgb), 0.1); padding: 0.875rem; border-radius: 0.5rem; border: 0.0625rem solid rgba(var(--accent-rgb), 0.2); color: #ddd; font-size: 0.85rem; line-height: 1.4; }

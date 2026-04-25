@@ -343,22 +343,22 @@ const handleScroll = () => {
     flex: 1; overflow-y: auto; padding: 0 0.625rem;
     scrollbar-width: thin; scrollbar-color: #2a2a2a transparent;
     &::-webkit-scrollbar { width: 0.25rem; }
-    &::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 0.625rem; &:hover { background: #444; } }
+    &::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: var(--radius-lg); &:hover { background: #444; } }
 
     .empty-nav { padding: 1.25rem; text-align: center; color: #444; font-size: 0.85rem; font-style: italic; }
 
     .session-item {
       position: relative;
       display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.625rem 0.75rem;
-      border-radius: 0.625rem; cursor: pointer; margin-bottom: 0.125rem;
-      transition: background 0.2s; border: 0.0625rem solid transparent;
+      border-radius: var(--radius-lg); cursor: pointer; margin-bottom: 0.125rem;
+      transition: background var(--transition-normal); border: 0.0625rem solid transparent;
       user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
       overflow: hidden; /* Важно для скрытия краев волны (Ripple) */
 
       /* Стили для волны (через :deep, так как генерируется в JS) */
       &:deep(.ripple) {
         position: absolute;
-        border-radius: 50%;
+        border-radius: var(--radius-round);
         transform: scale(0);
         animation: ripple-effect 0.6s linear;
         background: rgba(255, 255, 255, 0.15); /* Цвет волны */
@@ -380,7 +380,7 @@ const handleScroll = () => {
 
       .cloud-synced-icon-bottom {
         color: #10b981;
-        transition: opacity 0.2s;
+        transition: opacity var(--transition-normal);
         margin-top: 0.125rem;
       }
 
@@ -389,11 +389,11 @@ const handleScroll = () => {
       }
 
       .favorite-toggle-btn {
-        background: none; border: none; padding: 0; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: inherit; cursor: pointer; border-radius: 0.25rem;
+        background: none; border: none; padding: 0; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: inherit; cursor: pointer; border-radius: var(--radius-sm);
 
         .star-icon {
           display: none;
-          transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s ease, fill 0.25s ease;
+          transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), color var(--transition-normal) ease, fill 0.25s ease;
         }
         .chat-icon { display: block; }
 
@@ -410,7 +410,7 @@ const handleScroll = () => {
         .session-title { font-size: 0.85rem; color: #ddd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 
         .session-title-input {
-          width: 100%; background: #111; border: 0.0625rem solid var(--accent-color); color: #fff; font-size: 0.85rem; padding: 0.125rem 0.375rem; border-radius: 0.25rem; outline: none; font-family: inherit;
+          width: 100%; background: #111; border: 0.0625rem solid var(--accent-color); color: #fff; font-size: 0.85rem; padding: 0.125rem 0.375rem; border-radius: var(--radius-sm); outline: none; font-family: inherit;
         }
 
         .session-meta { font-size: 0.7rem; color: #666; font-family: 'Fira Code', monospace; margin-top: 0.125rem; }
@@ -421,11 +421,11 @@ const handleScroll = () => {
       }
 
       .unread-badge {
-        background: var(--accent-color); color: #fff; font-size: 0.65rem; font-weight: 700; padding: 0.125rem 0.375rem; border-radius: 0.625rem; min-width: 1.25rem; text-align: center; line-height: 1; display: flex; align-items: center; justify-content: center; transition: opacity 0.2s, transform 0.2s;
+        background: var(--accent-color); color: #fff; font-size: 0.65rem; font-weight: 700; padding: 0.125rem 0.375rem; border-radius: var(--radius-lg); min-width: 1.25rem; text-align: center; line-height: 1; display: flex; align-items: center; justify-content: center; transition: opacity var(--transition-normal), transform 0.2s;
       }
 
       .delete-session-btn {
-        opacity: 0 !important; position: relative !important; width: 1.75rem !important; height: 1.75rem !important; display: flex !important; align-items: center !important; justify-content: center !important; background: transparent !important; border: none !important; color: #666 !important; padding: 0 !important; border-radius: 0.375rem !important; transition: all 0.2s ease !important; pointer-events: none;
+        opacity: 0 !important; position: relative !important; width: 1.75rem !important; height: 1.75rem !important; display: flex !important; align-items: center !important; justify-content: center !important; background: transparent !important; border: none !important; color: #666 !important; padding: 0 !important; border-radius: var(--radius-md) !important; transition: all var(--transition-normal) ease !important; pointer-events: none;
 
         &:hover { color: #ff6b6b !important; background: rgba(255, 255, 255, 0.05) !important; }
         &.confirm-state { opacity: 1 !important; pointer-events: auto !important; color: #ff6b6b !important; background: rgba(255, 107, 107, 0.15) !important; animation: shake 0.3s ease-in-out !important; z-index: 5; }
@@ -438,7 +438,7 @@ const handleScroll = () => {
       @media (hover: hover) {
         &:hover {
           background: #212121;
-          .delete-session-btn { opacity: 1 !important; pointer-events: auto !important; z-index: 10; }
+          .delete-session-btn { opacity: 1 !important; pointer-events: auto !important; z-index: var(--z-header); }
 
           .favorite-toggle-btn:not(.is-favorite) {
             .star-icon { display: block; color: #777; }
@@ -459,7 +459,7 @@ const handleScroll = () => {
 
 /* === МЕНЮ ДЕЙСТВИЙ === */
 .mobile-action-menu-overlay {
-  position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(0.125rem); z-index: 100000; display: flex; align-items: center; justify-content: center;
+  position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(0.125rem); z-index: var(--z-tooltip); display: flex; align-items: center; justify-content: center;
   @media (max-width: 48rem) { align-items: flex-end; }
 }
 
@@ -473,7 +473,7 @@ const handleScroll = () => {
   }
 
   .menu-btn {
-    display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.875rem 1rem; background: #252525; border: 0.0625rem solid transparent; border-radius: 0.75rem; color: #fff; font-size: 0.95rem; font-family: inherit; font-weight: 500; cursor: pointer; transition: all 0.2s;
+    display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.875rem 1rem; background: #252525; border: 0.0625rem solid transparent; border-radius: var(--radius-xl); color: #fff; font-size: 0.95rem; font-family: inherit; font-weight: 500; cursor: pointer; transition: all var(--transition-normal);
     &:hover { background: #2a2a2a; border-color: #444; }
     &:active { background: #333; transform: scale(0.98); }
     &:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
@@ -482,7 +482,7 @@ const handleScroll = () => {
   }
 }
 
-.fade-scale-enter-active, .fade-scale-leave-active { transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+.fade-scale-enter-active, .fade-scale-leave-active { transition: opacity var(--transition-normal) ease, transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
 .fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: scale(0.95); }
 @media (max-width: 48rem) { .fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: none; } }
 
@@ -490,7 +490,7 @@ const handleScroll = () => {
 .tooltip-fade-enter-active, .tooltip-fade-leave-active { transition: opacity 0.15s, transform 0.15s; }
 .tooltip-fade-enter-from, .tooltip-fade-leave-to { opacity: 0; transform: translateX(-0.3125rem) scale(0.98); }
 .session-tooltip {
-  position: fixed; z-index: 999999; max-width: 23.75rem; width: max-content; background: rgba(25, 25, 25, 0.98); backdrop-filter: blur(0.75rem); border: 0.0625rem solid #444; border-radius: 0.625rem; box-shadow: 0 0.625rem 2.5rem rgba(0, 0, 0, 0.7); padding: 0.875rem 1.125rem; pointer-events: none; display: flex; flex-direction: column; gap: 0.5rem;
+  position: fixed; z-index: 999999; max-width: 23.75rem; width: max-content; background: rgba(25, 25, 25, 0.98); backdrop-filter: blur(0.75rem); border: 0.0625rem solid #444; border-radius: var(--radius-lg); box-shadow: 0 0.625rem 2.5rem rgba(0, 0, 0, 0.7); padding: 0.875rem 1.125rem; pointer-events: none; display: flex; flex-direction: column; gap: 0.5rem;
   &::before { content: ''; position: absolute; left: -0.375rem; top: 1.125rem; width: 0.625rem; height: 0.625rem; background: rgba(25, 25, 25, 0.98); border-left: 0.0625rem solid #444; border-bottom: 0.0625rem solid #444; transform: rotate(45deg); }
   h4 { margin: 0; font-size: 0.9rem; color: #fff; line-height: 1.5; white-space: pre-wrap; word-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
   .tt-date { font-size: 0.75rem; color: #888; border-top: 0.0625rem solid #333; padding-top: 0.5rem; font-family: 'Fira Code', monospace; }

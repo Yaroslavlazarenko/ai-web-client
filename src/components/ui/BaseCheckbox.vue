@@ -51,13 +51,13 @@ const emit = defineEmits(['update:modelValue']);
 .custom-box {
   width: 1.125rem;
   height: 1.125rem;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   border: 0.125rem solid #555;
   background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s ease;
+  transition: all var(--transition-normal) ease;
   flex-shrink: 0;
 
   .hidden-input:checked + & {

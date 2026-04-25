@@ -164,7 +164,7 @@ const router = useRouter();
 
   &::-webkit-scrollbar { width: 0.5rem; }
   &::-webkit-scrollbar-track { background: transparent; }
-  &::-webkit-scrollbar-thumb { background: #333; border-radius: 0.625rem; &:hover { background: #444; } }
+  &::-webkit-scrollbar-thumb { background: #333; border-radius: var(--radius-lg); &:hover { background: #444; } }
 }
 
 .content-container {
@@ -184,7 +184,7 @@ const router = useRouter();
   background: rgba(var(--accent-rgb), 0.05);
   border: 0.0625rem solid rgba(var(--accent-rgb), 0.2);
   padding: 0.875rem 1.25rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-xl);
   margin-bottom: 1.5rem;
   color: var(--accent-color);
   font-size: 0.85rem;

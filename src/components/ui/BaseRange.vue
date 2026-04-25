@@ -50,8 +50,8 @@ const emit = defineEmits(['update:modelValue']);
     width: 100%;
     height: 0.375rem;
     background: #333;
-    border-radius: 0.25rem;
-    transition: background 0.2s ease;
+    border-radius: var(--radius-sm);
+    transition: background var(--transition-normal) ease;
   }
 
   /* Трек - Firefox */
@@ -59,7 +59,7 @@ const emit = defineEmits(['update:modelValue']);
     width: 100%;
     height: 0.375rem;
     background: #333;
-    border-radius: 0.25rem;
+    border-radius: var(--radius-sm);
   }
 
   &:hover::-webkit-slider-runnable-track { background: #444; }
@@ -69,7 +69,7 @@ const emit = defineEmits(['update:modelValue']);
     -webkit-appearance: none;
     height: 1rem;
     width: 1rem;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--accent-color);
     cursor: pointer;
     margin-top: -0.3125rem; /* Центрирование */
@@ -91,7 +91,7 @@ const emit = defineEmits(['update:modelValue']);
     height: 1rem;
     width: 1rem;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--accent-color);
     cursor: pointer;
     box-shadow: 0 0.125rem 0.3125rem rgba(0, 0, 0, 0.5);

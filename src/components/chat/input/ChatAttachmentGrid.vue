@@ -54,8 +54,8 @@ defineProps<{ attachments: Attachment[] }>();
 
   &::-webkit-scrollbar-thumb {
     background: #444;
-    border-radius: 0.625rem;
-    transition: background 0.2s;
+    border-radius: var(--radius-lg);
+    transition: background var(--transition-normal);
 
     &:hover {
       background: #555;

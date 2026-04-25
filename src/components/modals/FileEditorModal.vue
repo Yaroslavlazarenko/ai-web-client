@@ -112,9 +112,9 @@ const handleCopy = () => copy(localContent.value);
 .title-group { display: flex; align-items: center; gap: 0.75rem; .icon-accent { color: var(--accent-color); } h3 { margin: 0; font-size: 1rem; color: #fff; font-weight: 600; } }
 .header-actions {
   display: flex; align-items: center; gap: 0.75rem;
-  .base-button.copy-btn-modal { background: transparent !important; border: 0.0625rem solid #333 !important; color: #888 !important; padding: 0.375rem 0.75rem !important; border-radius: 0.375rem !important; display: flex !important; align-items: center !important; gap: 0.375rem !important; font-size: 0.8rem !important; transition: all 0.2s !important; &:hover { background: #2a2a2a !important; color: #fff !important; border-color: #555 !important; } &.copied { color: #4caf50 !important; border-color: #4caf50 !important; } }
+  .base-button.copy-btn-modal { background: transparent !important; border: 0.0625rem solid #333 !important; color: #888 !important; padding: 0.375rem 0.75rem !important; border-radius: var(--radius-md) !important; display: flex !important; align-items: center !important; gap: 0.375rem !important; font-size: 0.8rem !important; transition: all var(--transition-normal) !important; &:hover { background: #2a2a2a !important; color: #fff !important; border-color: #555 !important; } &.copied { color: #4caf50 !important; border-color: #4caf50 !important; } }
   .separator { width: 0.0625rem; height: 1.5rem; background: #333; margin: 0 0.25rem; }
-  .base-button.save-btn { background: var(--accent-color) !important; color: #fff !important; border: none !important; padding: 0.375rem 0.875rem !important; border-radius: 0.375rem !important; font-weight: 600 !important; font-size: 0.85rem !important; }
+  .base-button.save-btn { background: var(--accent-color) !important; color: #fff !important; border: none !important; padding: 0.375rem 0.875rem !important; border-radius: var(--radius-md) !important; font-weight: 600 !important; font-size: 0.85rem !important; }
   .base-button.close-btn { background: transparent !important; border: none !important; color: #666 !important; font-size: 1.35rem !important; padding: 0 0.25rem !important; width: auto !important; height: auto !important; &:hover { color: #fff !important; } }
 }
 </style>

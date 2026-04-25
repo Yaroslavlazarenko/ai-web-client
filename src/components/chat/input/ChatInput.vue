@@ -236,7 +236,7 @@ provide('chatInputContext', {
 
 .fade-overlay-enter-active,
 .fade-overlay-leave-active {
-  transition: opacity 0.2s ease;
+  transition: opacity var(--transition-normal) ease;
 }
 
 .fade-overlay-enter-from,
@@ -260,7 +260,7 @@ provide('chatInputContext', {
   inset: 0.75rem;
   background: rgba(18, 18, 18, 0.85);
   backdrop-filter: blur(0.3125rem);
-  z-index: 99999;
+  z-index: var(--z-typing-indicator);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -295,7 +295,7 @@ provide('chatInputContext', {
   border-radius: 1rem;
   padding: 0.4375rem 0.875rem 0.5rem 0.875rem;
   margin-bottom: 0;
-  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color var(--transition-normal) ease, background 0.2s ease, box-shadow 0.2s ease;
 
   box-shadow: 0 0.5rem 1.5rem -0.375rem rgba(0, 0, 0, 0.3);
 
@@ -348,7 +348,7 @@ provide('chatInputContext', {
     &::placeholder { color: #777; }
     &::-webkit-scrollbar { width: 0.3125rem; }
     &::-webkit-scrollbar-track { background: transparent; }
-    &::-webkit-scrollbar-thumb { background: #555; border-radius: 0.625rem; }
+    &::-webkit-scrollbar-thumb { background: #555; border-radius: var(--radius-lg); }
   }
 }
 </style>

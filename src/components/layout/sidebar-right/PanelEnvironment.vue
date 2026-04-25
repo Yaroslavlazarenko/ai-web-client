@@ -46,7 +46,7 @@ const auth = useAuthStore();
 .settings-group { display: flex; flex-direction: column; }
 .mt-auto { margin-top: auto; }
 .group-label { font-size: 0.8rem; color: #888; font-weight: 600; margin-bottom: 0.5rem; }
-.card-box { background: #1e1e1e; border: 0.0625rem solid #2a2a2a; border-radius: 0.75rem; padding: 0 1rem; }
+.card-box { background: #1e1e1e; border: 0.0625rem solid #2a2a2a; border-radius: var(--radius-xl); padding: 0 1rem; }
 .env-row {
   display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 0; border-bottom: 0.0625rem solid #252525; font-size: 0.75rem;
   &.justify-center { justify-content: center; }

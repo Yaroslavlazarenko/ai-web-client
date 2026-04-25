@@ -68,8 +68,8 @@ onMounted(() => {
 .textarea-wrapper {
   background: #252525;
   border: 0.0625rem solid #333;
-  border-radius: 0.625rem;
-  transition: all 0.2s ease;
+  border-radius: var(--radius-lg);
+  transition: all var(--transition-normal) ease;
 
   /* ИЗМЕНЕНО: Убрали display: flex, чтобы не ломать resize и вычисление высоты */
   display: block;
@@ -107,7 +107,7 @@ onMounted(() => {
   }
   &::-webkit-scrollbar-thumb {
     background: #444;
-    border-radius: 0.625rem;
+    border-radius: var(--radius-lg);
   }
 }
 

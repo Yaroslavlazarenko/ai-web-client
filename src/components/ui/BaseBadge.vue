@@ -35,8 +35,8 @@ defineSlots<{
   white-space: nowrap;
 
   /* Размеры */
-  &.size-sm { padding: 0.125rem 0.375rem; font-size: 0.7rem; border-radius: 0.25rem; }
-  &.size-md { padding: 0.25rem 0.625rem; font-size: 0.75rem; border-radius: 0.375rem; }
+  &.size-sm { padding: 0.125rem 0.375rem; font-size: 0.7rem; border-radius: var(--radius-sm); }
+  &.size-md { padding: 0.25rem 0.625rem; font-size: 0.75rem; border-radius: var(--radius-md); }
 
   /* Варианты цветов */
   &.var-default { background: rgba(255,255,255,0.05); color: #aaa; border-color: rgba(255,255,255,0.1); }

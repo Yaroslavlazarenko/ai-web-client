@@ -91,7 +91,7 @@ const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
   display: flex;
   flex-direction: column;
   position: relative;
-  z-index: 10;
+  z-index: var(--z-header);
   
   &.is-disabled {
     opacity: 0.5;
@@ -111,7 +111,7 @@ const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
   background: #1e1e1e;
   border: 0.0625rem solid #2a2a2a;
   padding: 1rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-xl);
 }
 
 .row-between {
@@ -181,7 +181,7 @@ const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
   position: relative;
   user-select: none;
   -webkit-user-select: none;
-  transition: background 0.2s;
+  transition: background var(--transition-normal);
 
   &:hover {
     background: #212121;
@@ -207,7 +207,7 @@ const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
 
 :deep(.ripple) {
   position: absolute;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   transform: scale(0);
   animation: ripple-effect 0.6s linear;
   background: rgba(255, 255, 255, 0.1);

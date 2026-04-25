@@ -214,7 +214,7 @@ const handleTimelineLeave = () => {
   width: 0.125rem;
   height: 100%;
   border-radius: 0.125rem;
-  transition: all 0.2s ease-out;
+  transition: all var(--transition-normal) ease-out;
   opacity: 0.3;
 
   &.user {

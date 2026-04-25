@@ -133,7 +133,7 @@ const updateCell = (e: Event, rIdx: number, cIdx: number) => {
 
   .table-controls {
     display: flex; gap: 0.75rem; padding: 0.75rem; background: #252525; border-top: 0.0625rem solid #333; flex-shrink: 0;
-    .base-button.action-btn { background: #333 !important; color: #ccc !important; border: 0.0625rem solid #444 !important; padding: 0.375rem 0.75rem !important; border-radius: 0.375rem !important; font-size: 0.8rem !important; &:hover { background: #444 !important; color: #fff !important; } }
+    .base-button.action-btn { background: #333 !important; color: #ccc !important; border: 0.0625rem solid #444 !important; padding: 0.375rem 0.75rem !important; border-radius: var(--radius-md) !important; font-size: 0.8rem !important; &:hover { background: #444 !important; color: #fff !important; } }
   }
 
   .empty-table { padding: 2.5rem; text-align: center; color: #666; font-style: italic; }

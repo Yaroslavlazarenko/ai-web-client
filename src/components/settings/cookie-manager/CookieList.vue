@@ -292,8 +292,8 @@ const sortedAccounts = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 0.25rem;
-  transition: all 0.2s;
+  border-radius: var(--radius-sm);
+  transition: all var(--transition-normal);
   &:hover {
     color: #fff;
     background: rgba(255, 255, 255, 0.1);
@@ -314,7 +314,7 @@ const sortedAccounts = computed(() => {
 
   th.sortable {
     cursor: pointer;
-    transition: color 0.2s;
+    transition: color var(--transition-normal);
     user-select: none;
 
     .th-content {
@@ -326,7 +326,7 @@ const sortedAccounts = computed(() => {
     .sort-icon {
       display: flex;
       color: #555;
-      transition: color 0.2s, transform 0.2s;
+      transition: color var(--transition-normal), transform 0.2s;
     }
 
     &:hover {
@@ -348,7 +348,7 @@ const sortedAccounts = computed(() => {
 
   @media (max-width: 48rem) {
     display: block; width: 100%; thead { display: none; } tbody { display: block; width: 100%; }
-    tr { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "name name" "status activity" "actions actions"; background: #252525; border: 0.0625rem solid #333; border-radius: 0.75rem; padding: 1rem; margin-bottom: 1rem; gap: 1rem; }
+    tr { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "name name" "status activity" "actions actions"; background: #252525; border: 0.0625rem solid #333; border-radius: var(--radius-xl); padding: 1rem; margin-bottom: 1rem; gap: 1rem; }
     td { display: flex; flex-direction: column; align-items: flex-start; padding: 0; border: none; width: 100% !important; &[data-label]::before { content: attr(data-label); font-size: 0.65rem; color: #888; text-transform: uppercase; font-weight: 600; margin-bottom: 0.5rem; } }
 
     .col-index { display: none !important; }
@@ -394,7 +394,7 @@ const sortedAccounts = computed(() => {
   background: rgba(var(--accent-rgb), 0.05);
   border: 0.0625rem solid rgba(var(--accent-rgb), 0.15);
   padding: 1rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-xl);
   margin-top: 0.5rem;
 }
 

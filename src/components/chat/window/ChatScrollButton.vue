@@ -95,7 +95,7 @@ onUnmounted(() => {
 
 <style scoped lang="scss">
 /* --- Анимация появления (Пружина) --- */
-.pop-up-enter-active { transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.pop-up-enter-active { transition: all var(--transition-slow) cubic-bezier(0.34, 1.56, 0.64, 1); }
 .pop-up-leave-active { transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); }
 .pop-up-enter-from, .pop-up-leave-to { opacity: 0; transform: translateY(1.25rem) scale(0.8); }
 
@@ -104,7 +104,7 @@ onUnmounted(() => {
   width: 2.75rem !important;
   height: 2.75rem !important;
   padding: 0 !important;
-  border-radius: 50% !important;
+  border-radius: var(--radius-round) !important;
   z-index: 30;
   background: rgba(30, 30, 30, 0.75) !important;
   backdrop-filter: blur(0.75rem);
@@ -113,7 +113,7 @@ onUnmounted(() => {
   box-shadow: 0 0.25rem 0.9375rem rgba(0, 0, 0, 0.3), 0 0.5rem 1.875rem rgba(0, 0, 0, 0.2);
   transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
 
-  .icon-wrapper { display: flex; align-items: center; justify-content: center; transition: transform 0.2s ease; }
+  .icon-wrapper { display: flex; align-items: center; justify-content: center; transition: transform var(--transition-normal) ease; }
 
   &:hover {
     background: rgba(45, 45, 45, 0.9) !important;
@@ -144,7 +144,7 @@ onUnmounted(() => {
   height: 1.25rem;
   padding: 0 0.25rem;
   background-color: var(--accent-color);
-  border-radius: 0.625rem;
+  border-radius: var(--radius-lg);
   border: 0.125rem solid #222;
   box-shadow: 0 0 0.625rem var(--accent-color);
   z-index: 2;
@@ -162,7 +162,7 @@ onUnmounted(() => {
   .pulse-ring {
     position: absolute;
     inset: -0.125rem;
-    border-radius: 0.625rem;
+    border-radius: var(--radius-lg);
     border: 0.125rem solid var(--accent-color);
     animation: ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
   }

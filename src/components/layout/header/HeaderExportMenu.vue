@@ -72,12 +72,12 @@ const runExport = (type: 'md' | 'txt' | 'pdf') => {
 <style scoped lang="scss">
 .toggle-sidebar-btn { background: transparent !important; border: none !important; color: #888 !important; padding: 0.5rem !important; border-radius: 0.5rem !important; width: auto; height: auto; &:hover { background: rgba(255, 255, 255, 0.05) !important; color: #fff !important; } &.active { background: rgba(255, 255, 255, 0.1) !important; color: #fff !important; } }
 .export-dropdown-wrapper { position: relative; }
-.fade-scale-enter-active, .fade-scale-leave-active { transition: all 0.2s ease; }
+.fade-scale-enter-active, .fade-scale-leave-active { transition: all var(--transition-normal) ease; }
 .fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: scale(0.95) translateY(-0.3125rem); }
 .export-menu {
-  position: absolute; top: calc(100% + 0.5rem); right: 0; width: 11.25rem; background: #1e1e1e; border: 0.0625rem solid #333; border-radius: 0.75rem; box-shadow: 0 0.625rem 1.5625rem rgba(0,0,0,0.5); display: flex; flex-direction: column; padding: 0.375rem; z-index: 100;
+  position: absolute; top: calc(100% + 0.5rem); right: 0; width: 11.25rem; background: #1e1e1e; border: 0.0625rem solid #333; border-radius: var(--radius-xl); box-shadow: 0 0.625rem 1.5625rem rgba(0,0,0,0.5); display: flex; flex-direction: column; padding: 0.375rem; z-index: var(--z-dropdown);
   .menu-header { font-size: 0.7rem; text-transform: uppercase; color: #666; font-weight: 700; padding: 0.375rem 0.625rem; letter-spacing: 0.0313rem; }
-  .menu-item { display: flex; align-items: center; gap: 0.625rem; background: transparent; border: none; width: 100%; padding: 0.5rem 0.625rem; border-radius: 0.5rem; cursor: pointer; color: #ccc; text-align: left; transition: all 0.2s; &:hover { background: #2a2a2a; color: #fff; } &:disabled { opacity: 0.5; cursor: not-allowed; } .item-text { display: flex; flex-direction: column; span { font-size: 0.85rem; font-weight: 500; } small { font-size: 0.7rem; color: #666; } } }
+  .menu-item { display: flex; align-items: center; gap: 0.625rem; background: transparent; border: none; width: 100%; padding: 0.5rem 0.625rem; border-radius: 0.5rem; cursor: pointer; color: #ccc; text-align: left; transition: all var(--transition-normal); &:hover { background: #2a2a2a; color: #fff; } &:disabled { opacity: 0.5; cursor: not-allowed; } .item-text { display: flex; flex-direction: column; span { font-size: 0.85rem; font-weight: 500; } small { font-size: 0.7rem; color: #666; } } }
   .menu-divider { height: 0.0625rem; background: #333; margin: 0.25rem 0; }
 }
 </style>

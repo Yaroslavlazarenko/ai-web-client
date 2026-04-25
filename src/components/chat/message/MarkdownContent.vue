@@ -134,7 +134,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
   }
   &::-webkit-scrollbar-thumb {
     background: #444;
-    border-radius: 0.625rem;
+    border-radius: var(--radius-lg);
 
     &:hover {
       background: #555;
@@ -179,7 +179,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
     a {
       color: #58a6ff;
       text-decoration: none;
-      transition: color 0.2s ease, text-decoration 0.2s ease;
+      transition: color var(--transition-normal) ease, text-decoration 0.2s ease;
 
       &:hover {
         text-decoration: underline;
@@ -258,7 +258,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
     code:not(pre code) {
       background: rgba(255, 255, 255, 0.1);
       padding: 0.125rem 0.3125rem;
-      border-radius: 0.25rem;
+      border-radius: var(--radius-sm);
       font-family: 'Fira Code', 'Cascadia Code', monospace;
       font-size: 0.9em;
     }
@@ -267,7 +267,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
       position: relative;
       background: #282c34;
       border: 0.0625rem solid #30363d;
-      border-radius: 0.75rem;
+      border-radius: var(--radius-xl);
       margin: 1.125rem 0;
       display: flex;
       flex-direction: column;
@@ -314,12 +314,12 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
       border: 0.0625rem solid #444;
       color: #c9d1d9;
       padding: 0.25rem 0.625rem;
-      border-radius: 0.375rem;
+      border-radius: var(--radius-md);
       font-size: 0.75rem;
       font-family: system-ui, sans-serif;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      transition: all var(--transition-normal) cubic-bezier(0.4, 0, 0.2, 1);
 
       svg { flex-shrink: 0; stroke: currentColor; }
 
@@ -364,7 +364,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
           width: 0.1875rem;
           height: 0.1875rem;
           background-color: currentColor;
-          border-radius: 50%;
+          border-radius: var(--radius-round);
           animation: code-dot-jump 1.2s infinite ease-in-out;
         }
       }
@@ -392,8 +392,8 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
       display: inline-block;
       padding: 0 0.25rem;
       margin: 0 0.125rem;
-      border-radius: 0.25rem;
-      transition: all 0.2s ease;
+      border-radius: var(--radius-sm);
+      transition: all var(--transition-normal) ease;
       border: 0.0625rem solid transparent;
 
       &:hover {

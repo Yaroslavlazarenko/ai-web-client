@@ -161,7 +161,7 @@ const displayedEmail = computed(() => {
   background: #1e1e1e;
   border: 0.0625rem solid #2a2a2a;
   padding: 1rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-xl);
 }
 
 /* --- СОСТОЯНИЕ: НЕ ПОДКЛЮЧЕН --- */
@@ -202,7 +202,7 @@ const displayedEmail = computed(() => {
   border: 0.0625rem solid #444;
   color: #fff;
   padding: 0.75rem 1rem;
-  border-radius: 0.625rem;
+  border-radius: var(--radius-lg);
   font-family: inherit;
   font-size: 0.9rem;
   font-weight: 600;
@@ -274,8 +274,8 @@ const displayedEmail = computed(() => {
   border: 0.0625rem solid rgba(255, 107, 107, 0.2) !important;
   white-space: nowrap;
   padding: 0.25rem 0.625rem !important;
-  border-radius: 0.375rem;
-  transition: all 0.2s;
+  border-radius: var(--radius-md);
+  transition: all var(--transition-normal);
 
   &:hover {
     background: rgba(255, 107, 107, 0.15) !important;
@@ -318,8 +318,8 @@ const displayedEmail = computed(() => {
       display: flex;
       align-items: center;
       justify-content: center;
-      border-radius: 0.25rem;
-      transition: all 0.2s;
+      border-radius: var(--radius-sm);
+      transition: all var(--transition-normal);
       flex-shrink: 0;
 
       &:hover {
@@ -339,8 +339,8 @@ const displayedEmail = computed(() => {
     cursor: pointer;
     padding: 0.375rem;
     margin: -0.375rem;
-    border-radius: 0.375rem;
-    transition: all 0.2s;
+    border-radius: var(--radius-md);
+    transition: all var(--transition-normal);
 
     &:hover:not(:disabled) {
       color: var(--accent-color);

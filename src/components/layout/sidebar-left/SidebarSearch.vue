@@ -150,7 +150,7 @@ const handleChatClick = async (session: ChatSession) => {
   overflow-y: auto;
   padding: 0 0.625rem;
   &::-webkit-scrollbar { width: 0.25rem; }
-  &::-webkit-scrollbar-thumb { background: #333; border-radius: 0.25rem; }
+  &::-webkit-scrollbar-thumb { background: #333; border-radius: var(--radius-sm); }
 }
 
 .search-section-title {
@@ -172,11 +172,11 @@ const handleChatClick = async (session: ChatSession) => {
 .result-item {
   padding: 0.75rem;
   background: #252525;
-  border-radius: 0.625rem;
+  border-radius: var(--radius-lg);
   margin-bottom: 0.5rem;
   cursor: pointer;
   border: 0.0625rem solid transparent;
-  transition: all 0.2s ease;
+  transition: all var(--transition-normal) ease;
 
   &:hover {
     background: #2a2a2a;
@@ -205,7 +205,7 @@ const handleChatClick = async (session: ChatSession) => {
     .role-badge {
       font-size: 0.65rem;
       padding: 0.0625rem 0.25rem;
-      border-radius: 0.25rem;
+      border-radius: var(--radius-sm);
       margin-right: 0.25rem;
       background: #444;
       color: #fff;

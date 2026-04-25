@@ -26,7 +26,7 @@ defineProps<{ sources: Source[] }>();
 
 .source-pill {
   display: flex; align-items: center; gap: 0.375rem; padding: 0.25rem 0.625rem; background: rgba(255, 255, 255, 0.03); border: 0.0625rem solid rgba(255, 255, 255, 0.1);
-  border-radius: 1.25rem; text-decoration: none; color: #aaa; font-size: 0.75rem; font-weight: 500; transition: all 0.2s ease;
+  border-radius: 1.25rem; text-decoration: none; color: #aaa; font-size: 0.75rem; font-weight: 500; transition: all var(--transition-normal) ease;
   &:hover { background: rgba(var(--accent-rgb), 0.1); border-color: var(--accent-color); color: var(--accent-color); transform: translateY(-0.0625rem); }
   .source-title { max-width: 11.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }

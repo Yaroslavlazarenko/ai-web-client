@@ -35,7 +35,7 @@ withDefaults(defineProps<{
   border-radius: 0.5rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--transition-normal) ease;
   border: 0.0625rem solid transparent;
   position: relative;
 
@@ -47,7 +47,7 @@ withDefaults(defineProps<{
   /* Размеры */
   &.size-sm { padding: 0.375rem 0.75rem; font-size: 0.8rem; }
   &.size-md { padding: 0.625rem 1rem; font-size: 0.9rem; }
-  &.size-lg { padding: 0.875rem 1.25rem; font-size: 1rem; border-radius: 0.75rem; }
+  &.size-lg { padding: 0.875rem 1.25rem; font-size: 1rem; border-radius: var(--radius-xl); }
   &.size-icon { padding: 0.5rem; border-radius: 0.5rem; }
 
   /* Варианты */
@@ -85,7 +85,7 @@ withDefaults(defineProps<{
   width: 1rem; height: 1rem;
   border: 0.125rem solid currentColor;
   border-top-color: transparent;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   animation: spin 0.8s linear infinite;
 }
 

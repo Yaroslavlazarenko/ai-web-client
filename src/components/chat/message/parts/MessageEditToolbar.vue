@@ -44,7 +44,7 @@ const emit = defineEmits(['attach', 'cancel', 'save', 'saveRegenerate']);
   border-top: 0.0625rem solid #333;
   position: sticky;
   bottom: 7.1875rem;
-  z-index: 10;
+  z-index: var(--z-header);
   border-bottom-left-radius: 0.6875rem;
   border-bottom-right-radius: 0.6875rem;
   box-shadow: 0 -0.3125rem 0.9375rem rgba(0,0,0,0.15);

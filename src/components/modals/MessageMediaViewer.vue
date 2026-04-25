@@ -130,8 +130,8 @@ onUnmounted(() => {
   display: flex; align-items: center; gap: 0.75rem;
   .base-button.copy-file-btn {
     background: transparent !important; border: 0.0625rem solid #444 !important; color: #ccc !important;
-    border-radius: 0.375rem !important; padding: 0.375rem 0.875rem !important; font-size: 0.8rem !important;
-    display: flex !important; align-items: center !important; gap: 0.5rem !important; transition: all 0.2s !important;
+    border-radius: var(--radius-md) !important; padding: 0.375rem 0.875rem !important; font-size: 0.8rem !important;
+    display: flex !important; align-items: center !important; gap: 0.5rem !important; transition: all var(--transition-normal) !important;
     &:hover { background: #333 !important; color: #fff !important; border-color: #666 !important; }
     &.copied { border-color: #4caf50 !important; color: #4caf50 !important; background: rgba(76, 175, 80, 0.1) !important; }
   }

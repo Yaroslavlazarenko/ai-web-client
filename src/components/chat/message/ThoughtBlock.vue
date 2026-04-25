@@ -39,7 +39,7 @@ defineProps<{ thoughtHtml: string }>();
   background: rgba(20, 20, 20, 0.4);
   border: 0.0625rem solid rgba(255, 255, 255, 0.08);
   border-left: 0.1875rem solid #555;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-xl);
   overflow: hidden;
   transition: border-color 0.3s ease, background 0.3s ease;
 
@@ -79,7 +79,7 @@ defineProps<{ thoughtHtml: string }>();
     display: flex;
     align-items: center;
     justify-content: space-between;
-    transition: all 0.2s ease;
+    transition: all var(--transition-normal) ease;
 
     &::-webkit-details-marker {
       display: none;
@@ -151,7 +151,7 @@ defineProps<{ thoughtHtml: string }>();
       font-weight: 500;
       cursor: pointer;
       list-style: none;
-      transition: background 0.2s;
+      transition: background var(--transition-normal);
 
       &::-webkit-details-marker { display: none; }
       &:hover { background: rgba(255, 255, 255, 0.08); }
@@ -161,7 +161,7 @@ defineProps<{ thoughtHtml: string }>();
         display: inline-block;
         margin-right: 0.5rem;
         font-size: 0.8rem;
-        transition: transform 0.2s;
+        transition: transform var(--transition-normal);
         color: #888;
       }
     }
@@ -203,8 +203,8 @@ defineProps<{ thoughtHtml: string }>();
         font-size: 0.75rem;
         font-family: system-ui, sans-serif;
         padding: 0.25rem 0.5rem;
-        border-radius: 0.25rem;
-        transition: all 0.2s;
+        border-radius: var(--radius-sm);
+        transition: all var(--transition-normal);
 
         &:hover {
           background: rgba(255, 255, 255, 0.1);

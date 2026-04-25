@@ -238,7 +238,7 @@ onUnmounted(() => {
   background: #121212;
   color: var(--accent-color);
   font-family: system-ui, sans-serif;
-  z-index: 9999;
+  z-index: var(--z-overlay);
 
   .spinner-wrapper {
     margin-bottom: 1rem;
@@ -257,7 +257,7 @@ onUnmounted(() => {
   border-right: 0.0625rem solid #2a2a2a;
   background: #171717;
   transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), width 0.3s ease;
-  z-index: 50;
+  z-index: var(--z-sidebar);
   position: relative;
 
   &.no-transition {
@@ -293,13 +293,13 @@ onUnmounted(() => {
 .sidebar-resizer {
   position: absolute;
   top: 0;
-  right: -0.1875rem;
+  right: calc(var(--sidebar-resizer-width) / -2);
   bottom: 0;
-  width: 0.375rem;
+  width: var(--sidebar-resizer-width);
   cursor: col-resize;
-  z-index: 55;
+  z-index: var(--z-sidebar-resizer);
   background: transparent;
-  transition: background 0.2s ease;
+  transition: background var(--transition-normal) ease;
 
   &:hover,
   .sidebar-left-wrapper.no-transition & {
@@ -338,7 +338,7 @@ onUnmounted(() => {
   inset: 0;
   background: rgba(0,0,0,0.8);
   backdrop-filter: blur(0.3125rem);
-  z-index: 100000;
+  z-index: var(--z-tooltip);
   display: flex;
   align-items: center;
   justify-content: center;

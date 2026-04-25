@@ -52,13 +52,13 @@ watch([() => chat.searchPreviewSessionId, () => chat.searchPreviewMessageId], as
 </template>
 
 <style scoped lang="scss">
-.preview-fade-enter-active, .preview-fade-leave-active { transition: opacity 0.2s ease; }
+.preview-fade-enter-active, .preview-fade-leave-active { transition: opacity var(--transition-normal) ease; }
 .preview-fade-enter-from, .preview-fade-leave-to { opacity: 0; }
 
 .global-preview-overlay {
   position: absolute;
   inset: 0;
-  z-index: 100;
+  z-index: var(--z-dropdown);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -96,7 +96,7 @@ watch([() => chat.searchPreviewSessionId, () => chat.searchPreviewMessageId], as
   letter-spacing: 0.125rem;
   font-weight: 700;
   border-bottom: 0.0625rem solid rgba(var(--accent-rgb), 0.3);
-  z-index: 10;
+  z-index: var(--z-header);
 }
 
 .preview-messages {
@@ -105,7 +105,7 @@ watch([() => chat.searchPreviewSessionId, () => chat.searchPreviewMessageId], as
   flex: 1;
 
   &::-webkit-scrollbar { width: 0.375rem; }
-  &::-webkit-scrollbar-thumb { background-color: #555; border-radius: 0.625rem; }
+  &::-webkit-scrollbar-thumb { background-color: #555; border-radius: var(--radius-lg); }
 
   // Подсвечиваем искомое сообщение
   .is-target {

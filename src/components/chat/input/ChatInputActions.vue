@@ -148,7 +148,7 @@ onMounted(() => {
       width: 0.5rem;
       height: 0.5rem;
       background-color: #ff4d4f;
-      border-radius: 50%;
+      border-radius: var(--radius-round);
       animation: pulse-dot 1.5s infinite;
     }
   }
@@ -181,7 +181,7 @@ onMounted(() => {
   padding: 0.5rem !important;
   border-radius: 0.5rem !important;
   width: auto; height: auto;
-  transition: all 0.2s ease;
+  transition: all var(--transition-normal) ease;
 
   &:hover:not(:disabled) {
     color: #ececec !important;
@@ -221,7 +221,7 @@ onMounted(() => {
   :deep() {
     .dropdown-menu { top: auto; bottom: calc(100% + 0.5rem); box-shadow: 0 -0.625rem 1.5625rem rgba(0, 0, 0, 0.4); }
     .selector-trigger {
-      height: 2.375rem; padding: 0 0.75rem; background: transparent; border: 0.0625rem solid #444; border-radius: 0.625rem;
+      height: 2.375rem; padding: 0 0.75rem; background: transparent; border: 0.0625rem solid #444; border-radius: var(--radius-lg);
       &:hover { background: rgba(255, 255, 255, 0.05); border-color: #666; }
     }
   }
@@ -230,7 +230,7 @@ onMounted(() => {
 .base-button.send-btn {
   height: 2.375rem !important;
   padding: 0 0.875rem !important;
-  border-radius: 0.625rem !important;
+  border-radius: var(--radius-lg) !important;
   border: 0.0625rem solid #444 !important;
   background: #2a2a2a !important;
   color: #888 !important;
@@ -272,7 +272,7 @@ onMounted(() => {
     @media (max-width: 37.5rem) { display: none !important; }
     .key {
       font-size: 0.65rem; font-family: system-ui, sans-serif; font-weight: 800;
-      padding: 0.0625rem 0.25rem; border-radius: 0.25rem; background: rgba(0, 0, 0, 0.1); border: 0.0625rem solid rgba(0, 0, 0, 0.1);
+      padding: 0.0625rem 0.25rem; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.1); border: 0.0625rem solid rgba(0, 0, 0, 0.1);
       &.icon { font-size: 0.85rem; }
     }
   }

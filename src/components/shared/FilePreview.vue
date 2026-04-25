@@ -164,7 +164,7 @@ const handleView = () => {
 </template>
 
 <style scoped lang="scss">
-.slide-in-enter-active, .slide-in-leave-active { transition: all 0.2s; }
+.slide-in-enter-active, .slide-in-leave-active { transition: all var(--transition-normal); }
 .slide-in-enter-from, .slide-in-leave-to { opacity: 0; transform: translateX(0.3125rem); }
 
 .file-card {
@@ -173,9 +173,9 @@ const handleView = () => {
   background: #252525;
   border: 0.0625rem solid #333;
   padding: 0.5rem 0.625rem;
-  border-radius: 0.625rem;
+  border-radius: var(--radius-lg);
   gap: 0.75rem;
-  transition: all 0.2s ease;
+  transition: all var(--transition-normal) ease;
   position: relative;
   overflow: hidden;
   max-width: 100%;
@@ -201,7 +201,7 @@ const handleView = () => {
   height: 2rem;
   background: #1e1e1e;
   color: var(--accent-color);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -288,11 +288,11 @@ const handleView = () => {
   gap: 0.25rem;
   opacity: 0;
   transform: translateX(0.625rem);
-  transition: all 0.2s ease;
+  transition: all var(--transition-normal) ease;
 
   .trash-icon {
     color: #888;
-    transition: color 0.2s;
+    transition: color var(--transition-normal);
   }
 
   /* Красим корзину в красный при наведении, если это не состояние confirm */

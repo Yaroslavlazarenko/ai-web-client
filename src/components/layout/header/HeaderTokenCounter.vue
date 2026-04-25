@@ -64,13 +64,13 @@ const formatCompactCost = (val?: number) => val ? val.toFixed(2) : '0.00';
 .metrics-wrapper { display: flex; align-items: center; gap: 0.5rem; }
 
 .token-counter {
-  display: flex; align-items: center; gap: 0.375rem; padding: 0.3125rem 0.75rem; background: rgba(255, 255, 255, 0.03); border: 0.0625rem solid rgba(255, 255, 255, 0.1); border-radius: 0.5rem; font-size: 0.75rem; color: #999; cursor: pointer; user-select: none; flex-shrink: 0; transition: all 0.2s;
+  display: flex; align-items: center; gap: 0.375rem; padding: 0.3125rem 0.75rem; background: rgba(255, 255, 255, 0.03); border: 0.0625rem solid rgba(255, 255, 255, 0.1); border-radius: 0.5rem; font-size: 0.75rem; color: #999; cursor: pointer; user-select: none; flex-shrink: 0; transition: all var(--transition-normal);
   &:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.3); color: #ddd; .static-icon { opacity: 1; } }
   &:active { transform: scale(0.96); }
-  .token-icon { color: var(--accent-color); flex-shrink: 0; &.static-icon { opacity: 0.6; transition: opacity 0.2s; } }
+  .token-icon { color: var(--accent-color); flex-shrink: 0; &.static-icon { opacity: 0.6; transition: opacity var(--transition-normal); } }
   .token-label { font-weight: 500; }
   .token-value { color: var(--accent-color); font-weight: 700; font-family: 'Fira Code', monospace; }
-  .token-plus { display: inline-flex; padding: 0.0625rem 0.3125rem; background: rgba(16, 185, 129, 0.15); color: #10b981; border-radius: 0.25rem; font-weight: 600; font-family: 'Fira Code', monospace; font-size: 0.7rem; animation: tokenPop 0.3s; }
+  .token-plus { display: inline-flex; padding: 0.0625rem 0.3125rem; background: rgba(16, 185, 129, 0.15); color: #10b981; border-radius: var(--radius-sm); font-weight: 600; font-family: 'Fira Code', monospace; font-size: 0.7rem; animation: tokenPop 0.3s; }
 }
 
 .cost-saver-badge {
@@ -94,7 +94,7 @@ const formatCompactCost = (val?: number) => val ? val.toFixed(2) : '0.00';
     padding: 0.1875rem 0.375rem;
     gap: 0.1875rem;
     font-size: 0.7rem;
-    border-radius: 0.375rem;
+    border-radius: var(--radius-md);
   }
 
   .token-icon { width: 0.75rem; height: 0.75rem; }

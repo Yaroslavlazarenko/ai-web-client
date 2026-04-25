@@ -161,9 +161,9 @@ onUnmounted(() => {
 
 /* --- Кнопка --- */
 .selector-trigger {
-  width: 100%; background: #252525; border: 0.0625rem solid #333; border-radius: 0.625rem;
+  width: 100%; background: #252525; border: 0.0625rem solid #333; border-radius: var(--radius-lg);
   padding: 0.5rem 0.75rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
-  cursor: pointer; transition: all 0.2s ease; color: #ddd;
+  cursor: pointer; transition: all var(--transition-normal) ease; color: #ddd;
 
   &:hover:not(:disabled) { border-color: #555; background: #2a2a2a; }
   &.is-active { border-color: var(--accent-color); background: #1a1a1a; box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.1); }
@@ -191,8 +191,8 @@ onUnmounted(() => {
 /* --- Выпадающее меню --- */
 .dropdown-menu {
   position: absolute; top: calc(100% + 0.5rem); left: 0; right: 0;
-  background: #1e1e1e; border: 0.0625rem solid #333; border-radius: 0.75rem;
-  box-shadow: 0 0.625rem 1.5625rem rgba(0, 0, 0, 0.4); z-index: 100; overflow: hidden;
+  background: #1e1e1e; border: 0.0625rem solid #333; border-radius: var(--radius-xl);
+  box-shadow: 0 0.625rem 1.5625rem rgba(0, 0, 0, 0.4); z-index: var(--z-dropdown); overflow: hidden;
   display: flex; flex-direction: column;
 
   @media (max-width: 37.5rem) { min-width: 15.625rem; right: 0; left: auto; }
@@ -209,13 +209,13 @@ onUnmounted(() => {
 
 .menu-scroll-area {
   max-height: 17.5rem; overflow-y: auto; padding: 0.375rem;
-  &::-webkit-scrollbar { width: 0.25rem; } &::-webkit-scrollbar-thumb { background: #333; border-radius: 0.25rem; }
+  &::-webkit-scrollbar { width: 0.25rem; } &::-webkit-scrollbar-thumb { background: #333; border-radius: var(--radius-sm); }
 }
 
 /* --- Опции в списке --- */
 .model-option {
   width: 100%; text-align: left; background: transparent; border: none; border-radius: 0.5rem;
-  padding: 0.625rem 0.75rem; cursor: pointer; transition: background-color 0.2s; margin-bottom: 0.125rem;
+  padding: 0.625rem 0.75rem; cursor: pointer; transition: background-color var(--transition-normal); margin-bottom: 0.125rem;
 
   &:hover {
     background: #2a2a2a;
@@ -245,9 +245,9 @@ onUnmounted(() => {
     justify-content: center;
     color: #888;
     padding: 0.25rem;
-    border-radius: 0.25rem;
+    border-radius: var(--radius-sm);
     opacity: 0; /* Скрыта по умолчанию */
-    transition: all 0.2s ease;
+    transition: all var(--transition-normal) ease;
 
     &:hover {
       background: rgba(255, 255, 255, 0.1);
@@ -257,7 +257,7 @@ onUnmounted(() => {
 }
 
 /* --- Анимации --- */
-.slide-fade-enter-active { transition: all 0.2s ease-out; }
-.slide-fade-leave-active { transition: all 0.2s cubic-bezier(1, 0.5, 0.8, 1); }
+.slide-fade-enter-active { transition: all var(--transition-normal) ease-out; }
+.slide-fade-leave-active { transition: all var(--transition-normal) cubic-bezier(1, 0.5, 0.8, 1); }
 .slide-fade-enter-from, .slide-fade-leave-to { transform: translateY(-0.625rem); opacity: 0; }
 </style>

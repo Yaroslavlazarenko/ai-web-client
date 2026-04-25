@@ -83,8 +83,8 @@ const handleClearConfig = () => {
       .clear-storage-btn { width: 1.5rem !important; height: 1.5rem !important; background: transparent !important; border: none !important; padding: 0 !important; color: #666 !important; &:hover:not(:disabled) { color: #ff6b6b !important; background: rgba(255, 107, 107, 0.1) !important; } &:disabled { opacity: 0.3 !important; } }
     }
     .progress-bar {
-      width: 100%; height: 0.375rem; background: #2a2a2a; border-radius: 0.25rem; overflow: hidden;
-      .progress-fill { height: 100%; border-radius: 0.25rem; transition: width 0.5s ease, background-color 0.3s ease; &.db-fill { background-color: var(--accent-color); } &.ls-fill { background-color: #ce93d8; } &.warning { background-color: #fb8c00 !important; } &.danger { background-color: #ff6b6b !important; } }
+      width: 100%; height: 0.375rem; background: #2a2a2a; border-radius: var(--radius-sm); overflow: hidden;
+      .progress-fill { height: 100%; border-radius: var(--radius-sm); transition: width var(--transition-slow) ease, background-color 0.3s ease; &.db-fill { background-color: var(--accent-color); } &.ls-fill { background-color: #ce93d8; } &.warning { background-color: #fb8c00 !important; } &.danger { background-color: #ff6b6b !important; } }
     }
   }
 }

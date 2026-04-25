@@ -34,14 +34,14 @@ const progressClass = computed(() => {
   width: 100%;
   height: 0.375rem;
   background: #2a2a2a;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
 .base-progress-fill {
   height: 100%;
-  border-radius: 0.25rem;
-  transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.3s ease;
+  border-radius: var(--radius-sm);
+  transition: width var(--transition-slow) cubic-bezier(0.4, 0, 0.2, 1), background-color 0.3s ease;
 
   &.is-warning { background-color: #fb8c00 !important; }
   &.is-danger { background-color: #ff6b6b !important; }

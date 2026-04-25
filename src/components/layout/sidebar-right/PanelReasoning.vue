@@ -75,7 +75,7 @@ const isDynamicBudget = computed({
   }
 }
 .group-label { font-size: 0.8rem; color: #888; font-weight: 600; margin-bottom: 0.5rem; }
-.card-box { background: #1e1e1e; border: 0.0625rem solid #2a2a2a; padding: 1rem; border-radius: 0.75rem; }
+.card-box { background: #1e1e1e; border: 0.0625rem solid #2a2a2a; padding: 1rem; border-radius: var(--radius-xl); }
 .tool-desc { font-size: 0.7rem; color: #888; margin: 0; }
 .mb-2 { margin-bottom: 0.5rem; }
 .mb-3 { margin-bottom: 0.75rem; }

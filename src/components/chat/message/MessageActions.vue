@@ -108,7 +108,7 @@ const handleToNotes = () => {
 
 .action-buttons {
   display: flex; flex-direction: row; justify-content: flex-end; align-items: flex-start; gap: 0.375rem;
-  position: sticky; top: 0; padding: 0; opacity: 0; pointer-events: auto; z-index: 10;
+  position: sticky; top: 0; padding: 0; opacity: 0; pointer-events: auto; z-index: var(--z-header);
   transform: translateX(-2.75rem) translateY(-0.375rem); transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 
   &.is-vertical {
@@ -141,7 +141,7 @@ const handleToNotes = () => {
 .base-button.action-btn {
   background: #2a2a2a !important; border: 0.0625rem solid #444 !important; color: #aaa !important;
   min-width: 1.75rem !important; width: auto !important; height: 1.75rem !important; padding: 0 0.375rem !important;
-  flex-shrink: 0; border-radius: 0.375rem !important;
+  flex-shrink: 0; border-radius: var(--radius-md) !important;
 
   svg { width: 0.875rem; height: 0.875rem; stroke: currentColor; fill: none; display: block; }
 

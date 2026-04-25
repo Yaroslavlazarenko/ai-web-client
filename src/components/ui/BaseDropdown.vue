@@ -103,13 +103,13 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   border: 0.0625rem solid #333;
   color: #ddd;
   padding: 0.625rem 0.875rem;
-  border-radius: 0.625rem;
+  border-radius: var(--radius-lg);
   font-size: 0.85rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--transition-normal) ease;
 
   &:hover { background: #2a2a2a; border-color: #555; }
   &.is-active {
@@ -139,9 +139,9 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   right: 0;
   background: #1e1e1e;
   border: 0.0625rem solid #333;
-  border-radius: 0.625rem;
+  border-radius: var(--radius-lg);
   box-shadow: 0 0.625rem 1.5625rem rgba(0,0,0,0.5);
-  z-index: 100;
+  z-index: var(--z-dropdown);
   padding: 0.25rem;
 }
 
@@ -153,7 +153,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   gap: 0.125rem;
 
   &::-webkit-scrollbar { width: 0.25rem; }
-  &::-webkit-scrollbar-thumb { background: #444; border-radius: 0.25rem; }
+  &::-webkit-scrollbar-thumb { background: #444; border-radius: var(--radius-sm); }
 }
 
 .dropdown-item {
@@ -163,12 +163,12 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   color: #ccc;
   padding: 0.625rem 0.75rem;
   text-align: left;
-  border-radius: 0.375rem;
+  border-radius: var(--radius-md);
   cursor: pointer;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  transition: all 0.2s;
+  transition: all var(--transition-normal);
 
   &:hover { background: #2a2a2a; color: #fff; }
   &.is-selected {
@@ -182,6 +182,6 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   .check-icon { color: var(--accent-color); flex-shrink: 0; }
 }
 
-.dropdown-fade-enter-active, .dropdown-fade-leave-active { transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1); }
+.dropdown-fade-enter-active, .dropdown-fade-leave-active { transition: all var(--transition-normal) cubic-bezier(0.25, 0.8, 0.25, 1); }
 .dropdown-fade-enter-from, .dropdown-fade-leave-to { opacity: 0; transform: translateY(-0.625rem); }
 </style>

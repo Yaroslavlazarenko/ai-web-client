@@ -250,7 +250,7 @@ onUnmounted(() => {
 
 <style scoped lang="scss">
 .chat-container-wrapper { flex: 1; display: flex; position: relative; overflow: hidden; height: 100%; background: #212121; }
-.chat-window { flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: 1.25rem; overflow-anchor: none; &::-webkit-scrollbar { width: 0.375rem; } &::-webkit-scrollbar-track { background: transparent; } &::-webkit-scrollbar-thumb { background-color: #333; border-radius: 0.625rem; } }
+.chat-window { flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: 1.25rem; overflow-anchor: none; &::-webkit-scrollbar { width: 0.375rem; } &::-webkit-scrollbar-track { background: transparent; } &::-webkit-scrollbar-thumb { background-color: #333; border-radius: var(--radius-lg); } }
 .chat-window *, .virtual-list-inner *, .virtual-row-item * { overflow-anchor: none !important; }
 .virtual-list-inner { width: 100%; position: relative; flex-shrink: 0; overflow-anchor: none; }
 .virtual-row-item { box-sizing: border-box; overflow-anchor: none; }
@@ -260,23 +260,23 @@ onUnmounted(() => {
 @media print { .chat-container-wrapper, .chat-window { display: block !important; height: auto !important; overflow: visible !important; position: static !important; padding: 0 !important; } .bottom-spacer { display: none !important; } .print-only-list { display: block !important; width: 100% !important; } }
 
 /* --- ПРЕВЬЮ ТАЙМЛАЙНА --- */
-.fade-preview-enter-active, .fade-preview-leave-active { transition: opacity 0.2s ease, transform 0.2s ease; }
+.fade-preview-enter-active, .fade-preview-leave-active { transition: opacity var(--transition-normal) ease, transform 0.2s ease; }
 .fade-preview-enter-from, .fade-preview-leave-to { opacity: 0; transform: translateY(0.3125rem); }
 
 .timeline-preview-overlay {
   position: absolute; top: 0; left: 1.5rem; right: 0; bottom: 0;
   background: rgba(30, 30, 30, 0.95); backdrop-filter: blur(0.5rem);
-  z-index: 50; overflow-y: auto; display: flex; flex-direction: column;
+  z-index: var(--z-sidebar); overflow-y: auto; display: flex; flex-direction: column;
   box-shadow: -0.3125rem 0 1.25rem rgba(0,0,0,0.3);
   &::-webkit-scrollbar { width: 0.375rem; }
-  &::-webkit-scrollbar-thumb { background-color: #555; border-radius: 0.625rem; }
+  &::-webkit-scrollbar-thumb { background-color: #555; border-radius: var(--radius-lg); }
 }
 
 .preview-banner {
   text-align: center; padding: 0.5rem; background: rgba(var(--accent-rgb), 0.15);
   color: var(--accent-color); font-size: 0.75rem; text-transform: uppercase;
   letter-spacing: 0.125rem; font-weight: 700; border-bottom: 0.0625rem solid rgba(var(--accent-rgb), 0.3);
-  position: sticky; top: 0; z-index: 10;
+  position: sticky; top: 0; z-index: var(--z-header);
 }
 
 .preview-content {
@@ -298,7 +298,7 @@ onUnmounted(() => {
 .floating-quote-btn {
   position: fixed;
   transform: translateX(-50%);
-  z-index: 99999;
+  z-index: var(--z-typing-indicator);
   background: #2a2a2a;
   border: 0.0625rem solid #444;
   color: #eee;
@@ -311,7 +311,7 @@ onUnmounted(() => {
   gap: 0.375rem;
   cursor: pointer;
   box-shadow: 0 0.25rem 1rem rgba(0,0,0,0.4);
-  transition: background 0.1s ease, color 0.1s ease;
+  transition: background var(--transition-fast) ease, color 0.1s ease;
   pointer-events: auto;
 
   &:hover {

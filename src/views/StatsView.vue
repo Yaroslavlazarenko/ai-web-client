@@ -387,7 +387,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
 .page-content {
   flex: 1; overflow-y: auto; padding: 2rem 0;
   &::-webkit-scrollbar { width: 0.5rem; }
-  &::-webkit-scrollbar-thumb { background: #333; border-radius: 0.625rem; &:hover { background: #444; } }
+  &::-webkit-scrollbar-thumb { background: #333; border-radius: var(--radius-lg); &:hover { background: #444; } }
 }
 
 .content-container {
@@ -412,7 +412,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
 
   .card-icon {
     display: flex; align-items: center; justify-content: center;
-    width: 3rem; height: 3rem; border-radius: 0.75rem;
+    width: 3rem; height: 3rem; border-radius: var(--radius-xl);
     background: rgba(255, 255, 255, 0.05); color: #aaa;
     &.input-icon { color: #e67e22; background: rgba(230, 126, 34, 0.1); }
     &.output-icon { color: #e74c3c; background: rgba(231, 76, 60, 0.1); }
@@ -441,8 +441,8 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
 
 .filter-btn {
   background: transparent; border: none; color: #888;
-  padding: 0.375rem 0.75rem; border-radius: 0.375rem; font-size: 0.8rem;
-  font-weight: 600; cursor: pointer; transition: all 0.2s;
+  padding: 0.375rem 0.75rem; border-radius: var(--radius-md); font-size: 0.8rem;
+  font-weight: 600; cursor: pointer; transition: all var(--transition-normal);
 
   &.active { background: #333; color: #fff; }
   &:hover:not(.active) { color: #ccc; }
@@ -465,7 +465,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
 .days-list { display: flex; flex-direction: column; gap: 1.5rem; }
 
 .day-block {
-  background: #1a1a1a; border: 0.0625rem solid #252525; border-radius: 0.75rem; overflow: hidden;
+  background: #1a1a1a; border: 0.0625rem solid #252525; border-radius: var(--radius-xl); overflow: hidden;
 }
 
 .day-header {

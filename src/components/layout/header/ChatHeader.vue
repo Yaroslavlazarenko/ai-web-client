@@ -83,7 +83,7 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
 
 <style scoped lang="scss">
 .chat-header {
-  height: 3.75rem; min-height: 3.75rem; display: flex; align-items: center; justify-content: space-between; padding: 0 1rem; background-color: rgba(33, 33, 33, 0.8); backdrop-filter: blur(0.625rem); border-bottom: 0.0625rem solid #333; z-index: 10;
+  height: var(--header-height); min-height: var(--header-height); display: flex; align-items: center; justify-content: space-between; padding: 0 1rem; background-color: rgba(33, 33, 33, 0.8); backdrop-filter: blur(0.625rem); border-bottom: 0.0625rem solid #333; z-index: var(--z-header);
 }
 
 .header-left { display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 0; padding-right: 1rem; }
@@ -98,7 +98,7 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
 }
 
 .sync-icon-btn {
-  display: flex; align-items: center; justify-content: center; width: 1.625rem; height: 1.625rem; background: transparent; border: none; padding: 0; border-radius: 0.375rem; cursor: pointer; transition: background 0.2s;
+  display: flex; align-items: center; justify-content: center; width: 1.625rem; height: 1.625rem; background: transparent; border: none; padding: 0; border-radius: var(--radius-md); cursor: pointer; transition: background var(--transition-normal);
   &:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); svg { color: #fff; } .synced-icon { color: #81c784; } }
   &:disabled { cursor: default; }
   .active-sync-spinner { color: var(--accent-color); width: 0.875rem; height: 0.875rem; }

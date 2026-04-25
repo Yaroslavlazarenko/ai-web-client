@@ -43,7 +43,7 @@ const emit = defineEmits(['update:modelValue']);
       content: "";
       background-color: white;
       transition: 0.3s;
-      border-radius: 50%;
+      border-radius: var(--radius-round);
     }
   }
 
