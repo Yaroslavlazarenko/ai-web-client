@@ -77,9 +77,9 @@ const saveTitle = () => {
 
 .chat-title-container {
   display: flex; align-items: center; gap: 0.375rem; padding: 0.25rem 0.5rem; border-radius: var(--radius-md); cursor: pointer; transition: background var(--transition-normal); min-width: 0; max-width: 21.875rem;
-  &:hover { background: rgba(255, 255, 255, 0.05); .edit-icon { opacity: 1; } }
-  .chat-title { font-size: 0.95rem; color: #ddd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .edit-icon { color: #888; opacity: 0; transition: opacity var(--transition-normal); flex-shrink: 0; }
+  &:hover { background: var(--color-background-soft); .edit-icon { opacity: 1; } }
+  .chat-title { font-size: 0.95rem; color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .edit-icon { color: var(--color-text-muted); opacity: 0; transition: opacity var(--transition-normal); flex-shrink: 0; }
   @media (max-width: 48rem) { max-width: 12.5rem; }
   @media (max-width: 37.5rem) { max-width: 9.375rem; .chat-title { font-size: 0.9rem; } }
 }
@@ -87,7 +87,7 @@ const saveTitle = () => {
 .auto-gen-btn {
   background: transparent;
   border: none;
-  color: #888;
+  color: var(--color-text-muted);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -110,7 +110,7 @@ const saveTitle = () => {
 
 .chat-title-edit {
   flex-shrink: 0; width: 15.625rem;
-  input { width: 100%; background: #252525; border: 0.0625rem solid var(--accent-color); color: #fff; padding: 0.25rem 0.625rem; border-radius: var(--radius-md); font-size: 0.95rem; outline: none; box-shadow: 0 0 0 0.125rem rgba(var(--accent-rgb), 0.15); }
+  input { width: 100%; background: var(--color-input); border: 0.0625rem solid var(--accent-color); color: var(--color-text-primary); padding: 0.25rem 0.625rem; border-radius: var(--radius-md); font-size: 0.95rem; outline: none; box-shadow: 0 0 0 0.125rem rgba(var(--accent-rgb), 0.15); }
 }
 
 @media (max-width: 48rem) {

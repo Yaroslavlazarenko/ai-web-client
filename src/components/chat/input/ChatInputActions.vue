@@ -131,14 +131,14 @@ onMounted(() => {
 
   .info-text {
     font-size: 0.75rem;
-    color: #666;
+    color: var(--color-text-muted);
     font-weight: 500;
     margin: 0;
     white-space: nowrap;
   }
 
   .recording-text {
-    color: #ff4d4f !important;
+    color: var(--color-error) !important;
     display: flex;
     align-items: center;
     gap: 0.375rem;
@@ -147,7 +147,7 @@ onMounted(() => {
     .recording-dot {
       width: 0.5rem;
       height: 0.5rem;
-      background-color: #ff4d4f;
+      background-color: var(--color-error);
       border-radius: var(--radius-round);
       animation: pulse-dot 1.5s infinite;
     }
@@ -155,9 +155,9 @@ onMounted(() => {
 }
 
 @keyframes pulse-dot {
-  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 77, 79, 0.7); }
-  70% { transform: scale(1); box-shadow: 0 0 0 0.375rem rgba(255, 77, 79, 0); }
-  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 77, 79, 0); }
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 107, 107, 0.7); }
+  70% { transform: scale(1); box-shadow: 0 0 0 0.375rem rgba(255, 107, 107, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 107, 107, 0); }
 }
 
 .actions-right {
@@ -177,22 +177,22 @@ onMounted(() => {
 .base-button.action-icon-btn {
   background: transparent !important;
   border: none !important;
-  color: #888 !important;
+  color: var(--color-text-muted) !important;
   padding: 0.5rem !important;
   border-radius: 0.5rem !important;
   width: auto; height: auto;
   transition: all var(--transition-normal) ease;
 
   &:hover:not(:disabled) {
-    color: #ececec !important;
-    background: rgba(255, 255, 255, 0.08) !important;
+    color: var(--color-text-primary) !important;
+    background: var(--color-background-soft) !important;
   }
 
   &.mic-btn {
     flex-shrink: 0;
 
     &.is-recording {
-      color: #ff4d4f !important;
+      color: var(--color-error) !important;
       animation: pulse-red 1.5s infinite;
     }
     &.is-transcribing {
@@ -202,9 +202,9 @@ onMounted(() => {
 }
 
 @keyframes pulse-red {
-  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 77, 79, 0.4); }
-  70% { transform: scale(1.05); box-shadow: 0 0 0 0.5rem rgba(255, 77, 79, 0); }
-  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 77, 79, 0); }
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 107, 107, 0.4); }
+  70% { transform: scale(1.05); box-shadow: 0 0 0 0.5rem rgba(255, 107, 107, 0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 107, 107, 0); }
 }
 
 .model-select-wrapper {
@@ -221,8 +221,10 @@ onMounted(() => {
   :deep() {
     .dropdown-menu { top: auto; bottom: calc(100% + 0.5rem); box-shadow: 0 -0.625rem 1.5625rem rgba(0, 0, 0, 0.4); }
     .selector-trigger {
-      height: 2.375rem; padding: 0 0.75rem; background: transparent; border: 0.0625rem solid #444; border-radius: var(--radius-lg);
-      &:hover { background: rgba(255, 255, 255, 0.05); border-color: #666; }
+      height: 2.375rem; padding: 0 0.75rem; background: transparent; 
+      border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3); 
+      border-radius: var(--radius-lg);
+      &:hover { background: var(--color-background-soft); border-color: var(--color-text-muted); }
     }
   }
 }
@@ -231,9 +233,9 @@ onMounted(() => {
   height: 2.375rem !important;
   padding: 0 0.875rem !important;
   border-radius: var(--radius-lg) !important;
-  border: 0.0625rem solid #444 !important;
-  background: #2a2a2a !important;
-  color: #888 !important;
+  border: 0.0625rem solid var(--color-border) !important;
+  background: var(--color-border) !important;
+  color: var(--color-text-muted) !important;
   flex-shrink: 0;
   min-width: 5rem; /* Чтобы кнопка "Grok..." не сужалась/расширялась резко */
   justify-content: center;
@@ -241,25 +243,25 @@ onMounted(() => {
   @media (max-width: 37.5rem) { padding: 0 0.75rem !important; }
 
   &:not(:disabled):not(.generating) {
-    background: #ececec !important;
-    border-color: #fff !important;
-    color: #000 !important;
+    background: var(--vt-c-white-mute) !important;
+    border-color: var(--color-run-btn-border) !important;
+    color: var(--vt-c-black) !important;
     box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.2) !important;
 
-    &:hover { background: #fff !important; transform: translateY(-0.0625rem); }
+    &:hover { background: var(--vt-c-white) !important; transform: translateY(-0.0625rem); }
   }
 
   &.generating {
-    background: rgba(255, 107, 107, 0.1) !important;
-    border-color: #ff6b6b !important;
-    color: #ff6b6b !important;
-    &:hover { background: rgba(255, 107, 107, 0.2) !important; }
+    background: rgba(var(--accent-rgb), 0.1) !important;
+    border-color: var(--color-error) !important;
+    color: var(--color-error) !important;
+    &:hover { background: rgba(var(--accent-rgb), 0.2) !important; }
   }
 
   &:disabled:not(.generating) {
-    background: #1e1e1e !important;
-    border-color: #333 !important;
-    color: #444 !important;
+    background: var(--color-card) !important;
+    border-color: var(--color-border) !important;
+    color: var(--color-text-muted) !important;
     cursor: not-allowed;
   }
 

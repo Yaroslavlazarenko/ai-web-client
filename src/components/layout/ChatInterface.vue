@@ -40,7 +40,7 @@ import ChatFilesModal from '../modals/ChatFilesModal.vue';
   flex-direction: column;
   height: 100%;
   width: 100%;
-  background-color: #212121;
+  background-color: var(--color-background);
   overflow: hidden;
   position: relative;
 
@@ -107,7 +107,7 @@ import ChatFilesModal from '../modals/ChatFilesModal.vue';
       pointer-events: none;
 
       /* Никаких градиентов сверху-вниз, просто сплошной цвет фона чата */
-      background: #212121;
+      background: var(--color-background);
 
       /* Горизонтальное размытие по бокам оставляем, чтобы края не были квадратными */
       mask-image: linear-gradient(to right, transparent 0%, black 1.5rem, black calc(100% - 1.5rem), transparent 100%);

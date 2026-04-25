@@ -106,21 +106,21 @@ onUnmounted(() => {
   padding: 0 !important;
   border-radius: var(--radius-round) !important;
   z-index: 30;
-  background: rgba(30, 30, 30, 0.75) !important;
+  background: var(--color-background-soft) !important;
   backdrop-filter: blur(0.75rem);
-  border: 0.0625rem solid rgba(255, 255, 255, 0.08) !important;
-  color: #aaa !important;
-  box-shadow: 0 0.25rem 0.9375rem rgba(0, 0, 0, 0.3), 0 0.5rem 1.875rem rgba(0, 0, 0, 0.2);
+  border: 0.0625rem solid var(--color-border) !important;
+  color: var(--color-text-secondary) !important;
+  box-shadow: 0 0.25rem 0.9375rem rgba(0, 0, 0, 0.2);
   transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
 
   .icon-wrapper { display: flex; align-items: center; justify-content: center; transition: transform var(--transition-normal) ease; }
 
   &:hover {
-    background: rgba(45, 45, 45, 0.9) !important;
-    color: #fff !important;
-    border-color: rgba(255, 255, 255, 0.2) !important;
+    background: var(--color-background-mute) !important;
+    color: var(--color-text-primary) !important;
+    border-color: var(--color-border-hover) !important;
     transform: translateY(-0.125rem) scale(1.05);
-    box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.4), 0 0.75rem 2.5rem rgba(0, 0, 0, 0.3);
+    box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.3);
     .icon-wrapper { transform: translateY(0.125rem); }
   }
 
@@ -145,7 +145,7 @@ onUnmounted(() => {
   padding: 0 0.25rem;
   background-color: var(--accent-color);
   border-radius: var(--radius-lg);
-  border: 0.125rem solid #222;
+  border: 0.125rem solid var(--color-background-mute);
   box-shadow: 0 0 0.625rem var(--accent-color);
   z-index: 2;
   display: flex;
@@ -153,7 +153,7 @@ onUnmounted(() => {
   justify-content: center;
 
   .unread-num {
-    color: #fff;
+    color: var(--color-text-primary);
     font-size: 0.65rem;
     font-weight: 800;
     font-family: system-ui, sans-serif;

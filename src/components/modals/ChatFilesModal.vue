@@ -287,13 +287,13 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
   display: flex;
   gap: 0.5rem;
   padding-bottom: 0.5rem;
-  border-bottom: 0.0625rem solid #333;
+  border-bottom: 0.0625rem solid var(--color-border);
 }
 
 .sort-btn {
   background: transparent;
   border: none;
-  color: #888;
+  color: var(--color-text-muted);
   font-size: 0.8rem;
   display: flex;
   align-items: center;
@@ -304,8 +304,8 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
   transition: all var(--transition-normal);
   
   &:hover {
-    background: rgba(255, 255, 255, 0.05);
-    color: #ccc;
+    background: var(--color-background-soft);
+    color: var(--color-text-secondary);
   }
   
   &.active {
@@ -323,8 +323,8 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
 
 .tab-btn {
   background: transparent;
-  border: 0.0625rem solid #333;
-  color: #888;
+  border: 0.0625rem solid var(--color-border);
+  color: var(--color-text-muted);
   padding: 0.375rem 0.75rem;
   border-radius: 1.25rem;
   font-size: 0.85rem;
@@ -333,14 +333,14 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
   transition: all var(--transition-normal);
   
   &:hover {
-    border-color: #555;
-    color: #ccc;
+    border-color: var(--color-text-muted);
+    color: var(--color-text-secondary);
   }
   
   &.active {
-    background: #333;
-    border-color: #555;
-    color: #fff;
+    background: var(--color-border);
+    border-color: var(--color-text-muted);
+    color: var(--color-text-primary);
   }
 }
 
@@ -354,13 +354,13 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
   /* Кастомный скроллбар */
   &::-webkit-scrollbar { width: 0.375rem; }
   &::-webkit-scrollbar-track { background: transparent; }
-  &::-webkit-scrollbar-thumb { background: #444; border-radius: var(--radius-sm); }
-  &::-webkit-scrollbar-thumb:hover { background: #555; }
+  &::-webkit-scrollbar-thumb { background: var(--color-border-hover); border-radius: var(--radius-sm); }
+  &::-webkit-scrollbar-thumb:hover { background: var(--color-text-muted); }
 }
 
 .empty-state {
   text-align: center;
-  color: #666;
+  color: var(--color-text-muted);
   padding: 2rem 0;
   font-style: italic;
 }
@@ -370,14 +370,14 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
   align-items: center;
   justify-content: space-between;
   padding: 0.75rem;
-  background: #1e1e1e;
-  border: 0.0625rem solid #2a2a2a;
+  background: var(--color-card);
+  border: 0.0625rem solid var(--color-border);
   border-radius: 0.5rem;
   gap: 0.75rem;
   
   &:hover {
-    background: #252525;
-    border-color: #333;
+    background: var(--color-input);
+    border-color: var(--color-border);
   }
 }
 
@@ -385,11 +385,11 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
   width: 2.5rem;
   height: 2.5rem;
   border-radius: 0.5rem;
-  background: #2a2a2a;
+  background: var(--color-border);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #888;
+  color: var(--color-text-muted);
   flex-shrink: 0;
   overflow: hidden;
   
@@ -418,7 +418,7 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
   }
   
   .file-name {
-    color: #eee;
+    color: var(--color-text-primary);
     font-size: 0.9rem;
     font-weight: 500;
     white-space: nowrap;
@@ -429,7 +429,7 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
   }
   
   .file-meta {
-    color: #888;
+    color: var(--color-text-muted);
     font-size: 0.75rem;
     text-transform: capitalize;
     display: flex;
@@ -438,8 +438,8 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
     gap: 0.25rem;
     
     .token-badge {
-      color: #b08ceb;
-      background: rgba(176, 140, 235, 0.1);
+      color: var(--color-info);
+      background: rgba(var(--color-info-rgb), 0.1);
       padding: 0 0.25rem;
       border-radius: var(--radius-sm);
     }
@@ -452,9 +452,9 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
   flex-shrink: 0;
   
   :deep(.trash-icon-btn) {
-    color: #ff6b6b;
+    color: var(--color-error);
     &:hover {
-      background: rgba(255, 107, 107, 0.1);
+      background: rgba(var(--accent-rgb), 0.1);
     }
   }
 }

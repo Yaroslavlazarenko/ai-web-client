@@ -77,8 +77,8 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
 .sidebar-right-wrapper {
   width: var(--right-width); /* Используем CSS переменную */
   flex-shrink: 0;
-  border-left: 0.0625rem solid #2a2a2a;
-  background: #171717;
+  border-left: 0.0625rem solid var(--color-border);
+  background: var(--color-sidebar);
   transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), width 0.3s ease;
   z-index: var(--z-sidebar);
   position: relative;
@@ -102,7 +102,7 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
 
     @media (max-width: 48rem) {
       transform: translateX(100%);
-      border-left: 0.0625rem solid #2a2a2a;
+      border-left: 0.0625rem solid var(--color-border);
     }
   }
 
@@ -123,7 +123,7 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
     right: 0;
     width: 18.75rem !important; /* Жестко на мобилках */
     transform: translateX(0);
-    box-shadow: -0.3125rem 0 0.9375rem rgba(0,0,0,0.5);
+    box-shadow: -0.3125rem 0 0.9375rem rgba(0, 0, 0, 0.5);
   }
 }
 

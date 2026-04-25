@@ -21,10 +21,10 @@ defineProps<{
 <style scoped lang="scss">
 .mobile-avatar { display: none; }
 .header-row { margin-bottom: 0.5rem; display: flex; align-items: center; }
-.role-name { font-weight: 700; font-size: 0.85rem; color: #fff; text-transform: capitalize; letter-spacing: 0.0313rem; }
+.role-name { font-weight: 700; font-size: 0.85rem; color: var(--color-text-primary); text-transform: capitalize; letter-spacing: 0.0313rem; }
 .generation-time {
   font-size: 0.7rem;
-  color: #666;
+  color: var(--color-text-muted);
   margin-left: 0.25rem;
   font-weight: 500;
   font-family: 'Fira Code', monospace;
@@ -32,7 +32,7 @@ defineProps<{
 .generation-time::before {
   content: '·';
   margin-right: 0.25rem;
-  color: #555;
+  color: var(--color-text-muted);
 }
 
 /* --- МОБИЛЬНАЯ ВЕРСТКА --- */

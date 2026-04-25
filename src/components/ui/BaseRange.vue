@@ -49,7 +49,7 @@ const emit = defineEmits(['update:modelValue']);
   &::-webkit-slider-runnable-track {
     width: 100%;
     height: 0.375rem;
-    background: #333;
+    background: var(--color-border);
     border-radius: var(--radius-sm);
     transition: background var(--transition-normal) ease;
   }
@@ -58,11 +58,11 @@ const emit = defineEmits(['update:modelValue']);
   &::-moz-range-track {
     width: 100%;
     height: 0.375rem;
-    background: #333;
+    background: var(--color-border);
     border-radius: var(--radius-sm);
   }
 
-  &:hover::-webkit-slider-runnable-track { background: #444; }
+  &:hover::-webkit-slider-runnable-track { background: var(--color-border-hover); }
 
   /* Ползунок (шарик) - Chrome/Safari */
   &::-webkit-slider-thumb {
@@ -82,7 +82,7 @@ const emit = defineEmits(['update:modelValue']);
     }
     &:active {
       transform: scale(1.1);
-      background: #fff;
+      background: var(--vt-c-white);
     }
   }
 
@@ -98,7 +98,7 @@ const emit = defineEmits(['update:modelValue']);
     transition: transform 0.15s ease, box-shadow 0.15s ease;
 
     &:hover { transform: scale(1.2); box-shadow: 0 0 0.75rem rgba(var(--accent-rgb), 0.6); }
-    &:active { transform: scale(1.1); background: #fff; }
+    &:active { transform: scale(1.1); background: var(--vt-c-white); }
   }
 }
 </style>

@@ -62,7 +62,7 @@ const colors = ['#ff3b30', '#34c759', '#007aff', '#ffcc00', '#ffffff', '#000000'
 <style scoped lang="scss">
 .toolbar-wrapper { display: flex; justify-content: space-between; width: 100%; }
 .tools-left, .tools-right { display: flex; align-items: center; gap: 0.75rem; }
-.divider { width: 0.0625rem; height: 1.25rem; background: #444; margin: 0 0.25rem; }
-.color-picker { display: flex; gap: 0.5rem; .color-dot { width: 1.25rem; height: 1.25rem; border-radius: var(--radius-round); border: 0.125rem solid transparent; cursor: pointer; transition: transform var(--transition-normal); &.active { transform: scale(1.2); border-color: #fff; box-shadow: 0 0 0.3125rem rgba(255, 255, 255, 0.5); } } }
+.divider { width: 0.0625rem; height: 1.25rem; background: var(--color-border); margin: 0 0.25rem; }
+.color-picker { display: flex; gap: 0.5rem; .color-dot { width: 1.25rem; height: 1.25rem; border-radius: var(--radius-round); border: 0.125rem solid transparent; cursor: pointer; transition: transform var(--transition-normal); &.active { transform: scale(1.2); border-color: var(--color-text-primary); box-shadow: 0 0 0.3125rem rgba(255, 255, 255, 0.5); } } }
 .crop-actions { display: flex; gap: 0.5rem; }
 </style>

@@ -29,9 +29,9 @@ defineProps<{ attachments: Attachment[] }>();
   gap: 0.5rem;
 
   /* Фон и отступы */
-  background: rgba(30, 30, 30, 0.85);
+  background: rgba(var(--color-background-rgb), 0.85);
   backdrop-filter: blur(0.75rem);
-  border: 0.0625rem solid rgba(255, 255, 255, 0.08);
+  border: 0.0625rem solid var(--color-border);
   border-radius: 1rem;
   padding: 0.75rem;
 
@@ -40,7 +40,7 @@ defineProps<{ attachments: Attachment[] }>();
   max-height: 10rem;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: #333 transparent;
+  scrollbar-color: var(--color-border) transparent;
   animation: slideIn 0.2s ease-out;
 
   /* Кастомный скроллбар */
@@ -53,12 +53,12 @@ defineProps<{ attachments: Attachment[] }>();
   }
 
   &::-webkit-scrollbar-thumb {
-    background: #444;
+    background: var(--color-border-hover);
     border-radius: var(--radius-lg);
     transition: background var(--transition-normal);
 
     &:hover {
-      background: #555;
+      background: var(--color-text-muted);
     }
   }
 }

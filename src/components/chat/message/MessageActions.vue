@@ -50,7 +50,7 @@ const handleToNotes = () => {
   <div v-if="!isEditing" class="action-buttons" :class="{ 'is-vertical': isTallEnough }">
 
     <BaseButton v-if="!chat.isNotesSession" class="action-btn" @click="handleToNotes" title="Save to Notes">
-      <Check v-if="notesState" :size="14" style="color: #4caf50;" />
+      <Check v-if="notesState" :size="14" style="color: var(--color-success);" />
       <NotebookPen v-else :size="14" />
     </BaseButton>
 
@@ -114,8 +114,8 @@ const handleToNotes = () => {
   &.is-vertical {
     flex-direction: column; justify-content: flex-start; align-items: flex-end; transform: translateX(0) translateY(0.25rem);
     .base-button.action-btn {
-      background: rgba(35, 35, 35, 0.85) !important; backdrop-filter: blur(0.5rem); box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.2); border-color: rgba(255, 255, 255, 0.08) !important;
-      &:hover:not(:disabled) { background: rgba(70, 70, 70, 0.95) !important; border-color: #888 !important; }
+      background: var(--color-card) !important; backdrop-filter: blur(0.5rem); box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.2); border-color: var(--color-border) !important;
+      &:hover:not(:disabled) { background: var(--color-border-hover) !important; border-color: var(--color-text-muted) !important; }
     }
   }
 
@@ -139,13 +139,13 @@ const handleToNotes = () => {
 }
 
 .base-button.action-btn {
-  background: #2a2a2a !important; border: 0.0625rem solid #444 !important; color: #aaa !important;
+  background: var(--color-border) !important; border: 0.0625rem solid var(--color-border) !important; color: var(--color-text-secondary) !important;
   min-width: 1.75rem !important; width: auto !important; height: 1.75rem !important; padding: 0 0.375rem !important;
   flex-shrink: 0; border-radius: var(--radius-md) !important;
 
   svg { width: 0.875rem; height: 0.875rem; stroke: currentColor; fill: none; display: block; }
 
-  &:hover:not(:disabled) { color: #fff !important; border-color: #666 !important; background: #333 !important; }
+  &:hover:not(:disabled) { color: var(--color-text-primary) !important; border-color: var(--color-text-muted) !important; background: var(--color-border) !important; }
   &:active:not(:disabled) { transform: scale(0.85); }
 
   /* Стиль для заблокированной кнопки */
@@ -155,8 +155,8 @@ const handleToNotes = () => {
   .txt-label { font-family: 'Fira Code', monospace; font-size: 0.65rem; font-weight: 800; white-space: nowrap; }
 
   &.delete-btn {
-    &:hover:not(:disabled) { color: #ff6b6b !important; border-color: #ff6b6b !important; }
-    &.confirm-state:not(:disabled) { background: #442222 !important; color: #ff6b6b !important; border-color: #ff6b6b !important; animation: shake 0.3s ease-in-out; }
+    &:hover:not(:disabled) { color: var(--color-error) !important; border-color: var(--color-error) !important; }
+    &.confirm-state:not(:disabled) { background: rgba(var(--accent-rgb), 0.2) !important; color: var(--color-error) !important; border-color: var(--color-error) !important; animation: shake 0.3s ease-in-out; }
   }
 
   @media (max-width: 48rem) {

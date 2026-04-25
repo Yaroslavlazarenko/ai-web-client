@@ -249,8 +249,8 @@ onUnmounted(() => {
 </template>
 
 <style scoped lang="scss">
-.chat-container-wrapper { flex: 1; display: flex; position: relative; overflow: hidden; height: 100%; background: #212121; }
-.chat-window { flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: 1.25rem; overflow-anchor: none; &::-webkit-scrollbar { width: 0.375rem; } &::-webkit-scrollbar-track { background: transparent; } &::-webkit-scrollbar-thumb { background-color: #333; border-radius: var(--radius-lg); } }
+.chat-container-wrapper { flex: 1; display: flex; position: relative; overflow: hidden; height: 100%; background: var(--color-background); }
+.chat-window { flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: 1.25rem; overflow-anchor: none; &::-webkit-scrollbar { width: 0.375rem; } &::-webkit-scrollbar-track { background: transparent; } &::-webkit-scrollbar-thumb { background-color: var(--color-border); border-radius: var(--radius-lg); } }
 .chat-window *, .virtual-list-inner *, .virtual-row-item * { overflow-anchor: none !important; }
 .virtual-list-inner { width: 100%; position: relative; flex-shrink: 0; overflow-anchor: none; }
 .virtual-row-item { box-sizing: border-box; overflow-anchor: none; }
@@ -264,12 +264,12 @@ onUnmounted(() => {
 .fade-preview-enter-from, .fade-preview-leave-to { opacity: 0; transform: translateY(0.3125rem); }
 
 .timeline-preview-overlay {
-  position: absolute; top: 0; left: 1.5rem; right: 0; bottom: 0;
-  background: rgba(30, 30, 30, 0.95); backdrop-filter: blur(0.5rem);
+  position: absolute; top: 0; left: 1.5rem; right: 1.5rem; bottom: 0;
+  background: var(--color-card); backdrop-filter: blur(0.5rem);
   z-index: var(--z-sidebar); overflow-y: auto; display: flex; flex-direction: column;
-  box-shadow: -0.3125rem 0 1.25rem rgba(0,0,0,0.3);
+  box-shadow: 0 0.5rem 1.875rem rgba(0, 0, 0, 0.25);
   &::-webkit-scrollbar { width: 0.375rem; }
-  &::-webkit-scrollbar-thumb { background-color: #555; border-radius: var(--radius-lg); }
+  &::-webkit-scrollbar-thumb { background-color: var(--color-text-muted); border-radius: var(--radius-lg); }
 }
 
 .preview-banner {
@@ -299,9 +299,9 @@ onUnmounted(() => {
   position: fixed;
   transform: translateX(-50%);
   z-index: var(--z-typing-indicator);
-  background: #2a2a2a;
-  border: 0.0625rem solid #444;
-  color: #eee;
+  background: var(--color-border);
+  border: 0.0625rem solid var(--color-border);
+  color: var(--color-text-primary);
   padding: 0.375rem 0.75rem;
   border-radius: 0.5rem;
   font-size: 0.8125rem;
@@ -315,7 +315,7 @@ onUnmounted(() => {
   pointer-events: auto;
 
   &:hover {
-    background: #333;
+    background: var(--color-border);
     color: var(--accent-color);
   }
 }

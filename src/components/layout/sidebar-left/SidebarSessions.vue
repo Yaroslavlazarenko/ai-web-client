@@ -334,18 +334,18 @@ const handleScroll = () => {
 @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes ripple-effect { to { transform: scale(4); opacity: 0; } }
 
-.spinner-mini { animation: spin 1s linear infinite; transform-origin: center; color: #555;}
+.spinner-mini { animation: spin 1s linear infinite; transform-origin: center; color: var(--color-text-muted);}
 
 .sessions-nav {
   flex: 1; display: flex; flex-direction: column; min-height: 0;
 
   .sessions-scroll-area {
     flex: 1; overflow-y: auto; padding: 0 0.625rem;
-    scrollbar-width: thin; scrollbar-color: #2a2a2a transparent;
+    scrollbar-width: thin; scrollbar-color: var(--color-border) transparent;
     &::-webkit-scrollbar { width: 0.25rem; }
-    &::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: var(--radius-lg); &:hover { background: #444; } }
+    &::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: var(--radius-lg); &:hover { background: var(--color-border-hover); } }
 
-    .empty-nav { padding: 1.25rem; text-align: center; color: #444; font-size: 0.85rem; font-style: italic; }
+    .empty-nav { padding: 1.25rem; text-align: center; color: var(--color-text-muted); font-size: 0.85rem; font-style: italic; }
 
     .session-item {
       position: relative;
@@ -361,8 +361,8 @@ const handleScroll = () => {
         border-radius: var(--radius-round);
         transform: scale(0);
         animation: ripple-effect 0.6s linear;
-        background: rgba(255, 255, 255, 0.15); /* Цвет волны */
-        pointer-events: none; /* Чтобы волна не перехватывала клики */
+        background: rgba(var(--accent-rgb), 0.25); /* Цвет волны теперь акцентный */
+        pointer-events: none;
         z-index: 1;
       }
 
@@ -372,20 +372,24 @@ const handleScroll = () => {
         z-index: 2;
       }
 
-      &.is-active { background: #252525; border-color: #333; .session-icon-wrapper { color: var(--accent-color); } }
+      &.is-active {
+        background: var(--color-active-item-bg);
+        border-color: var(--color-border);
+        .session-icon-wrapper { color: var(--color-text-primary); }
+      }
 
       .session-icon-column {
         display: flex; flex-direction: column; align-items: center; justify-content: flex-start; flex-shrink: 0; width: 1.5rem; gap: 0.25rem;
       }
 
       .cloud-synced-icon-bottom {
-        color: #10b981;
+        color: var(--color-success);
         transition: opacity var(--transition-normal);
         margin-top: 0.125rem;
       }
 
       .session-icon-wrapper {
-        color: #555; flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; margin-top: 0rem; margin-left: -0.125rem;
+        color: var(--color-text-muted); flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; margin-top: 0rem; margin-left: -0.125rem;
       }
 
       .favorite-toggle-btn {
@@ -398,7 +402,7 @@ const handleScroll = () => {
         .chat-icon { display: block; }
 
         &.is-favorite {
-          color: #eab308;
+          color: var(--color-warning);
           .star-icon { display: block; }
           .chat-icon { display: none; }
         }
@@ -407,13 +411,13 @@ const handleScroll = () => {
       .session-info {
         flex: 1; min-width: 0; display: flex; flex-direction: column; margin-top: 0.125rem;
 
-        .session-title { font-size: 0.85rem; color: #ddd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+        .session-title { font-size: 0.85rem; color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 
         .session-title-input {
-          width: 100%; background: #111; border: 0.0625rem solid var(--accent-color); color: #fff; font-size: 0.85rem; padding: 0.125rem 0.375rem; border-radius: var(--radius-sm); outline: none; font-family: inherit;
+          width: 100%; background: var(--color-background); border: 0.0625rem solid var(--accent-color); color: var(--color-text-primary); font-size: 0.85rem; padding: 0.125rem 0.375rem; border-radius: var(--radius-sm); outline: none; font-family: inherit;
         }
 
-        .session-meta { font-size: 0.7rem; color: #666; font-family: 'Fira Code', monospace; margin-top: 0.125rem; }
+        .session-meta { font-size: 0.7rem; color: var(--color-text-muted); font-family: 'Fira Code', monospace; margin-top: 0.125rem; }
       }
 
       .action-zone {
@@ -421,14 +425,14 @@ const handleScroll = () => {
       }
 
       .unread-badge {
-        background: var(--accent-color); color: #fff; font-size: 0.65rem; font-weight: 700; padding: 0.125rem 0.375rem; border-radius: var(--radius-lg); min-width: 1.25rem; text-align: center; line-height: 1; display: flex; align-items: center; justify-content: center; transition: opacity var(--transition-normal), transform 0.2s;
+        background: var(--accent-color); color: var(--color-text-primary); font-size: 0.65rem; font-weight: 700; padding: 0.125rem 0.375rem; border-radius: var(--radius-lg); min-width: 1.25rem; text-align: center; line-height: 1; display: flex; align-items: center; justify-content: center; transition: opacity var(--transition-normal), transform 0.2s;
       }
 
       .delete-session-btn {
-        opacity: 0 !important; position: relative !important; width: 1.75rem !important; height: 1.75rem !important; display: flex !important; align-items: center !important; justify-content: center !important; background: transparent !important; border: none !important; color: #666 !important; padding: 0 !important; border-radius: var(--radius-md) !important; transition: all var(--transition-normal) ease !important; pointer-events: none;
+        opacity: 0 !important; position: relative !important; width: 1.75rem !important; height: 1.75rem !important; display: flex !important; align-items: center !important; justify-content: center !important; background: transparent !important; border: none !important; color: var(--color-text-muted) !important; padding: 0 !important; border-radius: var(--radius-md) !important; transition: all var(--transition-normal) ease !important; pointer-events: none;
 
-        &:hover { color: #ff6b6b !important; background: rgba(255, 255, 255, 0.05) !important; }
-        &.confirm-state { opacity: 1 !important; pointer-events: auto !important; color: #ff6b6b !important; background: rgba(255, 107, 107, 0.15) !important; animation: shake 0.3s ease-in-out !important; z-index: 5; }
+        &:hover { color: var(--color-error) !important; background: var(--color-background-soft) !important; }
+        &.confirm-state { opacity: 1 !important; pointer-events: auto !important; color: var(--color-error) !important; background: rgba(255, 107, 107, 0.15) !important; animation: shake 0.3s ease-in-out !important; z-index: 5; }
 
         @media (max-width: 48rem), (hover: none) {
           opacity: 1 !important; pointer-events: auto !important;
@@ -437,17 +441,17 @@ const handleScroll = () => {
 
       @media (hover: hover) {
         &:hover {
-          background: #212121;
+          background: var(--color-background);
           .delete-session-btn { opacity: 1 !important; pointer-events: auto !important; z-index: var(--z-header); }
 
           .favorite-toggle-btn:not(.is-favorite) {
-            .star-icon { display: block; color: #777; }
+            .star-icon { display: block; color: var(--color-text-muted); }
             .chat-icon { display: none; }
           }
 
           .favorite-toggle-btn:hover {
             .star-icon {
-              color: #eab308;
+              color: var(--color-warning);
               transform: scale(1.25);
             }
           }
@@ -464,21 +468,21 @@ const handleScroll = () => {
 }
 
 .mobile-action-menu {
-  background: #1e1e1e; width: 100%; max-width: 22.5rem; border-radius: 1rem; padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; border: 0.0625rem solid #333; box-shadow: 0 0.625rem 2.5rem rgba(0,0,0,0.5);
+  background: var(--color-card); width: 100%; max-width: 22.5rem; border-radius: 1rem; padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; border: 0.0625rem solid var(--color-border); box-shadow: 0 0.625rem 2.5rem rgba(0, 0, 0, 0.5);
   @media (max-width: 48rem) { max-width: 100%; border-radius: 1rem 1rem 0 0; border-bottom: none; animation: slideUp 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); }
 
   .menu-header {
-    padding: 0.25rem 0.75rem 1rem; border-bottom: 0.0625rem solid #333; margin-bottom: 0.5rem; color: #e0e0e0; font-size: 0.95rem; line-height: 1.4; text-align: left;
+    padding: 0.25rem 0.75rem 1rem; border-bottom: 0.0625rem solid var(--color-border); margin-bottom: 0.5rem; color: var(--color-text-primary); font-size: 0.95rem; line-height: 1.4; text-align: left;
     .full-text-preview { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; word-wrap: break-word; }
   }
 
   .menu-btn {
-    display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.875rem 1rem; background: #252525; border: 0.0625rem solid transparent; border-radius: var(--radius-xl); color: #fff; font-size: 0.95rem; font-family: inherit; font-weight: 500; cursor: pointer; transition: all var(--transition-normal);
-    &:hover { background: #2a2a2a; border-color: #444; }
-    &:active { background: #333; transform: scale(0.98); }
+    display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.875rem 1rem; background: var(--color-input); border: 0.0625rem solid transparent; border-radius: var(--radius-xl); color: var(--color-text-primary); font-size: 0.95rem; font-family: inherit; font-weight: 500; cursor: pointer; transition: all var(--transition-normal);
+    &:hover { background: var(--color-border); border-color: #444; }
+    &:active { background: var(--color-border); transform: scale(0.98); }
     &:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
     svg { color: var(--accent-color); }
-    &.cancel { margin-top: 0.5rem; background: transparent; color: #ff6b6b; justify-content: center; svg { color: #ff6b6b; } &:hover { background: rgba(255, 107, 107, 0.1); } }
+    &.cancel { margin-top: 0.5rem; background: transparent; color: var(--color-error); justify-content: center; svg { color: var(--color-error); } &:hover { background: rgba(var(--accent-rgb), 0.1); } }
   }
 }
 
@@ -490,9 +494,9 @@ const handleScroll = () => {
 .tooltip-fade-enter-active, .tooltip-fade-leave-active { transition: opacity 0.15s, transform 0.15s; }
 .tooltip-fade-enter-from, .tooltip-fade-leave-to { opacity: 0; transform: translateX(-0.3125rem) scale(0.98); }
 .session-tooltip {
-  position: fixed; z-index: 999999; max-width: 23.75rem; width: max-content; background: rgba(25, 25, 25, 0.98); backdrop-filter: blur(0.75rem); border: 0.0625rem solid #444; border-radius: var(--radius-lg); box-shadow: 0 0.625rem 2.5rem rgba(0, 0, 0, 0.7); padding: 0.875rem 1.125rem; pointer-events: none; display: flex; flex-direction: column; gap: 0.5rem;
-  &::before { content: ''; position: absolute; left: -0.375rem; top: 1.125rem; width: 0.625rem; height: 0.625rem; background: rgba(25, 25, 25, 0.98); border-left: 0.0625rem solid #444; border-bottom: 0.0625rem solid #444; transform: rotate(45deg); }
-  h4 { margin: 0; font-size: 0.9rem; color: #fff; line-height: 1.5; white-space: pre-wrap; word-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
-  .tt-date { font-size: 0.75rem; color: #888; border-top: 0.0625rem solid #333; padding-top: 0.5rem; font-family: 'Fira Code', monospace; }
+  position: fixed; z-index: 999999; max-width: 23.75rem; width: max-content; background: var(--color-background-mute); backdrop-filter: blur(0.75rem); border: 0.0625rem solid var(--color-border); border-radius: var(--radius-lg); box-shadow: 0 0.625rem 2.5rem rgba(0, 0, 0, 0.7); padding: 0.875rem 1.125rem; pointer-events: none; display: flex; flex-direction: column; gap: 0.5rem;
+  &::before { content: ''; position: absolute; left: -0.375rem; top: 1.125rem; width: 0.625rem; height: 0.625rem; background: var(--color-background-mute); border-left: 0.0625rem solid var(--color-border-hover); border-bottom: 0.0625rem solid var(--color-border-hover); transform: rotate(45deg); }
+  h4 { margin: 0; font-size: 0.9rem; color: var(--color-text-primary); line-height: 1.5; white-space: pre-wrap; word-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
+  .tt-date { font-size: 0.75rem; color: var(--color-text-muted); border-top: 0.0625rem solid var(--color-border); padding-top: 0.5rem; font-family: 'Fira Code', monospace; }
 }
 </style>

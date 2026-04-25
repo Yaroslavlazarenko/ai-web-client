@@ -139,7 +139,7 @@ onUnmounted(() => {
                     @click.stop="copyModelId(model.name)"
                 >
                   <!-- copiedModelId реактивно обновляется из composable -->
-                  <Check v-if="copiedModelId === model.name" :size="12" style="color: #4caf50" />
+                  <Check v-if="copiedModelId === model.name" :size="12" style="color: var(--color-success)" />
                   <Copy v-else :size="12" />
                 </div>
               </div>
@@ -161,12 +161,12 @@ onUnmounted(() => {
 
 /* --- Кнопка --- */
 .selector-trigger {
-  width: 100%; background: #252525; border: 0.0625rem solid #333; border-radius: var(--radius-lg);
+  width: 100%; background: var(--color-input); border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3); border-radius: var(--radius-lg);
   padding: 0.5rem 0.75rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
-  cursor: pointer; transition: all var(--transition-normal) ease; color: #ddd;
+  cursor: pointer; transition: all var(--transition-normal) ease; color: var(--color-text-primary);
 
-  &:hover:not(:disabled) { border-color: #555; background: #2a2a2a; }
-  &.is-active { border-color: var(--accent-color); background: #1a1a1a; box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.1); }
+  &:hover:not(:disabled) { border-color: var(--color-text-muted); background: var(--color-border); }
+  &.is-active { border-color: var(--accent-color); background: var(--color-background-soft); box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.1); }
 }
 
 /* --- Внутренности кнопки --- */
@@ -186,12 +186,12 @@ onUnmounted(() => {
 }
 
 .model-type-icon { color: var(--accent-color); }
-.chevron { transition: transform 0.3s ease; color: #888; &.is-rotated { transform: rotate(180deg); } }
+.chevron { transition: transform 0.3s ease; color: var(--color-text-muted); &.is-rotated { transform: rotate(180deg); } }
 
 /* --- Выпадающее меню --- */
 .dropdown-menu {
   position: absolute; top: calc(100% + 0.5rem); left: 0; right: 0;
-  background: #1e1e1e; border: 0.0625rem solid #333; border-radius: var(--radius-xl);
+  background: var(--color-card); border: 0.0625rem solid var(--color-border); border-radius: var(--radius-xl);
   box-shadow: 0 0.625rem 1.5625rem rgba(0, 0, 0, 0.4); z-index: var(--z-dropdown); overflow: hidden;
   display: flex; flex-direction: column;
 
@@ -200,16 +200,16 @@ onUnmounted(() => {
 
 .dropdown-header {
   display: flex; justify-content: space-between; align-items: center;
-  padding: 0.5rem 0.75rem; background: #1a1a1a; border-bottom: 0.0625rem solid #2a2a2a;
+  padding: 0.5rem 0.75rem; background: var(--color-background-soft); border-bottom: 0.0625rem solid var(--color-border);
 }
 
-.models-count { font-size: 0.7rem; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: 0.0313rem; @media (max-width: 37.5rem) { font-size: 0.65rem; } }
+.models-count { font-size: 0.7rem; font-weight: 600; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.0313rem; @media (max-width: 37.5rem) { font-size: 0.65rem; } }
 
-.refresh-btn { width: 1.5rem !important; height: 1.5rem !important; padding: 0 !important; color: #888 !important; &:hover:not(:disabled) { color: var(--accent-color) !important; background: rgba(var(--accent-rgb), 0.1) !important; } }
+.refresh-btn { width: 1.5rem !important; height: 1.5rem !important; padding: 0 !important; color: var(--color-text-muted) !important; &:hover:not(:disabled) { color: var(--accent-color) !important; background: rgba(var(--accent-rgb), 0.1) !important; } }
 
 .menu-scroll-area {
   max-height: 17.5rem; overflow-y: auto; padding: 0.375rem;
-  &::-webkit-scrollbar { width: 0.25rem; } &::-webkit-scrollbar-thumb { background: #333; border-radius: var(--radius-sm); }
+  &::-webkit-scrollbar { width: 0.25rem; } &::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: var(--radius-sm); }
 }
 
 /* --- Опции в списке --- */
@@ -218,14 +218,14 @@ onUnmounted(() => {
   padding: 0.625rem 0.75rem; cursor: pointer; transition: background-color var(--transition-normal); margin-bottom: 0.125rem;
 
   &:hover {
-    background: #2a2a2a;
+    background: var(--color-border);
     .copy-id-btn { opacity: 1; } /* Показываем кнопку копирования при наведении */
   }
 
   &.is-selected { background: rgba(var(--accent-rgb), 0.1); }
 
   .option-main { display: flex; justify-content: space-between; align-items: center; }
-  .option-name { color: #fff; font-size: 0.85rem; font-weight: 500; @media (max-width: 37.5rem) { font-size: 0.8rem; } }
+  .option-name { color: var(--color-text-primary); font-size: 0.85rem; font-weight: 500; @media (max-width: 37.5rem) { font-size: 0.8rem; } }
   .check-icon { color: var(--accent-color); display: flex; }
 
   /* Новый блок для выравнивания ID и кнопки */
@@ -236,22 +236,22 @@ onUnmounted(() => {
     margin-top: 0.125rem;
   }
 
-  .option-id { font-size: 0.7rem; color: #666; }
+  .option-id { font-size: 0.7rem; color: var(--color-text-muted); }
 
   /* Стили кнопки копирования */
   .copy-id-btn {
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #888;
+    color: var(--color-text-muted);
     padding: 0.25rem;
     border-radius: var(--radius-sm);
     opacity: 0; /* Скрыта по умолчанию */
     transition: all var(--transition-normal) ease;
 
     &:hover {
-      background: rgba(255, 255, 255, 0.1);
-      color: #fff;
+      background: rgba(var(--accent-rgb), 0.1);
+      color: var(--color-text-primary);
     }
   }
 }

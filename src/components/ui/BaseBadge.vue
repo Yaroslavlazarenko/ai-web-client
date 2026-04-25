@@ -39,7 +39,7 @@ defineSlots<{
   &.size-md { padding: 0.25rem 0.625rem; font-size: 0.75rem; border-radius: var(--radius-md); }
 
   /* Варианты цветов */
-  &.var-default { background: rgba(255,255,255,0.05); color: #aaa; border-color: rgba(255,255,255,0.1); }
+  &.var-default { background: var(--color-background-soft); color: var(--color-text-secondary); border-color: rgba(var(--accent-rgb), 0.1); }
 
   &.var-accent {
     background: rgba(var(--accent-rgb), 0.15);
@@ -48,27 +48,27 @@ defineSlots<{
   }
 
   &.var-success {
-    background: rgba(76, 175, 80, 0.15);
-    color: #4caf50;
-    border-color: rgba(76, 175, 80, 0.3);
+    background: rgba(var(--color-success-rgb), 0.15);
+    color: var(--color-success);
+    border-color: rgba(var(--color-success-rgb), 0.3);
   }
 
   &.var-warning {
-    background: rgba(255, 193, 7, 0.15);
-    color: #ffc107;
-    border-color: rgba(255, 193, 7, 0.3);
+    background: rgba(var(--color-warning-rgb), 0.15);
+    color: var(--color-warning);
+    border-color: rgba(var(--color-warning-rgb), 0.3);
   }
 
   &.var-error {
-    background: rgba(255, 82, 82, 0.15);
-    color: #ff5252;
-    border-color: rgba(255, 82, 82, 0.3);
+    background: rgba(var(--color-error-rgb), 0.15);
+    color: var(--color-error);
+    border-color: rgba(var(--color-error-rgb), 0.3);
   }
 
   &.var-info {
-    background: rgba(33, 150, 243, 0.15);
-    color: #2196f3;
-    border-color: rgba(33, 150, 243, 0.3);
+    background: rgba(var(--color-info-rgb), 0.15);
+    color: var(--color-info);
+    border-color: rgba(var(--color-info-rgb), 0.3);
   }
 }
 </style>

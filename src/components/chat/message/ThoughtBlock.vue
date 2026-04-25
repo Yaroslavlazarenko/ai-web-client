@@ -36,16 +36,16 @@ defineProps<{ thoughtHtml: string }>();
 // --- Главный контейнер размышлений ---
 .thought-block {
   margin-bottom: 1.25rem;
-  background: rgba(20, 20, 20, 0.4);
-  border: 0.0625rem solid rgba(255, 255, 255, 0.08);
-  border-left: 0.1875rem solid #555;
+  background: var(--color-background-soft);
+  border: 0.0625rem solid var(--color-border);
+  border-left: 0.1875rem solid var(--color-border-hover);
   border-radius: var(--radius-xl);
   overflow: hidden;
   transition: border-color 0.3s ease, background 0.3s ease;
 
   &:hover {
-    border-left-color: var(--accent-color, #3498db);
-    background: rgba(30, 30, 30, 0.5);
+    border-left-color: var(--accent-color);
+    background: var(--color-background-mute);
   }
 
   @media (max-width: 37.5rem) {
@@ -54,23 +54,23 @@ defineProps<{ thoughtHtml: string }>();
 
   // Стили для открытого состояния
   details[open] > summary {
-    background: rgba(0, 0, 0, 0.2);
-    border-bottom: 0.0625rem solid rgba(255, 255, 255, 0.05);
+    background: rgba(var(--accent-rgb), 0.05);
+    border-bottom: 0.0625rem solid var(--color-border);
 
     .chevron-icon {
       transform: rotate(90deg);
-      color: var(--accent-color, #3498db);
+      color: var(--accent-color);
     }
 
     .brain-icon {
-      color: var(--accent-color, #3498db);
+      color: var(--accent-color);
     }
   }
 
   // --- Заголовок (Summary) ---
   summary {
     padding: 0.75rem 1rem;
-    color: #a0a0a0;
+    color: var(--color-text-secondary);
     cursor: pointer;
     font-size: 0.85rem;
     font-weight: 600;
@@ -86,8 +86,8 @@ defineProps<{ thoughtHtml: string }>();
     }
 
     &:hover {
-      color: #eaeaea;
-      background: rgba(255, 255, 255, 0.02);
+      color: var(--color-text-primary);
+      background: rgba(var(--accent-rgb), 0.02);
     }
 
     .summary-content {
@@ -105,7 +105,7 @@ defineProps<{ thoughtHtml: string }>();
 // --- Внутренний контейнер с Markdown ---
 .thought-content {
   padding: 1rem 1.25rem;
-  color: #999;
+  color: var(--color-text-secondary);
   font-size: 0.9rem;
   line-height: 1.6;
   animation: slideDownFade 0.3s ease-out;
@@ -123,12 +123,12 @@ defineProps<{ thoughtHtml: string }>();
 
   // 1. Стилизация логов поиска (blockquote)
   blockquote {
-    border-left: 0.1875rem solid rgba(255, 255, 255, 0.2);
-    background: rgba(0, 0, 0, 0.2);
+    border-left: 0.1875rem solid var(--accent-color);
+    background: var(--color-background-mute);
     padding: 0.625rem 0.875rem;
     margin: 0.75rem 0;
     border-radius: 0 0.5rem 0.5rem 0;
-    color: #bbb;
+    color: var(--color-text-secondary);
     font-style: normal;
     font-family: system-ui, -apple-system, sans-serif;
 
@@ -137,16 +137,16 @@ defineProps<{ thoughtHtml: string }>();
 
   // 2. ВЛОЖЕННЫЕ СПОЙЛЕРЫ (Результаты от Grok)
   details {
-    background: rgba(0, 0, 0, 0.3);
-    border: 0.0625rem solid rgba(255, 255, 255, 0.08);
+    background: var(--color-background-soft);
+    border: 0.0625rem solid var(--color-border);
     border-radius: 0.5rem;
     margin: 0.75rem 0;
     overflow: hidden;
 
     summary {
       padding: 0.625rem 0.875rem;
-      background: rgba(255, 255, 255, 0.04);
-      color: #ddd;
+      background: rgba(var(--accent-rgb), 0.04);
+      color: var(--color-text-primary);
       font-size: 0.85rem;
       font-weight: 500;
       cursor: pointer;
@@ -154,7 +154,7 @@ defineProps<{ thoughtHtml: string }>();
       transition: background var(--transition-normal);
 
       &::-webkit-details-marker { display: none; }
-      &:hover { background: rgba(255, 255, 255, 0.08); }
+      &:hover { background: rgba(var(--accent-rgb), 0.08); }
 
       &::before {
         content: '▶';
@@ -162,20 +162,20 @@ defineProps<{ thoughtHtml: string }>();
         margin-right: 0.5rem;
         font-size: 0.8rem;
         transition: transform var(--transition-normal);
-        color: #888;
+        color: var(--color-text-muted);
       }
     }
 
     &[open] > summary {
-      border-bottom: 0.0625rem solid rgba(255, 255, 255, 0.08);
-      &::before { transform: rotate(90deg); color: #bbb; }
+      border-bottom: 0.0625rem solid var(--color-border);
+      &::before { transform: rotate(90deg); color: var(--color-text-primary); }
     }
   }
 
   // 3. БЛОКИ КОДА И КНОПКА КОПИРОВАНИЯ
   .code-wrapper {
-    background: #161616;
-    border: 0.0625rem solid rgba(255, 255, 255, 0.08);
+    background: var(--color-background-mute);
+    border: 0.0625rem solid var(--color-border);
     border-radius: 0.5rem;
     overflow: hidden;
     margin: 0.75rem 0;
@@ -185,12 +185,12 @@ defineProps<{ thoughtHtml: string }>();
       justify-content: space-between;
       align-items: center;
       padding: 0.5rem 0.75rem;
-      background: #1e1e1e;
-      border-bottom: 0.0625rem solid rgba(255, 255, 255, 0.05);
+      background: var(--color-card);
+      border-bottom: 0.0625rem solid var(--color-background-soft);
 
       .code-lang {
         font-size: 0.75rem;
-        color: #888;
+        color: var(--color-text-muted);
         text-transform: uppercase;
         font-family: system-ui, sans-serif;
       }
@@ -198,7 +198,7 @@ defineProps<{ thoughtHtml: string }>();
       .copy-btn {
         background: transparent;
         border: none;
-        color: #888;
+        color: var(--color-text-muted);
         cursor: pointer;
         font-size: 0.75rem;
         font-family: system-ui, sans-serif;
@@ -207,8 +207,8 @@ defineProps<{ thoughtHtml: string }>();
         transition: all var(--transition-normal);
 
         &:hover {
-          background: rgba(255, 255, 255, 0.1);
-          color: #fff;
+          background: rgba(var(--accent-rgb), 0.1);
+          color: var(--color-text-primary);
         }
 
         // Выравнивание иконок и текста
@@ -219,7 +219,7 @@ defineProps<{ thoughtHtml: string }>();
         }
 
         // Логика переключения стейтов (копирование)
-        .copy-success { display: none; color: #4caf50; }
+        .copy-success { display: none; color: var(--color-success); }
 
         &.copied .copy-default { display: none; }
         &.copied .copy-success { display: flex; }
@@ -235,7 +235,7 @@ defineProps<{ thoughtHtml: string }>();
       overflow-x: auto;
       font-family: 'Fira Code', monospace;
       font-size: 0.85rem;
-      color: #e0e0e0;
+      color: var(--color-text-primary);
     }
   }
 
@@ -249,7 +249,7 @@ defineProps<{ thoughtHtml: string }>();
   }
 
   a {
-    color: var(--accent-color, #3498db);
+    color: var(--accent-color);
     text-decoration: none;
     &:hover { text-decoration: underline; }
   }
