@@ -58,7 +58,7 @@ const emit = defineEmits(['update:modelValue']);
 
 .base-label {
   font-size: 0.8rem;
-  color: #ccc;
+  color: var(--color-text-secondary);
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.0313rem;
@@ -68,8 +68,8 @@ const emit = defineEmits(['update:modelValue']);
   position: relative;
   display: flex;
   align-items: center;
-  background: #252525;
-  border: 0.0625rem solid #333;
+  background: var(--color-input);
+  border: 0.0625rem solid var(--color-border);
   border-radius: var(--radius-lg);
   transition: all var(--transition-normal) ease;
   overflow: hidden;
@@ -77,13 +77,13 @@ const emit = defineEmits(['update:modelValue']);
   /* Эффект фокуса на обёртке */
   &:focus-within {
     border-color: var(--accent-color);
-    background: #1a1a1a;
+    background: var(--color-background-soft);
     box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.15);
   }
 
   /* Красная рамка при ошибке */
   .has-error & {
-    border-color: #ff6b6b;
+    border-color: var(--color-error);
     box-shadow: 0 0 0 0.1875rem rgba(255, 107, 107, 0.15);
   }
 }
@@ -93,25 +93,25 @@ const emit = defineEmits(['update:modelValue']);
   width: 100%;
   background: transparent;
   border: none;
-  color: #fff;
+  color: var(--color-text-primary);
   padding: 0.75rem 0.875rem;
   font-size: 0.95rem;
   outline: none;
 
   &::placeholder {
-    color: #666;
+    color: var(--color-text-muted);
   }
 }
 
 .error-text {
   font-size: 0.75rem;
-  color: #ff6b6b;
+  color: var(--color-error);
   margin-top: 0.125rem;
 }
 
 .hint-text {
   font-size: 0.75rem;
-  color: #555;
+  color: var(--color-text-muted);
   margin-top: 0.125rem;
 }
 </style>

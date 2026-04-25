@@ -64,8 +64,8 @@ onMounted(async () => {
 
 <style scoped lang="scss">
 .editor-wrapper { display: flex; flex-direction: column; flex: 1; height: 100%; width: 100%; }
-.file-textarea { flex: 1; background: transparent; border: none; color: #d1d1d1; padding: 1.5rem; font-family: 'Fira Code', monospace; font-size: 0.95rem; line-height: 1.6; resize: none; outline: none; &::-webkit-scrollbar { width: 0.5rem; } &::-webkit-scrollbar-thumb { background: #333; border-radius: var(--radius-lg); } }
-.footer-bar { display: flex; justify-content: space-between; align-items: center; padding: 0.625rem 1.25rem; background: #252525; border-top: 0.0625rem solid #333; flex-shrink: 0; }
-.char-count { color: #555; font-size: 0.75rem; }
-.hint { color: #666; font-size: 0.75rem; margin: 0; .key { background: rgba(255, 255, 255, 0.05); padding: 0.0625rem 0.25rem; border-radius: var(--radius-sm); border: 0.0625rem solid rgba(255, 255, 255, 0.1); font-weight: 600; } }
+.file-textarea { flex: 1; background: transparent; border: none; color: var(--color-text-primary); padding: 1.5rem; font-family: 'Fira Code', monospace; font-size: 0.95rem; line-height: 1.6; resize: none; outline: none; &::-webkit-scrollbar { width: 0.5rem; } &::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: var(--radius-lg); } }
+.footer-bar { display: flex; justify-content: space-between; align-items: center; padding: 0.625rem 1.25rem; background: var(--color-input); border-top: 0.0625rem solid var(--color-border); flex-shrink: 0; }
+.char-count { color: var(--color-text-muted); font-size: 0.75rem; }
+.hint { color: var(--color-text-muted); font-size: 0.75rem; margin: 0; .key { background: var(--color-background-soft); padding: 0.0625rem 0.25rem; border-radius: var(--radius-sm); border: 0.0625rem solid rgba(var(--accent-rgb), 0.1); font-weight: 600; } }
 </style>

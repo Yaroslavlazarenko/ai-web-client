@@ -218,7 +218,7 @@ const handleTimelineLeave = () => {
   opacity: 0.3;
 
   &.user {
-    background-color: #ff4d4f;
+    background-color: var(--color-error);
   }
 
   &.model {

@@ -34,27 +34,31 @@ const emit = defineEmits(['update:modelValue']);
     position: absolute;
     cursor: pointer;
     inset: 0;
-    background-color: #444;
-    transition: 0.3s;
+    background-color: var(--color-border-hover);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     border-radius: 1.25rem;
+    box-shadow: inset 0 0.0625rem 0.1875rem rgba(0, 0, 0, 0.2);
 
     &:before {
       position: absolute;
       content: "";
-      background-color: white;
-      transition: 0.3s;
+      background-color: #ffffff;
+      border: 0.0625rem solid rgba(0, 0, 0, 0.1);
+      transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
       border-radius: var(--radius-round);
+      box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.2);
     }
   }
 
   &.size-md .slider:before { height: 0.875rem; width: 0.875rem; left: 0.1875rem; bottom: 0.1875rem; }
-  &.size-sm .slider:before { height: 0.75rem; width: 0.75rem; left: 0.125rem; bottom: 0.125rem; }
+  &.size-sm .slider:before { height: 0.625rem; width: 0.625rem; left: 0.125rem; bottom: 0.125rem; }
 
   input:checked + .slider {
     background-color: var(--accent-color);
+    box-shadow: inset 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.1);
   }
 
   &.size-md input:checked + .slider:before { transform: translateX(1rem); }
-  &.size-sm input:checked + .slider:before { transform: translateX(0.75rem); }
+  &.size-sm input:checked + .slider:before { transform: translateX(0.8125rem); }
 }
 </style>

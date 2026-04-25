@@ -83,20 +83,20 @@ const handleSave = async () => {
 
 .header-centered {
   text-align: center;
-  h2 { margin: 0 0 0.5rem; color: #fff; font-size: 1.5rem; font-weight: 600; }
-  p { color: #888; font-size: 0.9rem; line-height: 1.4; margin: 0; }
+  h2 { margin: 0 0 0.5rem; color: var(--color-text-primary); font-size: 1.5rem; font-weight: 600; }
+  p { color: var(--color-text-muted); font-size: 0.9rem; line-height: 1.4; margin: 0; }
 }
 
 .icon-circle { width: 3.125rem; height: 3.125rem; background: rgba(var(--accent-rgb), 0.1); color: var(--accent-color); border-radius: var(--radius-round); display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem; }
 .input-group { margin-bottom: 1.25rem; }
 .helper-link { display: inline-block; margin-top: 0.5rem; color: var(--accent-color); font-size: 0.75rem; text-decoration: none; &:hover { text-decoration: underline; } }
-small { display: block; margin-top: 0.375rem; color: #555; font-size: 0.75rem; }
-.error-msg { background: rgba(255, 107, 107, 0.1); color: #ff6b6b; padding: 0.625rem 0.875rem; border-radius: 0.5rem; font-size: 0.8rem; display: flex; align-items: center; gap: 0.5rem; border: 0.0625rem solid rgba(255, 107, 107, 0.2); }
+small { display: block; margin-top: 0.375rem; color: var(--color-text-muted); font-size: 0.75rem; }
+.error-msg { background: rgba(var(--accent-rgb), 0.1); color: var(--color-error); padding: 0.625rem 0.875rem; border-radius: 0.5rem; font-size: 0.8rem; display: flex; align-items: center; gap: 0.5rem; border: 0.0625rem solid rgba(255, 107, 107, 0.2); }
 
 .base-button.submit-btn {
-  width: 100% !important; background: #fff !important; color: #000 !important; border: none !important;
+  width: 100% !important; background: var(--accent-color) !important; color: var(--color-on-accent) !important; border: none !important;
   padding: 0.875rem !important; border-radius: var(--radius-xl) !important; font-weight: 600 !important; font-size: 1rem !important;
-  &:hover:not(:disabled) { background: #e0e0e0 !important; transform: translateY(-0.0625rem); }
-  &:disabled { background: #333 !important; color: #666 !important; transform: none; }
+  &:hover:not(:disabled) { background: var(--color-border) !important; transform: translateY(-0.0625rem); }
+  &:disabled { background: var(--color-border) !important; color: var(--color-text-muted) !important; transform: none; }
 }
 </style>

@@ -11,6 +11,9 @@ export const useUIStore = defineStore('ui', () => {
     const savedRightOpen = localStorage.getItem('gemini_ui_right_open');
     const isRightSidebarOpen = ref(savedRightOpen === 'true'); // По умолчанию правая панель закрыта
 
+    // Тема оформления
+    const isDark = ref(localStorage.getItem('gemini_ui_theme') !== 'false');
+
     // Также сохраняем кастомную ширину панелей, если юзер её менял ползунком
     const leftSidebarWidth = ref(Number(localStorage.getItem('gemini_ui_left_width')) || 260);
     const rightSidebarWidth = ref(Number(localStorage.getItem('gemini_ui_right_width')) || 320);
@@ -18,8 +21,25 @@ export const useUIStore = defineStore('ui', () => {
     // Автоматическое сохранение при любых изменениях
     watch(isLeftSidebarOpen, (val) => localStorage.setItem('gemini_ui_left_open', String(val)));
     watch(isRightSidebarOpen, (val) => localStorage.setItem('gemini_ui_right_open', String(val)));
+    watch(isDark, (val) => {
+        localStorage.setItem('gemini_ui_theme', String(val));
+        applyTheme(val);
+    });
     watch(leftSidebarWidth, (val) => localStorage.setItem('gemini_ui_left_width', String(val)));
     watch(rightSidebarWidth, (val) => localStorage.setItem('gemini_ui_right_width', String(val)));
+
+    function applyTheme(dark: boolean) {
+        if (dark) {
+            document.documentElement.classList.add('dark-theme');
+            document.documentElement.classList.remove('light-theme');
+        } else {
+            document.documentElement.classList.add('light-theme');
+            document.documentElement.classList.remove('dark-theme');
+        }
+    }
+
+    // Инициализация темы
+    applyTheme(isDark.value);
 
     // --- СТЕЙТЫ ДЛЯ МОДАЛОК ---
     const viewingFile = ref<Attachment | null>(null);
@@ -68,7 +88,7 @@ export const useUIStore = defineStore('ui', () => {
 
     return {
         // State
-        isLeftSidebarOpen, isRightSidebarOpen,
+        isLeftSidebarOpen, isRightSidebarOpen, isDark,
         leftSidebarWidth, rightSidebarWidth,
         viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isChatFilesModalOpen, isPrinting, errorMessage,
 

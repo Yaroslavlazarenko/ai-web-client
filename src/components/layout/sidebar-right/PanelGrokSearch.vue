@@ -102,14 +102,14 @@ const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
 
 .group-label {
   font-size: 0.8rem;
-  color: #888;
+  color: var(--color-text-muted);
   font-weight: 600;
   margin-bottom: 0.5rem;
 }
 
 .card-box {
-  background: #1e1e1e;
-  border: 0.0625rem solid #2a2a2a;
+  background: var(--color-card);
+  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3);
   padding: 1rem;
   border-radius: var(--radius-xl);
 }
@@ -138,13 +138,13 @@ const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
 
 .tool-title {
   font-size: 0.85rem;
-  color: #fff;
+  color: var(--color-text-primary);
   font-weight: 500;
 }
 
 .tool-desc {
   font-size: 0.7rem;
-  color: #888;
+  color: var(--color-text-muted);
   margin: 0;
 }
 
@@ -152,14 +152,14 @@ const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
 .grok-model-select {
   margin-top: 1rem;
   padding-top: 1rem;
-  border-top: 0.0625rem solid #2a2a2a;
+  border-top: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.2);
   animation: slideDownFade 0.3s ease-out forwards;
 }
 
 .sub-label {
   display: block;
   font-size: 0.75rem;
-  color: #888;
+  color: var(--color-text-muted);
   margin-bottom: 0.5rem;
 }
 
@@ -184,7 +184,7 @@ const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
   transition: background var(--transition-normal);
 
   &:hover {
-    background: #212121;
+    background: var(--color-background);
   }
 }
 
@@ -210,7 +210,7 @@ const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
   border-radius: var(--radius-round);
   transform: scale(0);
   animation: ripple-effect 0.6s linear;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(var(--accent-rgb), 0.1);
   pointer-events: none;
 }
 

@@ -63,14 +63,14 @@ const router = useRouter();
   flex-direction: column;
   height: 100%;
   width: 100%;
-  background-color: #121212;
-  color: #fff;
+  background-color: var(--color-background);
+  color: var(--color-text-primary);
   overflow: hidden;
 }
 
 .page-header {
-  background-color: #171717;
-  border-bottom: 0.0625rem solid #2a2a2a;
+  background-color: var(--color-sidebar);
+  border-bottom: 0.0625rem solid var(--color-border);
   padding: 1rem 0;
   flex-shrink: 0;
 }
@@ -106,14 +106,14 @@ const router = useRouter();
 }
 
 .back-link {
-  color: #888;
+  color: var(--color-text-muted);
   padding: 0.5rem 1rem 0.5rem 0.75rem;
   border-radius: 0.5rem;
   white-space: nowrap;
 
   &:hover {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.1);
+    color: var(--color-text-primary);
+    background: rgba(var(--accent-rgb), 0.1);
   }
 }
 
@@ -133,15 +133,15 @@ const router = useRouter();
     margin: 0;
     font-size: 1.25rem;
     font-weight: 700;
-    color: #fff;
+    color: var(--color-text-primary);
     white-space: nowrap;
   }
 
   .subtitle {
     margin: 0;
-    color: #666;
+    color: var(--color-text-muted);
     font-size: 0.85rem;
-    border-left: 0.0625rem solid #333;
+    border-left: 0.0625rem solid var(--color-border);
     padding-left: 1rem;
 
     @media (max-width: 48rem) {
@@ -164,7 +164,7 @@ const router = useRouter();
 
   &::-webkit-scrollbar { width: 0.5rem; }
   &::-webkit-scrollbar-track { background: transparent; }
-  &::-webkit-scrollbar-thumb { background: #333; border-radius: var(--radius-lg); &:hover { background: #444; } }
+  &::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: var(--radius-lg); &:hover { background: var(--color-border-hover); } }
 }
 
 .content-container {
@@ -199,16 +199,16 @@ const router = useRouter();
   justify-content: center;
   text-align: center;
   padding: 5rem 1.25rem;
-  background: #1a1a1a;
+  background: var(--color-background-soft);
   border-radius: 1.25rem;
-  border: 0.0625rem dashed #333;
+  border: 0.0625rem dashed var(--color-border);
 
   .empty-icon {
-    color: #444;
+    color: var(--color-text-muted);
     margin-bottom: 1.25rem;
   }
 
-  h2 { margin: 0 0 0.625rem; color: #fff; }
-  p { color: #666; max-width: 20rem; margin-bottom: 1.5rem; }
+  h2 { margin: 0 0 0.625rem; color: var(--color-text-primary); }
+  p { color: var(--color-text-muted); max-width: 20rem; margin-bottom: 1.5rem; }
 }
 </style>

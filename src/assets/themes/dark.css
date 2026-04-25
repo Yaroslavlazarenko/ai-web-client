@@ -1,0 +1,49 @@
+:root.dark-theme,
+:root:not(.light-theme) {
+  /* --- Dark Theme Palette --- */
+  --color-background: #222222;
+  --color-background-rgb: 34, 34, 34;
+  --color-background-soft: #2a2a2a;
+  --color-background-mute: #323232;
+  --color-border: #383838;
+  --color-border-hover: #484848;
+  --color-heading: #eeeeee;
+  --color-text: #cccccc;
+
+  --color-sidebar: #1a1a1a;
+  --color-card: #2a2a2a;
+  --color-input: #363636;
+  --color-header: rgba(34, 34, 34, 0.85);
+
+  /* --- Text Colors --- */
+  --color-text-primary: #e0e0e0;
+  --color-text-secondary: #aaaaaa;
+  --color-text-muted: #777777;
+
+  /* --- Feedback Colors --- */
+  --color-success: #10b981;
+  --color-success-rgb: 16, 185, 129;
+  --color-error: #ff6b6b;
+  --color-error-rgb: 255, 107, 107;
+  --color-warning: #ff9800;
+  --color-warning-rgb: 255, 152, 0;
+  --color-info: #2196f3;
+  --color-info-rgb: 33, 150, 243;
+  --color-secondary: #ab47bc;
+  --color-secondary-rgb: 171, 71, 188;
+
+  /* --- Accent for Dark --- */
+  --accent-color: #b3204d; /* Бардовый */
+  --accent-rgb: 179, 32, 77;
+  --color-on-accent: #ffffff;
+
+  /* --- Component Specific --- */
+  --color-run-btn-border: var(--color-text-primary);
+  --color-code-bg: #282e38;
+  --color-code-header-bg: #1e232b;
+  --color-code-header-text: #ffffff;
+  --color-token-border: var(--color-border);
+  --color-model-selector-border: var(--color-text-muted);
+  --color-active-item-bg: var(--color-background-soft);
+  --color-background-deep: #0f0f0f;
+}

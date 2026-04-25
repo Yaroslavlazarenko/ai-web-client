@@ -133,18 +133,18 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
     height: 0.375rem;
   }
   &::-webkit-scrollbar-thumb {
-    background: #444;
+    background: var(--color-border-hover);
     border-radius: var(--radius-lg);
 
     &:hover {
-      background: #555;
+      background: var(--color-text-muted);
     }
   }
 }
 
 .user-text {
   line-height: 1.6;
-  color: #e0e0e0;
+  color: var(--color-text-primary);
   white-space: pre-wrap;
   font-size: 1rem;
   word-break: break-word;
@@ -153,14 +153,14 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 .markdown-body {
   font-size: 1rem;
   line-height: 1.7;
-  color: #d1d1d1;
+  color: var(--color-text-primary);
 
   :deep() {
     > *:first-child { margin-top: 0; }
     p { margin-bottom: 1.2em; }
 
     h1, h2, h3 {
-      color: #fff;
+      color: var(--color-text-primary);
       margin: 1.5em 0 0.8em;
       font-weight: 600;
       line-height: 1.3;
@@ -173,27 +173,28 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 
     li { margin-bottom: 0.5em; }
 
-    strong, b { font-weight: 600; color: #fff; }
-    em, i { font-style: italic; color: #dedede; }
+    strong, b { font-weight: 600; color: var(--color-text-primary); }
+    em, i { font-style: italic; color: var(--color-text-primary); }
 
     a {
-      color: #58a6ff;
+      color: var(--color-info);
       text-decoration: none;
-      transition: color var(--transition-normal) ease, text-decoration 0.2s ease;
+      transition: color var(--transition-normal) ease, text-decoration var(--transition-normal) ease;
 
       &:hover {
         text-decoration: underline;
-        color: #79c0ff;
+        color: var(--color-info);
+        filter: brightness(1.2);
       }
     }
 
     blockquote {
       margin: 1.5em 0;
       padding: 0.625rem 1rem;
-      border-left: 0.1875rem solid #444;
-      background: rgba(255, 255, 255, 0.02);
-      border-radius: 0 0.375rem 0.375rem 0;
-      color: #8b949e;
+      border-left: 0.1875rem solid var(--color-border);
+      background: rgba(var(--accent-rgb), 0.05);
+      border-radius: 0 var(--radius-md) var(--radius-md) 0;
+      color: var(--color-text-muted);
       font-style: italic;
 
       p:last-child { margin-bottom: 0; }
@@ -201,7 +202,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 
     hr {
       height: 0.0625rem;
-      background-color: rgba(255, 255, 255, 0.1);
+      background-color: var(--color-border);
       border: none;
       margin: 1.5rem 0;
     }
@@ -239,24 +240,24 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
       min-width: max-content;
 
       th, td {
-        border: 0.0625rem solid #30363d;
+        border: 0.0625rem solid var(--color-border);
         padding: 0.625rem 0.875rem;
         text-align: left;
       }
 
       th {
-        background: rgba(255, 255, 255, 0.05);
+        background: var(--color-background-soft);
         font-weight: 600;
-        color: #fff;
+        color: var(--color-text-primary);
         white-space: nowrap;
       }
 
-      tr:nth-child(even) { background: rgba(255, 255, 255, 0.015); }
-      tr:hover { background: rgba(255, 255, 255, 0.04); }
+      tr:nth-child(even) { background: rgba(var(--accent-rgb), 0.02); }
+      tr:hover { background: rgba(var(--accent-rgb), 0.04); }
     }
 
     code:not(pre code) {
-      background: rgba(255, 255, 255, 0.1);
+      background: rgba(var(--accent-rgb), 0.1);
       padding: 0.125rem 0.3125rem;
       border-radius: var(--radius-sm);
       font-family: 'Fira Code', 'Cascadia Code', monospace;
@@ -265,8 +266,8 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 
     .code-wrapper {
       position: relative;
-      background: #282c34;
-      border: 0.0625rem solid #30363d;
+      background: var(--color-code-bg);
+      border: 0.0625rem solid var(--color-border);
       border-radius: var(--radius-xl);
       margin: 1.125rem 0;
       display: flex;
@@ -290,9 +291,9 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
       display: flex;
       align-items: center;
       justify-content: space-between;
-      background: #21252b;
+      background: var(--color-code-header-bg);
       padding: 0.5rem 1rem;
-      border-bottom: 0.0625rem solid #30363d;
+      border-bottom: 0.0625rem solid var(--color-border);
       position: sticky;
       top: -1.25rem;
       z-index: 4;
@@ -300,7 +301,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 
     .code-lang {
       font-size: 0.75rem;
-      color: #8b949e;
+      color: var(--color-code-header-text);
       font-family: monospace;
       font-weight: 600;
       text-transform: uppercase;
@@ -311,8 +312,8 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
     .copy-btn {
       margin-left: auto;
       background: transparent;
-      border: 0.0625rem solid #444;
-      color: #c9d1d9;
+      border: 0.0625rem solid var(--color-border);
+      color: var(--color-code-header-text);
       padding: 0.25rem 0.625rem;
       border-radius: var(--radius-md);
       font-size: 0.75rem;
@@ -324,17 +325,17 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
       svg { flex-shrink: 0; stroke: currentColor; }
 
       &:hover:not(.copied) {
-        background: rgba(255, 255, 255, 0.1);
-        border-color: #8b949e;
-        color: #fff;
+        background: rgba(var(--accent-rgb), 0.1);
+        border-color: var(--accent-color);
+        color: #ffffff;
       }
 
       &:active { transform: scale(0.95); }
 
       &.copied {
-        background: rgba(63, 185, 80, 0.15);
-        border-color: #3fb950;
-        color: #3fb950;
+        background: rgba(var(--color-success-rgb), 0.15);
+        border-color: var(--color-success);
+        color: var(--color-success);
 
         .copy-default { display: none; }
         .copy-success { display: flex; }
@@ -379,10 +380,10 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
     /* --- LATEX (МАТЕМАТИКА) --- */
     .math-content {
       padding: 1.5rem;
-      background: #1a1a1a;
+      background: var(--color-background-soft);
       text-align: center;
       overflow-x: auto;
-      color: #eee;
+      color: var(--color-text-primary);
 
       @include custom-scrollbar;
     }
@@ -405,8 +406,8 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
     }
 
     .math-copied-success {
-      background: rgba(76, 175, 80, 0.2) !important;
-      border-color: rgba(76, 175, 80, 0.5) !important;
+      background: rgba(var(--color-success-rgb), 0.2) !important;
+      border-color: rgba(var(--color-success-rgb), 0.5) !important;
     }
   }
 }
