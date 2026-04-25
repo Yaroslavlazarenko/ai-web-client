@@ -28,7 +28,7 @@ export function useTokenCounter() {
 
         if (sessionStore.currentMessages.length === 0) {
             totalSessionTokens.value = 0;
-            sessionStore.updateSessionTokenCount(sessionStore.currentSession.id, 0);
+            sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, 0);
             return;
         }
 
@@ -50,7 +50,7 @@ export function useTokenCounter() {
                     sessionAbortController.signal
                 );
                 totalSessionTokens.value = tokens;
-                sessionStore.updateSessionTokenCount(sessionStore.currentSession.id, tokens);
+                sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, tokens);
             } catch (e: any) {
                 if (e.name !== 'AbortError' && !e.message?.includes('aborted')) {
                     console.warn('Session token count failed', e);
@@ -63,7 +63,7 @@ export function useTokenCounter() {
                         }
                     });
                     totalSessionTokens.value = total;
-                    sessionStore.updateSessionTokenCount(sessionStore.currentSession.id, total);
+                    sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, total);
                 }
             } finally {
                 if (sessionAbortController && !sessionAbortController.signal.aborted) {
@@ -102,7 +102,7 @@ export function useTokenCounter() {
                 });
                 
                 totalSessionTokens.value = total;
-                sessionStore.updateSessionTokenCount(sessionStore.currentSession.id, total);
+                sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, total);
             }, 300); // 300ms для локального пересчета вполне достаточно
         }
     }
