@@ -51,6 +51,19 @@ export const useConfigStore = defineStore('config', () => {
     const titleModelId = ref(localStorage.getItem(LS_TITLE_MODEL) || 'models/gemini-2.5-flash');
     watch(titleModelId, (val) => localStorage.setItem(LS_TITLE_MODEL, val));
 
+    // Alternative model settings
+    const LS_ALT_MODEL = 'gemini_alt_model';
+    const altModelId = ref(localStorage.getItem(LS_ALT_MODEL) || 'models/gemini-3.1-flash-lite-preview');
+    watch(altModelId, (val) => localStorage.setItem(LS_ALT_MODEL, val));
+
+    const LS_ALT_THINKING_LEVEL = 'gemini_alt_thinking_level';
+    const altThinkingLevel = ref<'minimal'|'low'|'medium'|'high'>((localStorage.getItem(LS_ALT_THINKING_LEVEL) as any) || 'high');
+    watch(altThinkingLevel, (val) => localStorage.setItem(LS_ALT_THINKING_LEVEL, val));
+
+    const LS_ALT_THINKING_BUDGET = 'gemini_alt_thinking_budget';
+    const altThinkingBudget = ref<number>(Number(localStorage.getItem(LS_ALT_THINKING_BUDGET) || '-1'));
+    watch(altThinkingBudget, (val) => localStorage.setItem(LS_ALT_THINKING_BUDGET, String(val)));
+
     const thinkingLevel = ref<'minimal'|'low'|'medium'|'high'>((localStorage.getItem(LS_THINKING_LEVEL) as any) || 'high');
     const thinkingBudget = ref<number>(Number(localStorage.getItem(LS_THINKING_BUDGET) || '-1'));
 
@@ -182,6 +195,9 @@ export const useConfigStore = defineStore('config', () => {
         includeCurrentTime,
         isLoading,
         titleModelId,
+        altModelId,
+        altThinkingLevel,
+        altThinkingBudget,
         modelUsageStats,
         thinkingLevel,     // <--- ДОБАВИТЬ
         thinkingBudget,
