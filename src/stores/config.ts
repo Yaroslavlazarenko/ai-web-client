@@ -57,7 +57,7 @@ export const useConfigStore = defineStore('config', () => {
     watch(altModelId, (val) => localStorage.setItem(LS_ALT_MODEL, val));
 
     const LS_ALT_THINKING_LEVEL = 'gemini_alt_thinking_level';
-    const altThinkingLevel = ref<'minimal'|'low'|'medium'|'high'>((localStorage.getItem(LS_ALT_THINKING_LEVEL) as any) || 'high');
+    const altThinkingLevel = ref<'minimal'|'low'|'medium'|'high'>((localStorage.getItem(LS_ALT_THINKING_LEVEL) as any) || 'minimal');
     watch(altThinkingLevel, (val) => localStorage.setItem(LS_ALT_THINKING_LEVEL, val));
 
     const LS_ALT_THINKING_BUDGET = 'gemini_alt_thinking_budget';
