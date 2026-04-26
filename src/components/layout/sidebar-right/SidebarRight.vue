@@ -75,11 +75,17 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 
     <!-- 4. Proxies -->
     <div class="settings-group account-management-group">
-      <label class="group-label">Proxy Settings</label>
-      <BaseButton variant="secondary" size="md" @click="router.push({ name: 'cookies' })" style="justify-content: space-between; width: 100%;">
+      <label class="group-label">Proxy & MCP Settings</label>
+      <BaseButton variant="secondary" size="md" @click="router.push({ name: 'cookies' })" style="justify-content: space-between; width: 100%; margin-bottom: 0.5rem;">
         <div style="display: flex; align-items: center; gap: 0.5rem;">
           <Settings2 :size="16" />
           Manage Cookie Accounts
+        </div>
+      </BaseButton>
+      <BaseButton variant="secondary" size="md" @click="router.push({ name: 'mcp' })" style="justify-content: space-between; width: 100%;">
+        <div style="display: flex; align-items: center; gap: 0.5rem;">
+          <Settings2 :size="16" />
+          Manage MCP Servers
         </div>
       </BaseButton>
     </div>
