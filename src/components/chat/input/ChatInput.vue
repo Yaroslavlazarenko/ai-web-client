@@ -115,9 +115,9 @@ const handleFileUpload = async (e: Event) => {
   if (fileInputRef.value) fileInputRef.value.value = '';
 };
 
-const handleSend = () => {
+const handleSend = (useAltModel: boolean = false) => {
   if (!canSend.value || chat.isGenerating) return;
-  chat.sendMessage(text.value.trim(), [...attachments.value]);
+  chat.sendMessage(text.value.trim(), [...attachments.value], useAltModel);
   clearDraft();
   nextTick(adjustHeight);
 };
@@ -135,7 +135,21 @@ const handleGlobalKeydown = (e: KeyboardEvent) => {
   if (e.key === 'Enter') {
     const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform) || /Mac OS X/.test(navigator.userAgent);
     const isValidModifier = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-    if (isValidModifier) { e.preventDefault(); handleSend(); return; }
+    if (isValidModifier) {
+      e.preventDefault();
+      handleSend(e.shiftKey);
+      return;
+    }
+  }
+  if (e.key === 'ArrowUp' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (text.value === '' && attachments.value.length === 0 && !chat.isGenerating) {
+      if (chat.messages.length > 0) {
+        e.preventDefault();
+        const lastMsg = chat.messages[chat.messages.length - 1];
+        window.dispatchEvent(new CustomEvent('edit-message', { detail: lastMsg.id }));
+        return;
+      }
+    }
   }
   if ((e.key.length === 1 || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey) {
     if (document.activeElement !== textareaRef.value) textareaRef.value?.focus();

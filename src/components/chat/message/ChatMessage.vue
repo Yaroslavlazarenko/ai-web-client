@@ -1,6 +1,6 @@
 <!-- src/components/chat/message/ChatMessage.vue -->
 <script setup lang="ts">
-import { ref, provide } from 'vue';
+import { ref, provide, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import type { Attachment, Message } from '../../../types/chat';
 
@@ -64,6 +64,21 @@ const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) 
   chat.retry(props.message.id);
   isEditing.value = false;
 };
+
+const handleEditEvent = (e: Event) => {
+  const detail = (e as CustomEvent).detail;
+  if (detail === props.message.id) {
+    handleStartEdit();
+  }
+};
+
+onMounted(() => {
+  window.addEventListener('edit-message', handleEditEvent);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('edit-message', handleEditEvent);
+});
 </script>
 
 <template>
