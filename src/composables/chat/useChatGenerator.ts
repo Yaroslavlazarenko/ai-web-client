@@ -91,7 +91,7 @@ export function useChatGenerator(
         }
     }
 
-    async function _executeAI(targetSessionId: string, newUserTokens: number = 0) {
+    async function _executeAI(targetSessionId: string, newUserTokens: number = 0, useAltModel: boolean = false) {
         const session = sessionStore.sessions.find(s => s.id === targetSessionId);
         if (!session) return;
 
@@ -219,14 +219,18 @@ export function useChatGenerator(
                 customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
             }
 
+            const modelIdToUse = useAltModel ? config.altModelId : (session.model || config.selectedModelId);
+            const thinkingLevelToUse = useAltModel ? config.altThinkingLevel : (session.thinkingLevel ?? config.thinkingLevel);
+            const thinkingBudgetToUse = useAltModel ? config.altThinkingBudget : (session.thinkingBudget ?? config.thinkingBudget);
+
             const stream = generateResponseStream(
                 auth.apiKey,
                 activeBaseUrl,
                 messagesForGeneration,
-                session.model || config.selectedModelId,
+                modelIdToUse,
                 effectiveSystemInstruction,
-                session.thinkingLevel ?? config.thinkingLevel,
-                session.thinkingBudget ?? config.thinkingBudget,
+                thinkingLevelToUse,
+                thinkingBudgetToUse,
                 abortController.signal,
                 {
                     enabled: session.useGrokSearch ?? config.useGrokSearch,
@@ -379,7 +383,7 @@ export function useChatGenerator(
         }
     }
 
-    async function sendMessage(text: string, attachments?: Attachment[]) {
+    async function sendMessage(text: string, attachments?: Attachment[], useAltModel: boolean = false) {
         let targetSessionId = sessionStore.currentSessionId;
 
         if (targetSessionId && activeGenerations.value[targetSessionId]) return;
@@ -478,7 +482,7 @@ export function useChatGenerator(
         }
 
         // Вызываем ИИ
-        _executeAI(session.id, newUserInputTokens);
+        _executeAI(session.id, newUserInputTokens, useAltModel);
     }
 
     async function retry(messageId: string) {

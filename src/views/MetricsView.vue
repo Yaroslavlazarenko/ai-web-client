@@ -25,7 +25,7 @@ const {
 // Загружаем список аккаунтов для сопоставления ID -> Email
 const { accounts, fetchAccounts } = useCookieManager();
 
-const selectedTimeRange = ref("interval '24 hours'");
+const selectedTimeRange = ref("interval '1 hour'");
 const timeRanges = [
   { value: "interval '1 hour'", label: 'Last 1 Hour' },
   { value: "interval '24 hours'", label: 'Last 24 Hours' },
