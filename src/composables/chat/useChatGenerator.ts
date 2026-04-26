@@ -3,6 +3,7 @@ import { ref, computed, reactive, watch, nextTick } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
+import { useMcpStore } from '../../stores/mcp';
 import { generateResponseStream } from '../../api/gemini';
 import { renderMarkdown } from '../../utils/markdown';
 import * as db from '../../utils/db';
@@ -211,9 +212,16 @@ export function useChatGenerator(
                     : timePrefix;
             }
 
+            const mcp = useMcpStore();
+            const activeBaseUrl = mcp.isAnyServerEnabled ? mcp.proxyUrl : auth.baseUrl;
+            const customHeaders: Record<string, string> = {};
+            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue) {
+                customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
+            }
+
             const stream = generateResponseStream(
                 auth.apiKey,
-                auth.baseUrl,
+                activeBaseUrl,
                 messagesForGeneration,
                 session.model || config.selectedModelId,
                 effectiveSystemInstruction,
@@ -225,7 +233,8 @@ export function useChatGenerator(
                     model: session.grokModel || config.grokModel,
                     extraData: session.grokExtraData,
                     grokApiKey: auth.apiKey // <--- СТРОГО ИСПОЛЬЗУЕМ ТОТ ЖЕ САМЫЙ КЛЮЧ
-                }
+                },
+                Object.keys(customHeaders).length > 0 ? customHeaders : undefined
             );
 
             for await (const chunk of stream) {

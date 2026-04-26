@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref, watch, computed } from 'vue';
 import { useAuthStore } from './auth';
+import { useMcpStore } from './mcp';
 import { fetchAvailableModels } from '../api/gemini';
 import type { GeminiModel } from '../types/chat';
 
@@ -122,7 +123,18 @@ export const useConfigStore = defineStore('config', () => {
 
         isLoading.value = true;
         try {
-            const fetchedModels = await fetchAvailableModels(auth.apiKey, auth.baseUrl);
+            const mcp = useMcpStore();
+            const activeBaseUrl = mcp.isAnyServerEnabled ? mcp.proxyUrl : auth.baseUrl;
+            const customHeaders: Record<string, string> = {};
+            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue) {
+                customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
+            }
+
+            const fetchedModels = await fetchAvailableModels(
+                auth.apiKey, 
+                activeBaseUrl, 
+                Object.keys(customHeaders).length > 0 ? customHeaders : undefined
+            );
 
             // --- НОВОЕ: Подмешиваем Grok модели в конец списка ---
             const combinedModels = [...fetchedModels, ...GROK_MODELS];

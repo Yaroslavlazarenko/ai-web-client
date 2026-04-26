@@ -2,6 +2,7 @@ import { ref } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
+import { useMcpStore } from '../../stores/mcp';
 import { countTokens } from '../../api/gemini';
 import { getPdfTokensPerPage, getImageTokens } from '../../utils/modelUtils';
 import type { Attachment } from '../../types/chat';
@@ -10,6 +11,7 @@ export function useTokenCounter() {
     const auth = useAuthStore();
     const config = useConfigStore();
     const sessionStore = useSessionStore();
+    const mcp = useMcpStore();
 
     const totalSessionTokens = ref(0);
     const promptTokens = ref(0);
@@ -39,15 +41,22 @@ export function useTokenCounter() {
             sessionAbortController = new AbortController();
             isCountingTokens.value = true;
             
+            const activeBaseUrl = mcp.isAnyServerEnabled ? mcp.proxyUrl : auth.baseUrl;
+            const customHeaders: Record<string, string> = {};
+            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue) {
+                customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
+            }
+
             try {
                 const tokens = await countTokens(
                     auth.apiKey,
-                    auth.baseUrl,
+                    activeBaseUrl,
                     config.selectedModelId,
                     sessionStore.currentMessages,
                     undefined,
                     undefined,
-                    sessionAbortController.signal
+                    sessionAbortController.signal,
+                    Object.keys(customHeaders).length > 0 ? customHeaders : undefined
                 );
                 totalSessionTokens.value = tokens;
                 sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, tokens);

@@ -7,6 +7,7 @@ import { getModelCapabilities } from "../utils/modelUtils";
 let genAIInstance: GoogleGenAI | null = null;
 let currentApiKey: string = '';
 let currentBaseUrl: string = '';
+let currentHeadersKey: string = '';
 
 export async function countTokens(
     apiKey: string,
@@ -15,13 +16,17 @@ export async function countTokens(
     history: Message[],
     currentUserText?: string,
     currentUserAttachments?: Attachment[],
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    customHeaders?: Record<string, string>
 ): Promise<number> {
     if (!apiKey || !modelName) return 0;
 
     if (modelName.startsWith('grok-')) return 0;
 
-    const ai = getClient(apiKey, baseUrl, signal);
+    // ensure baseUrl ends with slash for SDK or strip depending on what works best for SDK
+    // Actually the SDK handles baseUrl fine, but we need to ensure proxy URL is clean.
+    
+    const ai = getClient(apiKey, baseUrl, customHeaders);
 
     const contents = history
         .filter(m => m.role !== 'error')
@@ -102,6 +107,7 @@ export async function countTokens(
         const response = await ai.models.countTokens({
             model: modelName,
             contents: contents,
+            config: signal ? { abortSignal: signal } : undefined,
         });
         return response.totalTokens || 0;
     } catch (error) {
@@ -110,25 +116,31 @@ export async function countTokens(
     }
 }
 
-function getClient(apiKey: string, baseUrl: string, signal?: AbortSignal): GoogleGenAI {
-    if (signal) {
-        return new GoogleGenAI({
-            apiKey: apiKey,
-            httpOptions: {
-                baseUrl: baseUrl ? baseUrl : undefined,
-                fetch: (url: any, init: any) => fetch(url, { ...init, signal })
-            } as any
-        });
+function getClient(apiKey: string, baseUrl: string, customHeaders?: Record<string, string>): GoogleGenAI {
+    const config: any = {
+        apiKey: apiKey,
+    };
+
+    if (baseUrl || (customHeaders && Object.keys(customHeaders).length > 0)) {
+        config.httpOptions = {};
+        if (baseUrl) {
+            config.httpOptions.baseUrl = baseUrl;
+        }
+        if (customHeaders && Object.keys(customHeaders).length > 0) {
+            config.httpOptions.headers = customHeaders;
+        }
     }
 
-    if (!genAIInstance || currentApiKey !== apiKey || currentBaseUrl !== baseUrl) {
-        genAIInstance = new GoogleGenAI({
-            apiKey: apiKey,
-            httpOptions: baseUrl ? { baseUrl } : undefined
-        });
+    const headersStr = customHeaders ? JSON.stringify(customHeaders) : '';
+
+    // Кэшируем инстанс, если параметры не менялись
+    if (!genAIInstance || currentApiKey !== apiKey || currentBaseUrl !== baseUrl || currentHeadersKey !== headersStr) {
+        genAIInstance = new GoogleGenAI(config);
         currentApiKey = apiKey;
         currentBaseUrl = baseUrl;
+        currentHeadersKey = headersStr;
     }
+    
     return genAIInstance;
 }
 
@@ -141,7 +153,8 @@ export async function* generateResponseStream(
     thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high',
     thinkingBudget?: number,
     signal?: AbortSignal,
-    grokConfig?: { enabled: boolean, model: string, extraData: any, grokApiKey: string }
+    grokConfig?: { enabled: boolean, model: string, extraData: any, grokApiKey: string },
+    customHeaders?: Record<string, string>
 ): AsyncGenerator<{
     text?: string;
     thought?: string;
@@ -178,7 +191,7 @@ export async function* generateResponseStream(
         return; // Завершаем выполнение, в Gemini не отправляем!
     }
 
-    const ai = getClient(apiKey, baseUrl, signal);
+    const ai = getClient(apiKey, baseUrl, customHeaders);
 
     const contents = history
         .filter(m => m.role !== 'error')
@@ -215,12 +228,12 @@ export async function* generateResponseStream(
 
     const requestConfig: any = {
         systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
-        tools: []
+        abortSignal: signal
     };
 
     // === ДЕКЛАРАЦИЯ ИНСТРУМЕНТА ДЛЯ GROK ===
     if (grokConfig?.enabled) {
-        requestConfig.tools.push({
+        requestConfig.tools = [{
             functionDeclarations: [{
                 name: 'research_agent', // <--- Переименовали, чтобы подчеркнуть суть
                 description: 'A powerful AI research agent with real-time internet access (powered by Grok). Use this agent to gather up-to-date facts, news, or deep analysis. IMPORTANT: Do NOT use simple search keywords (like "news today"). Instead, write a FULL, detailed prompt instructing the agent exactly what to research, what specific details to find, and how to format the summary.',
@@ -235,8 +248,17 @@ export async function* generateResponseStream(
                     required: ['prompt']
                 }
             }]
-        });
+        }];
     }
+    
+    // Если используются кастомные заголовки (MCP), мы НЕ должны отправлять пустой массив tools,
+    // так как это может перезаписать инструменты, добавленные прокси-сервером.
+    // Если массив tools есть, но пустой, удаляем его (за исключением случая когда включен Grok).
+    if (requestConfig.tools && requestConfig.tools.length === 0) {
+        delete requestConfig.tools;
+    }
+    
+    // Client-level config handles customHeaders now.
 
     if (supportsThinking) {
         const thinkingConfig: any = {};
@@ -284,8 +306,25 @@ export async function* generateResponseStream(
                     }
 
                     if ('functionCall' in p && p.functionCall) {
-                        funcCall = p.functionCall;
-                        if (p.thoughtSignature) lastSeenSignature = p.thoughtSignature;
+                        if (p.functionCall.name === 'research_agent') {
+                            funcCall = p.functionCall;
+                            if (p.thoughtSignature) lastSeenSignature = p.thoughtSignature;
+                        } else {
+                            const toolName = p.functionCall.name;
+                            thoughtOutput += `\n> ⚙️ **Using tool ${toolName}...**\n`;
+                        }
+                    }
+
+                    if ('functionResponse' in p && p.functionResponse) {
+                        const toolName = p.functionResponse.name;
+                        const resultObj = p.functionResponse.response;
+                        let resultStr = '';
+                        try {
+                            resultStr = typeof resultObj === 'string' ? resultObj : JSON.stringify(resultObj, null, 2);
+                        } catch(e) {
+                            resultStr = String(resultObj);
+                        }
+                        thoughtOutput += `> ✅ **Tool ${toolName} returned a result:**\n\n<details><summary><b>Show response</b></summary>\n\n\`\`\`json\n${resultStr}\n\`\`\`\n\n</details>\n\n`;
                     }
 
                     if ('inlineData' in p && p.inlineData) {
@@ -401,9 +440,9 @@ export async function* generateResponseStream(
     }
 }
 
-export async function fetchAvailableModels(apiKey: string, baseUrl: string): Promise<GeminiModel[]> {
+export async function fetchAvailableModels(apiKey: string, baseUrl: string, customHeaders?: Record<string, string>): Promise<GeminiModel[]> {
     if (!apiKey) return [];
-    const ai = getClient(apiKey, baseUrl);
+    const ai = getClient(apiKey, baseUrl, customHeaders);
 
     try {
         const pager = await ai.models.list();

@@ -3,6 +3,7 @@ import ChatView from '../views/ChatView.vue';    // Создан на шаге 1
 import CookiesView from '../views/CookiesView.vue';
 import StatsView from "../views/StatsView.vue";
 import MetricsView from "../views/MetricsView.vue"; // Создан ранее
+import McpView from '../views/McpView.vue'; // Новая страница
 
 const router = createRouter({
     history: createWebHistory(),
@@ -22,6 +23,11 @@ const router = createRouter({
             path: '/metrics',
             name: 'metrics',
             component: MetricsView
+        },
+        {
+            path: '/mcp',
+            name: 'mcp',
+            component: McpView
         }
     ]
 });
