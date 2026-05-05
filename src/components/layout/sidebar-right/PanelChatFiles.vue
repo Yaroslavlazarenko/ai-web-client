@@ -9,7 +9,7 @@ const ui = useUIStore();
 
 <template>
   <div class="settings-group">
-    <label class="group-label">Chat Content</label>
+    <label class="group-label">Chat Content & Files</label>
     <BaseButton variant="secondary" size="md" @click="ui.isChatFilesModalOpen = true" style="justify-content: space-between; width: 100%;">
       <div style="display: flex; align-items: center; gap: 0.5rem;">
         <Paperclip :size="16" />

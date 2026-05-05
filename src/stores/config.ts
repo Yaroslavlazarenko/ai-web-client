@@ -36,7 +36,9 @@ export const useConfigStore = defineStore('config', () => {
 
     const cloudSyncMode = ref<'auto'|'manual'>((localStorage.getItem(LS_CLOUD_SYNC_MODE) as any) || 'manual');
 
-    const useGcsBucket = ref(true);
+    const savedGcs = localStorage.getItem('gemini_use_gcs_bucket');
+    const useGcsBucket = ref(savedGcs === null ? true : savedGcs === 'true');
+    watch(useGcsBucket, (val) => localStorage.setItem('gemini_use_gcs_bucket', String(val)));
 
     // Статистика использования моделей: { 'models/gemini-1.5-flash': 12, ... }
     const modelUsageStats = ref<Record<string, number>>(

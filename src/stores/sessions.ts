@@ -327,6 +327,59 @@ export const useSessionStore = defineStore('sessions', () => {
             }
         }
     }
+    const pullingSessions = ref<Record<string, boolean>>({});
+
+    async function pullSessionFromDrive(sessionId: string) {
+        const auth = useAuthStore();
+        if (!auth.googleToken) return;
+
+        const session = sessions.value.find(s => s.id === sessionId);
+        if (!session || !session.driveFileId) return;
+
+        pullingSessions.value[sessionId] = true;
+        try {
+            const token = await auth.ensureValidToken();
+            const { chatData } = await loadChatFromDrive(token, session.driveFileId);
+            
+            // Если данные получены успешно
+            if (chatData && chatData.session && chatData.messages) {
+                // Обновляем сессию (кроме локальных ID)
+                const updatedSession = { 
+                    ...session, 
+                    ...chatData.session, 
+                    id: session.id, // сохраняем локальный ID
+                    driveFileId: session.driveFileId // сохраняем ID файла
+                };
+                
+                await db.set(`session_${session.id}`, updatedSession);
+                await db.deleteMessagesBySession(session.id);
+                
+                // Присваиваем сообщениям правильный локальный ID сессии
+                const updatedMessages = chatData.messages.map((m: any) => ({ ...m, sessionId: session.id }));
+                await db.putMessagesBulk(updatedMessages);
+
+                const index = sessions.value.findIndex(s => s.id === sessionId);
+                if (index !== -1) {
+                    sessions.value[index] = updatedSession;
+                }
+                
+                // Если это текущая сессия, перезагружаем сообщения
+                if (currentSessionId.value === sessionId) {
+                    await loadMessagesForSession(sessionId);
+                }
+            }
+        } catch (e: any) {
+            console.error(`Failed to pull session ${sessionId} from Drive:`, e);
+            if (e.message === '401_UNAUTHORIZED') {
+                auth.logoutGoogle();
+            } else if (e.message === 'FILE_INACCESSIBLE') {
+                clearDriveFileId(sessionId);
+            }
+        } finally {
+            pullingSessions.value[sessionId] = false;
+        }
+    }
+
     async function importSharedChat(fileId: string) {
         const auth = useAuthStore();
         if (!auth.googleToken) return;
@@ -648,6 +701,11 @@ export const useSessionStore = defineStore('sessions', () => {
         if (session && session.cloudSync !== enabled) {
             session.cloudSync = enabled;
 
+            const index = sessions.value.findIndex(s => s.id === sessionId);
+            if (index !== -1) {
+                sessions.value[index] = { ...session };
+            }
+
             db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(console.error);
 
             sessions.value = [...sessions.value];
@@ -727,6 +785,6 @@ export const useSessionStore = defineStore('sessions', () => {
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,
         updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
         clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive, isSessionSaving, getOrCreateNotesSession,
-        toggleFavorite, unlinkFromDrive
+        toggleFavorite, unlinkFromDrive, pullingSessions, pullSessionFromDrive
     };
 });

@@ -353,11 +353,10 @@ export function useAttachmentManager() {
                              (file.size > 2 * 1024 * 1024 && !isImage && !isPdf && !isExcel && !isEpub); // Любой большой файл не-текст
 
             currentSessionSize += file.size;
-            const isOverThreshold = currentSessionSize > 4.4 * 1024 * 1024; // > 4.4MB суммарно
-            const isLargeFile = file.size > 4.4 * 1024 * 1024;       // > 4.4MB один файл
             
-            // Автоматически переключаемся на GCS если включен в настройках И превышен порог 4.4МБ (суммарно или один файл)
-            const shouldUseGcs = config.useGcsBucket && (isOverThreshold || isLargeFile);
+            // Автоматически переключаемся на GCS для ВСЕХ не-текстовых файлов (если включено в настройках)
+            // Игнорируем лимиты по размеру (ранее был порог 4.4МБ)
+            const shouldUseGcs = config.useGcsBucket && (isImage || isPdf || isBinary);
 
             try {
                 const maxSize = (isPdf || isImage) ? 50 * 1024 * 1024 : 100 * 1024 * 1024;
