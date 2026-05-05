@@ -14,6 +14,7 @@ import ThemeSettings from '../header/ThemeSettings.vue';
 import PanelSystemPrompt from './PanelSystemPrompt.vue';
 import PanelReasoning from './PanelReasoning.vue';
 import PanelCloudSync from './PanelCloudSync.vue';
+import PanelBucketUpload from './PanelBucketUpload.vue';
 import PanelEnvironment from './PanelEnvironment.vue';
 import PanelChatFiles from './PanelChatFiles.vue';
 
@@ -70,10 +71,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
     <!-- 1. System Prompt -->
     <PanelSystemPrompt />
 
-    <!-- Chat Files Button -->
-    <PanelChatFiles />
-
-    <!-- 4. Proxies -->
+    <!-- 2. Proxies & MCP -->
     <div class="settings-group account-management-group">
       <label class="group-label">Proxy & MCP Settings</label>
       <BaseButton variant="secondary" size="md" @click="router.push({ name: 'cookies' })" style="justify-content: space-between; width: 100%; margin-bottom: 0.5rem;">
@@ -90,17 +88,24 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
       </BaseButton>
     </div>
 
+    <!-- 3. Chat Files & Bucket Upload -->
+    <PanelChatFiles />
+
+    <!-- 4. Cloud Sync & Share -->
+    <PanelCloudSync />
+
+    <!-- Bucket Upload -->
+    <PanelBucketUpload />
+
+    <!-- 5. Grok AI -->
     <PanelGrokSearch />
 
-    <!-- 2. Reasoning (Thinking Process) -->
+    <!-- 6. Reasoning (Thinking Process) -->
     <PanelReasoning />
 
     <PanelTitleModel />
 
-    <!-- 5. Cloud Sync -->
-    <PanelCloudSync />
-
-    <!-- 6. Environment -->
+    <!-- 7. Environment -->
     <PanelEnvironment />
 
   </aside>

@@ -18,10 +18,7 @@ const LS_CLOUD_SYNC_MODE = 'gemini_cloud_sync_mode';
 const LS_TITLE_MODEL = 'gemini_title_model';
 
 const GROK_MODELS: GeminiModel[] = [
-    { name: 'grok-3-auto', displayName: 'Grok 3 (Auto)', description: 'xAI Grok Model' },
-    { name: 'grok-3-fast', displayName: 'Grok 3 (Fast)', description: 'xAI Grok Fast' },
-    { name: 'grok-4', displayName: 'Grok 4', description: 'xAI Expert mode' },
-    { name: 'grok-4-mini-thinking-tahoe', displayName: 'Grok 4 Mini (Thinking)', description: 'xAI Chain of thought' }
+    { name: 'grok-3-fast', displayName: 'Grok 3 (Fast)', description: 'xAI Grok Fast' }
 ];
 
 export const useConfigStore = defineStore('config', () => {
@@ -39,7 +36,9 @@ export const useConfigStore = defineStore('config', () => {
 
     const cloudSyncMode = ref<'auto'|'manual'>((localStorage.getItem(LS_CLOUD_SYNC_MODE) as any) || 'manual');
 
-    const useGcsBucket = ref(true);
+    const savedGcs = localStorage.getItem('gemini_use_gcs_bucket');
+    const useGcsBucket = ref(savedGcs === null ? true : savedGcs === 'true');
+    watch(useGcsBucket, (val) => localStorage.setItem('gemini_use_gcs_bucket', String(val)));
 
     // Статистика использования моделей: { 'models/gemini-1.5-flash': 12, ... }
     const modelUsageStats = ref<Record<string, number>>(
@@ -187,7 +186,7 @@ export const useConfigStore = defineStore('config', () => {
     }, { deep: true });
 
     const useGrokSearch = ref(localStorage.getItem('gemini_use_grok_search') === 'true');
-    const grokModel = ref(localStorage.getItem('gemini_grok_model') || 'grok-4');
+    const grokModel = ref(localStorage.getItem('gemini_grok_model') || 'grok-3-fast');
 
     watch(useGrokSearch, (val) => localStorage.setItem('gemini_use_grok_search', String(val)));
     watch(grokModel, (val) => localStorage.setItem('gemini_grok_model', val));

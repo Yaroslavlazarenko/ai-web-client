@@ -88,7 +88,7 @@ export const useChatStore = defineStore('chat', () => {
                 config.systemPrompt = sessionStore.currentSession.systemInstruction || '';
 
                 config.useGrokSearch = sessionStore.currentSession.useGrokSearch ?? false;
-                config.grokModel = sessionStore.currentSession.grokModel || 'grok-4';
+                config.grokModel = sessionStore.currentSession.grokModel || 'grok-3-fast';
 
                 config.thinkingLevel = sessionStore.currentSession.thinkingLevel || 'high';
                 config.thinkingBudget = sessionStore.currentSession.thinkingBudget ?? -1;

@@ -17,7 +17,7 @@ export async function fetchGrokResponse(
         },
         body: JSON.stringify({
             message: query, // Отправляем просто сам поисковый запрос
-            model: model || 'grok-3-auto',
+            model: model || 'grok-3-fast',
             proxy: null,
             extra_data: null // СТРОГО NULL для поиска, чтобы не тащить мусор и не ловить лимиты
         }),

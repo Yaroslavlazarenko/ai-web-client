@@ -114,7 +114,7 @@ const sortedAccounts = computed(() => {
       <table class="data-table">
         <thead>
         <tr>
-          <th class="col-index">#</th>
+          <th class="col-index"># (ID)</th>
 
           <th class="col-name sortable" @click="toggleSort" title="Sort by Email">
             <div class="th-content">
@@ -134,8 +134,11 @@ const sortedAccounts = computed(() => {
         <tbody>
         <tr v-for="(account, index) in sortedAccounts" :key="account.id">
 
-          <td class="col-index" data-label="#">
-            {{ index + 1 }}
+          <td class="col-index" data-label="# (ID)">
+            <div style="display: flex; flex-direction: column; align-items: center; line-height: 1.2;">
+              <span>{{ index + 1 }}</span>
+              <span style="font-size: 0.75rem; color: var(--color-text-muted);">id:{{ account.id }}</span>
+            </div>
           </td>
 
           <td class="col-name" data-label="Account Email">

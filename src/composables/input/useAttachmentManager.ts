@@ -6,6 +6,7 @@ import { useAttachmentActions } from './useAttachmentActions';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
+import { useMcpStore } from '../../stores/mcp';
 import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
 import { countTokens } from '../../api/gemini';
 import { getPdfTokensPerPage, getImageTokens } from '../../utils/modelUtils';
@@ -273,6 +274,7 @@ export function useAttachmentManager() {
     const auth = useAuthStore();
     const config = useConfigStore();
     const sessionStore = useSessionStore();
+    const mcp = useMcpStore();
     
     const splitPdf = async (file: File): Promise<File[]> => {
         const MAX_PDF_SIZE = 14.5 * 1024 * 1024; // 14.5 MB для запаса
@@ -351,11 +353,10 @@ export function useAttachmentManager() {
                              (file.size > 2 * 1024 * 1024 && !isImage && !isPdf && !isExcel && !isEpub); // Любой большой файл не-текст
 
             currentSessionSize += file.size;
-            const isOverThreshold = currentSessionSize > 4.4 * 1024 * 1024; // > 4.4MB суммарно
-            const isLargeFile = file.size > 4.4 * 1024 * 1024;       // > 4.4MB один файл
             
-            // Автоматически переключаемся на GCS если включен в настройках И превышен порог 4.4МБ (суммарно или один файл)
-            const shouldUseGcs = config.useGcsBucket && (isOverThreshold || isLargeFile);
+            // Автоматически переключаемся на GCS для ВСЕХ не-текстовых файлов (если включено в настройках)
+            // Игнорируем лимиты по размеру (ранее был порог 4.4МБ)
+            const shouldUseGcs = config.useGcsBucket && (isImage || isPdf || isBinary);
 
             try {
                 const maxSize = (isPdf || isImage) ? 50 * 1024 * 1024 : 100 * 1024 * 1024;
@@ -485,7 +486,16 @@ export function useAttachmentManager() {
                                     reactiveItem.tokenCount = estimatedTokens;
                                 } else if (auth.apiKey && config.selectedModelId) {
                                     // Для больших текстов, кода и Excel делаем запрос к API
-                                    countTokens(auth.apiKey, API_BASE, config.selectedModelId, [], undefined, [reactiveItem])
+                                    const customHeaders: Record<string, string> = {};
+                                    if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue) {
+                                        customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
+                                        if (mcp.mcpExcludedToolsHeaderValue) {
+                                            customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
+                                        }
+                                    }
+                                    const activeBaseUrl = mcp.isAnyServerEnabled ? mcp.proxyUrl : API_BASE;
+                                    
+                                    countTokens(auth.apiKey, activeBaseUrl, config.selectedModelId, [], undefined, [reactiveItem], undefined, Object.keys(customHeaders).length > 0 ? customHeaders : undefined)
                                         .then(tokens => { reactiveItem.tokenCount = tokens; })
                                         .catch(() => { reactiveItem.tokenCount = estimatedTokens; });
                                 } else {

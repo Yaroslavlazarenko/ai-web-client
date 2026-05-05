@@ -448,14 +448,12 @@ export async function fetchAvailableModels(apiKey: string, baseUrl: string, cust
         const pager = await ai.models.list();
         const models: GeminiModel[] = [];
 
-        for (const model of pager.page) {
-            if (model.supportedActions?.includes('generateContent') && !model.name?.includes('embedding')) {
-                models.push({
-                    name: model.name || '',
-                    displayName: model.displayName || model.name || 'Unknown Model',
-                    description: model.description || ''
-                });
-            }
+        for await (const model of pager) {
+            models.push({
+                name: model.name || '',
+                displayName: model.displayName || model.name || 'Unknown Model',
+                description: model.description || ''
+            });
         }
         return models;
     } catch (error) {

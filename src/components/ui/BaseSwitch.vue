@@ -50,15 +50,15 @@ const emit = defineEmits(['update:modelValue']);
     }
   }
 
-  &.size-md .slider:before { height: 0.875rem; width: 0.875rem; left: 0.1875rem; bottom: 0.1875rem; }
-  &.size-sm .slider:before { height: 0.625rem; width: 0.625rem; left: 0.125rem; bottom: 0.125rem; }
+  &.size-md .slider:before { height: 0.875rem; width: 0.875rem; left: 0.1875rem; top: 50%; transform: translateY(-50%); }
+  &.size-sm .slider:before { height: 0.625rem; width: 0.625rem; left: 0.125rem; top: 50%; transform: translateY(-50%); }
 
   input:checked + .slider {
     background-color: var(--accent-color);
     box-shadow: inset 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.1);
   }
 
-  &.size-md input:checked + .slider:before { transform: translateX(1rem); }
-  &.size-sm input:checked + .slider:before { transform: translateX(0.8125rem); }
+  &.size-md input:checked + .slider:before { transform: translate(1rem, -50%); }
+  &.size-sm input:checked + .slider:before { transform: translate(0.8125rem, -50%); }
 }
 </style>

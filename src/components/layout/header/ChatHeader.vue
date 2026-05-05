@@ -7,7 +7,7 @@ import { useSessionStore } from '../../../stores/sessions'; // <--- Добави
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSwitch from '../../ui/BaseSwitch.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Cloud } from 'lucide-vue-next';
+import { Cloud, RefreshCw } from 'lucide-vue-next';
 
 import HeaderTitle from './HeaderTitle.vue';
 import HeaderTokenCounter from './HeaderTokenCounter.vue';
@@ -39,9 +39,25 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
       <!-- Блок синхронизации с Google Drive -->
       <div v-if="auth.googleToken && chat.currentSession" class="header-sync-toggle">
 
+        <button
+            v-if="chat.currentSession.driveFileId"
+            class="sync-icon-btn pull-btn"
+            :disabled="sessionStore.pullingSessions[chat.currentSessionId!]"
+            @click="sessionStore.pullSessionFromDrive(chat.currentSessionId!)"
+            title="Pull latest changes for this chat from Drive"
+        >
+          <RefreshCw
+              :size="16"
+              :class="{ 'active-sync-spinner': sessionStore.pullingSessions[chat.currentSessionId!] }"
+          />
+        </button>
+
+        <div v-if="chat.currentSession.driveFileId && !chat.currentSession.cloudSync" class="sync-divider"></div>
+
         <!-- КНОПКА РУЧНОГО СОХРАНЕНИЯ (КЛИКАБЕЛЬНОЕ ОБЛАКО) -->
         <!-- Запрашиваем статус напрямую у sessionStore -->
         <button
+            v-if="!chat.currentSession.cloudSync"
             class="sync-icon-btn"
             :disabled="sessionStore.isSessionSaving(chat.currentSessionId)"
             @click="sessionStore.forceSyncToDrive(chat.currentSessionId!)"
@@ -59,7 +75,7 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
           />
         </button>
 
-        <div class="sync-divider"></div>
+        <div v-if="!chat.currentSession.cloudSync || chat.currentSession.driveFileId" class="sync-divider"></div>
 
         <BaseSwitch
             :model-value="chat.currentSession.cloudSync || false"
@@ -113,11 +129,15 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
     .synced-icon { color: var(--color-success); } 
   }
   &:disabled { cursor: default; }
-  .active-sync-spinner { color: var(--accent-color); width: 0.875rem; height: 0.875rem; }
+  .active-sync-spinner { color: var(--accent-color); width: 0.875rem; height: 0.875rem; animation: spin 1s linear infinite; }
   svg { color: var(--color-text-muted); transition: color 0.3s; &.synced-icon { color: var(--color-success); } }
 }
 
 .sync-divider { width: 0.0625rem; height: 0.875rem; background: rgba(var(--accent-rgb), 0.1); margin: 0 0.125rem; }
+
+@keyframes spin {
+  100% { transform: rotate(360deg); }
+}
 
 .mobile-hide { @media (max-width: 37.5rem) { display: none !important; } }
 

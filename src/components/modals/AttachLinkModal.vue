@@ -36,7 +36,7 @@ const updateSuccess = ref(false);
 
 const isYoutubeUrl = computed(() => {
   const url = linkUrl.value.trim().toLowerCase();
-  return url.includes('youtube.com/watch') || url.includes('youtu.be/');
+  return url.includes('youtube.com/watch') || url.includes('youtube.com/live') || url.includes('youtu.be/');
 });
 
 const mimeOptions = [
@@ -80,6 +80,22 @@ const validateUrl = async (url: string) => {
 
   const cleanUrl = url.trim().toLowerCase();
   if (!cleanUrl) return;
+
+  // --- СПЕЦИАЛЬНАЯ ОБРАБОТКА YOUTUBE LIVE ---
+  try {
+    const urlObj = new URL(url);
+    if (urlObj.hostname.includes('youtube.com') && urlObj.pathname.startsWith('/live/')) {
+        const videoId = urlObj.pathname.split('/')[2];
+        const newUrl = new URL(`https://youtu.be/${videoId}`);
+        if (urlObj.searchParams.has('si')) {
+             newUrl.searchParams.set('si', urlObj.searchParams.get('si') || '');
+        }
+        linkUrl.value = newUrl.toString();
+        return; // Watcher will re-trigger
+    }
+  } catch (e) {
+    // Ignore URL parsing errors here, handled below
+  }
 
   if (isYoutubeUrl.value) {
     urlSuccess.value = true;
@@ -251,6 +267,10 @@ const handleAttach = async () => {
         <div class="helper-panel" v-if="!isYoutubeUrl">
           <div class="helper-title">Supported Formats:</div>
           <ul class="helper-list">
+            <li>
+              <CheckCircle2 :size="14" class="icon-success" />
+              <span><strong>YouTube:</strong> Standard videos & live streams.</span>
+            </li>
             <li>
               <CheckCircle2 :size="14" class="icon-success" />
               <span><strong>Direct HTTPS Links:</strong> Raw files (AWS S3, raw GitHub, etc.)</span>
