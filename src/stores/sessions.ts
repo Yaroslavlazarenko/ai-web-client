@@ -484,7 +484,7 @@ export const useSessionStore = defineStore('sessions', () => {
         cloudSync: boolean = false,
         isNotes: boolean = false,
         useGrokSearch: boolean = false,
-        grokModel: string = 'grok-4'
+        grokModel: string = 'grok-3-fast'
     ): string {
         forceSaveCurrentSession();
 

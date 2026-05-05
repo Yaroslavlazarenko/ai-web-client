@@ -217,6 +217,9 @@ export function useChatGenerator(
             const customHeaders: Record<string, string> = {};
             if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue) {
                 customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
+                if (mcp.mcpExcludedToolsHeaderValue) {
+                    customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
+                }
             }
 
             const modelIdToUse = useAltModel ? config.altModelId : (session.model || config.selectedModelId);

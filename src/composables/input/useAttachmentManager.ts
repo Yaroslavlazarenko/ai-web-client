@@ -6,6 +6,7 @@ import { useAttachmentActions } from './useAttachmentActions';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
+import { useMcpStore } from '../../stores/mcp';
 import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
 import { countTokens } from '../../api/gemini';
 import { getPdfTokensPerPage, getImageTokens } from '../../utils/modelUtils';
@@ -273,6 +274,7 @@ export function useAttachmentManager() {
     const auth = useAuthStore();
     const config = useConfigStore();
     const sessionStore = useSessionStore();
+    const mcp = useMcpStore();
     
     const splitPdf = async (file: File): Promise<File[]> => {
         const MAX_PDF_SIZE = 14.5 * 1024 * 1024; // 14.5 MB для запаса
@@ -485,7 +487,16 @@ export function useAttachmentManager() {
                                     reactiveItem.tokenCount = estimatedTokens;
                                 } else if (auth.apiKey && config.selectedModelId) {
                                     // Для больших текстов, кода и Excel делаем запрос к API
-                                    countTokens(auth.apiKey, API_BASE, config.selectedModelId, [], undefined, [reactiveItem])
+                                    const customHeaders: Record<string, string> = {};
+                                    if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue) {
+                                        customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
+                                        if (mcp.mcpExcludedToolsHeaderValue) {
+                                            customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
+                                        }
+                                    }
+                                    const activeBaseUrl = mcp.isAnyServerEnabled ? mcp.proxyUrl : API_BASE;
+                                    
+                                    countTokens(auth.apiKey, activeBaseUrl, config.selectedModelId, [], undefined, [reactiveItem], undefined, Object.keys(customHeaders).length > 0 ? customHeaders : undefined)
                                         .then(tokens => { reactiveItem.tokenCount = tokens; })
                                         .catch(() => { reactiveItem.tokenCount = estimatedTokens; });
                                 } else {

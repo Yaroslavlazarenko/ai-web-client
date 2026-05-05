@@ -8,10 +8,7 @@ import { Search } from 'lucide-vue-next';
 const config = useConfigStore();
 
 const grokModels = [
-  { value: 'grok-3-auto', label: 'grok-3-auto', description: 'Auto-select (Default)' },
-  { value: 'grok-3-fast', label: 'grok-3-fast', description: 'Fast responses' },
-  { value: 'grok-4', label: 'grok-4', description: 'Expert mode' },
-  { value: 'grok-4-mini-thinking-tahoe', label: 'grok-4-mini-thinking', description: 'Chain of thought' }
+  { value: 'grok-3-fast', label: 'grok-3-fast', description: 'Fast responses' }
 ];
 
 const createRipple = (e: MouseEvent | TouchEvent) => {

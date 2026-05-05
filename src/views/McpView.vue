@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router';
 import { useMcpStore } from '../stores/mcp';
 import BaseButton from '../components/ui/BaseButton.vue';
 import BaseModal from '../components/ui/BaseModal.vue';
-import { ArrowLeft, Settings2, Edit2 } from 'lucide-vue-next';
+import { ArrowLeft, Settings2, Edit2, ChevronDown, ChevronRight, Info } from 'lucide-vue-next';
 
 const router = useRouter();
 const mcpStore = useMcpStore();
@@ -16,6 +16,29 @@ const isEditModalOpen = ref(false);
 const editingServerId = ref<string | null>(null);
 const editServerJson = ref('');
 const editErrorMsg = ref('');
+
+// Collapse/Expand state
+const expandedServers = ref<Set<string>>(new Set());
+function toggleServerTools(serverId: string) {
+    const newSet = new Set(expandedServers.value);
+    if (newSet.has(serverId)) {
+        newSet.delete(serverId);
+    } else {
+        newSet.add(serverId);
+    }
+    expandedServers.value = newSet;
+}
+
+const expandedTools = ref<Set<string>>(new Set());
+function toggleToolDetails(toolName: string) {
+    const newSet = new Set(expandedTools.value);
+    if (newSet.has(toolName)) {
+        newSet.delete(toolName);
+    } else {
+        newSet.add(toolName);
+    }
+    expandedTools.value = newSet;
+}
 
 function handleImport() {
     errorMsg.value = '';
@@ -138,25 +161,85 @@ function saveEdit() {
         </div>
 
         <div class="mcp-list">
-          <div v-for="server in mcpStore.servers" :key="server.id" class="mcp-item" :class="{ 'is-disabled': !server.enabled }">
-            <div class="mcp-item-info">
-              <h3>{{ server.name }}</h3>
-              <div class="mcp-url">{{ server.url }}</div>
-              <div v-if="server.headers && Object.keys(server.headers).length" class="mcp-headers">
-                <span class="mcp-badge">Has Headers (Auth)</span>
+          <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+            <h2 style="font-size: 1.2rem; margin: 0;">Servers</h2>
+            <BaseButton variant="secondary" @click="mcpStore.fetchTools()" :disabled="mcpStore.isFetchingTools" v-if="mcpStore.isAnyServerEnabled">
+              {{ mcpStore.isFetchingTools ? 'Refreshing...' : 'Refresh Tools' }}
+            </BaseButton>
+          </div>
+          
+          <div v-if="mcpStore.toolsError" class="error-msg" style="margin-bottom: 1rem;">
+            Failed to fetch tools: {{ mcpStore.toolsError }}
+          </div>
+
+          <div v-for="server in mcpStore.servers" :key="server.id" style="margin-bottom: 1.5rem;">
+            <div class="mcp-item" :class="{ 'is-disabled': !server.enabled }">
+              <div class="mcp-item-info">
+                <h3>{{ server.name }}</h3>
+                <div class="mcp-url">{{ server.url }}</div>
+                <div v-if="server.headers && Object.keys(server.headers).length" class="mcp-headers">
+                  <span class="mcp-badge">Has Headers (Auth)</span>
+                </div>
+              </div>
+              <div class="mcp-item-actions">
+                <button v-if="server.enabled" class="edit-btn" @click="toggleServerTools(server.id)" :title="expandedServers.has(server.id) ? 'Hide Tools' : 'Show Tools'">
+                   <ChevronDown v-if="expandedServers.has(server.id)" :size="16" />
+                   <ChevronRight v-else :size="16" />
+                </button>
+                <label class="toggle">
+                  <input type="checkbox" :checked="server.enabled" @change="mcpStore.toggleServer(server.id)" />
+                  <span class="slider"></span>
+                </label>
+                <button class="edit-btn" @click="openEditModal(server)" title="Edit">
+                  <Edit2 :size="16" />
+                </button>
+                <button class="delete-btn" @click="mcpStore.removeServer(server.id)" title="Delete">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+                </button>
               </div>
             </div>
-            <div class="mcp-item-actions">
-              <label class="toggle">
-                <input type="checkbox" :checked="server.enabled" @change="mcpStore.toggleServer(server.id)" />
-                <span class="slider"></span>
-              </label>
-              <button class="edit-btn" @click="openEditModal(server)" title="Edit">
-                <Edit2 :size="16" />
-              </button>
-              <button class="delete-btn" @click="mcpStore.removeServer(server.id)" title="Delete">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
-              </button>
+            
+            <!-- Инструменты для данного сервера -->
+            <div v-if="server.enabled && !mcpStore.isFetchingTools && expandedServers.has(server.id)" class="server-tools-list" style="margin-left: 2rem; margin-top: 0.5rem; padding-left: 1rem; border-left: 2px solid var(--color-border);">
+              <template v-if="mcpStore.availableTools.filter(t => t.serverName === server.name).length > 0">
+                <div 
+                  v-for="tool in mcpStore.availableTools.filter(t => t.serverName === server.name)" 
+                  :key="tool.name" 
+                  class="mcp-item-tool-wrapper"
+                  style="margin-bottom: 0.5rem;"
+                >
+                  <div class="mcp-item mcp-item-tool" :class="{ 'is-disabled': mcpStore.excludedTools.includes(tool.name) }" :style="{ padding: '0.75rem', background: 'rgba(var(--color-background-rgb), 0.5)', borderBottomLeftRadius: expandedTools.has(tool.name) ? '0' : '12px', borderBottomRightRadius: expandedTools.has(tool.name) ? '0' : '12px', borderBottom: expandedTools.has(tool.name) ? 'none' : '1px solid var(--color-border)' }">
+                    <div class="mcp-item-info">
+                      <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <h3 style="font-size: 1rem; margin: 0;">{{ tool.name }}</h3>
+                        <button class="edit-btn" style="padding: 0.2rem;" @click="toggleToolDetails(tool.name)" title="Details">
+                          <Info :size="14" />
+                        </button>
+                      </div>
+                      <div class="mcp-url" style="font-size: 0.85rem; margin-top: 0.25rem;">{{ tool.description || 'No description provided.' }}</div>
+                    </div>
+                    <div class="mcp-item-actions">
+                      <label class="toggle" style="transform: scale(0.8);">
+                        <input type="checkbox" :checked="!mcpStore.excludedTools.includes(tool.name)" @change="mcpStore.toggleToolExclusion(tool.name, server.name)" />
+                        <span class="slider"></span>
+                      </label>
+                    </div>
+                  </div>
+                  <!-- Tool Details Dropdown -->
+                  <div v-if="expandedTools.has(tool.name)" class="tool-details-panel" style="background: rgba(var(--color-background-rgb), 0.3); border: 1px solid var(--color-border); border-top: none; border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; padding: 1rem; font-size: 0.85rem;">
+                    <div v-if="tool.parameters" style="margin-bottom: 0.5rem;">
+                      <strong style="display: block; margin-bottom: 0.25rem; color: var(--color-text-primary);">Parameters (JSON Schema):</strong>
+                      <pre style="background: var(--color-input); padding: 0.5rem; border-radius: 6px; overflow-x: auto; margin: 0;"><code>{{ JSON.stringify(tool.parameters, null, 2) }}</code></pre>
+                    </div>
+                    <div v-else style="color: var(--color-text-muted);">
+                      <em>Takes no parameters.</em>
+                    </div>
+                  </div>
+                </div>
+              </template>
+              <div v-else class="empty-tools" style="color: var(--color-text-muted); font-size: 0.85rem; padding: 0.5rem 0;">
+                No tools exposed by this server.
+              </div>
             </div>
           </div>
 
