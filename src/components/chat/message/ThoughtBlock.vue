@@ -1,13 +1,23 @@
 <!-- src/components/chat/message/ThoughtBlock.vue -->
 <script setup lang="ts">
+import { ref } from 'vue';
 import { BrainCircuit, ChevronRight } from 'lucide-vue-next';
 
 defineProps<{ thoughtHtml: string }>();
+
+const detailsRef = ref<HTMLDetailsElement | null>(null);
+
+const toggleDetails = () => {
+  if (detailsRef.value) {
+    detailsRef.value.open = !detailsRef.value.open;
+  }
+};
 </script>
 
 <template>
   <div class="thought-block">
-    <details>
+    <div class="left-click-area" @click="toggleDetails" @mousedown.prevent title="Toggle reasoning"></div>
+    <details ref="detailsRef">
       <summary>
         <div class="summary-content">
           <BrainCircuit :size="16" class="brain-icon" />
@@ -35,6 +45,7 @@ defineProps<{ thoughtHtml: string }>();
 
 // --- Главный контейнер размышлений ---
 .thought-block {
+  position: relative;
   margin-bottom: 1.25rem;
   background: var(--color-background-soft);
   border: 0.0625rem solid var(--color-border);
@@ -74,12 +85,15 @@ defineProps<{ thoughtHtml: string }>();
     cursor: pointer;
     font-size: 0.85rem;
     font-weight: 600;
+    -webkit-user-select: none;
     user-select: none;
     list-style: none;
     display: flex;
     align-items: center;
     justify-content: space-between;
     transition: all var(--transition-normal) ease;
+    position: relative;
+    z-index: 1;
 
     &::-webkit-details-marker {
       display: none;
@@ -100,6 +114,16 @@ defineProps<{ thoughtHtml: string }>();
       transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     }
   }
+}
+
+.left-click-area {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 1rem;
+  cursor: pointer;
+  z-index: 10;
 }
 
 // --- Внутренний контейнер с Markdown ---
