@@ -9,11 +9,14 @@ import FileEditorModal from '../modals/FileEditorModal.vue';
 import ImageEditorModal from '../modals/ImageEditorModal.vue';
 import AttachLinkModal from '../modals/AttachLinkModal.vue';
 import ChatFilesModal from '../modals/ChatFilesModal.vue';
+import SubwaySurfersOverlay from './SubwaySurfersOverlay.vue';
 </script>
 
 <template>
   <section class="chat-interface">
     <ChatHeader />
+
+    <SubwaySurfersOverlay />
 
     <div class="messages-viewport">
       <ChatWindow />
