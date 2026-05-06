@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <title>Subway Surfers</title>
+    <script type="text/javascript" src="4399.js"></script>
+    <script>
+        // Hijack requestAnimationFrame AND time functions to freeze the game completely
+        let isPaused = false;
+        
+        // Mute/Unmute audio by overriding AudioContext
+        const OriginalAudioContext = window.AudioContext || window.webkitAudioContext;
+        const audioContexts = [];
+        window.AudioContext = function() {
+            const ctx = new OriginalAudioContext();
+            audioContexts.push(ctx);
+            if (isPaused) {
+                ctx.suspend();
+            }
+            return ctx;
+        };
+        window.webkitAudioContext = window.AudioContext;
+        
+        // Time hijacking for performance.now()
+        let accumulatedPausePerf = 0;
+        let pauseStartPerf = 0;
+        const origPerfNow = performance.now.bind(performance);
+
+        performance.now = function() {
+            if (isPaused) {
+                return pauseStartPerf - accumulatedPausePerf;
+            }
+            return origPerfNow() - accumulatedPausePerf;
+        };
+
+        // Time hijacking for Date.now()
+        let accumulatedPauseDate = 0;
+        let pauseStartDate = 0;
+        const origDateNow = Date.now.bind(Date);
+
+        Date.now = function() {
+            if (isPaused) {
+                return pauseStartDate - accumulatedPauseDate;
+            }
+            return origDateNow() - accumulatedPauseDate;
+        };
+
+        const originalRAF = window.requestAnimationFrame;
+        let pendingRAF = null;
+
+        window.requestAnimationFrame = function(cb) {
+            if (isPaused) {
+                pendingRAF = cb;
+                return; // Do not schedule the frame
+            }
+            return originalRAF(cb);
+        };
+
+        window.addEventListener('message', (e) => {
+            if (e.data === 'pause' && !isPaused) {
+                isPaused = true;
+                audioContexts.forEach(ctx => ctx.suspend());
+                pauseStartPerf = origPerfNow();
+                pauseStartDate = origDateNow();
+            } else if (e.data === 'resume' && isPaused) {
+                isPaused = false;
+                audioContexts.forEach(ctx => ctx.resume());
+                accumulatedPausePerf += (origPerfNow() - pauseStartPerf);
+                accumulatedPauseDate += (origDateNow() - pauseStartDate);
+                if (pendingRAF) {
+                    originalRAF(pendingRAF);
+                    pendingRAF = null;
+                }
+            }
+        });
+
+        window.config = {
+            loader: 'unity',
+            debug: false,
+            maxRatio: 16 / 9,
+            minRatio: 9 / 16,
+            title: 'Subway Surfers',
+            numScreenshots: 4,
+            unityVersion: '2019.4.18f1',
+            unityWebglBuildUrl: 'SanFrancisco.json',
+            fileSize: 35,
+            cachedDecompressedFileSizes: {
+                'SanFrancisco.asm.code.unityweb': 9077143,
+                'SanFrancisco.asm.framework.unityweb': 86369,
+                'SanFrancisco.asm.memory.unityweb': 951447,
+                'SanFrancisco.data.unityweb': 18323917,
+                'SanFrancisco.wasm.code.unityweb': 7279617,
+                'SanFrancisco.wasm.framework.unityweb': 90693,
+            },
+        };
+    </script>
+</head>
+<body style="margin:0; overflow:hidden; background:#000;">
+    <script src="./master-loader.js"></script>
+</body>
+</html>

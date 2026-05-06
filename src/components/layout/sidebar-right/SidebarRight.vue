@@ -17,6 +17,7 @@ import PanelCloudSync from './PanelCloudSync.vue';
 import PanelBucketUpload from './PanelBucketUpload.vue';
 import PanelEnvironment from './PanelEnvironment.vue';
 import PanelChatFiles from './PanelChatFiles.vue';
+import PanelSubwaySurfers from './PanelSubwaySurfers.vue';
 
 const router = useRouter();
 const config = useConfigStore();
@@ -102,6 +103,9 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 
     <!-- 6. Reasoning (Thinking Process) -->
     <PanelReasoning />
+
+    <!-- Subway Surfers -->
+    <PanelSubwaySurfers />
 
     <PanelTitleModel />
 
