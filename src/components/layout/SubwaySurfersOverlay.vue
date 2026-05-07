@@ -149,7 +149,7 @@ onBeforeUnmount(() => {
   
   display: flex;
   flex-direction: column;
-  background: var(--color-card);
+  background: transparent;
   
   opacity: 1;
   transform: translateZ(0) translateY(0);
@@ -169,7 +169,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   cursor: grab;
-  background: var(--color-card); 
+  background: rgba(var(--color-background-rgb), 0.6); 
+  backdrop-filter: blur(8px);
   color: var(--color-text-muted);
   border-top-left-radius: 12px;
   border-top-right-radius: 12px;
