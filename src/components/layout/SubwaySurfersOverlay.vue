@@ -150,6 +150,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   background: transparent;
+  overflow: hidden; /* Clips the reflection and rounded corners */
   
   opacity: 1;
   transform: translateZ(0) translateY(0);
@@ -165,16 +166,17 @@ onBeforeUnmount(() => {
 .drag-handle {
   height: 28px;
   min-height: 28px;
+  position: relative;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: grab;
-  background: rgba(var(--color-background-rgb), 0.6); 
-  backdrop-filter: blur(8px);
-  color: var(--color-text-muted);
-  border-top-left-radius: 12px;
-  border-top-right-radius: 12px;
-  border-bottom: 1px solid var(--color-border);
+  background: rgba(var(--color-background-rgb), 0.3); 
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  color: var(--color-text-primary);
+  border-bottom: 1px solid rgba(120, 120, 120, 0.2);
   user-select: none;
 }
 
@@ -190,8 +192,10 @@ onBeforeUnmount(() => {
   flex: 1;
   width: 100%;
   height: 100%;
+  display: block;
   border: none;
-  border-bottom-left-radius: 12px;
-  border-bottom-right-radius: 12px;
+  position: relative;
+  z-index: 1;
+  -webkit-box-reflect: above 0px; /* This creates the magical fake background for the handle */
 }
 </style>
