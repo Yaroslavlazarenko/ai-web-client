@@ -32,7 +32,7 @@ const isDynamicBudget = computed({
 
 <template>
   <div class="settings-group" v-if="modelCaps.supportsThinking" :class="{ 'is-disabled': config.isBanana }">
-    <label class="group-label">Reasoning (Thinking Process)</label>
+    <label class="group-label">Main Model Reasoning</label>
     <div class="card-box" :title="config.isBanana ? 'Reasoning disabled for Nano Banana' : ''">
 
       <!-- Модели v3+ (Levels) -->

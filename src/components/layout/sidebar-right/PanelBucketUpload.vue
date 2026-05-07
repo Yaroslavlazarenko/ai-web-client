@@ -51,7 +51,7 @@ const toggleBucketUpload = (e: MouseEvent | TouchEvent) => {
 
 <template>
   <div class="settings-group">
-    <label class="group-label">File Hosting</label>
+    <label class="group-label">External File Storage</label>
     <div class="card-box interactive-card" @click="toggleBucketUpload">
       <div class="ripple-container"></div>
 
