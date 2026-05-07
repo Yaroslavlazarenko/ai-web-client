@@ -23,13 +23,21 @@ const syncGameState = (isShowing: boolean) => {
   if (gameIframe.value && gameIframe.value.contentWindow) {
     gameIframe.value.contentWindow.postMessage(isShowing ? 'resume' : 'pause', '*');
     
-    // Automatically focus the iframe so arrow keys work for the game
     if (isShowing) {
+      // Automatically focus the iframe so arrow keys work for the game
       setTimeout(() => {
         if (gameIframe.value) {
           gameIframe.value.focus();
         }
       }, 50); // slight delay to ensure transition starts and it's focusable
+    } else {
+      // Return focus to the chat input when the game is hidden
+      setTimeout(() => {
+        const chatInput = document.querySelector('textarea.real-input') as HTMLTextAreaElement;
+        if (chatInput) {
+          chatInput.focus();
+        }
+      }, 50);
     }
   }
 };
@@ -37,8 +45,18 @@ const syncGameState = (isShowing: boolean) => {
 // Send pause/resume messages to the iframe
 watch(showGame, syncGameState);
 
+// Send speed updates to the iframe
+watch(() => ui.subwaySurfersSpeed, (speed) => {
+  if (gameIframe.value && gameIframe.value.contentWindow) {
+    gameIframe.value.contentWindow.postMessage({ type: 'setSpeed', speed }, '*');
+  }
+});
+
 const onIframeLoad = () => {
   syncGameState(showGame.value);
+  if (gameIframe.value && gameIframe.value.contentWindow) {
+    gameIframe.value.contentWindow.postMessage({ type: 'setSpeed', speed: ui.subwaySurfersSpeed }, '*');
+  }
 };
 </script>
 

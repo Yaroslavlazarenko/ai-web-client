@@ -24,9 +24,11 @@ export const useUIStore = defineStore('ui', () => {
     // --- SUBWAY SURFERS ---
     const isSubwaySurfersMode = ref(localStorage.getItem('gemini_ui_subwaysurfers') === 'true');
     const subwaySurfersVisibility = ref(localStorage.getItem('gemini_ui_subwaysurfers_vis') || 'generating');
+    const subwaySurfersSpeed = ref(Number(localStorage.getItem('gemini_ui_subwaysurfers_speed')) || 1.0);
 
     watch(isSubwaySurfersMode, (val) => localStorage.setItem('gemini_ui_subwaysurfers', String(val)));
     watch(subwaySurfersVisibility, (val) => localStorage.setItem('gemini_ui_subwaysurfers_vis', String(val)));
+    watch(subwaySurfersSpeed, (val) => localStorage.setItem('gemini_ui_subwaysurfers_speed', String(val)));
 
     // --- ТЕМЫ (ОСНОВНОЕ) ---
     const isDark = ref(localStorage.getItem('gemini_ui_theme') !== 'false');
@@ -211,7 +213,7 @@ export const useUIStore = defineStore('ui', () => {
     const closeAll = () => { isLeftSidebarOpen.value = false; isRightSidebarOpen.value = false; };
 
     return {
-        isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, isDark, accentColor, customColors, customThemes,
+        isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, subwaySurfersSpeed, isDark, accentColor, customColors, customThemes,
         leftSidebarWidth, rightSidebarWidth,
         viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isChatFilesModalOpen, isPrinting, errorMessage,
         onFileSave, onImageSave, onLinkAttach,
