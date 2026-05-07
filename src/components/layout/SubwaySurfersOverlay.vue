@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import { useChatStore } from '../../stores/chat';
+import { GripHorizontal } from 'lucide-vue-next';
 
 const ui = useUIStore();
 const chatStore = useChatStore();
 
 const hasActivatedGame = ref(ui.isSubwaySurfersMode);
 const gameIframe = ref<HTMLIFrameElement | null>(null);
+const overlayRef = ref<HTMLElement | null>(null);
 
 watch(() => ui.isSubwaySurfersMode, (val) => {
   if (val) hasActivatedGame.value = true;
@@ -24,14 +26,12 @@ const syncGameState = (isShowing: boolean) => {
     gameIframe.value.contentWindow.postMessage(isShowing ? 'resume' : 'pause', '*');
     
     if (isShowing) {
-      // Automatically focus the iframe so arrow keys work for the game
       setTimeout(() => {
         if (gameIframe.value) {
           gameIframe.value.focus();
         }
-      }, 50); // slight delay to ensure transition starts and it's focusable
+      }, 50);
     } else {
-      // Return focus to the chat input when the game is hidden
       setTimeout(() => {
         const chatInput = document.querySelector('textarea.real-input') as HTMLTextAreaElement;
         if (chatInput) {
@@ -42,10 +42,8 @@ const syncGameState = (isShowing: boolean) => {
   }
 };
 
-// Send pause/resume messages to the iframe
 watch(showGame, syncGameState);
 
-// Send speed updates to the iframe
 watch(() => ui.subwaySurfersSpeed, (speed) => {
   if (gameIframe.value && gameIframe.value.contentWindow) {
     gameIframe.value.contentWindow.postMessage({ type: 'setSpeed', speed }, '*');
@@ -58,41 +56,141 @@ const onIframeLoad = () => {
     gameIframe.value.contentWindow.postMessage({ type: 'setSpeed', speed: ui.subwaySurfersSpeed }, '*');
   }
 };
+
+// Dragging logic
+const isDragging = ref(false);
+const position = ref({ top: '', left: '', right: '1.5rem' });
+const dragOffset = { x: 0, y: 0 };
+
+const dynamicStyle = computed(() => {
+  const style: Record<string, string> = {};
+  if (position.value.top) style.top = position.value.top;
+  if (position.value.left) style.left = position.value.left;
+  if (position.value.right) style.right = position.value.right;
+  return style;
+});
+
+const startDrag = (e: MouseEvent) => {
+  if (!overlayRef.value) return;
+  isDragging.value = true;
+  
+  const rect = overlayRef.value.getBoundingClientRect();
+  dragOffset.x = e.clientX - rect.left;
+  dragOffset.y = e.clientY - rect.top;
+  
+  if (!position.value.left) {
+    position.value.left = `${rect.left}px`;
+    position.value.top = `${rect.top}px`;
+    position.value.right = 'auto'; // Remove initial right constraint
+  }
+  
+  document.addEventListener('mousemove', onDrag);
+  document.addEventListener('mouseup', stopDrag);
+};
+
+const onDrag = (e: MouseEvent) => {
+  if (!isDragging.value || !overlayRef.value) return;
+  
+  let newLeft = e.clientX - dragOffset.x;
+  let newTop = e.clientY - dragOffset.y;
+  
+  // Constrain to window bounds
+  newLeft = Math.max(0, Math.min(newLeft, window.innerWidth - overlayRef.value.offsetWidth));
+  newTop = Math.max(0, Math.min(newTop, window.innerHeight - overlayRef.value.offsetHeight));
+  
+  position.value.left = `${newLeft}px`;
+  position.value.top = `${newTop}px`;
+};
+
+const stopDrag = () => {
+  isDragging.value = false;
+  document.removeEventListener('mousemove', onDrag);
+  document.removeEventListener('mouseup', stopDrag);
+  
+  // Refocus the iframe so the game continues accepting arrow keys after moving
+  if (gameIframe.value) {
+    gameIframe.value.focus();
+  }
+};
+
+onBeforeUnmount(() => {
+  document.removeEventListener('mousemove', onDrag);
+  document.removeEventListener('mouseup', stopDrag);
+});
+
 </script>
 
 <template>
-  <div v-if="hasActivatedGame" class="subway-surfers-overlay" :class="{ 'is-hidden': !showGame }">
+  <div 
+    v-if="hasActivatedGame" 
+    ref="overlayRef"
+    class="subway-surfers-overlay" 
+    :class="{ 'is-hidden': !showGame, 'is-dragging': isDragging }"
+    :style="dynamicStyle"
+  >
+    <div class="drag-handle" @mousedown.prevent="startDrag">
+      <GripHorizontal :size="16" />
+    </div>
     <iframe ref="gameIframe" src="/subwaysurf/subwaysurf.htm" frameborder="0" @load="onIframeLoad"></iframe>
   </div>
 </template>
 
 <style scoped>
 .subway-surfers-overlay {
-  position: absolute;
-  top: 4.5rem; /* below the header */
-  right: 1.5rem;
-  width: 280px;
-  height: 480px;
+  position: fixed;
+  top: 4.5rem; /* Default vertical position */
+  /* right: 1.5rem; is initially handled via inline styles for seamless transition */
+  width: 18vw;
+  height: calc(65vh + 28px); /* 65vh for the game + 28px for the drag handle */
   z-index: 9999;
   border-radius: 12px;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
   pointer-events: auto;
   
+  display: flex;
+  flex-direction: column;
+  background: var(--color-card);
+  
   opacity: 1;
-  transform: translateZ(0) translateX(0); /* force hardware acceleration */
+  transform: translateZ(0) translateX(0);
   transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
 .subway-surfers-overlay.is-hidden {
   opacity: 0;
   pointer-events: none;
-  transform: translateZ(0) translateX(100vw); /* Move it far off screen to prevent WebGL context loss */
+  transform: translateZ(0) translateX(100vw);
+}
+
+.drag-handle {
+  height: 28px;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  background: var(--color-card); 
+  color: var(--color-text-muted);
+  border-top-left-radius: 12px;
+  border-top-right-radius: 12px;
+  border-bottom: 1px solid var(--color-border);
+  user-select: none;
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.subway-surfers-overlay.is-dragging iframe {
+  pointer-events: none; /* Prevents iframe from swallowing mousemove events during drag */
 }
 
 .subway-surfers-overlay iframe {
+  flex: 1;
   width: 100%;
   height: 100%;
   border: none;
-  border-radius: 12px; /* apply border-radius directly to iframe for better compatibility */
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
 }
 </style>

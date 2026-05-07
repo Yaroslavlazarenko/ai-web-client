@@ -16,7 +16,7 @@ import SubwaySurfersOverlay from './SubwaySurfersOverlay.vue';
   <section class="chat-interface">
     <ChatHeader />
 
-    <SubwaySurfersOverlay />
+
 
     <div class="messages-viewport">
       <ChatWindow />
