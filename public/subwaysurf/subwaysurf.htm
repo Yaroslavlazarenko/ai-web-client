@@ -6,8 +6,9 @@
     <title>Subway Surfers</title>
     <script type="text/javascript" src="4399.js"></script>
     <script>
-        // Hijack requestAnimationFrame AND time functions to freeze the game completely
+        // Hijack requestAnimationFrame AND time functions to freeze the game completely and scale time
         let isPaused = false;
+        let timeScale = 1.0;
         
         // Mute/Unmute audio by overriding AudioContext
         const OriginalAudioContext = window.AudioContext || window.webkitAudioContext;
@@ -23,27 +24,31 @@
         window.webkitAudioContext = window.AudioContext;
         
         // Time hijacking for performance.now()
-        let accumulatedPausePerf = 0;
-        let pauseStartPerf = 0;
         const origPerfNow = performance.now.bind(performance);
+        let lastRealPerf = origPerfNow();
+        let virtualPerf = lastRealPerf;
 
         performance.now = function() {
-            if (isPaused) {
-                return pauseStartPerf - accumulatedPausePerf;
+            let realNow = origPerfNow();
+            if (!isPaused) {
+                virtualPerf += (realNow - lastRealPerf) * timeScale;
             }
-            return origPerfNow() - accumulatedPausePerf;
+            lastRealPerf = realNow;
+            return virtualPerf;
         };
 
         // Time hijacking for Date.now()
-        let accumulatedPauseDate = 0;
-        let pauseStartDate = 0;
         const origDateNow = Date.now.bind(Date);
+        let lastRealDate = origDateNow();
+        let virtualDate = lastRealDate;
 
         Date.now = function() {
-            if (isPaused) {
-                return pauseStartDate - accumulatedPauseDate;
+            let realNow = origDateNow();
+            if (!isPaused) {
+                virtualDate += (realNow - lastRealDate) * timeScale;
             }
-            return origDateNow() - accumulatedPauseDate;
+            lastRealDate = realNow;
+            return virtualDate;
         };
 
         const originalRAF = window.requestAnimationFrame;
@@ -54,26 +59,83 @@
                 pendingRAF = cb;
                 return; // Do not schedule the frame
             }
-            return originalRAF(cb);
+            // Wrap the callback to pass our virtual time so animations scale perfectly
+            return originalRAF(function() {
+                cb(performance.now());
+            });
         };
 
         window.addEventListener('message', (e) => {
+            if (typeof e.data === 'object' && e.data !== null) {
+                if (e.data.type === 'setSpeed') {
+                    // Update times before applying new scale to avoid jumps
+                    performance.now(); 
+                    Date.now();
+                    timeScale = e.data.speed;
+                }
+                return;
+            }
+
             if (e.data === 'pause' && !isPaused) {
+                performance.now(); // update virtual times to precise moment of pause
+                Date.now();
                 isPaused = true;
                 audioContexts.forEach(ctx => ctx.suspend());
-                pauseStartPerf = origPerfNow();
-                pauseStartDate = origDateNow();
             } else if (e.data === 'resume' && isPaused) {
                 isPaused = false;
+                lastRealPerf = origPerfNow(); // Reset real time tracker
+                lastRealDate = origDateNow();
                 audioContexts.forEach(ctx => ctx.resume());
-                accumulatedPausePerf += (origPerfNow() - pauseStartPerf);
-                accumulatedPauseDate += (origDateNow() - pauseStartDate);
                 if (pendingRAF) {
-                    originalRAF(pendingRAF);
+                    window.requestAnimationFrame(pendingRAF);
                     pendingRAF = null;
                 }
             }
         });
+
+        // WASD to Arrow Keys mapping for Unity WebGL
+        const wasdMap = {
+            'KeyW': { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 },
+            'KeyA': { key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37 },
+            'KeyS': { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 },
+            'KeyD': { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 },
+            // Fallbacks for e.key
+            'w': { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 },
+            'a': { key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37 },
+            's': { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 },
+            'd': { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 },
+            'W': { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 },
+            'A': { key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37 },
+            'S': { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 },
+            'D': { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 }
+        };
+
+        function handleWASD(e) {
+            const mapped = wasdMap[e.code] || wasdMap[e.key];
+            if (mapped && !e._isMappedByUs) {
+                e.stopImmediatePropagation();
+                
+                const fakeEvent = new KeyboardEvent(e.type, {
+                    bubbles: true,
+                    cancelable: true,
+                    key: mapped.key,
+                    code: mapped.code,
+                    location: e.location,
+                    repeat: e.repeat
+                });
+                
+                // Emscripten/Unity heavily relies on keyCode and which
+                Object.defineProperty(fakeEvent, 'keyCode', { get: () => mapped.keyCode });
+                Object.defineProperty(fakeEvent, 'which', { get: () => mapped.keyCode });
+                fakeEvent._isMappedByUs = true;
+                
+                e.target.dispatchEvent(fakeEvent);
+            }
+        }
+
+        // Use capture phase (true) to intercept the event BEFORE Unity's Emscripten handlers catch it
+        window.addEventListener('keydown', handleWASD, true);
+        window.addEventListener('keyup', handleWASD, true);
 
         window.config = {
             loader: 'unity',

@@ -11,6 +11,7 @@ import BaseButton from './components/ui/BaseButton.vue';
 import BaseSpinner from './components/ui/BaseSpinner.vue';
 import BaseModal from './components/ui/BaseModal.vue';
 import SidebarLeft from './components/layout/sidebar-left/SidebarLeft.vue';
+import SubwaySurfersOverlay from './components/layout/SubwaySurfersOverlay.vue';
 import ApiKeyModal from './components/modals/ApiKeyModal.vue';
 
 import { printChat } from './utils/printService';
@@ -133,7 +134,7 @@ onUnmounted(() => {
     <p>Loading secure storage...</p>
   </div>
 
-  <div v-else class="app-container" :style="{ '--left-width': ui.leftSidebarWidth + 'px' }">
+  <div v-else class="app-container" :style="{ '--left-width': ui.leftSidebarWidth + 'px', '--sidebar-right-width': ui.isRightSidebarOpen ? ui.rightSidebarWidth + 'px' : '0px' }">
     <ApiKeyModal />
 
     <BaseModal 
@@ -204,6 +205,8 @@ onUnmounted(() => {
     <main class="main-content">
       <RouterView />
     </main>
+
+    <SubwaySurfersOverlay />
   </div>
 </template>
 

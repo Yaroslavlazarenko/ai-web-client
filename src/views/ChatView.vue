@@ -17,7 +17,7 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
 </script>
 
 <template>
-  <div class="chat-layout" :style="{ '--right-width': ui.rightSidebarWidth + 'px' }">
+  <div class="chat-layout" :style="{ '--sidebar-right-width': ui.isRightSidebarOpen ? ui.rightSidebarWidth + 'px' : '0px', '--right-width': ui.rightSidebarWidth + 'px' }">
 
     <ChatInterface class="chat-main-area" />
 

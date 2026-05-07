@@ -149,9 +149,9 @@ onMounted(() => {
 
         <!-- ОБЕРТКА HEADER-LEFT ДЛЯ ПРАВИЛЬНОГО ВЫРАВНИВАНИЯ -->
         <div class="header-left">
-          <BaseButton variant="ghost" class="back-link" @click="router.push('/cookies')">
+          <BaseButton variant="ghost" class="back-link" @click="router.push('/')">
             <ArrowLeft :size="16" />
-            <span>Back to Accounts</span>
+            <span>Back to Chat</span>
           </BaseButton>
 
           <div class="title-section">

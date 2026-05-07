@@ -56,13 +56,28 @@ export const useMcpStore = defineStore('mcp', () => {
         return btoa(JSON.stringify(config));
     });
 
+    const mcpAllServersHeaderValue = computed(() => {
+        if (servers.value.length === 0) return null;
+        
+        const config: Record<string, any> = {};
+        servers.value.forEach(s => {
+            const serverConfig: any = { url: s.url };
+            if (s.headers && Object.keys(s.headers).length > 0) {
+                serverConfig.headers = s.headers;
+            }
+            config[s.name] = serverConfig;
+        });
+
+        return btoa(JSON.stringify(config));
+    });
+
     const mcpExcludedToolsHeaderValue = computed(() => {
         if (excludedTools.value.length === 0) return null;
         return btoa(JSON.stringify(excludedTools.value));
     });
 
     async function fetchTools() {
-        if (!isAnyServerEnabled.value || !mcpHeaderValue.value) {
+        if (servers.value.length === 0 || !mcpAllServersHeaderValue.value) {
             availableTools.value = [];
             return;
         }
@@ -76,7 +91,7 @@ export const useMcpStore = defineStore('mcp', () => {
             const response = await fetch(`${baseUrl}/v1/mcp/tools`, {
                 method: 'GET',
                 headers: {
-                    'X-MCP-Servers': mcpHeaderValue.value,
+                    'X-MCP-Servers': mcpAllServersHeaderValue.value,
                     'ngrok-skip-browser-warning': 'true'
                 }
             });
@@ -86,6 +101,9 @@ export const useMcpStore = defineStore('mcp', () => {
             }
 
             const data = await response.json();
+            
+            // Если пришли пустые тулы, но раньше они были, возможно сервер просто отвалился,
+            // но мы всё равно обновляем стейт на то что пришло с бэкенда.
             availableTools.value = data.tools || [];
             
             // Очищаем excludedTools от тех, которых больше нет
@@ -94,7 +112,7 @@ export const useMcpStore = defineStore('mcp', () => {
         } catch (e: any) {
             console.error('Error fetching MCP tools:', e);
             toolsError.value = e.message;
-            availableTools.value = [];
+            // Не затираем availableTools.value при ошибке сети, чтобы оставить "старые" (кешированные) тулы серыми
         } finally {
             isFetchingTools.value = false;
         }
@@ -116,11 +134,8 @@ export const useMcpStore = defineStore('mcp', () => {
             if (allExcluded && serverConfig && serverConfig.enabled) {
                 // If all tools are excluded, disable the server
                 serverConfig.enabled = false;
-                fetchTools(); // Need to re-fetch as headers change
             } else if (!allExcluded && serverConfig && !serverConfig.enabled) {
-                 // Should not happen via UI since tools are hidden if server is disabled, but for consistency
                  serverConfig.enabled = true;
-                 fetchTools();
             }
         }
     }
@@ -151,8 +166,6 @@ export const useMcpStore = defineStore('mcp', () => {
         if (server) {
             server.enabled = !server.enabled;
             
-            // Если мы включаем сервер, мы также должны убедиться, что хотя бы один инструмент включен (уберем все инструменты этого сервера из excluded)
-            // Иначе, если мы выключаем, то инструменты скрываются из UI, нет нужды их менять.
             if (server.enabled) {
                 const toolsForThisServer = availableTools.value.filter(t => t.serverName === server.name);
                 toolsForThisServer.forEach(t => {
@@ -163,6 +176,10 @@ export const useMcpStore = defineStore('mcp', () => {
                 });
             }
         }
+    }
+
+    // Первоначальная загрузка инструментов, если есть настроенные серверы
+    if (servers.value.length > 0) {
         fetchTools();
     }
 

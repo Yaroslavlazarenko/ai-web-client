@@ -1,13 +1,14 @@
 <!-- src/components/layout/SidebarRight.vue -->
 <script setup lang="ts">
+import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useConfigStore } from '../../../stores/config';
 import { useUIStore } from '../../../stores/ui';
 
 import BaseButton from '../../ui/BaseButton.vue';
 import PanelTitleModel from './PanelTitleModel.vue';
-import { X, Settings2 } from 'lucide-vue-next';
-import PanelGrokSearch from './PanelGrokSearch.vue';
+import { X, Settings2, Activity } from 'lucide-vue-next';
+import PanelTools from './PanelTools.vue';
 import ThemeSettings from '../header/ThemeSettings.vue';
 
 // Импорт разбитых панелей
@@ -22,6 +23,8 @@ import PanelSubwaySurfers from './PanelSubwaySurfers.vue';
 const router = useRouter();
 const config = useConfigStore();
 const ui = useUIStore();
+
+const activeTab = ref<'main' | 'extra'>('main');
 
 const createRipple = (e: MouseEvent | TouchEvent) => {
   const target = e.currentTarget as HTMLElement;
@@ -69,48 +72,58 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
       </BaseButton>
     </div>
 
-    <!-- 1. System Prompt -->
-    <PanelSystemPrompt />
-
-    <!-- 2. Proxies & MCP -->
-    <div class="settings-group account-management-group">
-      <label class="group-label">Proxy & MCP Settings</label>
-      <BaseButton variant="secondary" size="md" @click="router.push({ name: 'cookies' })" style="justify-content: space-between; width: 100%; margin-bottom: 0.5rem;">
-        <div style="display: flex; align-items: center; gap: 0.5rem;">
-          <Settings2 :size="16" />
-          Manage Cookie Accounts
-        </div>
-      </BaseButton>
-      <BaseButton variant="secondary" size="md" @click="router.push({ name: 'mcp' })" style="justify-content: space-between; width: 100%;">
-        <div style="display: flex; align-items: center; gap: 0.5rem;">
-          <Settings2 :size="16" />
-          Manage MCP Servers
-        </div>
-      </BaseButton>
+    <!-- Вкладки -->
+    <div class="nav-tabs">
+      <button :class="{ active: activeTab === 'main' }" @click="activeTab = 'main'">Main</button>
+      <button :class="{ active: activeTab === 'extra' }" @click="activeTab = 'extra'">Extra</button>
     </div>
 
-    <!-- 3. Chat Files & Bucket Upload -->
-    <PanelChatFiles />
+    <div v-show="activeTab === 'main'" class="tab-content">
+      <!-- 1. System Prompt -->
+      <PanelSystemPrompt />
 
-    <!-- 4. Cloud Sync & Share -->
-    <PanelCloudSync />
+      <!-- 2. Chat Files -->
+      <PanelChatFiles />
 
-    <!-- Bucket Upload -->
-    <PanelBucketUpload />
+      <!-- 3. Accounts -->
+      <div class="settings-group account-management-group">
+        <label class="group-label">Accounts</label>
+        <BaseButton variant="secondary" size="md" @click="router.push({ name: 'cookies' })" style="justify-content: space-between; width: 100%; margin-bottom: 0.5rem;">
+          <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <Settings2 :size="16" />
+            Google Accounts
+          </div>
+        </BaseButton>
+        <BaseButton variant="secondary" size="md" @click="router.push({ name: 'metrics' })" style="justify-content: space-between; width: 100%;">
+          <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <Activity :size="16" />
+            Accounts Logs
+          </div>
+        </BaseButton>
+      </div>
 
-    <!-- 5. Grok AI -->
-    <PanelGrokSearch />
+      <!-- 4. Tools & Agents -->
+      <PanelTools />
 
-    <!-- 6. Reasoning (Thinking Process) -->
-    <PanelReasoning />
+      <!-- 5. Subway Surfers -->
+      <PanelSubwaySurfers />
+    </div>
 
-    <!-- Subway Surfers -->
-    <PanelSubwaySurfers />
+    <div v-show="activeTab === 'extra'" class="tab-content">
+      <!-- 6. External File Storage -->
+      <PanelBucketUpload />
 
-    <PanelTitleModel />
+      <!-- 7. Main Model Reasoning -->
+      <PanelReasoning />
 
-    <!-- 7. Environment -->
-    <PanelEnvironment />
+      <PanelTitleModel />
+
+      <!-- 8. Cloud Sync & Share -->
+      <PanelCloudSync />
+
+      <!-- 9. Environment -->
+      <PanelEnvironment />
+    </div>
 
   </aside>
 </template>
@@ -132,9 +145,28 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
   &::-webkit-scrollbar { display: none; }
 }
 
-.sidebar-header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem; }
+.sidebar-header-row { display: flex; justify-content: space-between; align-items: center; }
 .header-main-info { display: flex; align-items: center; gap: 0.75rem; }
 .panel-header { font-size: 0.7rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.125rem; }
+
+.nav-tabs {
+  display: flex; gap: 0.5rem; margin-top: -0.75rem;
+  button {
+    background: none; border: 0.0625rem solid transparent; color: var(--color-text-muted); font-size: 0.75rem; text-transform: uppercase; font-weight: 800; letter-spacing: 0.0313rem; cursor: pointer; padding: 0.25rem 0.5rem; border-radius: var(--radius-md); transition: all var(--transition-normal);
+    &.active {
+      color: var(--color-text-primary);
+      background: var(--color-active-item-bg);
+      border-color: var(--color-border);
+    }
+    &:hover:not(.active) { color: var(--color-text-primary); background: var(--color-background-soft); border-color: var(--color-border); }
+  }
+}
+
+.tab-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
 
 .theme-mgmt-trigger {
   :deep(.settings-trigger) {
