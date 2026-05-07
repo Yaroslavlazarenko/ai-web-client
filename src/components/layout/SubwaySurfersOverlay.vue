@@ -152,14 +152,14 @@ onBeforeUnmount(() => {
   background: var(--color-card);
   
   opacity: 1;
-  transform: translateZ(0) translateX(0);
-  transition: opacity 0.3s ease, transform 0.3s ease;
+  transform: translateZ(0) translateY(0);
+  transition: opacity 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 .subway-surfers-overlay.is-hidden {
   opacity: 0;
   pointer-events: none;
-  transform: translateZ(0) translateX(100vw);
+  transform: translateZ(0) translateY(3rem);
 }
 
 .drag-handle {
