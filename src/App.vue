@@ -134,7 +134,7 @@ onUnmounted(() => {
     <p>Loading secure storage...</p>
   </div>
 
-  <div v-else class="app-container" :style="{ '--left-width': ui.leftSidebarWidth + 'px' }">
+  <div v-else class="app-container" :style="{ '--left-width': ui.leftSidebarWidth + 'px', '--sidebar-right-width': ui.isRightSidebarOpen ? ui.rightSidebarWidth + 'px' : '0px' }">
     <ApiKeyModal />
 
     <BaseModal 

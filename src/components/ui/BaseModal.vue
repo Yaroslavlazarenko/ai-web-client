@@ -61,10 +61,12 @@ useEscapeKey(() => emit('close'), () => props.isOpen);
 .modal-content {
   background: var(--color-card); width: 100%; border-radius: 1rem; border: 0.0625rem solid var(--color-border);
   box-shadow: 0 1.875rem 3.75rem rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; transition: transform var(--transition-normal) ease;
+  max-height: calc(100vh - 4rem);
 }
 
 .modal-header {
   padding: 1rem 1.25rem; border-bottom: 0.0625rem solid var(--color-border); display: flex; justify-content: space-between; align-items: center;
+  flex-shrink: 0;
   h3 { margin: 0; font-size: 1.1rem; color: var(--color-text-primary); }
   .close-btn { 
     background: transparent; 
@@ -82,6 +84,6 @@ useEscapeKey(() => emit('close'), () => props.isOpen);
   }
 }
 
-.modal-body { padding: 1.25rem; overflow-y: auto; }
-.modal-footer { padding: 1rem 1.25rem; border-top: 0.0625rem solid var(--color-border); display: flex; justify-content: flex-end; gap: 0.625rem; }
+.modal-body { padding: 1.25rem; overflow-y: auto; flex: 1; min-height: 0; }
+.modal-footer { padding: 1rem 1.25rem; border-top: 0.0625rem solid var(--color-border); display: flex; justify-content: flex-end; gap: 0.625rem; flex-shrink: 0; }
 </style>

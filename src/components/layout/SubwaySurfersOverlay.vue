@@ -59,7 +59,7 @@ const onIframeLoad = () => {
 
 // Dragging logic
 const isDragging = ref(false);
-const position = ref({ top: '', left: '', right: '1.5rem' });
+const position = ref({ top: '4.5rem', left: '', right: 'calc(var(--sidebar-right-width) + 1.5rem)' });
 const dragOffset = { x: 0, y: 0 };
 
 const dynamicStyle = computed(() => {
@@ -138,8 +138,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .subway-surfers-overlay {
   position: fixed;
-  top: 4.5rem; /* Default vertical position */
-  /* right: 1.5rem; is initially handled via inline styles for seamless transition */
+  /* position is managed via inline styles */
   width: 18vw;
   height: calc(65vh + 28px); /* 65vh for the game + 28px for the drag handle */
   z-index: 9999;

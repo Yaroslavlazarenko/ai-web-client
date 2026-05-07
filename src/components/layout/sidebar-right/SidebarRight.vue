@@ -7,8 +7,8 @@ import { useUIStore } from '../../../stores/ui';
 
 import BaseButton from '../../ui/BaseButton.vue';
 import PanelTitleModel from './PanelTitleModel.vue';
-import { X, Settings2 } from 'lucide-vue-next';
-import PanelGrokSearch from './PanelGrokSearch.vue';
+import { X, Settings2, Activity } from 'lucide-vue-next';
+import PanelTools from './PanelTools.vue';
 import ThemeSettings from '../header/ThemeSettings.vue';
 
 // Импорт разбитых панелей
@@ -82,28 +82,28 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
       <!-- 1. System Prompt -->
       <PanelSystemPrompt />
 
-      <!-- 2. Proxies & MCP -->
+      <!-- 2. Chat Files -->
+      <PanelChatFiles />
+
+      <!-- 3. Accounts -->
       <div class="settings-group account-management-group">
-        <label class="group-label">Proxy & MCP Settings</label>
+        <label class="group-label">Accounts</label>
         <BaseButton variant="secondary" size="md" @click="router.push({ name: 'cookies' })" style="justify-content: space-between; width: 100%; margin-bottom: 0.5rem;">
           <div style="display: flex; align-items: center; gap: 0.5rem;">
             <Settings2 :size="16" />
-            Manage Cookie Accounts
+            Google Accounts
           </div>
         </BaseButton>
-        <BaseButton variant="secondary" size="md" @click="router.push({ name: 'mcp' })" style="justify-content: space-between; width: 100%;">
+        <BaseButton variant="secondary" size="md" @click="router.push({ name: 'metrics' })" style="justify-content: space-between; width: 100%;">
           <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <Settings2 :size="16" />
-            Manage MCP Servers
+            <Activity :size="16" />
+            Accounts Logs
           </div>
         </BaseButton>
       </div>
 
-      <!-- 3. Chat Files -->
-      <PanelChatFiles />
-
-      <!-- 4. Grok AI -->
-      <PanelGrokSearch />
+      <!-- 4. Tools & Agents -->
+      <PanelTools />
 
       <!-- 5. Subway Surfers -->
       <PanelSubwaySurfers />

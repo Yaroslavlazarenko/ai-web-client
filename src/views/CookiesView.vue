@@ -4,7 +4,7 @@ import { useAuthStore } from '../stores/auth';
 import { useRouter } from 'vue-router';
 import CookieManager from '../components/settings/CookieManager.vue';
 import BaseButton from '../components/ui/BaseButton.vue';
-import { ArrowLeft, LockKeyhole, Info, Activity } from 'lucide-vue-next';
+import { ArrowLeft, LockKeyhole, Info } from 'lucide-vue-next';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -26,12 +26,6 @@ const router = useRouter();
             <p class="subtitle">Manage Gemini Cookie Accounts</p>
           </div>
         </div>
-
-        <!-- КНОПКА ПЕРЕХОДА К СТАТИСТИКЕ -->
-        <BaseButton variant="secondary" class="metrics-btn" @click="router.push('/metrics')">
-          <Activity :size="16" style="color: var(--accent-color)" />
-          <span>View Telemetry</span>
-        </BaseButton>
 
       </div>
     </header>
