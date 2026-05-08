@@ -4,20 +4,13 @@ import { ref } from 'vue';
 import { useMcpStore } from '../../stores/mcp';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseButton from '../ui/BaseButton.vue';
-import { Edit2, ChevronDown, ChevronRight, Trash2, Settings2 } from 'lucide-vue-next';
+import BaseDropdown from '../ui/BaseDropdown.vue';
+import { Edit2, ChevronDown, ChevronRight, Trash2, Settings2, Plus, X } from 'lucide-vue-next';
 
 const props = defineProps<{ isOpen: boolean }>();
 const emit = defineEmits(['close']);
 
 const mcpStore = useMcpStore();
-const importJson = ref('');
-const errorMsg = ref('');
-
-// Editing state
-const isEditModalOpen = ref(false);
-const editingServerId = ref<string | null>(null);
-const editServerJson = ref('');
-const editErrorMsg = ref('');
 
 // Collapse/Expand state
 const expandedServers = ref<Set<string>>(new Set());
@@ -42,56 +35,103 @@ function toggleToolDetails(toolName: string) {
     expandedTools.value = newSet;
 }
 
-function handleImport() {
-    errorMsg.value = '';
-    try {
-        const parsed = JSON.parse(importJson.value);
-        if (typeof parsed !== 'object' || parsed === null) throw new Error('Expected a JSON object');
+// Server Form State
+const isServerModalOpen = ref(false);
+const serverFormMode = ref<'add' | 'edit'>('add');
+const editingServerId = ref<string | null>(null);
 
-        for (const [name, config] of Object.entries(parsed)) {
-            if (typeof config === 'object' && config !== null) {
-                const conf = config as { url?: string; headers?: Record<string, string> };
-                if (conf.url) {
-                    mcpStore.addServer({ name, url: conf.url, headers: conf.headers || {}, enabled: true });
-                }
-            }
-        }
-        importJson.value = '';
-    } catch (e: any) {
-        errorMsg.value = `Parsing error: ${e.message}`;
-    }
+const serverFormName = ref('');
+const serverFormType = ref<'http' | 'sse'>('sse');
+const serverFormUrl = ref('');
+const serverFormHeaders = ref<{ key: string; value: string }[]>([]);
+const serverFormError = ref('');
+
+function openAddModal() {
+    serverFormMode.value = 'add';
+    editingServerId.value = null;
+    serverFormName.value = '';
+    serverFormType.value = 'sse';
+    serverFormUrl.value = '';
+    serverFormHeaders.value = [];
+    serverFormError.value = '';
+    isServerModalOpen.value = true;
 }
 
 function openEditModal(server: any) {
+    serverFormMode.value = 'edit';
     editingServerId.value = server.id;
-    const serverObj: any = { url: server.url };
-    if (server.headers && Object.keys(server.headers).length > 0) {
-        serverObj.headers = server.headers;
+    serverFormName.value = server.name;
+    serverFormType.value = (server.type as 'http' | 'sse') || 'http';
+    serverFormUrl.value = server.url;
+    
+    serverFormHeaders.value = [];
+    if (server.headers) {
+        for (const [key, value] of Object.entries(server.headers)) {
+            serverFormHeaders.value.push({ key, value: value as string });
+        }
     }
-    editServerJson.value = JSON.stringify({ [server.name]: serverObj }, null, 2);
-    editErrorMsg.value = '';
-    isEditModalOpen.value = true;
+    serverFormError.value = '';
+    isServerModalOpen.value = true;
 }
 
-function saveEdit() {
-    try {
-        const parsed = JSON.parse(editServerJson.value);
-        if (typeof parsed !== 'object' || parsed === null) throw new Error('Expected a JSON object');
-        
-        const keys = Object.keys(parsed);
-        if (keys.length !== 1) throw new Error('JSON must contain exactly one server config');
-        
-        const newName = keys[0];
-        const config = parsed[newName];
-        if (!config.url) throw new Error('Server URL is required');
+function addHeader() {
+    serverFormHeaders.value.push({ key: '', value: '' });
+}
 
-        if (editingServerId.value) {
-            mcpStore.updateServer(editingServerId.value, { name: newName, url: config.url, headers: config.headers || {} });
-            isEditModalOpen.value = false;
-        }
-    } catch (e: any) {
-        editErrorMsg.value = `Error: ${e.message}`;
+function removeHeader(index: number) {
+    serverFormHeaders.value.splice(index, 1);
+}
+
+function saveServer() {
+    serverFormError.value = '';
+    
+    if (!serverFormName.value.trim()) {
+        serverFormError.value = 'Server name is required.';
+        return;
     }
+    
+    if (!serverFormUrl.value.trim()) {
+        serverFormError.value = 'Server URL is required.';
+        return;
+    }
+
+    const headersObj: Record<string, string> = {};
+    for (const h of serverFormHeaders.value) {
+        const k = h.key.trim();
+        const v = h.value.trim();
+        if (k) {
+            headersObj[k] = v;
+        }
+    }
+
+    if (serverFormMode.value === 'add') {
+        if (mcpStore.servers.some(s => s.name === serverFormName.value.trim())) {
+             serverFormError.value = 'A server with this name already exists.';
+             return;
+        }
+
+        mcpStore.addServer({
+            name: serverFormName.value.trim(),
+            url: serverFormUrl.value.trim(),
+            type: serverFormType.value,
+            headers: headersObj,
+            enabled: true
+        });
+    } else if (serverFormMode.value === 'edit' && editingServerId.value) {
+        if (mcpStore.servers.some(s => s.name === serverFormName.value.trim() && s.id !== editingServerId.value)) {
+             serverFormError.value = 'A server with this name already exists.';
+             return;
+        }
+
+        mcpStore.updateServer(editingServerId.value, {
+            name: serverFormName.value.trim(),
+            url: serverFormUrl.value.trim(),
+            type: serverFormType.value,
+            headers: headersObj
+        });
+    }
+
+    isServerModalOpen.value = false;
 }
 </script>
 
@@ -104,19 +144,17 @@ function saveEdit() {
         <p class="help-text">Requests will be routed through this proxy.</p>
       </div>
 
-      <div class="mcp-section">
-        <label class="section-label">Import MCP Config (JSON)</label>
-        <textarea v-model="importJson" class="json-input" rows="4" placeholder='{"math_server": {"url": "https://math-mcp.fastmcp.app/mcp"}}'></textarea>
-        <BaseButton variant="primary" @click="handleImport" :disabled="!importJson" style="align-self: flex-start;">Import Servers</BaseButton>
-        <div v-if="errorMsg" class="error-msg">{{ errorMsg }}</div>
-      </div>
-
       <div class="mcp-list">
         <div class="section-header">
           <h2>Servers</h2>
-          <BaseButton variant="secondary" size="sm" @click="mcpStore.fetchTools()" :disabled="mcpStore.isFetchingTools" v-if="mcpStore.servers.length > 0">
-            {{ mcpStore.isFetchingTools ? 'Refreshing...' : 'Refresh Tools' }}
-          </BaseButton>
+          <div class="header-actions">
+            <BaseButton variant="secondary" size="sm" @click="mcpStore.fetchTools()" :disabled="mcpStore.isFetchingTools" v-if="mcpStore.servers.length > 0">
+              {{ mcpStore.isFetchingTools ? 'Refreshing...' : 'Refresh Tools' }}
+            </BaseButton>
+            <BaseButton variant="primary" size="sm" @click="openAddModal">
+              <Plus :size="16" style="margin-right: 0.25rem;" /> Add Server
+            </BaseButton>
+          </div>
         </div>
         
         <div v-if="mcpStore.toolsError" class="error-msg" style="margin-bottom: 1rem;">
@@ -128,8 +166,9 @@ function saveEdit() {
             <div class="mcp-item-info">
               <h3>{{ server.name }}</h3>
               <div class="mcp-url">{{ server.url }}</div>
-              <div v-if="server.headers && Object.keys(server.headers).length" class="mcp-headers">
-                <span class="mcp-badge">Has Headers (Auth)</span>
+              <div class="mcp-badges">
+                <span class="mcp-badge type-badge">{{ server.type === 'sse' ? 'SSE' : 'HTTP' }}</span>
+                <span v-if="server.headers && Object.keys(server.headers).length" class="mcp-badge">Has Headers (Auth)</span>
               </div>
             </div>
             <div class="mcp-item-actions">
@@ -180,19 +219,56 @@ function saveEdit() {
       </div>
     </div>
 
-    <!-- Nested Edit Modal -->
-    <BaseModal :isOpen="isEditModalOpen" @close="isEditModalOpen = false" title="Edit MCP Server">
+    <!-- Server Form Modal -->
+    <BaseModal :isOpen="isServerModalOpen" @close="isServerModalOpen = false" :title="serverFormMode === 'add' ? 'Add MCP Server' : 'Edit MCP Server'" customClass="server-form-modal">
       <div class="edit-form">
         <div class="form-group">
-          <label>Server Configuration (JSON)</label>
-          <textarea v-model="editServerJson" class="json-input" rows="8" placeholder="{}"></textarea>
-          <p class="help-text" style="margin-top: 0.5rem;">Edit the JSON directly. The main key will be used as the server name.</p>
+          <label>Server Name <span class="required">*</span></label>
+          <input type="text" v-model="serverFormName" class="text-input" placeholder="e.g. Math MCP Server" />
         </div>
-        <div v-if="editErrorMsg" class="error-msg">{{ editErrorMsg }}</div>
+        
+        <div class="form-row">
+            <div class="form-group" style="flex: 2;">
+              <label>URL <span class="required">*</span></label>
+              <input type="text" v-model="serverFormUrl" class="text-input" placeholder="e.g. https://mathematics.fastmcp.app/mcp" />
+            </div>
+            
+            <div class="form-group" style="flex: 1;">
+              <label>Type <span class="required">*</span></label>
+              <BaseDropdown
+                v-model="serverFormType"
+                :options="[{ value: 'sse', label: 'SSE' }, { value: 'http', label: 'HTTP' }]"
+              />
+            </div>
+        </div>
+
+        <div class="form-group">
+          <div class="headers-header">
+              <label>Custom Headers (Optional)</label>
+              <BaseButton variant="secondary" size="sm" @click="addHeader">
+                  <Plus :size="14" style="margin-right: 0.25rem;" /> Add Header
+              </BaseButton>
+          </div>
+          
+          <div v-if="serverFormHeaders.length > 0" class="headers-list">
+              <div v-for="(header, index) in serverFormHeaders" :key="index" class="header-row">
+                  <input type="text" v-model="header.key" class="text-input" placeholder="Header-Name" style="flex: 1;" />
+                  <input type="text" v-model="header.value" class="text-input" placeholder="Value" style="flex: 2;" />
+                  <button class="icon-btn delete-btn" @click="removeHeader(index)" title="Remove Header">
+                      <X :size="16" />
+                  </button>
+              </div>
+          </div>
+          <div v-else class="empty-headers">
+              No custom headers configured.
+          </div>
+        </div>
+
+        <div v-if="serverFormError" class="error-msg">{{ serverFormError }}</div>
       </div>
       <template #footer>
-        <BaseButton variant="ghost" @click="isEditModalOpen = false">Cancel</BaseButton>
-        <BaseButton variant="primary" @click="saveEdit">Save Changes</BaseButton>
+        <BaseButton variant="ghost" @click="isServerModalOpen = false">Cancel</BaseButton>
+        <BaseButton variant="primary" @click="saveServer">{{ serverFormMode === 'add' ? 'Add Server' : 'Save Changes' }}</BaseButton>
       </template>
     </BaseModal>
   </BaseModal>
@@ -222,7 +298,7 @@ function saveEdit() {
   font-size: 0.95rem;
 }
 
-.text-input, .json-input {
+.text-input {
   background: var(--color-input);
   border: 1px solid var(--color-border);
   color: var(--color-text-primary);
@@ -234,12 +310,7 @@ function saveEdit() {
   box-sizing: border-box;
 }
 
-.json-input {
-  font-family: 'Fira Code', monospace;
-  resize: vertical;
-}
-
-.text-input:focus, .json-input:focus {
+.text-input:focus {
   outline: none;
   border-color: var(--accent-color);
 }
@@ -260,6 +331,11 @@ function saveEdit() {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 0.75rem;
+}
+
+.header-actions {
+  display: flex;
+  gap: 0.5rem;
 }
 
 .section-header h2 {
@@ -294,14 +370,24 @@ function saveEdit() {
   word-break: break-all;
 }
 
+.mcp-badges {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
 .mcp-badge {
   display: inline-block;
-  margin-top: 0.25rem;
   background: rgba(var(--color-success-rgb), 0.1);
   color: var(--color-success);
   padding: 0.15rem 0.4rem;
   border-radius: 4px;
   font-size: 0.7rem;
+}
+
+.type-badge {
+  background: rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.1);
+  color: var(--color-text-primary);
 }
 
 .mcp-item-actions {
@@ -425,6 +511,7 @@ function saveEdit() {
   border: 1px dashed var(--color-border);
 }
 
+/* Edit Form Styles */
 .edit-form {
   display: flex;
   flex-direction: column;
@@ -435,5 +522,40 @@ function saveEdit() {
   font-weight: 500;
   margin-bottom: 0.5rem;
   display: block;
+}
+.required {
+    color: var(--color-error);
+}
+.form-row {
+    display: flex;
+    gap: 1rem;
+}
+.headers-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+}
+.headers-header label {
+    margin-bottom: 0;
+}
+.headers-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+.header-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+.empty-headers {
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+    font-style: italic;
+    padding: 0.5rem;
+    background: var(--color-background-soft);
+    border-radius: 6px;
+    text-align: center;
 }
 </style>
