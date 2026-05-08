@@ -37,6 +37,7 @@ export interface Message {
     branchedTo?: string[];
     generationTime?: number;
     sources?: Source[];
+    rawParts?: any[];
 }
 
 export interface ChatSession {
