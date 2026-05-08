@@ -5,6 +5,7 @@ export interface McpServerConfig {
     id: string;
     name: string;
     url: string;
+    type: string;
     headers: Record<string, string>;
     enabled: boolean;
 }
@@ -44,7 +45,10 @@ export const useMcpStore = defineStore('mcp', () => {
         
         const config: Record<string, any> = {};
         servers.value.filter(s => s.enabled).forEach(s => {
-            const serverConfig: any = { url: s.url };
+            const serverConfig: any = { 
+                url: s.url,
+                type: s.type || 'http' 
+            };
             if (s.headers && Object.keys(s.headers).length > 0) {
                 serverConfig.headers = s.headers;
             }
@@ -61,7 +65,10 @@ export const useMcpStore = defineStore('mcp', () => {
         
         const config: Record<string, any> = {};
         servers.value.forEach(s => {
-            const serverConfig: any = { url: s.url };
+            const serverConfig: any = { 
+                url: s.url,
+                type: s.type || 'http'
+            };
             if (s.headers && Object.keys(s.headers).length > 0) {
                 serverConfig.headers = s.headers;
             }
