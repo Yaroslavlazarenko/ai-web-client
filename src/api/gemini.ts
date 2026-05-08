@@ -31,12 +31,41 @@ export async function countTokens(
     const contents = history
         .filter(m => m.role !== 'error')
         .map(m => {
-            const parts: any[] = [{ text: m.text }];
+            let parts: any[] = [];
+            if (m.rawParts && m.rawParts.length > 0) {
+                // Filter out original text/thought to respect any user edits,
+                // keeping only tool calls/responses and other non-text parts.
+                const systemParts = m.rawParts.filter(p => !('text' in p) && !('thought' in p));
+                parts = [...systemParts];
+                
+                // Add the potentially edited text back
+                if (m.text || m.thought) {
+                    const textPart: any = { text: m.text };
+                    if (m.role === 'model' && m.thoughtSignature) {
+                        textPart.thoughtSignature = m.thoughtSignature;
+                    }
+                    parts.push(textPart);
+                }
+            } else {
+                parts = [{ text: m.text }];
+                if (m.role === 'model' && m.thoughtSignature) {
+                    parts[0].thoughtSignature = m.thoughtSignature;
+                }
+            }
+
             if (m.attachments) {
                 m.attachments.forEach(att => {
                     if (att.type === 'quote') {
                         const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
-                        parts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
+                        // Ensure there is a text part to append to if rawParts was used but didn't have one?
+                        // Usually attachments are on user messages which probably won't have rawParts.
+                        // If they do, we can safely append a text part or modify the first one.
+                        let textPart = parts.find(p => p.text !== undefined);
+                        if (!textPart) {
+                            textPart = { text: '' };
+                            parts.unshift(textPart);
+                        }
+                        textPart.text += `\n\n[Quoted Context]:\n${quoted}`;
                     }
                     else if (att.gcsUri) {
                         parts.push({
@@ -47,7 +76,12 @@ export async function countTokens(
                         });
                     }
                     else if (att.type === 'text-file') {
-                        parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
+                        let textPart = parts.find(p => p.text !== undefined);
+                        if (!textPart) {
+                            textPart = { text: '' };
+                            parts.unshift(textPart);
+                        }
+                        textPart.text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                     }
                     else if (att.content && (['image', 'pdf', 'link'] as string[]).includes(att.type)) {
                         parts.push({ inlineData: { mimeType: att.mimeType || 'application/octet-stream', data: att.content } });
@@ -167,6 +201,7 @@ export async function* generateResponseStream(
     };
     sources?: { uri: string; title: string }[];
     attachments?: Attachment[];
+    rawParts?: any[];
     isGrokSearching?: boolean;
     grokExtraData?: any;
 }> {
@@ -196,22 +231,45 @@ export async function* generateResponseStream(
     const contents = history
         .filter(m => m.role !== 'error')
         .map(m => {
-            const parts: any[] = [];
-            if (m.role === 'model' && m.thoughtSignature) {
-                parts.push({ text: m.text, thoughtSignature: m.thoughtSignature });
+            let parts: any[] = [];
+            if (m.rawParts && m.rawParts.length > 0) {
+                const systemParts = m.rawParts.filter(p => !('text' in p) && !('thought' in p));
+                parts = [...systemParts];
+                
+                if (m.text || m.thought) {
+                    const textPart: any = { text: m.text };
+                    if (m.role === 'model' && m.thoughtSignature) {
+                        textPart.thoughtSignature = m.thoughtSignature;
+                    }
+                    parts.push(textPart);
+                }
             } else {
-                parts.push({ text: m.text });
+                if (m.role === 'model' && m.thoughtSignature) {
+                    parts.push({ text: m.text, thoughtSignature: m.thoughtSignature });
+                } else {
+                    parts.push({ text: m.text });
+                }
             }
 
             if (m.attachments) {
                 m.attachments.forEach(att => {
                     if (att.type === 'quote') {
                         const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
-                        parts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
+                        let textPart = parts.find(p => p.text !== undefined);
+                        if (!textPart) {
+                            textPart = { text: '' };
+                            parts.unshift(textPart);
+                        }
+                        textPart.text += `\n\n[Quoted Context]:\n${quoted}`;
                     } else if (att.gcsUri) {
                         parts.push({ fileData: { fileUri: att.gcsUri, mimeType: att.mimeType || 'application/octet-stream' } });
                     } else if (att.type === 'text-file') {
-                        parts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
+                        let textPart = parts.find(p => p.text !== undefined);
+                        if (!textPart) {
+                            textPart = { text: '' };
+                            parts.unshift(textPart);
+                        }
+                        textPart.text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
                     } else if (att.content && (['image', 'pdf', 'link'] as string[]).includes(att.type)) {
                         parts.push({ inlineData: { mimeType: att.mimeType || 'application/octet-stream', data: att.content } });
                     }
@@ -281,6 +339,8 @@ export async function* generateResponseStream(
             config: requestConfig
         });
 
+        let accumulatedParts: any[] = [];
+
         // Бесконечный цикл, даем модели искать сколько угодно раз
         while (true) {
             let funcCall: any = null;
@@ -297,6 +357,19 @@ export async function* generateResponseStream(
                 let chunkAttachments: Attachment[] | undefined = undefined;
 
                 parts.forEach((p: any) => {
+                    // Accumulate parts, coalescing text/thought to avoid huge arrays of single characters
+                    const lastPart = accumulatedParts[accumulatedParts.length - 1];
+                    const isThought = 'thought' in p && p.thought;
+                    const isText = !isThought && 'text' in p && p.text;
+                    
+                    if (isText && lastPart && 'text' in lastPart && !('thought' in lastPart)) {
+                        lastPart.text += p.text;
+                    } else if (isThought && lastPart && 'thought' in lastPart && lastPart.thought) {
+                        lastPart.text += p.text;
+                    } else {
+                        accumulatedParts.push(JSON.parse(JSON.stringify(p)));
+                    }
+
                     if ('thought' in p && p.thought) thoughtOutput += p.text;
                     else if ('text' in p && p.text) textOutput += p.text;
 
@@ -356,7 +429,8 @@ export async function* generateResponseStream(
                     thoughtSignature: signatureOutput,
                     usage,
                     sources: chunkSources,
-                    attachments: chunkAttachments
+                    attachments: chunkAttachments,
+                    rawParts: accumulatedParts
                 };
 
                 if (funcCall) break; // Прерываем чтение потока для обработки функции
@@ -403,6 +477,7 @@ export async function* generateResponseStream(
                     if (funcCall.id) userPart.functionResponse.id = funcCall.id;
 
                     contents.push({ role: 'user', parts: [userPart] });
+                    accumulatedParts.push(userPart);
 
                     // Перезапускаем поток с отчетом
                     currentStream = await ai.models.generateContentStream({ model: modelName, contents: contents, config: requestConfig });
@@ -425,6 +500,7 @@ export async function* generateResponseStream(
                     };
                     if (funcCall.id) userPart.functionResponse.id = funcCall.id;
                     contents.push({ role: 'user', parts: [userPart] });
+                    accumulatedParts.push(userPart);
 
                     currentStream = await ai.models.generateContentStream({ model: modelName, contents: contents, config: requestConfig });
                 } finally {

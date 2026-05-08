@@ -266,6 +266,10 @@ export function useChatGenerator(
                     newMsg.sources = chunk.sources;
                 }
 
+                if (chunk.rawParts && chunk.rawParts.length > 0) {
+                    newMsg.rawParts = JSON.parse(JSON.stringify(chunk.rawParts));
+                }
+
                 if (chunk.attachments && chunk.attachments.length > 0) {
                     if (!newMsg.attachments) newMsg.attachments = [];
                     newMsg.attachments.push(...chunk.attachments);
