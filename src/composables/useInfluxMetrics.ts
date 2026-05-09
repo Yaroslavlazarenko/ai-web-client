@@ -59,6 +59,24 @@ export function useInfluxMetrics() {
         });
     };
 
+    // Вспомогательная функция для получения времени последнего сброса лимитов (полночь по Тихоокеанскому времени)
+    const getLastLimitResetTimestamp = () => {
+        const now = new Date();
+        const str = now.toLocaleString("en-US", { timeZone: "America/Los_Angeles", timeZoneName: "shortOffset", hour12: false });
+        const match = str.match(/GMT([+-]\d+)/);
+        let offset = -8; 
+        if (match) {
+            offset = parseInt(match[1], 10);
+        }
+        const resetUTCHour = -offset;
+        let resetTime = new Date(now);
+        resetTime.setUTCHours(resetUTCHour, 0, 0, 0);
+        if (resetTime > now) {
+            resetTime.setUTCDate(resetTime.getUTCDate() - 1);
+        }
+        return resetTime.toISOString();
+    };
+
     // --- ОСНОВНОЙ ЗАПРОС (АГРЕГАЦИЯ + ВРЕМЯ) ---
     const fetchMetrics = async (timeRangeSql: string = "interval '24 hours'", targetAccountId?: string) => {
         if (!auth.apiKey) {
@@ -71,6 +89,11 @@ export function useInfluxMetrics() {
 
         try {
             const accountFilter = targetAccountId ? `AND account_id = '${targetAccountId}'` : '';
+            
+            let timeCondition = `now() - ${timeRangeSql}`;
+            if (timeRangeSql === 'reset') {
+                timeCondition = `'${getLastLimitResetTimestamp()}'`;
+            }
 
             // ДОБАВЛЕНО: MAX(time) as last_request
             const sqlQuery = `
@@ -82,7 +105,7 @@ export function useInfluxMetrics() {
                     COUNT(*) as cnt,
                     MAX(time) as last_request
                 FROM proxy_requests
-                WHERE time >= now() - ${timeRangeSql}
+                WHERE time >= ${timeCondition}
                 ${accountFilter}
                 GROUP BY account_id, status_code, error_type, success
             `;
@@ -160,12 +183,17 @@ export function useInfluxMetrics() {
         errorLogs.value = [];
 
         try {
+            let timeCondition = `now() - ${timeRangeSql}`;
+            if (timeRangeSql === 'reset') {
+                timeCondition = `'${getLastLimitResetTimestamp()}'`;
+            }
+
             const query = `
                 SELECT time, status_code, error_type, error_message
                 FROM proxy_requests
                 WHERE account_id = '${accountId}'
                   AND error_type IS NOT NULL
-                  AND time >= now() - ${timeRangeSql}
+                  AND time >= ${timeCondition}
                 ORDER BY time DESC
                     LIMIT 100
             `;

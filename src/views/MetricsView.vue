@@ -30,6 +30,7 @@ const timeRanges = [
   { value: "interval '1 hour'", label: 'Last 1 Hour' },
   { value: "interval '24 hours'", label: 'Last 24 Hours' },
   { value: "interval '7 days'", label: 'Last 7 Days' },
+  { value: "reset", label: 'Since Limit Reset' },
 ];
 
 const activeAccountFilter = computed(() => route.query.account as string | undefined);
@@ -210,6 +211,7 @@ onMounted(() => {
               <table class="data-table">
                 <thead>
                 <tr>
+                  <th style="width: 60px;"># (ID)</th>
                   <th>Account</th>
 
                   <th class="sortable-th" @click="toggleSort('time')" title="Sort by Time">
@@ -237,7 +239,13 @@ onMounted(() => {
                 </thead>
                 <tbody>
 
-                <tr v-for="metric in sortedMetrics" :key="metric.accountId">
+                <tr v-for="(metric, index) in sortedMetrics" :key="metric.accountId">
+                  <td>
+                    <div style="display: flex; flex-direction: column; align-items: center; line-height: 1.2;">
+                      <span class="font-mono text-sm">{{ index + 1 }}</span>
+                      <span style="font-size: 0.7rem; color: var(--color-text-muted);">id:{{ metric.accountId }}</span>
+                    </div>
+                  </td>
                   <!-- ПОЧТА С МАСКИРОВКОЙ -->
                   <td class="font-bold">{{ getAccountLabel(metric.accountId) }}</td>
 
