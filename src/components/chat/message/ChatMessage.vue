@@ -108,6 +108,7 @@ onUnmounted(() => {
               :role="message.role"
               :text="message.text || ''"
               :html="message.html"
+              :thought="message.thought"
               :thought-html="message.thoughtHtml"
           />
 

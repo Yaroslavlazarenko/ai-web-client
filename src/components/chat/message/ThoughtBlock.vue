@@ -1,9 +1,9 @@
 <!-- src/components/chat/message/ThoughtBlock.vue -->
 <script setup lang="ts">
-import { ref } from 'vue';
-import { BrainCircuit, ChevronRight } from 'lucide-vue-next';
+import { ref, computed, onMounted, onUpdated } from 'vue';
+import { BrainCircuit, ChevronRight, Wrench, Loader2, Check } from 'lucide-vue-next';
 
-defineProps<{ thoughtHtml: string }>();
+const props = defineProps<{ thoughtHtml: string; thought?: string }>();
 
 const detailsRef = ref<HTMLDetailsElement | null>(null);
 
@@ -12,6 +12,94 @@ const toggleDetails = () => {
     detailsRef.value.open = !detailsRef.value.open;
   }
 };
+
+const hideCompletedRunningBlocks = () => {
+  if (!detailsRef.value) return;
+  const runningBlocks = detailsRef.value.querySelectorAll('.grok-tool-running');
+  const completedBlocks = detailsRef.value.querySelectorAll('.grok-tool-completed');
+  
+  // Create a map of how many completed blocks exist for each tool
+  const completedCounts = new Map<string, number>();
+  completedBlocks.forEach(el => {
+    const tool = el.getAttribute('data-tool');
+    if (tool) {
+      completedCounts.set(tool, (completedCounts.get(tool) || 0) + 1);
+    }
+  });
+
+  // Hide running blocks if there is a completed block available to "consume" it
+  runningBlocks.forEach(el => {
+    const tool = el.getAttribute('data-tool');
+    if (tool && completedCounts.has(tool) && completedCounts.get(tool)! > 0) {
+      (el as HTMLElement).style.display = 'none';
+      completedCounts.set(tool, completedCounts.get(tool)! - 1);
+    } else {
+      (el as HTMLElement).style.display = 'flex';
+    }
+  });
+};
+
+onMounted(hideCompletedRunningBlocks);
+onUpdated(hideCompletedRunningBlocks);
+
+const toolStates = computed(() => {
+  if (!props.thought) return [];
+  
+  const tools: { name: string; status: 'running' | 'completed', id: number }[] = [];
+  
+  const regex = /> (?:⚙️ \*\*Using tool (.*?)\.\.\.\*\*|✅ \*\*Tool (.*?) returned a result:\*\*)|<div class="grok-tool-running" data-tool="(.*?)">|<details class="grok-tool-completed" data-tool="(.*?)">/g;
+  let match;
+  
+  while ((match = regex.exec(props.thought)) !== null) {
+    if (match[1] || match[3]) {
+      const name = match[1] || match[3];
+      tools.push({ name, status: 'running', id: tools.length });
+    } else if (match[2] || match[4]) {
+      const toolName = match[2] || match[4];
+      for (let i = tools.length - 1; i >= 0; i--) {
+        if (tools[i].name === toolName && tools[i].status === 'running') {
+          tools[i].status = 'completed';
+          break;
+        }
+      }
+    }
+  }
+  return tools;
+});
+
+const groupedTools = computed(() => {
+  const groups = new Map<string, { total: number; completed: number }>();
+  const order: string[] = [];
+
+  for (const t of toolStates.value) {
+    if (!groups.has(t.name)) {
+      groups.set(t.name, { total: 0, completed: 0 });
+      order.push(t.name);
+    }
+    const group = groups.get(t.name)!;
+    group.total++;
+    if (t.status === 'completed') {
+      group.completed++;
+    }
+  }
+
+  return order.map(name => {
+    const group = groups.get(name)!;
+    return {
+      id: name,
+      name,
+      count: group.total,
+      status: group.total === group.completed ? 'completed' : 'running'
+    };
+  });
+});
+
+const FEED_MAX = 3;
+
+const feedTools = computed(() => {
+  if (groupedTools.value.length <= FEED_MAX) return groupedTools.value;
+  return groupedTools.value.slice(-FEED_MAX);
+});
 </script>
 
 <template>
@@ -19,9 +107,27 @@ const toggleDetails = () => {
     <div class="left-click-area" @click="toggleDetails" @mousedown.prevent title="Toggle reasoning"></div>
     <details ref="detailsRef">
       <summary>
-        <div class="summary-content">
-          <BrainCircuit :size="16" class="brain-icon" />
-          <span>Reasoning Process</span>
+        <div class="summary-feed-container">
+          <TransitionGroup name="feed-list" tag="div" class="feed-list-wrapper" v-if="groupedTools.length > 0">
+            <div 
+              v-for="(tool, index) in feedTools" 
+              :key="tool.id" 
+              class="feed-item"
+              :class="index === feedTools.length - 1 ? 'feed-item-active' : 'feed-item-dimmed'"
+            >
+              <Loader2 v-if="tool.status === 'running'" :size="14" class="spin-icon text-accent" />
+              <Check v-else-if="tool.status === 'completed'" :size="14" class="text-success" />
+              <Wrench v-else :size="14" class="text-secondary" />
+              <span>
+                {{ tool.status === 'running' ? 'Using' : 'Used' }} <b>{{ tool.name }}</b>
+                <span v-if="tool.count > 1" class="feed-count">x{{ tool.count }}</span>
+              </span>
+            </div>
+          </TransitionGroup>
+          <div v-else class="feed-item feed-item-active">
+            <BrainCircuit :size="14" class="text-accent" />
+            <span>Reasoning Process</span>
+          </div>
         </div>
         <ChevronRight :size="16" class="chevron-icon" />
       </summary>
@@ -104,16 +210,91 @@ const toggleDetails = () => {
       background: rgba(var(--accent-rgb), 0.02);
     }
 
-    .summary-content {
+    .summary-feed-container {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      flex: 1;
+    }
+
+    .feed-list-wrapper {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      position: relative;
+    }
+
+    .feed-item {
       display: flex;
       align-items: center;
-      gap: 0.625rem;
+      gap: 0.5rem;
+      font-size: 0.85rem;
+      transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+      
+      &.feed-item-active {
+        opacity: 1;
+        color: var(--color-text-primary);
+        transform: translateX(0) scale(1);
+      }
+
+      &.feed-item-dimmed {
+        opacity: 0.4;
+        color: var(--color-text-secondary);
+        transform: translateX(4px) scale(0.95);
+        transform-origin: left center;
+      }
+
+      b { font-weight: 600; }
+    }
+
+    .text-accent { color: var(--accent-color); }
+    .text-success { color: rgb(16, 185, 129); }
+    .text-secondary { color: var(--color-text-secondary); }
+
+    .feed-count {
+      opacity: 0.7;
+      font-size: 0.7rem;
+      margin-left: 0.25rem;
+      background: var(--color-background-mute);
+      padding: 0.1rem 0.3rem;
+      border-radius: var(--radius-sm);
+    }
+
+    .spin-icon {
+      animation: icon-spin 1s linear infinite;
+    }
+
+    /* Transition Group Styles */
+    .feed-list-enter-active,
+    .feed-list-leave-active {
+      transition: all 0.4s ease;
+    }
+    .feed-list-enter-from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.95);
+    }
+    .feed-list-leave-to {
+      opacity: 0;
+      transform: translateY(-10px) scale(0.95);
+    }
+    .feed-list-leave-active {
+      position: absolute;
     }
 
     .chevron-icon, .brain-icon {
       transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     }
   }
+}
+
+@keyframes badge-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+@keyframes icon-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 .left-click-area {
@@ -145,7 +326,110 @@ const toggleDetails = () => {
   p { margin-top: 0; margin-bottom: 0.625rem; }
   p:last-child { margin-bottom: 0; }
 
-  // 1. Стилизация логов поиска (blockquote)
+  // --- СТИЛИ ДЛЯ ИНСТРУМЕНТОВ В СТИЛЕ GROK ---
+  .grok-tool-running {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    background: var(--color-background-soft);
+    border: 0.0625rem solid var(--color-border);
+    border-radius: var(--radius-lg);
+    margin: 0.75rem 0;
+    font-size: 0.85rem;
+    color: var(--color-text-secondary);
+    font-family: system-ui, -apple-system, sans-serif;
+
+    .grok-spin {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid var(--color-border-hover);
+      border-top-color: var(--accent-color);
+      border-radius: 50%;
+      animation: icon-spin 0.8s linear infinite;
+    }
+
+    b { color: var(--color-text-primary); font-weight: 600; }
+  }
+
+  details.grok-tool-completed {
+    background: var(--color-background-soft);
+    border: 0.0625rem solid var(--color-border);
+    border-radius: var(--radius-lg);
+    margin: 0.75rem 0;
+    overflow: hidden;
+    font-family: system-ui, -apple-system, sans-serif;
+
+    summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.75rem 1rem;
+      background: transparent;
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+      transition: background var(--transition-normal);
+
+      &::-webkit-details-marker { display: none; }
+      &:hover { background: rgba(var(--accent-rgb), 0.04); }
+
+      .grok-summary-left {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        font-size: 0.85rem;
+        color: var(--color-text-secondary);
+
+        b { color: var(--color-text-primary); font-weight: 600; }
+
+        .grok-check {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 16px;
+          height: 16px;
+          background: rgba(16, 185, 129, 0.15);
+          color: rgb(16, 185, 129);
+          border-radius: 50%;
+          &::after {
+            content: '✓';
+            font-size: 10px;
+            font-weight: bold;
+          }
+        }
+      }
+
+      .grok-chevron {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-right: 2px solid var(--color-text-muted);
+        border-bottom: 2px solid var(--color-text-muted);
+        transform: rotate(45deg);
+        transition: transform var(--transition-normal);
+      }
+    }
+
+    &[open] > summary {
+      border-bottom: 0.0625rem solid var(--color-border);
+      .grok-chevron {
+        transform: rotate(-135deg);
+        margin-top: 4px;
+      }
+    }
+
+    .grok-tool-content {
+      padding: 1rem;
+      background: var(--color-background-mute);
+      font-size: 0.85rem;
+      
+      pre { margin: 0; }
+    }
+  }
+
+  // Preserve backwards compatibility for old chats (blockquote format)
   blockquote {
     border-left: 0.1875rem solid var(--accent-color);
     background: var(--color-background-mute);
@@ -159,8 +443,8 @@ const toggleDetails = () => {
     p { margin: 0; }
   }
 
-  // 2. ВЛОЖЕННЫЕ СПОЙЛЕРЫ (Результаты от Grok)
-  details {
+  // Support legacy details format too
+  details:not(.grok-tool-completed) {
     background: var(--color-background-soft);
     border: 0.0625rem solid var(--color-border);
     border-radius: 0.5rem;
