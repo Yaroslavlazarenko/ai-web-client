@@ -5,6 +5,7 @@ const props = defineProps<{
   role: string;
   text: string;
   html?: string;
+  thought?: string;
   thoughtHtml?: string;
 }>();
 
@@ -113,7 +114,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 
 <template>
   <div class="content-body" @mousedown="handleContentClick" @copy="handleCopy">
-    <ThoughtBlock v-if="thoughtHtml" :thought-html="thoughtHtml" />
+    <ThoughtBlock v-if="thoughtHtml" :thought-html="thoughtHtml" :thought="thought" />
     <div v-if="role === 'model'" class="markdown-body" v-html="html"></div>
     <div v-else class="user-text">{{ text }}</div>
   </div>

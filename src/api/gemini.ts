@@ -384,7 +384,7 @@ export async function* generateResponseStream(
                             if (p.thoughtSignature) lastSeenSignature = p.thoughtSignature;
                         } else {
                             const toolName = p.functionCall.name;
-                            thoughtOutput += `\n> ⚙️ **Using tool ${toolName}...**\n`;
+                            thoughtOutput += `\n<div class="grok-tool-running" data-tool="${toolName}">\n  <span class="grok-spin"></span>\n  <span>Using <b>${toolName}</b>...</span>\n</div>\n`;
                         }
                     }
 
@@ -397,7 +397,7 @@ export async function* generateResponseStream(
                         } catch(e) {
                             resultStr = String(resultObj);
                         }
-                        thoughtOutput += `> ✅ **Tool ${toolName} returned a result:**\n\n<details><summary><b>Show response</b></summary>\n\n\`\`\`json\n${resultStr}\n\`\`\`\n\n</details>\n\n`;
+                        thoughtOutput += `\n<details class="grok-tool-completed" data-tool="${toolName}">\n  <summary>\n    <div class="grok-summary-left">\n      <span class="grok-check"></span>\n      <span><b>${toolName}</b> returned a result</span>\n    </div>\n    <span class="grok-chevron"></span>\n  </summary>\n  <div class="grok-tool-content">\n\n\`\`\`json\n${resultStr}\n\`\`\`\n\n  </div>\n</details>\n`;
                     }
 
                     if ('inlineData' in p && p.inlineData) {
@@ -446,7 +446,7 @@ export async function* generateResponseStream(
                 yield { isGrokSearching: true };
 
                 // Выводим промпт, который Gemini составила для Grok
-                yield { thought: `\n> 🤖 **Dispatching Research Agent (Grok):**\n> _"${agentPrompt}"_\n>\n> *Waiting for agent's report...*\n\n` };
+                yield { thought: `\n<div class="grok-tool-running" data-tool="research_agent">\n  <span class="grok-spin"></span>\n  <span>Dispatching <b>Research Agent (Grok)</b>...</span>\n</div>\n` };
 
                 try {
                     // Отправляем развернутый промпт в Grok
@@ -460,7 +460,7 @@ export async function* generateResponseStream(
                     const textResponse = grokRes.response || grokRes.message || JSON.stringify(grokRes);
                     console.log(`[Research Agent] Prompt: "${agentPrompt}"\nReport:`, textResponse);
 
-                    yield { thought: `> ✅ **Agent Report Received.** Analyzing data...\n\n<details><summary><b>👀 Show raw report from Grok</b></summary>\n\n${textResponse}\n\n</details>\n\n` };
+                    yield { thought: `\n<details class="grok-tool-completed" data-tool="research_agent">\n  <summary>\n    <div class="grok-summary-left">\n      <span class="grok-check"></span>\n      <span><b>Research Agent (Grok)</b> report received</span>\n    </div>\n    <span class="grok-chevron"></span>\n  </summary>\n  <div class="grok-tool-content">\n\n${textResponse}\n\n  </div>\n</details>\n` };
 
                     const modelPart: any = { functionCall: { name: funcCall.name, args: funcCall.args } };
                     if (funcCall.id) modelPart.functionCall.id = funcCall.id;
