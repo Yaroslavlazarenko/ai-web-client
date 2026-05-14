@@ -164,6 +164,11 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
                 stream = null;
             }
 
+            // Locally commit any remaining partial text before closing
+            if (partialText.value) {
+                onTextCommit(partialText.value + ' ');
+            }
+
             cleanup();
         } else {
             cleanup();
