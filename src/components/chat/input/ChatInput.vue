@@ -1,6 +1,6 @@
 <!-- src/components/chat/input/ChatInput.vue -->
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, onUnmounted, provide } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted, provide, watch } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { useUIStore } from '../../../stores/ui';
 import { FileUp } from 'lucide-vue-next';
@@ -76,8 +76,39 @@ const { isDragging, handlePaste } = useFileHandlers({
   pasteThreshold: 1000
 });
 
-const { isRecording, isTranscribing, startRecording, stopRecording } = useAudioRecorder((deltaText) => {
+let lastPartialText = '';
+
+const { isRecording, isTranscribing, partialText, startRecording, stopRecording } = useAudioRecorder((deltaText) => {
+  if (lastPartialText && text.value.endsWith(lastPartialText)) {
+    text.value = text.value.substring(0, text.value.length - lastPartialText.length);
+  }
+  lastPartialText = '';
   text.value += deltaText;
+  nextTick(() => {
+    adjustHeight();
+    const el = textareaRef.value;
+    if (el) {
+      el.selectionStart = text.value.length;
+      el.selectionEnd = text.value.length;
+      el.scrollTop = el.scrollHeight;
+    }
+  });
+});
+
+watch(partialText, (newVal) => {
+  if (newVal === '') {
+    if (lastPartialText && text.value.endsWith(lastPartialText)) {
+      text.value = text.value.substring(0, text.value.length - lastPartialText.length);
+    }
+    lastPartialText = '';
+  } else {
+    if (lastPartialText && text.value.endsWith(lastPartialText)) {
+      text.value = text.value.substring(0, text.value.length - lastPartialText.length) + newVal;
+    } else {
+      text.value += newVal;
+    }
+    lastPartialText = newVal;
+  }
   nextTick(() => {
     adjustHeight();
     const el = textareaRef.value;
