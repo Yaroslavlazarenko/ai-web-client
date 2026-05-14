@@ -123,14 +123,6 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
                     } else if (data.type === 'committed') {
                         partialText.value = '';
                         onTextCommit(data.text + ' ');
-                        
-                        // If we are waiting for the final commit after stopping, cleanup now
-                        if (isTranscribing.value) {
-                            if ((ws as any)?._closeTimeout) {
-                                clearTimeout((ws as any)._closeTimeout);
-                            }
-                            cleanup();
-                        }
                     } else if (data.type === 'error') {
                         console.error('STT Error:', data.error);
                         error.value = data.error;
@@ -161,7 +153,6 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
     const stopRecording = () => {
         if (ws && ws.readyState === WebSocket.OPEN) {
             isRecording.value = false;
-            isTranscribing.value = true;
             
             // Stop processing new audio
             if (workletNode) {
@@ -173,22 +164,7 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
                 stream = null;
             }
 
-            // Need at least 0.3s of audio (0.3 * 16000 * 2 bytes = 9600 bytes)
-            if (totalBytesSent > 9600) {
-                ws.send(JSON.stringify({ action: "commit" }));
-            } else {
-                cleanup();
-                return;
-            }
-            
-            // Close connection after a delay to receive final committed message
-            // Wait up to 5 seconds
-            const timeoutId = setTimeout(() => {
-                cleanup();
-            }, 5000);
-            
-            // Store the timeout ID on the WebSocket object so we can clear it if needed
-            (ws as any)._closeTimeout = timeoutId;
+            cleanup();
         } else {
             cleanup();
         }
