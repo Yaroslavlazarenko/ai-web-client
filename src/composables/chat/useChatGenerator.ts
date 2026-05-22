@@ -49,10 +49,8 @@ export function useChatGenerator(
         if (genState) {
             const hasMsg = newMsgs.some(m => m.id === genState.generatingMessage.id);
             if (!hasMsg) {
-                const msg = genState.generatingMessage;
-                if (msg.text.trim() || msg.thought?.trim()) {
-                    sessionStore.currentMessages = [...newMsgs, msg];
-                }
+                // Восстанавливаем сообщение в UI безусловно, даже если оно пустое (чтобы было видно лоадер)
+                sessionStore.currentMessages = [...newMsgs, genState.generatingMessage];
             }
         }
     });
@@ -141,7 +139,6 @@ export function useChatGenerator(
                 sessionStore.incrementUnreadCount(targetSessionId);
             }
 
-            await db.putMessage(newMsg);
             sessionStore.touchSession(targetSessionId, true);
 
             // Проверяем существование файлов в GCS и пытаемся восстановить, если нужно (если бакет включен)
