@@ -388,6 +388,9 @@ export function useAttachmentManager() {
                 };
                 
                 attachments.value.push(placeholder);
+                
+                // Захватываем прокси элемента, чтобы мы могли его обновить, даже если массив будет очищен при отправке сообщения
+                const reactiveItem = attachments.value[attachments.value.length - 1];
 
                 // Асинхронно обрабатываем и загружаем файл, не блокируя UI
                 const uploadPromise = (async () => {
@@ -408,15 +411,12 @@ export function useAttachmentManager() {
                             attachment = await processTextFile(file);
                         }
 
-                        // Получаем реактивный элемент из массива
-                        const reactiveItem = attachments.value.find(a => a.id === placeholderId);
-                        if (reactiveItem) {
-                            Object.assign(reactiveItem, attachment, { 
-                                id: placeholderId, 
-                                uploadStatus: 'uploading',
-                                sizeBytes: file.size
-                            });
-                        }
+                        // Обновляем захваченный элемент напрямую
+                        Object.assign(reactiveItem, attachment, { 
+                            id: placeholderId, 
+                            uploadStatus: 'uploading',
+                            sizeBytes: file.size
+                        });
 
                         // ВАЖНО: Прямая загрузка в Google Cloud Storage для Gemini
                         if (shouldUseGcs && ['image', 'pdf', 'link'].includes(attachment.type)) {
@@ -445,9 +445,7 @@ export function useAttachmentManager() {
 
                                 await uploadFileToGCS(fileToUpload, gcsData.upload_url);
                                 
-                                if (reactiveItem) {
-                                    reactiveItem.gcsUri = gcsData.external_url;
-                                }
+                                reactiveItem.gcsUri = gcsData.external_url;
                                 console.log(`File uploaded to GCS: ${gcsData.external_url}`);
                             } catch (gcsErr: any) {
                                 console.warn(`GCS Upload failed for ${file.name}:`, gcsErr);
@@ -457,72 +455,66 @@ export function useAttachmentManager() {
                             }
                         }
 
-                        if (reactiveItem) {
-                            reactiveItem.uploadStatus = 'ready';
-                            
-                            // Определяем токены локально для медиа (100% точность)
-                            let deterministicTokens: number | null = null;
-                            if (attachment.type === 'image') deterministicTokens = getImageTokens(config.selectedModelId);
-                            else if (attachment.type === 'pdf') deterministicTokens = getPdfTokensPerPage(config.selectedModelId) * (attachment.pageCount || 1);
-                            else if (attachment.mimeType?.startsWith('video/')) deterministicTokens = 263 * (attachment.durationSeconds || 0);
-                            else if (attachment.mimeType?.startsWith('audio/')) deterministicTokens = 32 * (attachment.durationSeconds || 0);
+                        reactiveItem.uploadStatus = 'ready';
+                        
+                        // Определяем токены локально для медиа (100% точность)
+                        let deterministicTokens: number | null = null;
+                        if (attachment.type === 'image') deterministicTokens = getImageTokens(config.selectedModelId);
+                        else if (attachment.type === 'pdf') deterministicTokens = getPdfTokensPerPage(config.selectedModelId) * (attachment.pageCount || 1);
+                        else if (attachment.mimeType?.startsWith('video/')) deterministicTokens = 263 * (attachment.durationSeconds || 0);
+                        else if (attachment.mimeType?.startsWith('audio/')) deterministicTokens = 32 * (attachment.durationSeconds || 0);
 
-                            if (deterministicTokens !== null) {
-                                reactiveItem.tokenCount = deterministicTokens;
+                        if (deterministicTokens !== null) {
+                            reactiveItem.tokenCount = deterministicTokens;
+                        } else {
+                            // Эвристическая оценка токенов
+                            let charsPerToken = 4.0;
+                            const isTableOrCode = attachment.name && /\.(xlsx|xlsm|csv|json|md|html|xml|yaml|yml|js|ts|py|go|rs|java|cpp|c|h|css|scss)$/i.test(attachment.name);
+                            
+                            if (isTableOrCode) {
+                                if (/[а-яА-Я]/.test((attachment.content || '').slice(0, 1000))) {
+                                    charsPerToken = 2.95;
+                                } else {
+                                    charsPerToken = 3.2;
+                                }
                             } else {
-                                // Эвристическая оценка токенов
-                                let charsPerToken = 4.0;
-                                const isTableOrCode = attachment.name && /\.(xlsx|xlsm|csv|json|md|html|xml|yaml|yml|js|ts|py|go|rs|java|cpp|c|h|css|scss)$/i.test(attachment.name);
-                                
-                                if (isTableOrCode) {
-                                    if (/[а-яА-Я]/.test((attachment.content || '').slice(0, 1000))) {
-                                        charsPerToken = 2.95;
-                                    } else {
-                                        charsPerToken = 3.2;
-                                    }
-                                } else {
-                                    if (/[а-яА-Я]/.test((attachment.content || '').slice(0, 1000))) {
-                                        charsPerToken = 4.85;
+                                if (/[а-яА-Я]/.test((attachment.content || '').slice(0, 1000))) {
+                                    charsPerToken = 4.85;
+                                }
+                            }
+                            
+                            const estimatedTokens = Math.ceil((attachment.content?.length || 0) / charsPerToken);
+                            
+                            if (estimatedTokens < 10000) {
+                                // Для маленьких файлов доверяем эвристике
+                                reactiveItem.tokenCount = estimatedTokens;
+                            } else if (auth.apiKey && config.selectedModelId) {
+                                // Для больших текстов, кода и Excel делаем запрос к API
+                                const customHeaders: Record<string, string> = {};
+                                if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue) {
+                                    customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
+                                    if (mcp.mcpExcludedToolsHeaderValue) {
+                                        customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
                                     }
                                 }
+                                const activeBaseUrl = mcp.isAnyServerEnabled ? mcp.proxyUrl : API_BASE;
                                 
-                                const estimatedTokens = Math.ceil((attachment.content?.length || 0) / charsPerToken);
-                                
-                                if (estimatedTokens < 10000) {
-                                    // Для маленьких файлов доверяем эвристике
-                                    reactiveItem.tokenCount = estimatedTokens;
-                                } else if (auth.apiKey && config.selectedModelId) {
-                                    // Для больших текстов, кода и Excel делаем запрос к API
-                                    const customHeaders: Record<string, string> = {};
-                                    if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue) {
-                                        customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
-                                        if (mcp.mcpExcludedToolsHeaderValue) {
-                                            customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
-                                        }
-                                    }
-                                    const activeBaseUrl = mcp.isAnyServerEnabled ? mcp.proxyUrl : API_BASE;
-                                    
-                                    countTokens(auth.apiKey, activeBaseUrl, config.selectedModelId, [], undefined, [reactiveItem], undefined, Object.keys(customHeaders).length > 0 ? customHeaders : undefined)
-                                        .then(tokens => { reactiveItem.tokenCount = tokens; })
-                                        .catch(() => { reactiveItem.tokenCount = estimatedTokens; });
-                                } else {
-                                    reactiveItem.tokenCount = estimatedTokens;
-                                }
+                                countTokens(auth.apiKey, activeBaseUrl, config.selectedModelId, [], undefined, [reactiveItem], undefined, Object.keys(customHeaders).length > 0 ? customHeaders : undefined)
+                                    .then(tokens => { reactiveItem.tokenCount = tokens; })
+                                    .catch(() => { reactiveItem.tokenCount = estimatedTokens; });
+                            } else {
+                                reactiveItem.tokenCount = estimatedTokens;
                             }
                         }
                     } catch (err: any) {
                         console.error('Error processing file async:', err);
-                        const reactiveItem = attachments.value.find(a => a.id === placeholderId);
-                        if (reactiveItem) reactiveItem.uploadStatus = 'error';
+                        reactiveItem.uploadStatus = 'error';
                         alert(err.message || `Error loading file: ${file.name}`);
                         throw err;
                     }
                 })();
                 
-                const reactiveItemOuter = attachments.value.find(a => a.id === placeholderId);
-                if (reactiveItemOuter) {
-                    reactiveItemOuter.uploadPromise = uploadPromise;
-                }
+                reactiveItem.uploadPromise = uploadPromise;
             } catch (err: any) {
                 console.error('Error initiating file upload:', err);
                 alert(err.message || `Error loading file: ${file.name}`);
