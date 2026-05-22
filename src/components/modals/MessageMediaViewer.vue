@@ -9,6 +9,7 @@ import BaseButton from '../ui/BaseButton.vue';
 
 import TableViewer from './media-viewer/TableViewer.vue';
 import ImageLightbox from './media-viewer/ImageLightbox.vue';
+import TextViewer from './media-viewer/TextViewer.vue';
 
 const ui = useUIStore();
 // Подключаем наш новый composable
@@ -23,11 +24,8 @@ const isTableFile = computed(() => {
 watch(() => ui.viewingFile, (newVal) => {
   if (newVal) {
     document.body.classList.add('media-viewer-active');
-    if (newVal.type === 'pdf' || isTableFile.value) {
-      document.body.classList.add('media-viewer-flush');
-    } else {
-      document.body.classList.remove('media-viewer-flush');
-    }
+    // Теперь flush класс применяется всегда (и для таблиц, и для текста, и для PDF если они остались)
+    document.body.classList.add('media-viewer-flush');
   } else {
     document.body.classList.remove('media-viewer-active');
     document.body.classList.remove('media-viewer-flush');
@@ -42,10 +40,9 @@ onUnmounted(() => {
 
 <template>
   <BaseModal
-      class="media-viewer-overlay"
-      :class="{ 'media-viewer-flush': ui.viewingFile?.type === 'pdf' || isTableFile }"
+      class="media-viewer-overlay media-viewer-flush"
       :is-open="!!ui.viewingFile"
-      :max-width="isTableFile ? '95vw' : '62.5rem'"
+      max-width="95vw"
       @close="ui.viewingFile = null"
       style="z-index: 10005;"
   >
@@ -88,7 +85,7 @@ onUnmounted(() => {
     <template #default>
       <iframe v-if="ui.viewingFile?.type === 'pdf'" :src="`data:application/pdf;base64,${ui.viewingFile?.content}`" class="pdf-frame"></iframe>
       <TableViewer v-else-if="isTableFile" :content="ui.viewingFile!.content" />
-      <pre v-else class="raw-text"><code>{{ ui.viewingFile?.content }}</code></pre>
+      <TextViewer v-else :content="ui.viewingFile?.content || ''" />
     </template>
   </BaseModal>
 
@@ -140,5 +137,4 @@ onUnmounted(() => {
 }
 
 .pdf-frame { flex: 1; width: 100%; height: 100%; border: none; background: var(--vt-c-white); }
-.raw-text { margin: 0; color: var(--color-text-primary); font-family: 'Fira Code', monospace; font-size: 0.95rem; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 </style>

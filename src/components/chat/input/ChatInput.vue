@@ -138,7 +138,9 @@ const handleToggleMic = async () => {
   });
 };
 
-const canSend = computed(() => text.value.trim().length > 0 || attachments.value.length > 0);
+const canSend = computed(() => {
+  return text.value.trim().length > 0 || attachments.value.length > 0;
+});
 const triggerFileInput = () => fileInputRef.value?.click();
 const handleFileUpload = async (e: Event) => {
   const files = (e.target as HTMLInputElement).files;

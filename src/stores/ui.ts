@@ -31,7 +31,22 @@ export const useUIStore = defineStore('ui', () => {
     watch(subwaySurfersSpeed, (val) => localStorage.setItem('gemini_ui_subwaysurfers_speed', String(val)));
 
     // --- ТЕМЫ (ОСНОВНОЕ) ---
-    const isDark = ref(localStorage.getItem('gemini_ui_theme') !== 'false');
+    const savedMode = localStorage.getItem('gemini_ui_theme_mode');
+    const legacyDark = localStorage.getItem('gemini_ui_theme');
+    
+    const themeMode = ref<'light' | 'dark' | 'system'>(
+        (savedMode as any) || (legacyDark !== null ? (legacyDark === 'false' ? 'light' : 'dark') : 'system')
+    );
+
+    const isSystemDark = ref(window.matchMedia('(prefers-color-scheme: dark)').matches);
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+        isSystemDark.value = e.matches;
+    });
+
+    const isDark = computed(() => {
+        if (themeMode.value === 'system') return isSystemDark.value;
+        return themeMode.value === 'dark';
+    });
 
     // Настройки для светлой темы
     const lightSettings = ref<ThemeSettings>(JSON.parse(localStorage.getItem('gemini_ui_light_settings') || JSON.stringify({
@@ -68,8 +83,11 @@ export const useUIStore = defineStore('ui', () => {
     watch(leftSidebarWidth, (val) => localStorage.setItem('gemini_ui_left_width', String(val)));
     watch(rightSidebarWidth, (val) => localStorage.setItem('gemini_ui_right_width', String(val)));
 
-    watch(isDark, (val) => {
-        localStorage.setItem('gemini_ui_theme', String(val));
+    watch(themeMode, (val) => {
+        localStorage.setItem('gemini_ui_theme_mode', val);
+    });
+
+    watch(isDark, () => {
         applyFullTheme();
     });
 
@@ -128,10 +146,8 @@ export const useUIStore = defineStore('ui', () => {
         } : null;
     }
 
-    // Инициализация при загрузке
-    onMounted(() => {
-        applyFullTheme();
-    });
+    // Инициализация при загрузке (сразу, без onMounted, чтобы гарантированно работало)
+    applyFullTheme();
 
     // --- ACTIONS ---
     const updateCustomColor = (variable: string, value: string) => {
@@ -159,7 +175,7 @@ export const useUIStore = defineStore('ui', () => {
     };
 
     const applyCustomTheme = (theme: CustomTheme) => {
-        isDark.value = theme.isDark;
+        themeMode.value = theme.isDark ? 'dark' : 'light';
         if (theme.isDark) {
             darkSettings.value = {
                 accentColor: theme.accentColor,
@@ -192,6 +208,28 @@ export const useUIStore = defineStore('ui', () => {
 
     const showError = (msg: string) => { errorMessage.value = msg; };
     const viewMedia = (file: Attachment) => {
+        if (file.type === 'pdf' || file.name?.toLowerCase().endsWith('.pdf')) {
+            if (file.url) {
+                window.open(file.url, '_blank', 'noopener,noreferrer');
+                return;
+            } else if (file.content) {
+                try {
+                    const byteCharacters = atob(file.content);
+                    const byteNumbers = new Array(byteCharacters.length);
+                    for (let i = 0; i < byteCharacters.length; i++) {
+                        byteNumbers[i] = byteCharacters.charCodeAt(i);
+                    }
+                    const byteArray = new Uint8Array(byteNumbers);
+                    const blob = new Blob([byteArray], { type: 'application/pdf' });
+                    const url = URL.createObjectURL(blob);
+                    window.open(url, '_blank', 'noopener,noreferrer');
+                    setTimeout(() => URL.revokeObjectURL(url), 60000);
+                    return;
+                } catch (e) {
+                    console.error('Failed to open PDF in new tab', e);
+                }
+            }
+        }
         if (file.type === 'image') fullScreenImage.value = file;
         else viewingFile.value = file;
     };
@@ -213,7 +251,7 @@ export const useUIStore = defineStore('ui', () => {
     const closeAll = () => { isLeftSidebarOpen.value = false; isRightSidebarOpen.value = false; };
 
     return {
-        isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, subwaySurfersSpeed, isDark, accentColor, customColors, customThemes,
+        isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, subwaySurfersSpeed, themeMode, isDark, accentColor, customColors, customThemes,
         leftSidebarWidth, rightSidebarWidth,
         viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isChatFilesModalOpen, isPrinting, errorMessage,
         onFileSave, onImageSave, onLinkAttach,

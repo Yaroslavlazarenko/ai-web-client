@@ -25,24 +25,46 @@ const chat = useChatStore();
 // Ссылка на скролл-контейнер таймлайна
 const trackRef = ref<HTMLElement | null>(null);
 
-// --- ВЫЧИСЛЕНИЕ СЕГМЕНТОВ ---
-const timelineSegments = computed(() => {
-  return chat.messages
-      .filter(m => m.role !== 'error')
-      .map((msg, index) => {
+// --- ВЫЧИСЛЕНИЕ СЕГМЕНТОВ С КЕШИРОВАНИЕМ ---
+// Чтобы не пересчитывать все 100 сообщений 60 раз в секунду во время генерации
+interface TimelineSegment { id: string; index: number; role: string; height: number; weight: number; }
+const cachedSegments = ref<TimelineSegment[]>([]);
+
+watch(() => chat.messages, (newMsgs) => {
+    const validMsgs = newMsgs.filter(m => m.role !== 'error');
+    
+    // Если массив уменьшился (очистка чата или удаление сообщения), пересобираем
+    if (validMsgs.length < cachedSegments.value.length) {
+        cachedSegments.value = [];
+    }
+
+    const newSegments: TimelineSegment[] = [...cachedSegments.value];
+    let changed = false;
+
+    for (let index = 0; index < validMsgs.length; index++) {
+        const msg = validMsgs[index];
         const textLen = msg.text?.length || 0;
         const attLen = (msg.attachments?.length || 0) * 300;
         const weight = textLen + attLen;
 
-        const minH = 16;
-        const maxH = 60;
-        let h = minH + (weight / 2000) * (maxH - minH);
-        if (h > maxH) h = maxH;
-        if (h < minH) h = minH;
+        const existing = newSegments[index];
 
-        return { id: msg.id, index, role: msg.role, height: h };
-      });
-});
+        if (!existing || existing.id !== msg.id || existing.weight !== weight) {
+            const minH = 16;
+            const maxH = 60;
+            let h = minH + (weight / 2000) * (maxH - minH);
+            if (h > maxH) h = maxH;
+            if (h < minH) h = minH;
+
+            newSegments[index] = { id: msg.id, index, role: msg.role, height: h, weight };
+            changed = true;
+        }
+    }
+
+    if (changed) {
+        cachedSegments.value = newSegments;
+    }
+}, { immediate: true, deep: false }); // deep: false, т.к. нас уведомят о замене объекта в массиве
 
 // --- ЦЕНТРИРОВАНИЕ АКТИВНОГО СООБЩЕНИЯ В ТАЙМЛАЙНЕ ---
 // Срабатывает только когда вы реально скроллите чат или кликаете на элемент
@@ -112,7 +134,7 @@ const handleTimelineLeave = () => {
       <!-- ШКАЛА -->
       <div class="tl-track" ref="trackRef">
         <div
-            v-for="seg in timelineSegments"
+            v-for="seg in cachedSegments"
             :key="seg.id"
             class="tl-hitbox"
             :data-index="seg.index"

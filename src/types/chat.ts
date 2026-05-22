@@ -11,6 +11,7 @@ export interface Attachment {
     id: string;
     name: string;
     content: string;
+    originalContent?: string;
     type: AttachmentType;
     mimeType?: string;
     url?: string;
