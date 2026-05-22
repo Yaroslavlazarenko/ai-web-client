@@ -1,80 +1,58 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, reactive, nextTick } from 'vue';
 import { useUIStore } from '../../../stores/ui';
-import { Sun, Moon, Palette, Check, RotateCcw, ChevronDown, ChevronUp, Pipette, X, Layout, Type, AlertCircle, Code, Save, Trash2 } from 'lucide-vue-next';
+import { Sun, Moon, Monitor, Palette, Check, RotateCcw, ChevronDown, ChevronUp, Pipette, X, Layout, Type, AlertCircle, Code, Save, Trash2 } from 'lucide-vue-next';
 import BaseButton from '../../ui/BaseButton.vue';
+import { useEscapeKey } from '../../../composables/useEscapeKey';
 
 const ui = useUIStore();
 const isOpen = ref(false);
 const activeVar = ref<string | null>(null);
 const dropdownRef = ref<HTMLElement | null>(null);
+
+const modalPos = reactive({ x: 0, y: 0 });
+const isDraggingModal = ref(false);
+let dragStartX = 0;
+let dragStartY = 0;
+let initialModalX = 0;
+let initialModalY = 0;
+
 const triggerRef = ref<any>(null);
-const dropdownStyle = reactive({
-  top: '0px',
-  left: 'auto',
-  right: 'auto',
-  width: '18rem'
-});
 
 const toggleDropdown = async () => { 
   isOpen.value = !isOpen.value; 
   if (isOpen.value) {
-    await nextTick();
-    updateDropdownPosition();
+    modalPos.x = 0;
+    modalPos.y = 0;
   }
 };
 
-const updateDropdownPosition = () => {
-  if (!triggerRef.value) return;
-  
-  // BaseButton is a component, so we need .$el
-  const el = triggerRef.value.$el || triggerRef.value;
-  if (!el || typeof el.getBoundingClientRect !== 'function') return;
-
-  const rect = el.getBoundingClientRect();
-  const dropdownWidth = 288; // 18rem * 16px
-  
-  // If rect is all zeros, the element might be hidden or not in DOM
-  if (rect.width === 0 && rect.height === 0) return;
-
-  dropdownStyle.top = `${rect.bottom + 8}px`;
-  
-  // Align right by default
-  let left = rect.right - dropdownWidth;
-  
-  // If goes out of left boundary
-  if (left < 10) {
-    left = 10;
-  }
-  
-  // If goes out of right boundary
-  if (left + dropdownWidth > window.innerWidth - 10) {
-    left = window.innerWidth - dropdownWidth - 10;
-  }
-  
-  dropdownStyle.left = `${left}px`;
-  dropdownStyle.right = 'auto';
+const startModalDrag = (e: MouseEvent) => {
+  if ((e.target as HTMLElement).closest('button')) return;
+  isDraggingModal.value = true;
+  dragStartX = e.clientX;
+  dragStartY = e.clientY;
+  initialModalX = modalPos.x;
+  initialModalY = modalPos.y;
 };
 
-const closeDropdown = (e: MouseEvent) => {
-  if (dropdownRef.value && !dropdownRef.value.contains(e.target as Node) && 
-      triggerRef.value && !triggerRef.value.contains(e.target as Node)) {
-    isOpen.value = false;
-    activeVar.value = null;
-    showSaveInput.value = false;
+const closeDropdown = (e?: MouseEvent | KeyboardEvent) => {
+  if (isDraggingModal.value) return;
+  
+  if (e && e.type === 'mousedown') {
+    const target = e.target as Node;
+    if (dropdownRef.value && dropdownRef.value.contains(target)) return;
+    const triggerEl = triggerRef.value?.$el || triggerRef.value;
+    if (triggerEl && triggerEl.contains(target)) return;
   }
+  
+  isOpen.value = false;
+  activeVar.value = null;
+  showSaveInput.value = false;
 };
 
-onMounted(() => { 
-  window.addEventListener('mousedown', closeDropdown);
-  window.addEventListener('scroll', () => isOpen.value && updateDropdownPosition(), true);
-  window.addEventListener('resize', () => isOpen.value && updateDropdownPosition());
-});
-onUnmounted(() => { 
-  window.removeEventListener('mousedown', closeDropdown);
-  window.removeEventListener('scroll', () => isOpen.value && updateDropdownPosition(), true);
-  window.removeEventListener('resize', () => isOpen.value && updateDropdownPosition());
-});
+useEscapeKey(() => closeDropdown(), () => isOpen.value);
+
 const hsv = reactive({ h: 0, s: 100, v: 100 });
 
 // Состояние для сохранения темы
@@ -165,6 +143,11 @@ const isDraggingSV = ref(false);
 const isDraggingH = ref(false);
 
 const handleMouseMove = (e: MouseEvent) => {
+  if (isDraggingModal.value) {
+    modalPos.x = initialModalX + (e.clientX - dragStartX);
+    modalPos.y = initialModalY + (e.clientY - dragStartY);
+    return;
+  }
   if (isDraggingSV.value) {
     const rect = document.querySelector('.sv-space')?.getBoundingClientRect();
     if (rect) {
@@ -182,17 +165,35 @@ const handleMouseMove = (e: MouseEvent) => {
   }
 };
 
-const stopDragging = () => { isDraggingSV.value = false; isDraggingH.value = false; };
+const stopDragging = () => { isDraggingSV.value = false; isDraggingH.value = false; isDraggingModal.value = false; };
 
 onMounted(() => {
   window.addEventListener('mousemove', handleMouseMove);
   window.addEventListener('mouseup', stopDragging);
+  window.addEventListener('mousedown', closeDropdown);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('mousemove', handleMouseMove);
+  window.removeEventListener('mouseup', stopDragging);
+  window.removeEventListener('mousedown', closeDropdown);
 });
 
 const updateColor = () => {
   const hex = hsvToHex(hsv.h, hsv.s, hsv.v);
   if (activeVar.value === 'accent') ui.accentColor = hex;
   else if (activeVar.value) ui.updateCustomColor(activeVar.value, hex);
+};
+
+const handleManualHexInput = (e: Event) => {
+  let val = (e.target as HTMLInputElement).value.trim();
+  if (!val.startsWith('#')) val = '#' + val;
+  if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
+    const { h, s, v } = hexToHsv(val);
+    hsv.h = h; hsv.s = s; hsv.v = v;
+    if (activeVar.value === 'accent') ui.accentColor = val;
+    else if (activeVar.value) ui.updateCustomColor(activeVar.value, val);
+  }
 };
 
 const saveTheme = () => {
@@ -246,46 +247,58 @@ function hsvToHex(h: number, s: number, v: number) {
 
 <template>
   <div class="theme-settings">
-    <BaseButton ref="triggerRef" class="settings-trigger" @click="toggleDropdown" :class="{ 'active': isOpen }">
-      <Palette :size="20" />
+    <BaseButton ref="triggerRef" variant="secondary" size="md" class="settings-trigger" @click="toggleDropdown" :class="{ 'active': isOpen }">
+      <div style="display: flex; align-items: center; gap: 0.5rem;">
+        <Palette :size="16" class="palette-icon" />
+        Customize Theme
+      </div>
     </BaseButton>
 
     <Teleport to="body">
       <Transition name="fade-slide">
-        <div v-if="isOpen" class="settings-dropdown" ref="dropdownRef" :style="dropdownStyle">
-          
-          <!-- PICKER VIEW -->
-          <div v-if="activeVar" class="advanced-picker">
-            <div class="picker-header">
-              <span class="picker-title">Pick Color</span>
-              <button class="close-picker" @click="activeVar = null"><X :size="16" /></button>
+        <div v-if="isOpen" class="settings-dropdown" ref="dropdownRef" :style="{ transform: `translate(calc(-50% + ${modalPos.x}px), calc(-50% + ${modalPos.y}px))` }">
+            
+            <div class="modal-header" @mousedown="startModalDrag">
+              <span>Theme Settings</span>
+              <button @click="isOpen = false"><X :size="16" /></button>
             </div>
-            <div class="picker-body">
-              <div class="sv-space" :style="{ backgroundColor: `hsl(${hsv.h}, 100%, 50%)` }" @mousedown="isDraggingSV = true">
-                <div class="sv-white"></div><div class="sv-black"></div>
-                <div class="sv-cursor" :style="{ left: hsv.s + '%', top: (100 - hsv.v) + '%' }"></div>
-              </div>
-              <div class="h-slider" @mousedown="isDraggingH = true">
-                <div class="h-cursor" :style="{ left: (hsv.h / 3.6) + '%' }"></div>
-              </div>
-              <div class="picker-footer">
-                <div class="preview-circle" :style="{ backgroundColor: hsvToHex(hsv.h, hsv.s, hsv.v) }"></div>
-                <span class="hex-text">{{ hsvToHex(hsv.h, hsv.s, hsv.v).toUpperCase() }}</span>
-              </div>
-            </div>
-          </div>
 
-        <!-- MAIN LIST VIEW -->
-        <template v-else>
-          <div class="settings-scroll-area">
-            <!-- Theme Mode -->
+            <div class="modal-body-scroll">
+              <!-- PICKER VIEW -->
+              <div v-if="activeVar" class="advanced-picker">
+                <div class="picker-header">
+                  <span class="picker-title">Pick Color</span>
+                  <button class="close-picker" @click="activeVar = null"><X :size="16" /></button>
+                </div>
+                <div class="picker-body">
+                  <div class="sv-space" :style="{ backgroundColor: `hsl(${hsv.h}, 100%, 50%)` }" @mousedown="isDraggingSV = true">
+                    <div class="sv-white"></div><div class="sv-black"></div>
+                    <div class="sv-cursor" :style="{ left: hsv.s + '%', top: (100 - hsv.v) + '%' }"></div>
+                  </div>
+                  <div class="h-slider" @mousedown="isDraggingH = true">
+                    <div class="h-cursor" :style="{ left: (hsv.h / 3.6) + '%' }"></div>
+                  </div>
+                  <div class="picker-footer">
+                    <div class="preview-circle" :style="{ backgroundColor: hsvToHex(hsv.h, hsv.s, hsv.v) }"></div>
+                    <input type="text" class="hex-text hex-input" :value="hsvToHex(hsv.h, hsv.s, hsv.v).toUpperCase()" @input="handleManualHexInput" maxlength="7" />
+                  </div>
+                </div>
+              </div>
+
+            <!-- MAIN LIST VIEW -->
+            <template v-else>
+              <div class="settings-scroll-area">
+                <!-- Theme Mode -->
             <div class="settings-section">
               <div class="section-label">Theme Mode</div>
               <div class="theme-toggle-group">
-                <button class="theme-btn" :class="{ 'active': !ui.isDark }" @click="ui.isDark = false">
+                <button class="theme-btn" :class="{ 'active': ui.themeMode === 'light' }" @click="ui.themeMode = 'light'">
                   <Sun :size="16" /> <span>Light</span>
                 </button>
-                <button class="theme-btn" :class="{ 'active': ui.isDark }" @click="ui.isDark = true">
+                <button class="theme-btn" :class="{ 'active': ui.themeMode === 'system' }" @click="ui.themeMode = 'system'">
+                  <Monitor :size="16" /> <span>Auto</span>
+                </button>
+                <button class="theme-btn" :class="{ 'active': ui.themeMode === 'dark' }" @click="ui.themeMode = 'dark'">
                   <Moon :size="16" /> <span>Dark</span>
                 </button>
               </div>
@@ -373,36 +386,53 @@ function hsvToHex(h: number, s: number, v: number) {
             </button>
           </div>
         </template>
-      </div>
-    </Transition>
-  </Teleport>
+            </div>
+          </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
 <style scoped lang="scss">
-.theme-settings { position: relative; display: flex; align-items: center; }
+.theme-settings { position: relative; width: 100%; display: block; }
 .settings-trigger {
-  background: transparent !important; border: none !important; color: var(--color-text-muted) !important;
-  padding: 0.5rem !important; border-radius: 0.5rem !important; transition: all 0.2s;
-  &:hover, &.active { background: var(--color-background-soft) !important; color: var(--accent-color) !important; }
+  width: 100%; justify-content: space-between;
+  color: var(--color-text-primary) !important;
+  .palette-icon { color: var(--accent-color); }
+  .dropdown-icon { transition: transform 0.2s; &.rotated { transform: rotate(180deg); } }
 }
 
 .settings-dropdown {
-  position: fixed; width: 18rem;
+  position: absolute; width: 20rem; top: 50%; left: 50%;
   background: var(--color-background); border: 1px solid var(--color-border);
-  border-radius: 1rem; box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.4);
-  padding: 1rem; z-index: 10001;
-  max-height: 85vh; display: flex; flex-direction: column;
+  border-radius: 1rem; box-shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.5);
+  display: flex; flex-direction: column; overflow: hidden;
+  max-height: 85vh;
 }
 
-.settings-scroll-area { overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding-right: 4px; }
+.modal-header {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 0.75rem 1rem; background: var(--color-input);
+  border-bottom: 1px solid var(--color-border);
+  cursor: grab; user-select: none;
+  &:active { cursor: grabbing; }
+  span { font-weight: 600; font-size: 0.85rem; color: var(--color-text-primary); pointer-events: none; }
+  button { background: transparent; border: none; color: var(--color-text-muted); cursor: pointer; padding: 0.25rem; border-radius: 0.25rem; display: flex; align-items: center; justify-content: center; &:hover { background: var(--color-background-soft); color: var(--color-text-primary); } }
+}
+
+.modal-body-scroll {
+  padding: 1rem;
+  overflow-y: auto; overflow-x: hidden; scrollbar-width: thin;
+}
+
+.settings-scroll-area { display: flex; flex-direction: column; }
 
 /* PICKER */
 .advanced-picker { display: flex; flex-direction: column; gap: 0.75rem; }
 .picker-header { display: flex; align-items: center; justify-content: space-between; .picker-title { font-size: 0.85rem; font-weight: 700; } .close-picker { background: transparent; border: none; color: var(--color-text-muted); cursor: pointer; } }
 .sv-space { position: relative; height: 10rem; border-radius: 0.5rem; overflow: hidden; cursor: crosshair; .sv-white { position: absolute; inset: 0; background: linear-gradient(to right, #fff, transparent); } .sv-black { position: absolute; inset: 0; background: linear-gradient(to top, #000, transparent); } .sv-cursor { position: absolute; width: 0.75rem; height: 0.75rem; border: 2px solid white; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; box-shadow: 0 0 4px rgba(0,0,0,0.5); } }
 .h-slider { position: relative; height: 0.75rem; margin-top: 0.5rem; border-radius: 1rem; background: linear-gradient(to right, red 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, red 100%); cursor: pointer; .h-cursor { position: absolute; top: 50%; width: 0.8rem; height: 0.8rem; background: white; border: 2px solid #ddd; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; box-shadow: 0 1px 3px rgba(0,0,0,0.4); } }
-.picker-footer { display: flex; align-items: center; gap: 0.75rem; .preview-circle { width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 1px solid var(--color-border); } .hex-text { font-family: monospace; font-size: 0.8rem; font-weight: 600; } }
+.picker-footer { display: flex; align-items: center; gap: 0.75rem; .preview-circle { width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 1px solid var(--color-border); } .hex-text { font-family: monospace; font-size: 0.8rem; font-weight: 600; } .hex-input { background: var(--color-input); color: var(--color-text-primary); border: 1px solid var(--color-border); border-radius: 0.3rem; padding: 0.2rem 0.4rem; outline: none; width: 5.5rem; text-align: center; &:focus { border-color: var(--accent-color); } } }
 
 /* GROUPS */
 .variable-group { margin-bottom: 0.25rem; }
@@ -466,8 +496,8 @@ function hsvToHex(h: number, s: number, v: number) {
 
 /* COMMON */
 .section-label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 0.5rem; }
-.theme-toggle-group { display: grid; grid-template-columns: 1fr 1fr; background: var(--color-background-soft); padding: 0.2rem; border-radius: 0.5rem; gap: 0.2rem; }
-.theme-btn { display: flex; align-items: center; justify-content: center; gap: 0.4rem; padding: 0.4rem; border: none; background: transparent; color: var(--color-text-muted); border-radius: 0.35rem; cursor: pointer; font-size: 0.8rem; &.active { background: var(--color-background); color: var(--accent-color); box-shadow: 0 1px 3px rgba(0,0,0,0.1); } }
+.theme-toggle-group { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--color-input); padding: 0.25rem; border-radius: 0.75rem; gap: 0.25rem; border: 0.0625rem solid var(--color-border); }
+.theme-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.375rem; padding: 0.5rem; border: none; background: transparent; color: var(--color-text-muted); border-radius: 0.5rem; cursor: pointer; font-size: 0.7rem; font-weight: 600; transition: all 0.2s ease; &.active { background: var(--color-card); color: var(--accent-color); box-shadow: 0 0.125rem 0.5rem rgba(0,0,0,0.1); border: 0.0625rem solid var(--color-border); } &:hover:not(.active) { color: var(--color-text-primary); } }
 .accent-row { display: flex; align-items: center; gap: 0.75rem; cursor: pointer; padding: 0.5rem; background: var(--color-background-soft); border-radius: 0.5rem; border: 1px solid var(--color-border); .current-color-preview { width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 1px solid rgba(0,0,0,0.1); } .color-name { flex: 1; font-size: 0.8rem; font-weight: 500; } .hex-badge { font-family: monospace; font-size: 0.7rem; color: var(--color-text-muted); } }
 .settings-divider { height: 1px; background: var(--color-border); margin: 0.75rem 0; }
 .reset-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.6rem; border: 1px solid var(--color-border); background: transparent; color: var(--color-text-muted); border-radius: 0.5rem; font-size: 0.75rem; cursor: pointer; transition: all 0.2s; &:hover { color: var(--color-error); border-color: var(--color-error); background: rgba(var(--color-error-rgb), 0.05); } }

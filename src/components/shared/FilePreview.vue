@@ -92,8 +92,16 @@ onUnmounted(() => { if (objectUrl.value) URL.revokeObjectURL(objectUrl.value); }
 
 const imageSrc = computed(() => {
   if (objectUrl.value) return objectUrl.value;
-  if (props.file.type === 'image' && props.file.content) {
-    return `data:${props.file.mimeType || 'image/jpeg'};base64,${props.file.content}`;
+  if (props.file.type === 'image') {
+    if (props.file.url) return props.file.url;
+    if (props.file.gcsUri) return props.file.gcsUri;
+    if (props.file.originalContent) {
+      // Исходный файл до сжатия
+      return `data:${props.file.mimeType || 'image/jpeg'};base64,${props.file.originalContent}`;
+    }
+    if (props.file.content) {
+      return `data:${props.file.mimeType || 'image/jpeg'};base64,${props.file.content}`;
+    }
   }
   return '';
 });
@@ -109,7 +117,7 @@ const handleView = () => {
 
 <template>
   <div class="file-card" :class="[mode, { 'is-image': file.type === 'image' }]">
-    <div class="icon-box clickable" @click="file.uploadStatus === 'uploading' ? null : handleView">
+    <div class="icon-box clickable" @click="file.uploadStatus === 'uploading' ? null : handleView()">
       <img v-if="file.type === 'image'" :src="imageSrc" class="preview-img" alt="preview" />
       <component v-else :is="fileIconComponent" :size="20" :stroke-width="1.5" />
       <div v-if="file.uploadStatus === 'uploading'" class="upload-overlay">

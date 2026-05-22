@@ -8,7 +8,8 @@ import { generateResponseStream } from '../../api/gemini';
 import { renderMarkdown } from '../../utils/markdown';
 import * as db from '../../utils/db';
 import type { Message, Attachment } from '../../types/chat';
-import { ensureGcsFilesExist } from '../../utils/gcsUtils';
+import { ensureGcsFilesExist, base64ToBlob, compressImageBase64 } from '../../utils/gcsUtils';
+import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
 
 let pauseUntil = 0;
 if (typeof window !== 'undefined') {
@@ -135,17 +136,19 @@ export function useChatGenerator(
         await db.putMessage(newMsg);
         sessionStore.touchSession(targetSessionId, true);
 
-        // Проверяем существование файлов в GCS и пытаемся восстановить, если нужно
-        const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
-        const allFilesExist = await ensureGcsFilesExist(messagesForGeneration, auth.apiKey, API_BASE);
-        if (!allFilesExist) {
-            // Удаляем созданное сообщение, если файлы потеряны навсегда
-            delete activeGenerations.value[targetSessionId];
-            if (sessionStore.currentSessionId === targetSessionId) {
-                sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== newMsg.id);
+        // Проверяем существование файлов в GCS и пытаемся восстановить, если нужно (если бакет включен)
+        if (config.useGcsBucket) {
+            const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
+            const allFilesExist = await ensureGcsFilesExist(messagesForGeneration, auth.apiKey, API_BASE);
+            if (!allFilesExist) {
+                // Удаляем созданное сообщение, если файлы потеряны навсегда
+                delete activeGenerations.value[targetSessionId];
+                if (sessionStore.currentSessionId === targetSessionId) {
+                    sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== newMsg.id);
+                }
+                await db.deleteMessage(newMsg.id);
+                return;
             }
-            await db.deleteMessage(newMsg.id);
-            return;
         }
 
         let targetText = '';
@@ -272,7 +275,60 @@ export function useChatGenerator(
 
                 if (chunk.attachments && chunk.attachments.length > 0) {
                     if (!newMsg.attachments) newMsg.attachments = [];
-                    newMsg.attachments.push(...chunk.attachments);
+                    
+                    for (const att of chunk.attachments) {
+                        if (att.content && !att.gcsUri) {
+                            try {
+                                const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
+                                
+                                if (att.type === 'image') {
+                                    // 1. Сохраняем оригинал локально для просмотра/скачивания
+                                    att.originalContent = att.content; 
+                                    
+                                    // 2. Сжимаем изображение для локальной БД (content) и для отправки модели
+                                    att.content = await compressImageBase64(att.content, att.mimeType || 'image/jpeg');
+                                    att.mimeType = 'image/jpeg';
+                                    att.name = att.name.replace(/\.[^/.]+$/, "") + ".jpg";
+
+                                    // 3. Если бакет включен, загружаем только сжатую версию
+                                    if (config.useGcsBucket) {
+                                        const compressedBlob = base64ToBlob(att.content, att.mimeType);
+                                        const compressedFile = new File([compressedBlob], att.name, { type: att.mimeType });
+                                        
+                                        const optFilename = `${Date.now()}_model_gen_opt_${att.name}`;
+                                        const optGcsData = await generateUploadUrl(
+                                            auth.apiKey,
+                                            API_BASE,
+                                            optFilename,
+                                            compressedFile.size,
+                                            compressedFile.type
+                                        );
+                                        await uploadFileToGCS(compressedFile, optGcsData.upload_url);
+                                        att.gcsUri = optGcsData.external_url;
+                                        console.log(`Model generated OPTIMIZED file uploaded to GCS: ${att.gcsUri}`);
+                                    }
+                                } else if (config.useGcsBucket) {
+                                    // Для не-картинок (pdf, аудио и т.д.) загружаем как есть
+                                    const blob = base64ToBlob(att.content, att.mimeType || 'application/octet-stream');
+                                    const fileToUpload = new File([blob], att.name, { type: att.mimeType || 'application/octet-stream' });
+                                    const uniqueFilename = `${Date.now()}_model_gen_${att.name}`;
+                                    const gcsData = await generateUploadUrl(
+                                        auth.apiKey,
+                                        API_BASE,
+                                        uniqueFilename,
+                                        fileToUpload.size,
+                                        fileToUpload.type
+                                    );
+
+                                    await uploadFileToGCS(fileToUpload, gcsData.upload_url);
+                                    att.gcsUri = gcsData.external_url;
+                                }
+                            } catch (e) {
+                                console.warn('Failed to upload/compress model generated attachment:', e);
+                            }
+                        }
+                        newMsg.attachments.push(att);
+                    }
                 }
 
                 if (!isAnimating) {
@@ -417,6 +473,7 @@ export function useChatGenerator(
             session.title = titleText.length > 30 ? titleText.substring(0, 30) + '...' : titleText;
         }
 
+        // Клонируем вложения. Мы сохраняем статус 'uploading', чтобы UI (FilePreview) крутил спиннер
         const cleanAttachments = attachments ? JSON.parse(JSON.stringify(attachments)) : undefined;
         let newUserInputTokens = callbacks.estimateMessageTokens(text, cleanAttachments);
 
@@ -471,11 +528,11 @@ export function useChatGenerator(
             });
             newMsg.attachments = resolvedAttachments;
             
-            // Обновляем сообщение в БД и UI с актуальными ссылками
+            // Обновляем сообщение в БД и UI с актуальными ссылками и удаленными статусами загрузки
             await db.putMessage(newMsg);
             const uiMsg = sessionStore.currentMessages.find(m => m.id === newMsg.id);
             if (uiMsg) {
-                uiMsg.attachments = resolvedAttachments;
+                uiMsg.attachments = JSON.parse(JSON.stringify(resolvedAttachments));
                 sessionStore.currentMessages = [...sessionStore.currentMessages];
             }
             

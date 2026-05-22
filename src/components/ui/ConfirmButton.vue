@@ -43,8 +43,8 @@ const handleClick = (e: Event) => {
       @click="handleClick"
       :title="showConfirm ? confirmTitle : title"
   >
-    <Check v-if="showConfirm" :size="16" />
-    <Trash2 v-else :size="16" class="trash-icon" />
+    <Check v-if="showConfirm" :size="14" />
+    <Trash2 v-else :size="14" class="trash-icon" />
     <slot></slot>
   </BaseButton>
 </template>

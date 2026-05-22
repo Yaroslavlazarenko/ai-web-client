@@ -64,7 +64,6 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
     <div class="sidebar-header-row">
       <div class="header-main-info">
         <div class="panel-header">Configuration</div>
-        <ThemeSettings class="theme-mgmt-trigger" />
       </div>
       
       <BaseButton variant="ghost" size="icon" class="mobile-close-btn" @click="ui.toggleRight">
@@ -110,6 +109,12 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
     </div>
 
     <div v-show="activeTab === 'extra'" class="tab-content">
+      <!-- Theme & UI -->
+      <div class="settings-group">
+        <label class="group-label">Appearance</label>
+        <ThemeSettings />
+      </div>
+
       <!-- 6. External File Storage -->
       <PanelBucketUpload />
 

@@ -1,8 +1,10 @@
 <!-- src/components/shared/BaseSpreadsheet.vue -->
 <script setup lang="ts">
+import { ref, computed } from 'vue';
 import type { Sheet } from '../../utils/tableUtils';
 import { getColumnLetter } from '../../utils/tableUtils';
 import BaseButton from '../ui/BaseButton.vue';
+import { useVirtualizer } from '@tanstack/vue-virtual';
 
 const props = withDefaults(defineProps<{
   sheets: Sheet[];
@@ -24,6 +26,31 @@ const updateCell = (e: Event, rIdx: number, cIdx: number) => {
   const target = e.target as HTMLElement;
   emit('update-cell', rIdx, cIdx, target.innerText || '');
 };
+
+const activeSheet = computed(() => {
+    return props.sheets.length > 0 ? props.sheets[props.activeSheetIndex] : null;
+});
+
+const rowsCount = computed(() => activeSheet.value?.rows.length || 0);
+const colsCount = computed(() => activeSheet.value?.rows[0]?.length || 0);
+
+const parentRef = ref<HTMLElement | null>(null);
+
+const rowVirtualizerOptions = computed(() => ({
+    count: rowsCount.value,
+    getScrollElement: () => parentRef.value,
+    estimateSize: () => 35, // Примерная высота строки таблицы
+    overscan: 10,
+}));
+
+const rowVirtualizer = useVirtualizer(rowVirtualizerOptions);
+const virtualRows = computed(() => rowVirtualizer.value.getVirtualItems());
+const totalHeight = computed(() => rowVirtualizer.value.getTotalSize());
+
+const measureElement = (el: Element | unknown | null) => {
+    if (el) rowVirtualizer.value.measureElement(el as Element);
+};
+
 </script>
 
 <template>
@@ -41,41 +68,46 @@ const updateCell = (e: Event, rIdx: number, cIdx: number) => {
       </button>
     </div>
 
-    <!-- Область таблицы -->
-    <div class="table-scroll-area" v-if="sheets.length > 0 && sheets[activeSheetIndex]">
-      <table class="spreadsheet-table">
-
+    <!-- Область таблицы с виртуальным скроллом -->
+    <div class="table-scroll-area" ref="parentRef" v-if="activeSheet">
+      <div class="virtual-table-container" :style="{ height: `${totalHeight + 35}px` }">
+          
         <!-- ШАПКА: БУКВЫ КОЛОНОК (A, B, C...) -->
-        <thead>
-        <tr>
-          <th class="corner-header"></th>
-          <th
-              v-for="(_, cIdx) in sheets[activeSheetIndex].rows[0]"
+        <div class="virtual-header-row" :style="{ zIndex: 10 }">
+          <div class="corner-header"></div>
+          <div
+              v-for="(_, cIdx) in colsCount"
               :key="'header-'+cIdx"
               class="col-header"
           >
             {{ getColumnLetter(cIdx) }}
-          </th>
-        </tr>
-        </thead>
+          </div>
+        </div>
 
-        <!-- ТЕЛО: ДАННЫЕ -->
-        <tbody>
-        <tr v-for="(row, rIdx) in sheets[activeSheetIndex].rows" :key="rIdx">
-          <td class="row-index">{{ rIdx + 1 }}</td>
-          <td
-              v-for="(cell, cIdx) in row"
+        <!-- ТЕЛО: ДАННЫЕ (Виртуализованные строки) -->
+        <div
+             v-for="virtualRow in virtualRows"
+             :key="virtualRow.index"
+             :data-index="virtualRow.index"
+             :ref="measureElement"
+             class="virtual-data-row"
+             :style="{
+                 transform: `translateY(${virtualRow.start + 35}px)` // +35px для смещения под шапку
+             }"
+         >
+          <div class="row-index">{{ virtualRow.index + 1 }}</div>
+          <div
+              v-for="(cell, cIdx) in activeSheet.rows[virtualRow.index]"
               :key="cIdx"
               class="cell-data"
               :class="{ 'is-editable': !readonly }"
               :contenteditable="!readonly"
-              @blur="updateCell($event, rIdx, cIdx)"
+              @blur="updateCell($event, virtualRow.index, cIdx)"
               @keydown.enter.prevent="($event.target as HTMLElement).blur()"
-          >{{ cell }}</td>
-        </tr>
-        </tbody>
+          >{{ cell }}</div>
+        </div>
 
-      </table>
+      </div>
     </div>
 
     <div v-else class="empty-table">Empty or unreadable table</div>
@@ -106,29 +138,66 @@ const updateCell = (e: Event, rIdx: number, cIdx: number) => {
 
   .table-scroll-area {
     flex: 1; overflow: auto; background: var(--color-background);
-    min-height: 0; min-width: 0;
+    min-height: 0; min-width: 0; position: relative;
     &::-webkit-scrollbar { width: 0.625rem; height: 0.625rem; }
     &::-webkit-scrollbar-corner { background: var(--color-background); }
     &::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 0.3125rem; }
+  }
 
-    .spreadsheet-table {
-      border-collapse: separate; border-spacing: 0; min-width: 100%; color: var(--color-text-primary); font-family: system-ui, sans-serif; font-size: 0.85rem;
+  .virtual-table-container {
+      position: relative;
+      width: max-content; /* Позволяет контейнеру расширяться по ширине колонок */
+      min-width: 100%;
+  }
 
-      th, td { border-right: 0.0625rem solid var(--color-border); border-bottom: 0.0625rem solid var(--color-border); padding: 0.375rem 0.75rem; min-width: 5rem; vertical-align: top; }
+  .virtual-header-row, .virtual-data-row {
+      display: flex;
+      width: max-content;
+      min-width: 100%;
+  }
 
-      /* Заголовки (Буквы) */
-      .col-header { background: var(--color-input); color: var(--color-text-muted); font-weight: 500; text-align: center; position: sticky; top: 0; z-index: 1; border-bottom: 0.125rem solid var(--color-border-hover); user-select: none; }
-      /* Номера строк (Цифры) */
-      .row-index { background: var(--color-input); color: var(--color-text-muted); text-align: center; font-weight: 500; position: sticky; left: 0; z-index: 1; border-right: 0.125rem solid var(--color-border-hover); user-select: none; width: 2.5rem; min-width: 2.5rem; }
-      /* Левый верхний угол */
-      .corner-header { background: var(--color-input); position: sticky; top: 0; left: 0; z-index: 2; border-right: 0.125rem solid var(--color-border-hover); border-bottom: 0.125rem solid var(--color-border-hover); }
+  .virtual-header-row {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--color-input);
+      border-bottom: 0.125rem solid var(--color-border-hover);
+  }
 
-      /* Ячейки */
-      .cell-data {
-        word-break: break-word; white-space: pre-wrap; outline: none;
-        &.is-editable:focus { background: rgba(var(--accent-rgb), 0.1); box-shadow: inset 0 0 0 0.125rem var(--accent-color); }
-      }
-    }
+  .virtual-data-row {
+      position: absolute;
+      top: 0;
+      left: 0;
+  }
+
+  .col-header, .cell-data {
+      border-right: 0.0625rem solid var(--color-border); 
+      border-bottom: 0.0625rem solid var(--color-border); 
+      padding: 0.375rem 0.75rem; 
+      width: 12rem; /* Строго фиксированная ширина */
+      min-width: 12rem; 
+      max-width: 12rem; 
+      flex-shrink: 0; /* Запрещаем flexbox сжимать ячейки */
+      vertical-align: top;
+      font-family: system-ui, sans-serif; 
+      font-size: 0.85rem;
+      color: var(--color-text-primary);
+  }
+
+  /* Заголовки (Буквы) */
+  .col-header { background: var(--color-input); color: var(--color-text-muted); font-weight: 500; text-align: center; user-select: none; }
+  
+  /* Номера строк (Цифры) */
+  .row-index { background: var(--color-input); color: var(--color-text-muted); text-align: center; font-weight: 500; position: sticky; left: 0; z-index: 5; border-right: 0.125rem solid var(--color-border-hover); border-bottom: 0.0625rem solid var(--color-border); user-select: none; width: 3.5rem; min-width: 3.5rem; max-width: 3.5rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  
+  /* Левый верхний угол */
+  .corner-header { background: var(--color-input); position: sticky; left: 0; z-index: 11; border-right: 0.125rem solid var(--color-border-hover); border-bottom: 0.0625rem solid var(--color-border); width: 3.5rem; min-width: 3.5rem; max-width: 3.5rem; flex-shrink: 0;}
+
+  /* Ячейки */
+  .cell-data {
+    background: var(--color-background);
+    word-break: break-word; white-space: pre-wrap; outline: none;
+    &.is-editable:focus { background: rgba(var(--accent-rgb), 0.1); box-shadow: inset 0 0 0 0.125rem var(--accent-color); z-index: 2; position: relative;}
   }
 
   .table-controls {

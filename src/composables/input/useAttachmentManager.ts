@@ -11,6 +11,7 @@ import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
 import { countTokens } from '../../api/gemini';
 import { getPdfTokensPerPage, getImageTokens } from '../../utils/modelUtils';
 import { PDFDocument } from 'pdf-lib';
+import { base64ToBlob } from '../../utils/gcsUtils';
 
 export function useAttachmentManager() {
     const attachments = ref<Attachment[]>([]);
@@ -99,22 +100,29 @@ export function useAttachmentManager() {
                 const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
                 const base64String = dataUrl.split(',')[1];
 
-                // Формируем новое имя файла с расширением .jpg
-                let newName = file.name;
-                if (newName.includes('image') || newName.includes('pasted')) {
-                    newName = `pasted_img_${Date.now()}.jpg`;
-                } else {
-                    newName = newName.replace(/\.[^/.]+$/, "") + ".jpg"; // Меняем расширение оригинала на .jpg
-                }
+                // Сохраняем оригинальный фулл-сайз Base64 для локального скачивания/просмотра, если бакет выключен
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    const originalBase64 = (reader.result as string).split(',')[1];
+                    
+                    let newName = file.name;
+                    if (newName.includes('image') || newName.includes('pasted')) {
+                        newName = `pasted_img_${Date.now()}.jpg`;
+                    } else {
+                        newName = newName.replace(/\.[^/.]+$/, "") + ".jpg";
+                    }
 
-                resolve({
-                    id: crypto.randomUUID(),
-                    name: newName,
-                    content: base64String,
-                    type: 'image',
-                    mimeType: 'image/jpeg',
-                    url: dataUrl
-                });
+                    resolve({
+                        id: crypto.randomUUID(),
+                        name: newName,
+                        content: base64String, // Сжатая версия
+                        originalContent: originalBase64, // Оригинальная версия для отображения
+                        type: 'image',
+                        mimeType: 'image/jpeg',
+                        url: dataUrl
+                    });
+                };
+                reader.readAsDataURL(file);
             };
 
             img.onerror = () => {
@@ -417,10 +425,10 @@ export function useAttachmentManager() {
                                 let contentType = file.type || 'application/octet-stream';
                                 let fileSize = file.size;
                                 
-                                if (attachment.type === 'image' && attachment.url) {
-                                    const res = await fetch(attachment.url);
-                                    const blob = await res.blob();
-                                    fileToUpload = new File([blob], attachment.name, { type: attachment.mimeType || 'image/jpeg' });
+                                if (attachment.type === 'image' && attachment.content) {
+                                    // Загружаем в бакет ОПТИМИЗИРОВАННУЮ версию для модели (1080p)
+                                    const optBlob = base64ToBlob(attachment.content, attachment.mimeType || 'image/jpeg');
+                                    fileToUpload = new File([optBlob], attachment.name, { type: attachment.mimeType || 'image/jpeg' });
                                     contentType = fileToUpload.type;
                                     fileSize = fileToUpload.size;
                                 }
@@ -439,7 +447,6 @@ export function useAttachmentManager() {
                                 
                                 if (reactiveItem) {
                                     reactiveItem.gcsUri = gcsData.external_url;
-                                    // Мы НЕ удаляем content, чтобы иметь локальную копию (на случай удаления из бакета)
                                 }
                                 console.log(`File uploaded to GCS: ${gcsData.external_url}`);
                             } catch (gcsErr: any) {
