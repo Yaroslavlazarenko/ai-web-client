@@ -151,34 +151,22 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
     };
 
     const stopRecording = () => {
-        if (ws && ws.readyState === WebSocket.OPEN) {
-            isRecording.value = false;
-            
-            // Stop processing new audio
-            if (workletNode) {
-                workletNode.disconnect();
-                workletNode = null;
-            }
-            if (stream) {
-                stream.getTracks().forEach(track => track.stop());
-                stream = null;
-            }
-
-            // Locally commit any remaining partial text before closing
-            if (partialText.value) {
-                onTextCommit(partialText.value + ' ');
-            }
-
-            cleanup();
-        } else {
-            cleanup();
-        }
+        cleanup();
     };
 
     const cleanup = () => {
         isRecording.value = false;
         isTranscribing.value = false;
-        partialText.value = '';
+        
+        // Auto-commit any remaining partial text before closing (e.g. on unexpected disconnect)
+        if (partialText.value) {
+            const textToCommit = partialText.value;
+            partialText.value = '';
+            onTextCommit(textToCommit + ' ');
+        } else {
+            partialText.value = '';
+        }
+
         if (workletNode) {
             workletNode.disconnect();
             workletNode = null;

@@ -49,10 +49,8 @@ export function useChatGenerator(
         if (genState) {
             const hasMsg = newMsgs.some(m => m.id === genState.generatingMessage.id);
             if (!hasMsg) {
-                const msg = genState.generatingMessage;
-                if (msg.text.trim() || msg.thought?.trim()) {
-                    sessionStore.currentMessages = [...newMsgs, msg];
-                }
+                // Восстанавливаем сообщение в UI безусловно, даже если оно пустое (чтобы было видно лоадер)
+                sessionStore.currentMessages = [...newMsgs, genState.generatingMessage];
             }
         }
     });
@@ -121,36 +119,6 @@ export function useChatGenerator(
             abortController: abortController
         };
 
-        const messagesForGeneration = sessionStore.currentSessionId === targetSessionId
-            ? [...sessionStore.currentMessages]
-            : await db.getMessagesBySession(targetSessionId);
-
-        await new Promise(resolve => setTimeout(resolve, 10));
-
-        if (sessionStore.currentSessionId === targetSessionId) {
-            sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg as Message];
-        } else {
-            sessionStore.incrementUnreadCount(targetSessionId);
-        }
-
-        await db.putMessage(newMsg);
-        sessionStore.touchSession(targetSessionId, true);
-
-        // Проверяем существование файлов в GCS и пытаемся восстановить, если нужно (если бакет включен)
-        if (config.useGcsBucket) {
-            const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
-            const allFilesExist = await ensureGcsFilesExist(messagesForGeneration, auth.apiKey, API_BASE);
-            if (!allFilesExist) {
-                // Удаляем созданное сообщение, если файлы потеряны навсегда
-                delete activeGenerations.value[targetSessionId];
-                if (sessionStore.currentSessionId === targetSessionId) {
-                    sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== newMsg.id);
-                }
-                await db.deleteMessage(newMsg.id);
-                return;
-            }
-        }
-
         let targetText = '';
         let targetThought = '';
         let isAnimating = false;
@@ -158,53 +126,81 @@ export function useChatGenerator(
         let finalUsage: any = undefined;
         let hasError = false;
 
-        const typewriterLoop = () => {
-            if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
-                return;
-            }
-
-            const selection = window.getSelection();
-            const hasSelection = selection && selection.toString().trim().length > 0;
-            const isForcedPause = Date.now() < pauseUntil;
-
-            if (hasSelection || isForcedPause) {
-                animationFrameId = requestAnimationFrame(typewriterLoop);
-                return;
-            }
-
-            if (newMsg.text.length < targetText.length) {
-                const diff = targetText.length - newMsg.text.length;
-                const charsToAdd = Math.max(1, Math.ceil(diff / 4));
-                newMsg.text += targetText.substring(newMsg.text.length, newMsg.text.length + charsToAdd);
-
-                try {
-                    const fenceMatches = newMsg.text.match(/^[ \t]*`{3,}/gm);
-                    const isCodeBlockOpen = fenceMatches ? fenceMatches.length % 2 !== 0 : false;
-                    newMsg.html = renderMarkdown(newMsg.text, { isCodeBlockOpen });
-                } catch (e) {}
-            }
-
-            const currentThoughtLen = newMsg.thought?.length || 0;
-            if (currentThoughtLen < targetThought.length) {
-                const diff = targetThought.length - currentThoughtLen;
-                const charsToAdd = Math.max(1, Math.ceil(diff / 4));
-                newMsg.thought = (newMsg.thought || '') + targetThought.substring(currentThoughtLen, currentThoughtLen + charsToAdd);
-
-                try {
-                    const thoughtFenceMatches = newMsg.thought.match(/^[ \t]*`{3,}/gm);
-                    const isThoughtCodeBlockOpen = thoughtFenceMatches ? thoughtFenceMatches.length % 2 !== 0 : false;
-                    newMsg.thoughtHtml = renderMarkdown(newMsg.thought, { isCodeBlockOpen: isThoughtCodeBlockOpen });
-                } catch (e) {}
-            }
-
-            if (newMsg.text.length < targetText.length || currentThoughtLen < targetThought.length) {
-                animationFrameId = requestAnimationFrame(typewriterLoop);
-            } else {
-                isAnimating = false;
-            }
-        };
-
         try {
+            const messagesForGeneration = sessionStore.currentSessionId === targetSessionId
+                ? [...sessionStore.currentMessages]
+                : await db.getMessagesBySession(targetSessionId);
+
+            await new Promise(resolve => setTimeout(resolve, 10));
+
+            if (sessionStore.currentSessionId === targetSessionId) {
+                sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg as Message];
+            } else {
+                sessionStore.incrementUnreadCount(targetSessionId);
+            }
+
+            sessionStore.touchSession(targetSessionId, true);
+
+            // Проверяем существование файлов в GCS и пытаемся восстановить, если нужно (если бакет включен)
+            if (config.useGcsBucket) {
+                const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
+                const allFilesExist = await ensureGcsFilesExist(messagesForGeneration, auth.apiKey, API_BASE);
+                if (!allFilesExist) {
+                    // Удаляем созданное сообщение, если файлы потеряны навсегда
+                    delete activeGenerations.value[targetSessionId];
+                    if (sessionStore.currentSessionId === targetSessionId) {
+                        sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== newMsg.id);
+                    }
+                    await db.deleteMessage(newMsg.id);
+                    return;
+                }
+            }
+
+            const typewriterLoop = () => {
+                if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
+                    return;
+                }
+
+                const selection = window.getSelection();
+                const hasSelection = selection && selection.toString().trim().length > 0;
+                const isForcedPause = Date.now() < pauseUntil;
+
+                if (hasSelection || isForcedPause) {
+                    animationFrameId = requestAnimationFrame(typewriterLoop);
+                    return;
+                }
+
+                if (newMsg.text.length < targetText.length) {
+                    const diff = targetText.length - newMsg.text.length;
+                    const charsToAdd = Math.max(1, Math.ceil(diff / 4));
+                    newMsg.text += targetText.substring(newMsg.text.length, newMsg.text.length + charsToAdd);
+
+                    try {
+                        const fenceMatches = newMsg.text.match(/^[ \t]*`{3,}/gm);
+                        const isCodeBlockOpen = fenceMatches ? fenceMatches.length % 2 !== 0 : false;
+                        newMsg.html = renderMarkdown(newMsg.text, { isCodeBlockOpen });
+                    } catch (e) {}
+                }
+
+                const currentThoughtLen = newMsg.thought?.length || 0;
+                if (currentThoughtLen < targetThought.length) {
+                    const diff = targetThought.length - currentThoughtLen;
+                    const charsToAdd = Math.max(1, Math.ceil(diff / 4));
+                    newMsg.thought = (newMsg.thought || '') + targetThought.substring(currentThoughtLen, currentThoughtLen + charsToAdd);
+
+                    try {
+                        const thoughtFenceMatches = newMsg.thought.match(/^[ \t]*`{3,}/gm);
+                        const isThoughtCodeBlockOpen = thoughtFenceMatches ? thoughtFenceMatches.length % 2 !== 0 : false;
+                        newMsg.thoughtHtml = renderMarkdown(newMsg.thought, { isCodeBlockOpen: isThoughtCodeBlockOpen });
+                    } catch (e) {}
+                }
+
+                if (newMsg.text.length < targetText.length || currentThoughtLen < targetThought.length) {
+                    animationFrameId = requestAnimationFrame(typewriterLoop);
+                } else {
+                    isAnimating = false;
+                }
+            };
             let effectiveSystemInstruction = session.systemInstruction || '';
             if (config.includeCurrentTime) {
                 const now = new Date();
@@ -513,11 +509,12 @@ export function useChatGenerator(
             const promises = attachments.map(a => a.uploadPromise).filter(Boolean);
             if (promises.length > 0) {
                 console.log(`Waiting for ${promises.length} attachments to finish uploading...`);
-                try {
-                    await Promise.all(promises);
-                } catch (e) {
-                    console.error('Some attachments failed to upload', e);
-                }
+                await Promise.allSettled(promises);
+            }
+            
+            // Если генерация была отменена (или удалена) во время загрузки, прерываем процесс
+            if (!activeGenerations.value[session.id]) {
+                return;
             }
             
             // Обновляем newMsg.attachments из оригинальных объектов (так как они были мутированы)

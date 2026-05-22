@@ -149,6 +149,9 @@ const handleFileUpload = async (e: Event) => {
 };
 
 const handleSend = (useAltModel: boolean = false) => {
+  if (isRecording.value) {
+    stopRecording();
+  }
   if (!canSend.value || chat.isGenerating) return;
   chat.sendMessage(text.value.trim(), [...attachments.value], useAltModel);
   clearDraft();
