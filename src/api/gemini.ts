@@ -233,7 +233,7 @@ export async function* generateResponseStream(
         .map(m => {
             let parts: any[] = [];
             if (m.rawParts && m.rawParts.length > 0) {
-                const systemParts = m.rawParts.filter(p => !('text' in p) && !('thought' in p));
+                const systemParts = m.rawParts.filter(p => !('text' in p) && !('thought' in p) && !('inlineData' in p));
                 parts = [...systemParts];
                 
                 if (m.text || m.thought) {
@@ -366,7 +366,7 @@ export async function* generateResponseStream(
                         lastPart.text += p.text;
                     } else if (isThought && lastPart && 'thought' in lastPart && lastPart.thought) {
                         lastPart.text += p.text;
-                    } else {
+                    } else if (!('inlineData' in p)) {
                         accumulatedParts.push(JSON.parse(JSON.stringify(p)));
                     }
 
