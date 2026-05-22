@@ -134,7 +134,10 @@ export function useChatGenerator(
             await new Promise(resolve => setTimeout(resolve, 10));
 
             if (sessionStore.currentSessionId === targetSessionId) {
-                sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg as Message];
+                const exists = sessionStore.currentMessages.some(m => m.id === newMsg.id);
+                if (!exists) {
+                    sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg as Message];
+                }
             } else {
                 sessionStore.incrementUnreadCount(targetSessionId);
             }
@@ -527,10 +530,16 @@ export function useChatGenerator(
             
             // Обновляем сообщение в БД и UI с актуальными ссылками и удаленными статусами загрузки
             await db.putMessage(newMsg);
-            const uiMsg = sessionStore.currentMessages.find(m => m.id === newMsg.id);
-            if (uiMsg) {
-                uiMsg.attachments = JSON.parse(JSON.stringify(resolvedAttachments));
-                sessionStore.currentMessages = [...sessionStore.currentMessages];
+            
+            const msgIndex = sessionStore.currentMessages.findIndex(m => m.id === newMsg.id);
+            if (msgIndex !== -1) {
+                const updatedMsgs = [...sessionStore.currentMessages];
+                // Создаем новый объект сообщения, чтобы Vue отследил изменение пропса
+                updatedMsgs[msgIndex] = {
+                    ...updatedMsgs[msgIndex],
+                    attachments: JSON.parse(JSON.stringify(resolvedAttachments))
+                };
+                sessionStore.currentMessages = updatedMsgs;
             }
             
             if (!text.trim() && (!newMsg.attachments || newMsg.attachments.length === 0)) {
