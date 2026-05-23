@@ -9,7 +9,9 @@ export interface AccountMetric {
     errors: number;
     statusCodes: Record<string, number>;
     errorTypes: Record<string, number>;
-    lastRequestTime: string; // <--- ДОБАВЛЕНО ВРЕМЯ
+    lastRequestTime: string;
+    lastErrorType: string;
+    lastErrorTime: string;
 }
 
 export interface ErrorLog {
@@ -17,6 +19,13 @@ export interface ErrorLog {
     statusCode: string;
     errorType: string;
     errorMessage: string;
+}
+
+export interface TimeSeriesPoint {
+    time: string;
+    successCount: number;
+    errorCount: number;
+    errorTypes: Record<string, number>;
 }
 
 export function useInfluxMetrics() {
@@ -30,6 +39,10 @@ export function useInfluxMetrics() {
     // State для модалки с логами ошибок
     const errorLogs = ref<ErrorLog[]>([]);
     const isLogsLoading = ref(false);
+
+    // State для графика
+    const timeSeries = ref<TimeSeriesPoint[]>([]);
+    const isTimeSeriesLoading = ref(false);
 
     const getHeaders = () => {
         const token = auth.apiKey || '';
@@ -138,7 +151,9 @@ export function useInfluxMetrics() {
                         errors: 0,
                         statusCodes: {},
                         errorTypes: {},
-                        lastRequestTime: ''
+                        lastRequestTime: '',
+                        lastErrorType: '',
+                        lastErrorTime: ''
                     };
                 }
 
@@ -157,6 +172,13 @@ export function useInfluxMetrics() {
 
                 if (row.error_type && row.error_type !== 'null' && row.error_type !== '') {
                     accMap[accId].errorTypes[row.error_type] = (accMap[accId].errorTypes[row.error_type] || 0) + count;
+                    
+                    if (row.last_request) {
+                        if (!accMap[accId].lastErrorTime || new Date(row.last_request) > new Date(accMap[accId].lastErrorTime)) {
+                            accMap[accId].lastErrorTime = row.last_request;
+                            accMap[accId].lastErrorType = row.error_type;
+                        }
+                    }
                 }
 
                 // ДОБАВЛЕНО: Ищем самую свежую дату из всех сгруппированных строк для этого аккаунта
@@ -224,6 +246,118 @@ export function useInfluxMetrics() {
         }
     };
 
+    // --- ЗАПРОС ДАННЫХ ДЛЯ ГРАФИКА ВРЕМЕНИ ---
+    const fetchTimeSeries = async (timeRangeSql: string = "interval '24 hours'", targetAccountId?: string) => {
+        isTimeSeriesLoading.value = true;
+        try {
+            const accountFilter = targetAccountId ? `AND account_id = '${targetAccountId}'` : '';
+            
+            let timeCondition = `now() - ${timeRangeSql}`;
+            if (timeRangeSql === 'reset') {
+                timeCondition = `'${getLastLimitResetTimestamp()}'`;
+            }
+
+            let truncUnit = 'hour';
+            if (timeRangeSql === "interval '1 hour'") {
+                truncUnit = 'minute';
+            } else if (timeRangeSql === "interval '7 days'") {
+                truncUnit = 'hour'; // We can use hour or day. Hour gives better detail for 7 days.
+            }
+
+            const sqlQuery = `
+                SELECT 
+                    date_trunc('${truncUnit}', time) as time_bucket,
+                    success,
+                    error_type,
+                    COUNT(*) as cnt
+                FROM proxy_requests
+                WHERE time >= ${timeCondition}
+                ${accountFilter}
+                GROUP BY time_bucket, success, error_type
+                ORDER BY time_bucket ASC
+            `;
+
+            const res = await fetch(getEndpoint(), {
+                method: 'POST',
+                headers: getHeaders(),
+                body: JSON.stringify({ query: sqlQuery })
+            });
+
+            if (!res.ok) throw new Error(`Time Series API Error`);
+
+            const csvData = await res.text();
+            const rows = parseCsv(csvData);
+            
+            // Генерируем пустые бакеты (zero-padding), чтобы график был равномерным и доходил до текущего времени
+            const map: Record<string, TimeSeriesPoint> = {};
+            const now = new Date();
+            let startTime = new Date();
+            if (timeRangeSql === 'reset') {
+                startTime = new Date(getLastLimitResetTimestamp());
+            } else if (timeRangeSql === "interval '1 hour'") {
+                startTime = new Date(now.getTime() - 60 * 60 * 1000);
+            } else if (timeRangeSql === "interval '24 hours'") {
+                startTime = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+            } else if (timeRangeSql === "interval '7 days'") {
+                startTime = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+            }
+
+            const floorTime = (d: Date, unit: string) => {
+                const res = new Date(d);
+                res.setUTCSeconds(0, 0);
+                if (unit === 'hour') res.setUTCMinutes(0);
+                return res;
+            };
+
+            const startBucket = floorTime(startTime, truncUnit);
+            const endBucket = floorTime(now, truncUnit);
+
+            let curr = startBucket.getTime();
+            const endMs = endBucket.getTime();
+            const step = truncUnit === 'minute' ? 60000 : 3600000;
+
+            while (curr <= endMs) {
+                const tStr = new Date(curr).toISOString();
+                map[curr.toString()] = { time: tStr, successCount: 0, errorCount: 0, errorTypes: {} };
+                curr += step;
+            }
+
+            rows.forEach(row => {
+                const t = row.time_bucket;
+                if (!t) return;
+                
+                let safeTime = t;
+                if (safeTime.includes(' ') && !safeTime.includes('T')) {
+                    safeTime = safeTime.replace(' ', 'T');
+                }
+                if (!safeTime.endsWith('Z') && !safeTime.match(/[+-]\d{2}:?\d{2}$/)) {
+                    safeTime += 'Z';
+                }
+
+                const ts = new Date(safeTime).getTime().toString();
+                if (!map[ts]) {
+                    map[ts] = { time: safeTime, successCount: 0, errorCount: 0, errorTypes: {} };
+                }
+
+                const count = parseInt(row.cnt || '0', 10);
+                if (String(row.success).toLowerCase() === 'true') {
+                    map[ts].successCount += count;
+                } else {
+                    map[ts].errorCount += count;
+                    if (row.error_type && row.error_type !== 'null' && row.error_type !== '') {
+                        map[ts].errorTypes[row.error_type] = (map[ts].errorTypes[row.error_type] || 0) + count;
+                    }
+                }
+            });
+
+            timeSeries.value = Object.values(map).sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime());
+        } catch (e: any) {
+            console.error("Time series fetch error:", e);
+        } finally {
+            isTimeSeriesLoading.value = false;
+        }
+    };
+
     return {
         metrics,
         isLoading,
@@ -231,6 +365,9 @@ export function useInfluxMetrics() {
         fetchMetrics,
         errorLogs,
         isLogsLoading,
-        fetchErrorDetails
+        fetchErrorDetails,
+        timeSeries,
+        isTimeSeriesLoading,
+        fetchTimeSeries
     };
 }
