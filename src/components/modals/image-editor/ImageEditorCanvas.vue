@@ -16,7 +16,8 @@ defineExpose({ canvas: internalCanvas });
 
 // Холст монтируется только когда модалка открыта, поэтому передаем true
 const {
-  isDragging: isPanning, handleWheel, startDrag, onDrag, stopDrag, transformStyle
+  isDragging: isPanning, handleWheel, startDrag, onDrag, stopDrag, transformStyle,
+  handleTouchStart, handleTouchMove, handleTouchEnd
 } = useZoomPan(() => true);
 
 const isSpacePressed = ref(false);
@@ -48,14 +49,16 @@ const onContainerMouseUp = (e: MouseEvent) => {
   }
 };
 
-// Блокируем рисование, если мы перемещаем картинку
+// Блокируем рисование, если мы перемещаем картинку или используем два пальца
 const handleActionStart = (e: MouseEvent | TouchEvent) => {
   if (isPanning.value || ('button' in e && e.button === 1) || isSpacePressed.value) return;
+  if ('touches' in e && e.touches.length > 1) return;
   emit('action-start', e);
 };
 
 const handleActionMove = (e: MouseEvent | TouchEvent) => {
   if (isPanning.value) return;
+  if ('touches' in e && e.touches.length > 1) return;
   emit('action-move', e);
 };
 
@@ -82,6 +85,10 @@ onUnmounted(() => {
       @mousemove="onDrag"
       @mouseup="onContainerMouseUp"
       @mouseleave="onContainerMouseUp"
+      @touchstart="handleTouchStart"
+      @touchmove="handleTouchMove"
+      @touchend="handleTouchEnd"
+      @touchcancel="handleTouchEnd"
       :style="{
       cursor: isSpacePressed || isPanning ? (isPanning ? 'grabbing' : 'grab') : (mode === 'crop' ? 'crosshair' : 'default')
     }"

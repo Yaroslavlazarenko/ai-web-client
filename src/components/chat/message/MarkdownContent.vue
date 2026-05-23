@@ -52,49 +52,6 @@ const handleContentClick = (event: MouseEvent) => {
   }
 };
 
-const handleCopy = (event: ClipboardEvent) => {
-  const selection = window.getSelection();
-  if (!selection || selection.isCollapsed) return;
-
-  const container = document.createElement('div');
-  for (let i = 0; i < selection.rangeCount; i++) {
-    container.appendChild(selection.getRangeAt(i).cloneContents());
-  }
-
-  const mathElements = container.querySelectorAll('.copyable-math, .copyable-math-block');
-  const codeHeaders = container.querySelectorAll('.code-header');
-  codeHeaders.forEach(header => header.remove());
-
-  if (mathElements.length === 0 && codeHeaders.length === 0) return;
-
-  mathElements.forEach(el => {
-    const rawLatex = decodeURIComponent(el.getAttribute('data-clipboard-code') || '');
-    let textFormat = '';
-
-    if (el.classList.contains('copyable-math-block')) {
-      textFormat = `\n$$\n${rawLatex}\n$$\n`;
-    } else {
-      const isMultiline = rawLatex.includes('\n') || rawLatex.includes('\\begin');
-      textFormat = isMultiline ? `\n$$\n${rawLatex}\n$$\n` : `$${rawLatex}$`;
-    }
-
-    const textNode = document.createTextNode(textFormat);
-    el.parentNode?.replaceChild(textNode, el);
-  });
-
-  container.style.position = 'absolute';
-  container.style.left = '-624.9375rem';
-  document.body.appendChild(container);
-
-  const cleanText = container.innerText;
-  document.body.removeChild(container);
-
-  if (event.clipboardData) {
-    event.clipboardData.setData('text/plain', cleanText);
-    event.preventDefault();
-  }
-};
-
 const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) => {
   try {
     await navigator.clipboard.writeText(text);
@@ -113,7 +70,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 </script>
 
 <template>
-  <div class="content-body" @mousedown="handleContentClick" @copy="handleCopy">
+  <div class="content-body" @mousedown="handleContentClick">
     <ThoughtBlock v-if="thoughtHtml" :thought-html="thoughtHtml" :thought="thought" />
     <div v-if="role === 'model'" class="markdown-body" v-html="html"></div>
     <div v-else class="user-text">{{ text }}</div>

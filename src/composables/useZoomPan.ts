@@ -9,12 +9,18 @@ export function useZoomPan(getIsActive: () => boolean) {
 
     let startX = 0;
     let startY = 0;
+    
+    // For touch pinch-to-zoom
+    let initialPinchDistance = 0;
+    let initialPinchScale = 1;
 
     const reset = () => {
         scale.value = 1;
         translateX.value = 0;
         translateY.value = 0;
         isDragging.value = false;
+        initialPinchDistance = 0;
+        initialPinchScale = 1;
     };
 
     const handleWheel = (e: WheelEvent) => {
@@ -28,15 +34,12 @@ export function useZoomPan(getIsActive: () => boolean) {
 
         let newScale = scale.value * (1 + direction * zoomFactor);
 
-        // Если юзер крутит колесико вниз и масштаб приближается к 1x, "примагничиваем" его
         if (direction === -1 && newScale <= 1.1) {
             newScale = 1;
         }
 
-        // Ограничиваем: отдалять меньше 1x (исходного размера) нельзя, максимум - 15x
         newScale = Math.min(Math.max(newScale, 1), 15);
 
-        // Как только достигли исходного масштаба — жестко центрируем картинку
         if (newScale === 1) {
             translateX.value = 0;
             translateY.value = 0;
@@ -44,7 +47,6 @@ export function useZoomPan(getIsActive: () => boolean) {
             return;
         }
 
-        // Логика математического зума "в курсор мыши"
         const ratio = newScale / scale.value;
         const target = e.currentTarget as HTMLElement;
 
@@ -66,29 +68,135 @@ export function useZoomPan(getIsActive: () => boolean) {
         scale.value = newScale;
     };
 
-    const startDrag = (e: MouseEvent) => {
-        // Блокируем перетаскивание картинки, если она 1x (без зума) — она и так по центру
+    const startDrag = (e: MouseEvent | TouchEvent) => {
         if (scale.value <= 1) return;
 
         isDragging.value = true;
-        startX = e.clientX - translateX.value;
-        startY = e.clientY - translateY.value;
+        
+        let clientX, clientY;
+        if ('touches' in e) {
+            if (e.touches.length === 2) return; // Prevent panning with 1 finger if it's a pinch
+            clientX = e.touches[0].clientX;
+            clientY = e.touches[0].clientY;
+        } else {
+            clientX = e.clientX;
+            clientY = e.clientY;
+        }
+        
+        startX = clientX - translateX.value;
+        startY = clientY - translateY.value;
     };
 
-    const onDrag = (e: MouseEvent) => {
+    const onDrag = (e: MouseEvent | TouchEvent) => {
         if (!isDragging.value) return;
-        translateX.value = e.clientX - startX;
-        translateY.value = e.clientY - startY;
+        
+        let clientX, clientY;
+        if ('touches' in e) {
+             if (e.touches.length === 2) return; // Prevent panning if it's a pinch
+             clientX = e.touches[0].clientX;
+             clientY = e.touches[0].clientY;
+        } else {
+             clientX = e.clientX;
+             clientY = e.clientY;
+        }
+        
+        translateX.value = clientX - startX;
+        translateY.value = clientY - startY;
     };
 
     const stopDrag = () => {
         isDragging.value = false;
     };
+    
+    // --- Touch events for pinch-to-zoom (Mobile) ---
+    const handleTouchStart = (e: TouchEvent) => {
+        if (!getIsActive()) return;
+        if (e.touches.length === 2) {
+            // Pinch started
+            e.preventDefault();
+            initialPinchDistance = Math.hypot(
+                e.touches[0].clientX - e.touches[1].clientX,
+                e.touches[0].clientY - e.touches[1].clientY
+            );
+            initialPinchScale = scale.value;
+        } else if (e.touches.length === 1 && scale.value > 1) {
+            // Two-finger pan start - actually let's allow single finger pan if zoomed in,
+            // or maybe users expect two finger pan? Let's use 2-finger pan to avoid conflict with drawing.
+            // Wait, if it's an editor, 1 finger draws. So we MUST use 2 fingers to pan.
+        }
+    };
+    
+    const handleTouchMove = (e: TouchEvent) => {
+        if (!getIsActive()) return;
+        
+        if (e.touches.length === 2) {
+            e.preventDefault();
+            // Two fingers: Pinch to zoom OR Pan
+            const currentDistance = Math.hypot(
+                e.touches[0].clientX - e.touches[1].clientX,
+                e.touches[0].clientY - e.touches[1].clientY
+            );
+            
+            // Calculate pinch zoom
+            if (initialPinchDistance > 0) {
+                const distanceRatio = currentDistance / initialPinchDistance;
+                let newScale = initialPinchScale * distanceRatio;
+                newScale = Math.min(Math.max(newScale, 1), 15);
+                
+                if (newScale === 1) {
+                    translateX.value = 0;
+                    translateY.value = 0;
+                    scale.value = 1;
+                } else {
+                    // Zoom towards the center of the pinch
+                    const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+                    const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                    
+                    const ratio = newScale / scale.value;
+                    const target = e.currentTarget as HTMLElement;
+            
+                    let containerCenterX = window.innerWidth / 2, containerCenterY = window.innerHeight / 2;
+                    if (target && target.getBoundingClientRect) {
+                        const rect = target.getBoundingClientRect();
+                        containerCenterX = rect.left + rect.width / 2;
+                        containerCenterY = rect.top + rect.height / 2;
+                    }
+            
+                    const mouseX = centerX - containerCenterX;
+                    const mouseY = centerY - containerCenterY;
+            
+                    translateX.value = mouseX - (mouseX - translateX.value) * ratio;
+                    translateY.value = mouseY - (mouseY - translateY.value) * ratio;
+                    scale.value = newScale;
+                }
+            }
+            
+            // Allow 2-finger panning simultaneously
+            if (!isDragging.value) {
+                 isDragging.value = true;
+                 const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+                 const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                 startX = centerX - translateX.value;
+                 startY = centerY - translateY.value;
+            } else {
+                 const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+                 const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                 translateX.value = centerX - startX;
+                 translateY.value = centerY - startY;
+            }
+        }
+    };
+    
+    const handleTouchEnd = (e: TouchEvent) => {
+        if (!getIsActive()) return;
+        if (e.touches.length < 2) {
+            initialPinchDistance = 0;
+            isDragging.value = false;
+        }
+    };
 
     const transformStyle = computed(() => ({
         transform: `translate(${translateX.value}px, ${translateY.value}px) scale(${scale.value})`,
-        // Если мы перетаскиваем мышью, анимация выключается для мгновенной реакции.
-        // А вот при зуме колесиком работает плавный переход в 0.1 секунды
         transition: isDragging.value ? 'none' : 'transform 0.1s ease-out'
     }));
 
@@ -113,6 +221,7 @@ export function useZoomPan(getIsActive: () => boolean) {
 
     return {
         scale, translateX, translateY, isDragging,
-        handleWheel, startDrag, onDrag, stopDrag, reset, transformStyle
+        handleWheel, startDrag, onDrag, stopDrag, reset, transformStyle,
+        handleTouchStart, handleTouchMove, handleTouchEnd
     };
 }

@@ -195,7 +195,20 @@ onUnmounted(() => {
   box-shadow: 0 0.625rem 1.5625rem rgba(0, 0, 0, 0.4); z-index: var(--z-dropdown); overflow: hidden;
   display: flex; flex-direction: column;
 
-  @media (max-width: 37.5rem) { min-width: 15.625rem; right: 0; left: auto; }
+  @media (max-width: 37.5rem) {
+    position: fixed !important;
+    top: auto !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: 50vh !important;
+    min-width: unset;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    border: none;
+    border-top: 0.0625rem solid var(--color-border);
+    box-shadow: 0 -0.5rem 1.5rem rgba(0, 0, 0, 0.2);
+    z-index: 1000;
+  }
 }
 
 .dropdown-header {
@@ -210,6 +223,12 @@ onUnmounted(() => {
 .menu-scroll-area {
   max-height: 17.5rem; overflow-y: auto; padding: 0.375rem;
   &::-webkit-scrollbar { width: 0.25rem; } &::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: var(--radius-sm); }
+  
+  @media (max-width: 37.5rem) {
+    max-height: none;
+    flex: 1;
+    min-height: 0;
+  }
 }
 
 /* --- Опции в списке --- */

@@ -67,5 +67,12 @@ onMounted(async () => {
 .file-textarea { flex: 1; background: transparent; border: none; color: var(--color-text-primary); padding: 1.5rem; font-family: 'Fira Code', monospace; font-size: 0.95rem; line-height: 1.6; resize: none; outline: none; &::-webkit-scrollbar { width: 0.5rem; } &::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: var(--radius-lg); } }
 .footer-bar { display: flex; justify-content: space-between; align-items: center; padding: 0.625rem 1.25rem; background: var(--color-input); border-top: 0.0625rem solid var(--color-border); flex-shrink: 0; }
 .char-count { color: var(--color-text-muted); font-size: 0.75rem; }
-.hint { color: var(--color-text-muted); font-size: 0.75rem; margin: 0; .key { background: var(--color-background-soft); padding: 0.0625rem 0.25rem; border-radius: var(--radius-sm); border: 0.0625rem solid rgba(var(--accent-rgb), 0.1); font-weight: 600; } }
+.hint { 
+  color: var(--color-text-muted); font-size: 0.75rem; margin: 0; 
+  .key { background: var(--color-background-soft); padding: 0.0625rem 0.25rem; border-radius: var(--radius-sm); border: 0.0625rem solid rgba(var(--accent-rgb), 0.1); font-weight: 600; }
+  
+  @media (max-width: 48rem) {
+    display: none;
+  }
+}
 </style>

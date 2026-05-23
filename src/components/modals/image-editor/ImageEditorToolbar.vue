@@ -21,10 +21,10 @@ const colors = ['#ff3b30', '#34c759', '#007aff', '#ffcc00', '#ffffff', '#000000'
   <div class="toolbar-wrapper">
     <div class="tools-left">
       <BaseButton :variant="mode === 'draw' ? 'secondary' : 'ghost'" size="sm" @click="emit('update:mode', 'draw'); emit('clear-crop')">
-        <Brush :size="16" /> Draw
+        <Brush :size="16" /> <span>Draw</span>
       </BaseButton>
       <BaseButton :variant="mode === 'crop' ? 'secondary' : 'ghost'" size="sm" @click="emit('update:mode', 'crop')">
-        <Crop :size="16" /> Crop
+        <Crop :size="16" /> <span>Crop</span>
       </BaseButton>
 
       <div class="divider"></div>
@@ -60,9 +60,21 @@ const colors = ['#ff3b30', '#34c759', '#007aff', '#ffcc00', '#ffffff', '#000000'
 </template>
 
 <style scoped lang="scss">
-.toolbar-wrapper { display: flex; justify-content: space-between; width: 100%; }
-.tools-left, .tools-right { display: flex; align-items: center; gap: 0.75rem; }
+.toolbar-wrapper { display: flex; justify-content: space-between; width: 100%; min-width: 0; }
+.tools-left, .tools-right { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
 .divider { width: 0.0625rem; height: 1.25rem; background: var(--color-border); margin: 0 0.25rem; }
-.color-picker { display: flex; gap: 0.5rem; .color-dot { width: 1.25rem; height: 1.25rem; border-radius: var(--radius-round); border: 0.125rem solid transparent; cursor: pointer; transition: transform var(--transition-normal); &.active { transform: scale(1.2); border-color: var(--color-text-primary); box-shadow: 0 0 0.3125rem rgba(255, 255, 255, 0.5); } } }
+.color-picker { display: flex; gap: 0.5rem; flex-wrap: wrap; .color-dot { width: 1.25rem; height: 1.25rem; border-radius: var(--radius-round); border: 0.125rem solid transparent; cursor: pointer; transition: transform var(--transition-normal); &.active { transform: scale(1.2); border-color: var(--color-text-primary); box-shadow: 0 0 0.3125rem rgba(255, 255, 255, 0.5); } } }
 .crop-actions { display: flex; gap: 0.5rem; }
+
+@media (max-width: 48rem) {
+  .tools-left { gap: 0.375rem; }
+  .tools-right { gap: 0.375rem; }
+  .color-picker { gap: 0.375rem; .color-dot { width: 1rem; height: 1rem; } }
+  
+  /* Скрываем текстовые подписи у кнопок инструментов для экономии места */
+  .tools-left :deep(.base-button) {
+    padding: 0.375rem !important;
+    span { display: none; }
+  }
+}
 </style>

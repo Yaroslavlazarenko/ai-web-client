@@ -38,7 +38,9 @@ export function useChatExport() {
             const roleName = m.role === 'user' ? 'You' : 'Gemini';
             const time = new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-            let msgText = m.text;
+            // Удаляем теги мыслей из сырого текста, чтобы они не попадали в экспорт
+            let msgText = m.text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+            
             if (format === 'txt') msgText = stripMarkdown(msgText);
 
             if (format === 'md') {
