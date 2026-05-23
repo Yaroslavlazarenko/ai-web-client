@@ -143,9 +143,18 @@ const handleToggleMic = async () => {
 const canSend = computed(() => {
   return text.value.trim().length > 0 || attachments.value.length > 0;
 });
-const triggerFileInput = () => fileInputRef.value?.click();
-const triggerImageInput = () => imageInputRef.value?.click();
-const triggerCameraInput = () => cameraInputRef.value?.click();
+const triggerFileInput = () => {
+  const el = document.getElementById('chat-file-input');
+  if (el) el.click();
+};
+const triggerImageInput = () => {
+  const el = document.getElementById('chat-image-input');
+  if (el) el.click();
+};
+const triggerCameraInput = () => {
+  const el = document.getElementById('chat-camera-input');
+  if (el) el.click();
+};
 const handleFileUpload = async (e: Event) => {
   const files = (e.target as HTMLInputElement).files;
   if (files) await addFiles(files);
@@ -270,27 +279,30 @@ provide('chatInputContext', {
     <div class="chat-input-wrapper">
       <div class="input-box">
         <input
+            id="chat-file-input"
             type="file"
             ref="fileInputRef"
-            style="display: none"
+            class="hidden-input"
             multiple
             :accept="ALLOWED_FILE_TYPES"
             @change="handleFileUpload"
         />
         <input
+            id="chat-image-input"
             type="file"
             ref="imageInputRef"
-            style="display: none"
+            class="hidden-input"
             multiple
             accept="image/*"
             @change="handleFileUpload"
         />
         <input
+            id="chat-camera-input"
             type="file"
             ref="cameraInputRef"
-            style="display: none"
-            accept="image/*"
-            capture
+            class="hidden-input"
+            accept="image/jpeg,image/png,image/jpg"
+            capture="environment"
             @change="handleFileUpload"
         />
         <textarea class="measurer" ref="measurerRef" rows="1" tabindex="-1" aria-hidden="true"></textarea>
@@ -304,6 +316,15 @@ provide('chatInputContext', {
 
 <style lang="scss" scoped>
 /* --- АНИМАЦИИ --- */
+.hidden-input {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  overflow: hidden;
+  z-index: -1;
+}
+
 @keyframes bounce {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-0.625rem); }
