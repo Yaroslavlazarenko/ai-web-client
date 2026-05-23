@@ -29,9 +29,10 @@
   --sidebar-resizer-width: 0.375rem;
 
   /* --- Common Z-Indexes --- */
-  --z-header: 10;
+  --z-header: 35;
   --z-scroll-btn: 30;
   --z-input-area: 40;
+  --z-backdrop: 45;
   --z-sidebar: 50;
   --z-sidebar-resizer: 55;
   --z-dropdown: 100;

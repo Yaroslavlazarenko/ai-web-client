@@ -120,11 +120,12 @@ const handleLocalPaste = (e: ClipboardEvent) => {
   display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.5rem; background: var(--color-background-soft);
   border: 0.0625rem solid var(--color-border); border-radius: var(--radius-xl); transition: border-color var(--transition-normal), box-shadow 0.2s;
   position: relative;
+  width: 100%; max-width: 100%;
   &:focus-within { border-color: var(--accent-color); box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.1); }
   &.is-drag-over { border-color: var(--accent-color); background: rgba(var(--accent-rgb), 0.05); }
 }
 
-.edit-attachments { padding: 0.625rem 0.875rem 0; }
+.edit-attachments { padding: 0.625rem 0.875rem 0; width: 100%; max-width: 100%; }
 
 .edit-textarea {
   width: 100%; min-height: var(--header-height); background: transparent; border: none; color: var(--color-text-primary); padding: 0.875rem;

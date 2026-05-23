@@ -408,7 +408,7 @@ onUnmounted(() => {
   inset: 0;
   background: rgba(0, 0, 0, 0.6);
   backdrop-filter: blur(0.125rem);
-  z-index: 40;
+  z-index: var(--z-backdrop);
   opacity: 0;
   transition: opacity 0.3s;
   pointer-events: none;
