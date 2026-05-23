@@ -78,7 +78,7 @@ const { isDragging, handlePaste } = useFileHandlers({
 
 let lastPartialText = '';
 
-const { isRecording, isTranscribing, partialText, startRecording, stopRecording } = useAudioRecorder((deltaText) => {
+const { isRecording, isTranscribing, partialText, volume, startRecording, stopRecording } = useAudioRecorder((deltaText) => {
   if (lastPartialText && text.value.endsWith(lastPartialText)) {
     text.value = text.value.substring(0, text.value.length - lastPartialText.length);
   }
@@ -234,6 +234,7 @@ provide('chatInputContext', {
   canSend,
   isRecording,
   isTranscribing,
+  volume,
   isGrokSearching: computed(() => chat.isGrokSearching),
   triggerFileInput,
   handleOpenLinkModal,

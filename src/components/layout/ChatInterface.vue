@@ -82,7 +82,7 @@ import SubwaySurfersOverlay from './SubwaySurfersOverlay.vue';
   justify-content: center;
   background: transparent;
   pointer-events: none;
-  z-index: 20;
+  z-index: var(--z-input-area);
 
   @media (max-width: 48rem) { padding: 0 0.75rem 0.5rem 0.75rem; }
   @media (max-width: 37.5rem) { padding: 0 0.625rem 0.5rem 0.625rem; }

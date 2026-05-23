@@ -6,14 +6,14 @@ import { useConfigStore } from '../../../stores/config';
 import ModelSelector from '../../shared/ModelSelector.vue';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Mic, Square } from 'lucide-vue-next';
+import { Mic } from 'lucide-vue-next';
 
 const chat = useChatStore();
 const config = useConfigStore();
 
 // Деструктурируем напрямую! Так как мы передали обычный объект с Refs, они остаются реактивными.
 const {
-  attachments, canSend, isRecording, isTranscribing,
+  attachments, canSend, isRecording, isTranscribing, volume,
   isGrokSearching,
   triggerFileInput, handleOpenLinkModal, handleToggleMic, handleSend, stopGeneration
 } = inject<any>('chatInputContext');
@@ -63,12 +63,12 @@ onMounted(() => {
       <BaseButton
           class="action-icon-btn mic-btn"
           :class="{ 'is-recording': isRecording, 'is-transcribing': isTranscribing }"
+          :style="isRecording ? { transform: `scale(${1 + Math.min(volume * 8, 0.5)})` } : {}"
           @click="handleToggleMic"
           :disabled="isTranscribing || config.isBanana"
           :title="config.isBanana ? 'Voice disabled for Nano Banana' : (isRecording ? 'Stop recording' : 'Voice input (Whisper)')"
       >
         <BaseSpinner v-if="isTranscribing" size="sm" />
-        <Square v-else-if="isRecording" :size="18" fill="currentColor" />
         <Mic v-else :size="20" />
       </BaseButton>
 
@@ -144,12 +144,16 @@ onMounted(() => {
     gap: 0.375rem;
     font-weight: 600;
 
+    @media (max-width: 48rem) {
+      display: none;
+    }
+
     .recording-dot {
       width: 0.5rem;
       height: 0.5rem;
       background-color: var(--color-error);
       border-radius: var(--radius-round);
-      animation: pulse-dot 1.5s infinite;
+      animation: blink-red 1s infinite;
     }
   }
 }
@@ -190,10 +194,10 @@ onMounted(() => {
 
   &.mic-btn {
     flex-shrink: 0;
+    transition: transform 0.05s ease-out, color var(--transition-normal) !important;
 
     &.is-recording {
       color: var(--color-error) !important;
-      animation: pulse-red 1.5s infinite;
     }
     &.is-transcribing {
       color: var(--accent-color) !important;
@@ -201,10 +205,9 @@ onMounted(() => {
   }
 }
 
-@keyframes pulse-red {
-  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 107, 107, 0.4); }
-  70% { transform: scale(1.05); box-shadow: 0 0 0 0.5rem rgba(255, 107, 107, 0); }
-  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 107, 107, 0); }
+@keyframes blink-red {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
 }
 
 .model-select-wrapper {

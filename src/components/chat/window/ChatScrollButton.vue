@@ -104,7 +104,7 @@ onUnmounted(() => {
   height: 2.75rem !important;
   padding: 0 !important;
   border-radius: var(--radius-round) !important;
-  z-index: 30;
+  z-index: var(--z-scroll-btn);
   background: var(--color-background-soft) !important;
   backdrop-filter: blur(0.75rem);
   border: 0.0625rem solid var(--color-border) !important;
