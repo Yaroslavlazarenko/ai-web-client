@@ -212,52 +212,35 @@ const onTouchEnd = () => {
 @keyframes spin { to { transform: rotate(360deg); } }
 .spinning { animation: spin 1s linear infinite; }
 
-.model-selector { position: relative; width: 100%; }
+.model-selector { position: relative; width: 100%; min-width: 0; }
 
 /* --- Кнопка --- */
 .selector-trigger {
-  width: 100%; background: var(--color-input); border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3); border-radius: var(--radius-lg);
+  width: 100%; max-width: 100%; min-width: 0; overflow: hidden; background: var(--color-input); border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3); border-radius: var(--radius-lg);
   padding: 0.5rem 0.75rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
   cursor: pointer; transition: all var(--transition-normal) ease; color: var(--color-text-primary);
 
   &:hover:not(:disabled) { border-color: var(--color-text-muted); background: var(--color-border); }
   &.is-active { border-color: var(--accent-color); background: var(--color-background-soft); box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.1); }
-  
-  @media (max-width: 37.5rem) {
-    padding: 0.5rem;
-    justify-content: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    flex-shrink: 0;
-  }
 }
 
 /* --- Внутренности кнопки --- */
 .current-info {
-  display: flex; align-items: center; gap: 0.5rem; min-width: 0; flex: 1;
-  font-size: 0.9rem; font-weight: 500;
-  @media (max-width: 37.5rem) { gap: 0; flex: 0 0 auto; justify-content: center; }
+  display: flex; align-items: center; gap: 0.5rem; min-width: 0; width: 100%;
+  font-size: 0.9rem; font-weight: 500; overflow: hidden;
+  @media (max-width: 37.5rem) { width: auto; justify-content: center; overflow: visible; }
 }
 
 .model-label {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block;
-  
-  @media (max-width: 37.5rem) {
-    display: none;
-  }
+  min-width: 0;
+  flex: 1; /* Allows text to shrink */
+  text-align: left;
 }
 
 /* Защищаем иконки от сплющивания flexbox'ом */
-.model-type-icon, .chevron {
-  flex-shrink: 0; display: flex; align-items: center; justify-content: center;
-}
-
-.model-type-icon { color: var(--accent-color); }
-.chevron { transition: transform 0.3s ease; color: var(--color-text-muted); &.is-rotated { transform: rotate(180deg); } }
-  
-@media (max-width: 37.5rem) {
-  .chevron { display: none; }
-}
+.model-type-icon { color: var(--accent-color); flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.chevron { flex-shrink: 0; display: flex; align-items: center; justify-content: center; transition: transform 0.3s ease; color: var(--color-text-muted); &.is-rotated { transform: rotate(180deg); } }
 
 /* --- Выпадающее меню --- */
 .dropdown-backdrop {
@@ -350,9 +333,9 @@ const onTouchEnd = () => {
 
   &.is-selected { background: rgba(var(--accent-rgb), 0.1); }
 
-  .option-main { display: flex; justify-content: space-between; align-items: center; }
-  .option-name { color: var(--color-text-primary); font-size: 0.85rem; font-weight: 500; @media (max-width: 37.5rem) { font-size: 0.8rem; } }
-  .check-icon { color: var(--accent-color); display: flex; }
+  .option-main { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; min-width: 0; }
+  .option-name { color: var(--color-text-primary); font-size: 0.85rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 0%; text-align: left; @media (max-width: 37.5rem) { font-size: 0.8rem; } }
+  .check-icon { color: var(--accent-color); display: flex; flex-shrink: 0; }
 
   /* Новый блок для выравнивания ID и кнопки */
   .option-sub {

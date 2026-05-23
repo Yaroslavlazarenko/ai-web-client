@@ -116,6 +116,7 @@ const getServerTools = (serverName: string) => {
           </div>
           <div class="actions-group">
             <button 
+              v-if="grokModels.length > 1"
               class="settings-btn" 
               :class="{ 'is-active': isGrokExpanded }"
               @click="toggleGrokSettings" 
@@ -127,7 +128,7 @@ const getServerTools = (serverName: string) => {
           </div>
         </div>
 
-        <div v-if="isGrokExpanded && !config.isBanana" class="grok-model-select" @click.stop>
+        <div v-if="isGrokExpanded && !config.isBanana && grokModels.length > 1" class="grok-model-select" @click.stop>
           <label class="sub-label">Grok Model</label>
           <BaseDropdown v-model="config.grokModel" :options="grokModels" />
         </div>

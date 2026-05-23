@@ -2,7 +2,7 @@
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import { useChatStore } from '../../stores/chat';
-import { GripHorizontal } from 'lucide-vue-next';
+import { GripHorizontal, Minus, X } from 'lucide-vue-next';
 
 const ui = useUIStore();
 const chatStore = useChatStore();
@@ -10,6 +10,8 @@ const chatStore = useChatStore();
 const hasActivatedGame = ref(ui.isSubwaySurfersMode);
 const gameIframe = ref<HTMLIFrameElement | null>(null);
 const overlayRef = ref<HTMLElement | null>(null);
+
+const isMinimized = ref(false);
 
 watch(() => ui.isSubwaySurfersMode, (val) => {
   if (val) hasActivatedGame.value = true;
@@ -21,11 +23,21 @@ const showGame = computed(() => {
   return chatStore.isGenerating;
 });
 
+const isMobile = ref(window.innerWidth <= 768);
+
+const updateMobileStatus = () => {
+  isMobile.value = window.innerWidth <= 768;
+};
+
+window.addEventListener('resize', updateMobileStatus);
+
 const syncGameState = (isShowing: boolean) => {
   if (gameIframe.value && gameIframe.value.contentWindow) {
-    gameIframe.value.contentWindow.postMessage(isShowing ? 'resume' : 'pause', '*');
+    // If we're logically "showing" but minimized, we probably still want to pause it to save battery?
+    // Actually, Subway Surfers auto-pauses when it loses focus, but let's send the message.
+    gameIframe.value.contentWindow.postMessage(isShowing && !isMinimized.value ? 'resume' : 'pause', '*');
     
-    if (isShowing) {
+    if (isShowing && !isMinimized.value) {
       setTimeout(() => {
         if (gameIframe.value) {
           gameIframe.value.focus();
@@ -42,7 +54,7 @@ const syncGameState = (isShowing: boolean) => {
   }
 };
 
-watch(showGame, syncGameState);
+watch([showGame, isMinimized], ([isShowing, minimized]) => syncGameState(isShowing));
 
 watch(() => ui.subwaySurfersSpeed, (speed) => {
   if (gameIframe.value && gameIframe.value.contentWindow) {
@@ -57,12 +69,25 @@ const onIframeLoad = () => {
   }
 };
 
-// Dragging logic
+// Dragging logic for Main Window
 const isDragging = ref(false);
 const position = ref({ top: '4.5rem', left: '', right: 'calc(var(--sidebar-right-width) + 1.5rem)' });
 const dragOffset = { x: 0, y: 0 };
 
+const getClientPos = (e: MouseEvent | TouchEvent) => {
+  if ('touches' in e && e.touches.length > 0) {
+    return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }
+  return { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY };
+};
+
 const dynamicStyle = computed(() => {
+  // If we are on mobile (<= 768px), we don't apply the drag positions
+  // because the CSS media query makes it fullscreen.
+  if (isMobile.value) {
+    return {};
+  }
+  
   const style: Record<string, string> = {};
   if (position.value.top) style.top = position.value.top;
   if (position.value.left) style.left = position.value.left;
@@ -70,13 +95,14 @@ const dynamicStyle = computed(() => {
   return style;
 });
 
-const startDrag = (e: MouseEvent) => {
-  if (!overlayRef.value) return;
+const startDrag = (e: MouseEvent | TouchEvent) => {
+  if (!overlayRef.value || isMobile.value) return;
   isDragging.value = true;
   
+  const pos = getClientPos(e);
   const rect = overlayRef.value.getBoundingClientRect();
-  dragOffset.x = e.clientX - rect.left;
-  dragOffset.y = e.clientY - rect.top;
+  dragOffset.x = pos.x - rect.left;
+  dragOffset.y = pos.y - rect.top;
   
   if (!position.value.left) {
     position.value.left = `${rect.left}px`;
@@ -86,13 +112,17 @@ const startDrag = (e: MouseEvent) => {
   
   document.addEventListener('mousemove', onDrag);
   document.addEventListener('mouseup', stopDrag);
+  document.addEventListener('touchmove', onDrag, { passive: false });
+  document.addEventListener('touchend', stopDrag);
 };
 
-const onDrag = (e: MouseEvent) => {
+const onDrag = (e: MouseEvent | TouchEvent) => {
   if (!isDragging.value || !overlayRef.value) return;
+  e.preventDefault(); // Prevent scrolling on touch
   
-  let newLeft = e.clientX - dragOffset.x;
-  let newTop = e.clientY - dragOffset.y;
+  const pos = getClientPos(e);
+  let newLeft = pos.x - dragOffset.x;
+  let newTop = pos.y - dragOffset.y;
   
   // Constrain to window bounds
   newLeft = Math.max(0, Math.min(newLeft, window.innerWidth - overlayRef.value.offsetWidth));
@@ -106,45 +136,195 @@ const stopDrag = () => {
   isDragging.value = false;
   document.removeEventListener('mousemove', onDrag);
   document.removeEventListener('mouseup', stopDrag);
+  document.removeEventListener('touchmove', onDrag);
+  document.removeEventListener('touchend', stopDrag);
   
   // Refocus the iframe so the game continues accepting arrow keys after moving
-  if (gameIframe.value) {
+  if (gameIframe.value && !isMinimized.value) {
     gameIframe.value.focus();
   }
 };
 
-onBeforeUnmount(() => {
-  document.removeEventListener('mousemove', onDrag);
-  document.removeEventListener('mouseup', stopDrag);
+// --- FAB (Floating Action Button) Dragging Logic ---
+const fabRef = ref<HTMLElement | null>(null);
+const isDraggingFab = ref(false);
+const hasMovedFab = ref(false);
+const fabPosition = ref({ top: 'auto', left: 'auto', right: '1.5rem', bottom: '5rem' });
+const fabDragOffset = { x: 0, y: 0 };
+
+const fabDynamicStyle = computed(() => {
+  const style: Record<string, string> = {};
+  if (fabPosition.value.top !== 'auto') style.top = fabPosition.value.top;
+  if (fabPosition.value.bottom !== 'auto') style.bottom = fabPosition.value.bottom;
+  if (fabPosition.value.left !== 'auto') style.left = fabPosition.value.left;
+  if (fabPosition.value.right !== 'auto') style.right = fabPosition.value.right;
+  return style;
 });
 
+const startFabDrag = (e: MouseEvent | TouchEvent) => {
+  if (!fabRef.value) return;
+  isDraggingFab.value = true;
+  hasMovedFab.value = false;
+  
+  const pos = getClientPos(e);
+  const rect = fabRef.value.getBoundingClientRect();
+  fabDragOffset.x = pos.x - rect.left;
+  fabDragOffset.y = pos.y - rect.top;
+  
+  if (fabPosition.value.left === 'auto') {
+    fabPosition.value.left = `${rect.left}px`;
+    fabPosition.value.top = `${rect.top}px`;
+    fabPosition.value.right = 'auto';
+    fabPosition.value.bottom = 'auto';
+  }
+  
+  document.addEventListener('mousemove', onFabDrag);
+  document.addEventListener('mouseup', stopFabDrag);
+  document.addEventListener('touchmove', onFabDrag, { passive: false });
+  document.addEventListener('touchend', stopFabDrag);
+};
+
+const onFabDrag = (e: MouseEvent | TouchEvent) => {
+  if (!isDraggingFab.value || !fabRef.value) return;
+  hasMovedFab.value = true;
+  e.preventDefault();
+  
+  const pos = getClientPos(e);
+  let newLeft = pos.x - fabDragOffset.x;
+  let newTop = pos.y - fabDragOffset.y;
+  
+  // Constrain
+  newLeft = Math.max(0, Math.min(newLeft, window.innerWidth - fabRef.value.offsetWidth));
+  newTop = Math.max(0, Math.min(newTop, window.innerHeight - fabRef.value.offsetHeight));
+  
+  fabPosition.value.left = `${newLeft}px`;
+  fabPosition.value.top = `${newTop}px`;
+};
+
+const stopFabDrag = () => {
+  isDraggingFab.value = false;
+  document.removeEventListener('mousemove', onFabDrag);
+  document.removeEventListener('mouseup', stopFabDrag);
+  document.removeEventListener('touchmove', onFabDrag);
+  document.removeEventListener('touchend', stopFabDrag);
+};
+
+const handleFabClick = () => {
+  if (!hasMovedFab.value) {
+    isMinimized.value = false;
+  }
+};
+
+const handleHeaderAction = () => {
+  if (isMobile.value && ui.subwaySurfersVisibility === 'always') {
+    isMinimized.value = true;
+  } else {
+    ui.isSubwaySurfersMode = false;
+  }
+};
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', updateMobileStatus);
+  document.removeEventListener('mousemove', onDrag);
+  document.removeEventListener('mouseup', stopDrag);
+  document.removeEventListener('touchmove', onDrag);
+  document.removeEventListener('touchend', stopDrag);
+  
+  document.removeEventListener('mousemove', onFabDrag);
+  document.removeEventListener('mouseup', stopFabDrag);
+  document.removeEventListener('touchmove', onFabDrag);
+  document.removeEventListener('touchend', stopFabDrag);
+});
 </script>
 
 <template>
-  <div 
-    v-if="hasActivatedGame" 
-    ref="overlayRef"
-    class="subway-surfers-overlay" 
-    :class="{ 'is-hidden': !showGame, 'is-dragging': isDragging }"
-    :style="dynamicStyle"
-  >
-    <div class="drag-handle" @mousedown.prevent="startDrag">
-      <GripHorizontal :size="16" />
+  <Teleport to="body">
+    <!-- Minimized FAB (Floating Action Button) -->
+    <div
+      v-if="hasActivatedGame && showGame && isMinimized"
+      ref="fabRef"
+      class="subway-fab"
+      :class="{ 'is-dragging': isDraggingFab }"
+      :style="fabDynamicStyle"
+      @mousedown="startFabDrag"
+      @touchstart="startFabDrag"
+      @click="handleFabClick"
+      title="Restore Subway Surfers"
+    >
+      <img src="/subwaysurf/subwaysurf.icon.png" alt="Game" draggable="false" />
     </div>
-    <iframe ref="gameIframe" src="/subwaysurf/subwaysurf.htm" frameborder="0" @load="onIframeLoad"></iframe>
-  </div>
+
+    <!-- Main Overlay -->
+    <div 
+      v-if="hasActivatedGame" 
+      v-show="!isMinimized"
+      ref="overlayRef"
+      class="subway-surfers-overlay" 
+      :class="{ 'is-hidden': !showGame, 'is-dragging': isDragging }"
+      :style="dynamicStyle"
+    >
+      <div class="drag-handle" @mousedown.prevent="startDrag" @touchstart.prevent="startDrag">
+        <GripHorizontal :size="16" v-if="!isMobile" />
+        <span class="mobile-title" v-else>Subway Surfers</span>
+        
+        <button class="close-btn" @click.stop="handleHeaderAction" :title="isMobile && ui.subwaySurfersVisibility === 'always' ? 'Minimize Game' : 'Close Game'">
+          <Minus v-if="isMobile && ui.subwaySurfersVisibility === 'always'" :size="20" />
+          <X v-else :size="20" />
+        </button>
+      </div>
+      <iframe ref="gameIframe" src="/subwaysurf/subwaysurf.htm" frameborder="0" @load="onIframeLoad"></iframe>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
+/* --- FAB --- */
+.subway-fab {
+  position: fixed;
+  z-index: 10000;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--color-background);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3), 0 0 0 2px var(--accent-color);
+  overflow: hidden;
+  cursor: grab;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.2s ease, opacity 0.3s ease;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.subway-fab:active, .subway-fab.is-dragging {
+  cursor: grabbing;
+  transform: scale(0.95);
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.4), 0 0 0 2px var(--accent-color);
+}
+
+.subway-fab img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* --- MAIN OVERLAY --- */
 .subway-surfers-overlay {
   position: fixed;
   /* position is managed via inline styles */
-  width: 18vw;
-  height: calc(65vh + 28px); /* 65vh for the game + 28px for the drag handle */
+  width: 16vw; /* Slightly narrower */
+  min-width: 280px; /* Prevent it from becoming unplayable small */
+  max-width: 100vw;
+  height: calc(100vh - 8rem); /* Take up available vertical space but leave room for header/bottom */
+  max-height: 800px;
   z-index: 9999;
   border-radius: 12px;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
   pointer-events: auto;
+  box-sizing: border-box;
   
   display: flex;
   flex-direction: column;
@@ -156,6 +336,25 @@ onBeforeUnmount(() => {
   transition: opacity 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
+@media (max-width: 48rem) {
+  .subway-surfers-overlay {
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important; /* Use dynamic viewport height if supported */
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    border-radius: 0;
+    max-height: none;
+    max-width: none;
+  }
+  
+  .drag-handle {
+    cursor: default !important; /* No dragging needed in fullscreen */
+  }
+}
+
 .subway-surfers-overlay.is-hidden {
   opacity: 0;
   pointer-events: none;
@@ -163,20 +362,65 @@ onBeforeUnmount(() => {
 }
 
 .drag-handle {
-  height: 28px;
-  min-height: 28px;
-  position: relative;
+  height: 36px; /* slightly taller for easier touch targets on mobile */
+  min-height: 36px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
   z-index: 10;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: grab;
-  background: rgba(var(--color-background-rgb), 0.3); 
+  background: rgba(var(--color-background-rgb), 0.7); 
   backdrop-filter: blur(24px) saturate(150%);
   -webkit-backdrop-filter: blur(24px) saturate(150%);
   color: var(--color-text-primary);
   border-bottom: 1px solid rgba(120, 120, 120, 0.2);
   user-select: none;
+  touch-action: none; /* Prevents scroll interference when dragging */
+}
+
+.mobile-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05rem;
+  color: var(--color-text-primary);
+}
+
+.close-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: var(--color-text-muted);
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.2s ease;
+}
+
+.close-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--color-text-primary);
+}
+
+/* Specific red styling for the close (X) button, but not for minimize (-) */
+.close-btn:hover svg path[d="M18 6L6 18M6 6l12 12"] {
+  stroke: var(--color-error);
+}
+.close-btn:hover svg:has(path[d="M18 6L6 18M6 6l12 12"]) {
+  background: rgba(255, 0, 0, 0.1);
+  border-radius: 4px;
 }
 
 .drag-handle:active {
@@ -188,13 +432,13 @@ onBeforeUnmount(() => {
 }
 
 .subway-surfers-overlay iframe {
-  flex: 1;
+  position: absolute;
+  top: 0;
+  left: 0;
   width: 100%;
   height: 100%;
   display: block;
   border: none;
-  position: relative;
   z-index: 1;
-  -webkit-box-reflect: above 0px; /* This creates the magical fake background for the handle */
 }
 </style>

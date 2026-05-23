@@ -140,17 +140,13 @@ export const useConfigStore = defineStore('config', () => {
 
         isLoading.value = true;
         try {
-            const mcp = useMcpStore();
-            const activeBaseUrl = mcp.isAnyServerEnabled ? mcp.proxyUrl : auth.baseUrl;
-            const customHeaders: Record<string, string> = {};
-            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue) {
-                customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
-            }
+            // Models list should always be fetched from the normal Google API / configured Base URL, 
+            // bypassing the MCP proxy since MCP doesn't implement /models
+            const activeBaseUrl = auth.baseUrl;
 
             const fetchedModels = await fetchAvailableModels(
                 auth.apiKey, 
-                activeBaseUrl, 
-                Object.keys(customHeaders).length > 0 ? customHeaders : undefined
+                activeBaseUrl
             );
 
             // --- НОВОЕ: Подмешиваем Grok модели в конец списка ---
