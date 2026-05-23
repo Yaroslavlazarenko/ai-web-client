@@ -36,17 +36,16 @@ const updatePositions = () => {
     dynamicRightPosition.value = `${newRight}px`;
   }
 
-  // 2. Логика смещения по вертикали (поднимаем над инпутом или над тулбаром редактирования)
-  if (inputArea) {
-    const inputHeight = inputArea.getBoundingClientRect().height;
-    let baseBottom = inputHeight + 16;
-    
-    if (editToolbar) {
-      baseBottom = Math.max(baseBottom, 180);
-    }
-
-    dynamicBottomPosition.value = `${baseBottom}px`;
+  // 2. Логика смещения по вертикали (поднимаем над тулбаром редактирования)
+  // Контейнер теперь физически заканчивается над инпутом, поэтому добавлять inputHeight больше не нужно
+  let baseBottom = 24; // Небольшой отступ от нижнего края (где начинается инпут)
+  
+  if (editToolbar) {
+    // Если открыт тулбар редактирования сообщения, немного приподнимаем
+    baseBottom = 70;
   }
+
+  dynamicBottomPosition.value = `${baseBottom}px`;
 };
 
 onMounted(() => {
@@ -105,7 +104,7 @@ onUnmounted(() => {
   height: 2.75rem !important;
   padding: 0 !important;
   border-radius: var(--radius-round) !important;
-  z-index: 30;
+  z-index: var(--z-scroll-btn);
   background: var(--color-background-soft) !important;
   backdrop-filter: blur(0.75rem);
   border: 0.0625rem solid var(--color-border) !important;

@@ -8,6 +8,7 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
     const isTranscribing = ref(false); // Can be used to show connection status
     const error = ref('');
     const partialText = ref('');
+    const volume = ref(0);
 
     let stream: MediaStream | null = null;
     let audioContext: AudioContext | null = null;
@@ -30,6 +31,7 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
     const startRecording = async () => {
         error.value = '';
         partialText.value = '';
+        volume.value = 0;
         totalBytesSent = 0;
 
         try {
@@ -63,6 +65,7 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
                                 
                                 const outBuf = new Int16Array(Math.ceil(channelData.length / ratio) + 1);
                                 let outIdx = 0;
+                                let sum = 0;
                                 
                                 while (this.nextInOffset < channelData.length) {
                                     const inIdx = Math.floor(this.nextInOffset);
@@ -73,14 +76,17 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
                                     }
                                     
                                     s = Math.max(-1, Math.min(1, s));
-                                    outBuf[outIdx++] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                                    const val = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                                    outBuf[outIdx++] = val;
+                                    sum += Math.abs(val);
                                     this.nextInOffset += ratio;
                                 }
                                 this.nextInOffset -= channelData.length;
                                 
                                 if (outIdx > 0) {
                                     const finalBuf = outBuf.slice(0, outIdx);
-                                    this.port.postMessage(finalBuf.buffer, [finalBuf.buffer]);
+                                    // Send buffer and average volume (0 to 1)
+                                    this.port.postMessage({ buffer: finalBuf.buffer, volume: sum / outIdx / 32768 }, [finalBuf.buffer]);
                                 }
                             }
                             return true;
@@ -101,7 +107,8 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
                 });
                 workletNode.port.onmessage = (event) => {
                     if (ws && ws.readyState === WebSocket.OPEN) {
-                        const buffer = event.data;
+                        const { buffer, volume: vol } = event.data;
+                        volume.value = vol; // update reactive volume
                         ws.send(buffer);
                         totalBytesSent += buffer.byteLength;
                     }
@@ -190,6 +197,7 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
         isTranscribing,
         error,
         partialText,
+        volume,
         startRecording,
         stopRecording
     };

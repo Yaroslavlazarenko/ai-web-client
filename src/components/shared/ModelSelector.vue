@@ -60,6 +60,45 @@ onMounted(() => {
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside);
 });
+
+// --- Свайп для закрытия на мобильных ---
+const touchStartY = ref(0);
+const touchCurrentY = ref(0);
+
+const dropdownTransform = computed(() => {
+  if (touchStartY.value === 0) return {};
+  const delta = touchCurrentY.value - touchStartY.value;
+  if (delta > 0) {
+    return { transform: `translateY(${delta}px)`, transition: 'none' };
+  }
+  return {};
+});
+
+const onTouchStart = (e: TouchEvent) => {
+  // Проверяем, что это мобильная версия
+  if (window.innerWidth > 600) return;
+  touchStartY.value = e.touches[0].clientY;
+  touchCurrentY.value = e.touches[0].clientY;
+};
+
+const onTouchMove = (e: TouchEvent) => {
+  if (!touchStartY.value) return;
+  const currentY = e.touches[0].clientY;
+  if (currentY > touchStartY.value) {
+    touchCurrentY.value = currentY;
+    e.preventDefault(); // блокируем скролл внутри меню, если тянем вниз за шапку
+  }
+};
+
+const onTouchEnd = () => {
+  if (!touchStartY.value) return;
+  const delta = touchCurrentY.value - touchStartY.value;
+  if (delta > 60) {
+    isOpen.value = false;
+  }
+  touchStartY.value = 0;
+  touchCurrentY.value = 0;
+};
 </script>
 
 <template>
@@ -99,10 +138,23 @@ onUnmounted(() => {
     </button>
 
     <!-- Выпадающее меню -->
-    <Transition name="slide-fade">
-      <div v-if="isOpen" class="dropdown-menu">
+    <Transition name="slide-fade" @after-leave="touchStartY = 0">
+      <div v-if="isOpen" class="dropdown-menu" :style="dropdownTransform">
 
-        <div class="dropdown-header">
+        <!-- Ползунок для свайпа на мобильных -->
+        <div class="drag-handle-container"
+             @touchstart="onTouchStart"
+             @touchmove="onTouchMove"
+             @touchend="onTouchEnd"
+             @touchcancel="onTouchEnd">
+          <div class="drag-handle"></div>
+        </div>
+
+        <div class="dropdown-header"
+             @touchstart="onTouchStart"
+             @touchmove="onTouchMove"
+             @touchend="onTouchEnd"
+             @touchcancel="onTouchEnd">
           <span class="models-count">{{ models.length }} models available</span>
           <BaseButton
               variant="ghost"
@@ -167,17 +219,26 @@ onUnmounted(() => {
 
   &:hover:not(:disabled) { border-color: var(--color-text-muted); background: var(--color-border); }
   &.is-active { border-color: var(--accent-color); background: var(--color-background-soft); box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.1); }
+  
+  @media (max-width: 37.5rem) {
+    padding: 0.5rem;
+    justify-content: center;
+  }
 }
 
 /* --- Внутренности кнопки --- */
 .current-info {
   display: flex; align-items: center; gap: 0.5rem; min-width: 0; flex: 1;
   font-size: 0.9rem; font-weight: 500;
-  @media (max-width: 37.5rem) { font-size: 0.8rem; gap: 0.375rem; }
+  @media (max-width: 37.5rem) { font-size: 0.8rem; gap: 0; flex: 0 0 auto; justify-content: center; }
 }
 
 .model-label {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block;
+  
+  @media (max-width: 37.5rem) {
+    display: none;
+  }
 }
 
 /* Защищаем иконки от сплющивания flexbox'ом */
@@ -207,8 +268,31 @@ onUnmounted(() => {
     border: none;
     border-top: 0.0625rem solid var(--color-border);
     box-shadow: 0 -0.5rem 1.5rem rgba(0, 0, 0, 0.2);
-    z-index: 1000;
+    z-index: var(--z-overlay);
   }
+}
+
+.drag-handle-container {
+  display: none;
+  width: 100%;
+  padding: 0.5rem 0;
+  cursor: grab;
+  touch-action: none; // Важно для свайпа
+  align-items: center;
+  justify-content: center;
+  background: var(--color-background-soft);
+  flex-shrink: 0;
+
+  @media (max-width: 37.5rem) {
+    display: flex;
+  }
+}
+
+.drag-handle {
+  width: 2.5rem;
+  height: 0.25rem;
+  background: var(--color-border);
+  border-radius: var(--radius-round);
 }
 
 .dropdown-header {
