@@ -45,25 +45,37 @@ export function useFileHandlers(options: FileHandlersOptions) {
 
     // --- PASTE ---
     const handlePaste = (e: ClipboardEvent) => {
-        const items = e.clipboardData?.items;
-        const pastedText = e.clipboardData?.getData('text');
+        const clipboardData = e.clipboardData;
+        if (!clipboardData) return;
 
-        // 1. Проверяем, есть ли файлы (картинки) в буфере
-        const files: File[] = [];
-        for (const item of Array.from(items || [])) {
-            if (item.kind === 'file') {
-                const file = item.getAsFile();
-                if (file) files.push(file);
-            }
-        }
-
-        if (files.length > 0) {
+        // 1. Сначала проверяем коллекцию files (в ней лежат все скопированные файлы из проводника)
+        if (clipboardData.files && clipboardData.files.length > 0) {
             e.preventDefault();
-            options.onFilesReceived(files);
+            // Преобразуем FileList в массив, чтобы избежать проблем со ссылками
+            const filesArray = Array.from(clipboardData.files);
+            options.onFilesReceived(filesArray);
             return;
         }
 
-        // 2. Если файлов нет, проверяем длинный текст
+        // 2. Если в files ничего нет (например, картинка скопирована напрямую из браузера/редактора),
+        // проверяем коллекцию items.
+        const items = clipboardData.items;
+        const filesFromItems: File[] = [];
+        for (const item of Array.from(items || [])) {
+            if (item.kind === 'file') {
+                const file = item.getAsFile();
+                if (file) filesFromItems.push(file);
+            }
+        }
+
+        if (filesFromItems.length > 0) {
+            e.preventDefault();
+            options.onFilesReceived(filesFromItems);
+            return;
+        }
+
+        // 3. Если файлов нет вообще, проверяем длинный текст
+        const pastedText = clipboardData.getData('text');
         if (pastedText && pastedText.length > THRESHOLD && options.onTextPasted) {
             e.preventDefault();
             options.onTextPasted(pastedText);
