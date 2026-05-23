@@ -105,6 +105,7 @@ const feedTools = computed(() => {
 <template>
   <div class="thought-block">
     <div class="left-click-area" @click="toggleDetails" @mousedown.prevent title="Toggle reasoning"></div>
+    <div class="right-click-area" @click="toggleDetails" @mousedown.prevent title="Toggle reasoning"></div>
     <details ref="detailsRef">
       <summary>
         <div class="summary-feed-container">
@@ -301,6 +302,16 @@ const feedTools = computed(() => {
   position: absolute;
   top: 0;
   left: 0;
+  bottom: 0;
+  width: 1rem;
+  cursor: pointer;
+  z-index: 10;
+}
+
+.right-click-area {
+  position: absolute;
+  top: 0;
+  right: 0;
   bottom: 0;
   width: 1rem;
   cursor: pointer;

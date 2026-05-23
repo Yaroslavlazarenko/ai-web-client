@@ -29,8 +29,8 @@
     "use strict";
     var i = {
         loader: "unity",
-        maxRatio: 16 / 9,
-        minRatio: 9 / 16,
+        maxRatio: 9999,
+        minRatio: 0.0001,
         thumbnail: "https://i.poki.com/q80,w100,h100,g29251,Default.jpg",
         numScreenshots: 4,
         commentChangeTime: 5e3,

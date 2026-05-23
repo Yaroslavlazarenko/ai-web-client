@@ -490,16 +490,10 @@ export function useAttachmentManager() {
                                 reactiveItem.tokenCount = estimatedTokens;
                             } else if (auth.apiKey && config.selectedModelId) {
                                 // Для больших текстов, кода и Excel делаем запрос к API
-                                const customHeaders: Record<string, string> = {};
-                                if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue) {
-                                    customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
-                                    if (mcp.mcpExcludedToolsHeaderValue) {
-                                        customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
-                                    }
-                                }
-                                const activeBaseUrl = mcp.isAnyServerEnabled ? mcp.proxyUrl : API_BASE;
+                                // Always bypass MCP for counting tokens
+                                const activeBaseUrl = auth.baseUrl;
                                 
-                                countTokens(auth.apiKey, activeBaseUrl, config.selectedModelId, [], undefined, [reactiveItem], undefined, Object.keys(customHeaders).length > 0 ? customHeaders : undefined)
+                                countTokens(auth.apiKey, activeBaseUrl, config.selectedModelId, [], undefined, [reactiveItem], undefined, undefined)
                                     .then(tokens => { reactiveItem.tokenCount = tokens; })
                                     .catch(() => { reactiveItem.tokenCount = estimatedTokens; });
                             } else {

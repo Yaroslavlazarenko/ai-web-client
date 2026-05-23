@@ -173,7 +173,7 @@ const onTouchEnd = () => {
 
     <!-- ПРАВАЯ ЧАСТЬ -->
     <div class="actions-right">
-      <div class="model-select-wrapper" v-if="!chat.isNotesSession">
+      <div class="model-select-wrapper input-model-selector" v-if="!chat.isNotesSession">
         <ModelSelector
             v-model="config.selectedModelId"
             :models="config.sortedModels"
@@ -475,6 +475,24 @@ const onTouchEnd = () => {
   min-width: 0;
   display: flex;
   justify-content: flex-end;
+
+  &.input-model-selector {
+    @media (max-width: 37.5rem) {
+      :deep(.model-label) {
+        display: none;
+      }
+      :deep(.chevron) {
+        display: none;
+      }
+      :deep(.selector-trigger) {
+        padding: 0.5rem;
+        justify-content: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        flex-shrink: 0;
+      }
+    }
+  }
 
   :deep(.model-selector) {
     width: 100%;

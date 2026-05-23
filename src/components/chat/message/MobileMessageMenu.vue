@@ -5,7 +5,7 @@ import { useChatStore } from '../../../stores/chat';
 import { stripMarkdown } from '../../../utils/textUtils';
 import { printSingleMessageAsPdf } from '../../../utils/printService';
 
-import { NotebookPen, Copy, Edit2, GitBranch, RefreshCw, Trash2, Check, FileText, FileCode2 } from 'lucide-vue-next';
+import { NotebookPen, Copy, Edit2, GitBranch, RefreshCw, Trash2, Check, FileText, FileCode2, X } from 'lucide-vue-next';
 
 const props = defineProps<{
   isOpen: boolean;
@@ -129,6 +129,11 @@ const handleDelete = () => {
               <Trash2 :size="20" />
               <span>Delete Message</span>
             </button>
+            
+            <button class="menu-item cancel" @click="handleClose">
+              <X :size="20" />
+              <span>Cancel</span>
+            </button>
           </div>
         </div>
       </div>
@@ -219,6 +224,21 @@ const handleDelete = () => {
     color: var(--color-error);
     svg {
       color: var(--color-error);
+    }
+  }
+  
+  &.cancel {
+    margin-top: 0.5rem;
+    justify-content: center;
+    color: var(--color-error);
+    background: transparent;
+    
+    svg {
+      color: var(--color-error);
+    }
+    
+    &:active {
+      background: rgba(var(--accent-rgb), 0.1);
     }
   }
 }

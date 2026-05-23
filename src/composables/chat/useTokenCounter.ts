@@ -41,14 +41,9 @@ export function useTokenCounter() {
             sessionAbortController = new AbortController();
             isCountingTokens.value = true;
             
-            const activeBaseUrl = mcp.isAnyServerEnabled ? mcp.proxyUrl : auth.baseUrl;
-            const customHeaders: Record<string, string> = {};
-            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue) {
-                customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
-                if (mcp.mcpExcludedToolsHeaderValue) {
-                    customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
-                }
-            }
+            // Token counting should always use the direct configured API (auth.baseUrl),
+            // because MCP proxies generally do not implement or proxy the countTokens endpoint properly.
+            const activeBaseUrl = auth.baseUrl;
 
             try {
                 const tokens = await countTokens(
@@ -58,8 +53,7 @@ export function useTokenCounter() {
                     sessionStore.currentMessages,
                     undefined,
                     undefined,
-                    sessionAbortController.signal,
-                    Object.keys(customHeaders).length > 0 ? customHeaders : undefined
+                    sessionAbortController.signal
                 );
                 totalSessionTokens.value = tokens;
                 sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, tokens);
