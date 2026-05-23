@@ -101,29 +101,31 @@ import SubwaySurfersOverlay from './SubwaySurfersOverlay.vue';
     &::before {
       content: '';
       position: absolute;
-      /* Начинается ровно от верхнего края инпута (или вложений), ни пикселя выше! */
-      top: 0;
+      /* Начинаем чуть выше инпута, чтобы сделать плавный градиентный переход к фону чата */
+      top: -1.5rem;
       bottom: -0.75rem;
       left: -1.5rem;
       right: -1.5rem;
       z-index: -1;
       pointer-events: none;
 
-      /* Никаких градиентов сверху-вниз, просто сплошной цвет фона чата */
       background: var(--color-background);
 
-      /* Горизонтальное размытие по бокам оставляем, чтобы края не были квадратными */
-      mask-image: linear-gradient(to right, transparent 0%, black 1.5rem, black calc(100% - 1.5rem), transparent 100%);
-      -webkit-mask-image: linear-gradient(to right, transparent 0%, black 1.5rem, black calc(100% - 1.5rem), transparent 100%);
+      /* Делаем размытие и по бокам (чтобы не было квадратных углов), и сверху (для плавного перехода к сообщениям) */
+      mask-image: linear-gradient(to bottom, transparent 0%, black 1.5rem), linear-gradient(to right, transparent 0%, black 1.5rem, black calc(100% - 1.5rem), transparent 100%);
+      mask-composite: intersect;
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 1.5rem), linear-gradient(to right, transparent 0%, black 1.5rem, black calc(100% - 1.5rem), transparent 100%);
+      -webkit-mask-composite: source-in;
     }
 
     @media (max-width: 48rem) {
       &::before {
+        top: -1rem;
         bottom: -0.5rem;
         left: -0.75rem;
         right: -0.75rem;
-        mask-image: none;
-        -webkit-mask-image: none;
+        mask-image: linear-gradient(to bottom, transparent 0%, black 1rem);
+        -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 1rem);
       }
     }
   }

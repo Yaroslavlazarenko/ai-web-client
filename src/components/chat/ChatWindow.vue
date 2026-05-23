@@ -132,14 +132,35 @@ const hideQuoteBtn = () => {
   quoteBtnStyle.value.display = 'none';
 };
 
+// --- ДИНАМИЧЕСКИЙ ОТСТУП ПОД ЧАТОМ ---
+const dynamicSpacerHeight = ref(150); // Дефолтное значение
+let resizeObserver: ResizeObserver | null = null;
+
+import { nextTick } from 'vue';
+
 onMounted(() => {
   document.addEventListener('selectionchange', handleSelectionChange);
   window.addEventListener('scroll', hideQuoteBtn, true);
+
+  // Следим за высотой инпута, чтобы динамически менять размер .bottom-spacer
+  nextTick(() => {
+    const inputArea = document.querySelector('.input-area');
+    if (inputArea) {
+      resizeObserver = new ResizeObserver((entries) => {
+        for (let entry of entries) {
+          // Добавляем небольшой запас (32px), чтобы нижнее сообщение комфортно отрывалось от инпута
+          dynamicSpacerHeight.value = entry.contentRect.height + 32;
+        }
+      });
+      resizeObserver.observe(inputArea);
+    }
+  });
 });
 
 onUnmounted(() => {
   document.removeEventListener('selectionchange', handleSelectionChange);
   window.removeEventListener('scroll', hideQuoteBtn, true);
+  if (resizeObserver) resizeObserver.disconnect();
 });
 </script>
 
@@ -223,7 +244,7 @@ onUnmounted(() => {
       </div>
 
       <ChatLoadingBar v-if="chat.isGenerating" :start-time="chat.generationStartTime" />
-      <div class="bottom-spacer"></div>
+      <div class="bottom-spacer" :style="{ height: `${dynamicSpacerHeight}px`, minHeight: `${dynamicSpacerHeight}px` }"></div>
     </div>
 
     <ChatScrollButton
@@ -256,7 +277,7 @@ onUnmounted(() => {
 .virtual-row-item { box-sizing: border-box; overflow-anchor: none; }
 .chat-lists-container { width: 100%; position: relative; display: flex; flex-direction: column; }
 .active-generation-item { width: 100%; flex-shrink: 0; }
-.bottom-spacer { height: 10rem; min-height: 10rem; flex-shrink: 0; }
+.bottom-spacer { flex-shrink: 0; transition: height 0.1s ease-out, min-height 0.1s ease-out; }
 @media print { .chat-container-wrapper, .chat-window { display: block !important; height: auto !important; overflow: visible !important; position: static !important; padding: 0 !important; } .bottom-spacer { display: none !important; } .print-only-list { display: block !important; width: 100% !important; } }
 
 /* --- ПРЕВЬЮ ТАЙМЛАЙНА --- */
