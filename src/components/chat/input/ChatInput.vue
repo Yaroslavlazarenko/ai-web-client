@@ -290,7 +290,7 @@ provide('chatInputContext', {
             ref="cameraInputRef"
             style="display: none"
             accept="image/*"
-            capture="environment"
+            capture
             @change="handleFileUpload"
         />
         <textarea class="measurer" ref="measurerRef" rows="1" tabindex="-1" aria-hidden="true"></textarea>
