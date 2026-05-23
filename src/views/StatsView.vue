@@ -3,6 +3,7 @@
 import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useStatsStore } from '../stores/stats';
+import { useUIStore } from '../stores/ui';
 import BaseButton from '../components/ui/BaseButton.vue';
 import { ArrowLeft, TrendingUp, Download, Upload, Calendar, Activity } from 'lucide-vue-next';
 
@@ -25,6 +26,7 @@ ChartJS.register(Title, Tooltip, Legend, LineElement, PointElement, CategoryScal
 
 const router = useRouter();
 const statsStore = useStatsStore();
+const uiStore = useUIStore();
 
 const formatCost = (val: number) => '$' + val.toFixed(4);
 
@@ -149,78 +151,90 @@ const chartData = computed(() => {
 });
 
 // --- НАСТРОЙКИ ГРАФИКА ---
-const chartOptions = computed<ChartOptions<'line'>>(() => ({
-  responsive: true,
-  maintainAspectRatio: false,
-  interaction: {
-    mode: 'index',
-    intersect: false,
-  },
-  scales: {
-    x: { grid: { color: 'var(--color-border)' }, ticks: { color: '#888', maxTicksLimit: 14 } }, // maxTicksLimit чтобы даты не слипались
-    y: {
-      type: 'linear',
-      display: true,
-      position: 'left',
-      beginAtZero: true,
-      grid: { color: 'var(--color-border)' },
-      ticks: {
-        color: 'var(--color-success)',
-        callback: (value: string | number) => '$' + Number(value).toFixed(3)
+const chartOptions = computed<ChartOptions<'line'>>(() => {
+  const isDark = uiStore.isDark;
+
+  const textColor = isDark ? '#aaaaaa' : '#7a7a7a';
+  const gridColor = isDark ? '#383838' : '#e2e2e2';
+  const tooltipBg = isDark ? 'rgba(20, 20, 20, 0.95)' : 'rgba(255, 255, 255, 0.95)';
+  const tooltipTitle = isDark ? '#ffffff' : '#1a1a1a';
+  const tooltipBody = isDark ? '#cccccc' : '#4a4a4a';
+  const successColor = isDark ? '#10b981' : '#059669';
+  const infoColor = isDark ? '#2196f3' : '#0288d1';
+
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: {
+      mode: 'index',
+      intersect: false,
+    },
+    scales: {
+      x: { grid: { color: gridColor }, ticks: { color: textColor, maxTicksLimit: 14 } }, // maxTicksLimit чтобы даты не слипались
+      y: {
+        type: 'linear',
+        display: true,
+        position: 'left',
+        beginAtZero: true,
+        grid: { color: gridColor },
+        ticks: {
+          color: successColor,
+          callback: (value: string | number) => '$' + Number(value).toFixed(3)
+        }
+      },
+      y1: {
+        type: 'linear',
+        display: true,
+        position: 'right',
+        beginAtZero: true,
+        suggestedMax: 5, // Чтобы шкала запросов не прилипала к 1, если запросов мало
+        grid: { drawOnChartArea: false },
+        ticks: {
+          color: infoColor,
+          stepSize: 1,
+          callback: (value: string | number) => Number(value).toFixed(0)
+        }
       }
     },
-    y1: {
-      type: 'linear',
-      display: true,
-      position: 'right',
-      beginAtZero: true,
-      suggestedMax: 5, // Чтобы шкала запросов не прилипала к 1, если запросов мало
-      grid: { drawOnChartArea: false },
-      ticks: {
-        color: 'var(--color-info)',
-        stepSize: 1,
-        callback: (value: string | number) => Number(value).toFixed(0)
-      }
-    }
-  },
-  plugins: {
-    legend: { display: false },
-    tooltip: {
-      backgroundColor: 'rgba(20, 20, 20, 0.9)',
-      titleColor: '#fff',
-      bodyColor: '#ccc',
-      borderColor: 'var(--color-border)',
-      borderWidth: 1,
-      padding: 12,
-      titleFont: { size: 14, family: "'Fira Code', monospace" },
-      bodyFont: { size: 13, family: "'Fira Code', monospace" },
-      displayColors: true,
-      boxPadding: 4,
-      callbacks: {
-        title: (context: any) => context[0].label,
-        label: (context: any) => {
-          if (context.dataset.yAxisID === 'y1') {
-            return ` Requests : ${context.raw}`;
-          }
-          return ` Cost     : $${Number(context.raw).toFixed(4)}`;
-        },
-        afterLabel: (context: any) => {
-          if (context.dataset.yAxisID !== 'y') return '';
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: tooltipBg,
+        titleColor: tooltipTitle,
+        bodyColor: tooltipBody,
+        borderColor: gridColor,
+        borderWidth: 1,
+        padding: 12,
+        titleFont: { size: 14, family: "'Fira Code', monospace" },
+        bodyFont: { size: 13, family: "'Fira Code', monospace" },
+        displayColors: true,
+        boxPadding: 4,
+        callbacks: {
+          title: (context: any) => context[0].label,
+          label: (context: any) => {
+            if (context.dataset.yAxisID === 'y1') {
+              return ` Requests : ${context.raw}`;
+            }
+            return ` Cost     : $${Number(context.raw).toFixed(4)}`;
+          },
+          afterLabel: (context: any) => {
+            if (context.dataset.yAxisID !== 'y') return '';
 
-          const date = context.label;
-          const dayData = statsStore.dailyStats[date];
-          if (dayData) {
-            return [
-              `   Input  : $${dayData.input.toFixed(4)}`,
-              `   Output : $${dayData.output.toFixed(4)}`
-            ];
+            const date = context.label;
+            const dayData = statsStore.dailyStats[date];
+            if (dayData) {
+              return [
+                `   Input  : $${dayData.input.toFixed(4)}`,
+                `   Output : $${dayData.output.toFixed(4)}`
+              ];
+            }
+            return '';
           }
-          return '';
         }
       }
     }
-  }
-}));
+  };
+});
 </script>
 
 <template>

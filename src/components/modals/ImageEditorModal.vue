@@ -32,7 +32,7 @@ const handleSave = () => {
 </script>
 
 <template>
-  <BaseModal :is-open="!!ui.editingImageFile" max-width="62.5rem" @close="ui.editingImageFile = null">
+  <BaseModal class="image-editor-overlay" :is-open="!!ui.editingImageFile" max-width="62.5rem" @close="ui.editingImageFile = null">
     <template #header>
       <ImageEditorToolbar
           v-model:mode="editor.mode.value"
@@ -63,9 +63,30 @@ const handleSave = () => {
   </BaseModal>
 </template>
 
+<style lang="scss">
+.image-editor-overlay {
+  .modal-content { height: 85vh !important; }
+  .modal-body { padding: 0 !important; flex: 1 !important; display: flex !important; flex-direction: column !important; overflow: hidden !important; }
+  .modal-header { min-width: 0 !important; gap: 0.5rem !important; }
+
+  @media (max-width: 48rem) {
+    padding: 0 !important;
+    align-items: stretch !important;
+    justify-content: stretch !important;
+    
+    .modal-content {
+      height: 100% !important;
+      max-height: 100% !important;
+      max-width: 100% !important;
+      width: 100% !important;
+      margin: 0 !important;
+      border-radius: 0 !important;
+      border: none !important;
+      flex: 1 1 auto !important;
+    }
+  }
+}
+</style>
 
 <style scoped lang="scss">
-/* Специфические стили модалки для редактора (Full-bleed) */
-:deep(.modal-content) { height: 85vh; }
-:deep(.modal-body) { padding: 0 !important; flex: 1; display: flex; flex-direction: column; overflow: hidden; }
 </style>

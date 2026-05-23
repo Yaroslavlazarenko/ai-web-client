@@ -34,3 +34,8 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+/* Скрываем дублирующийся MathML при выделении/копировании текста */
+.katex-mathml {
+  display: none !important;
+}

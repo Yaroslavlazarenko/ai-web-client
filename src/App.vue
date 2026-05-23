@@ -33,6 +33,91 @@ const { isDragging: isDraggingLeft, startDrag: startDragLeft } = useResizable(
     450
     );
 
+const handleGlobalCopy = (event: ClipboardEvent) => {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed) return;
+
+  const range = selection.getRangeAt(0);
+
+  const getClosestMath = (node: Node | null) => {
+    if (!node) return null;
+    const el = node instanceof Element ? node : node.parentElement;
+    return el?.closest('.copyable-math, .math-block-wrapper');
+  };
+
+  let selectionModified = false;
+  const startMath = getClosestMath(range.startContainer);
+  if (startMath) {
+    range.setStartBefore(startMath);
+    selectionModified = true;
+  }
+
+  const endMath = getClosestMath(range.endContainer);
+  if (endMath) {
+    range.setEndAfter(endMath);
+    selectionModified = true;
+  }
+
+  const container = document.createElement('div');
+  for (let i = 0; i < selection.rangeCount; i++) {
+    container.appendChild(selection.getRangeAt(i).cloneContents());
+  }
+
+  const mathElements = container.querySelectorAll('.copyable-math, .copyable-math-block');
+  const codeHeaders = container.querySelectorAll('.code-header');
+  
+  if (mathElements.length === 0 && codeHeaders.length === 0 && !selectionModified) {
+    return; // Ничего не делаем, если нет математики и код-блоков
+  }
+
+  codeHeaders.forEach(header => header.remove());
+  
+  // Принудительно удаляем весь визуальный мусор, который мог случайно попасть в буфер
+  container.querySelectorAll('.katex-html, .katex-mathml').forEach(el => el.remove());
+
+  // Сначала обрабатываем блочные формулы (math-block-wrapper)
+  const mathBlocks = container.querySelectorAll('.math-block-wrapper');
+  mathBlocks.forEach(wrapper => {
+    // Внутри wrapper ищем элемент с data-clipboard-code
+    const dataEl = wrapper.querySelector('[data-clipboard-code]');
+    const rawLatex = dataEl ? decodeURIComponent(dataEl.getAttribute('data-clipboard-code') || '') : '';
+    
+    if (rawLatex) {
+      const textFormat = `\n$$\n${rawLatex}\n$$\n`;
+      const textNode = document.createTextNode(textFormat);
+      if (wrapper.parentNode) {
+        wrapper.parentNode.replaceChild(textNode, wrapper);
+      }
+    }
+  });
+
+  // Затем обрабатываем инлайн формулы
+  const inlineMaths = container.querySelectorAll('.copyable-math');
+  inlineMaths.forEach(el => {
+    const rawLatex = decodeURIComponent(el.getAttribute('data-clipboard-code') || '');
+    const isMultiline = rawLatex.includes('\n') || rawLatex.includes('\\begin');
+    const textFormat = isMultiline ? `\n$$\n${rawLatex}\n$$\n` : `$${rawLatex}$`;
+
+    const textNode = document.createTextNode(textFormat);
+    if (el.parentNode) {
+      el.parentNode.replaceChild(textNode, el);
+    }
+  });
+
+  container.style.position = 'absolute';
+  container.style.left = '-9999px';
+  container.style.whiteSpace = 'pre-wrap'; // Строго важно для сохранения переносов!
+  document.body.appendChild(container);
+
+  const cleanText = container.innerText;
+  document.body.removeChild(container);
+
+  if (event.clipboardData) {
+    event.clipboardData.setData('text/plain', cleanText);
+    event.preventDefault();
+  }
+};
+
 const handleShortcuts = (e: KeyboardEvent) => {
   const code = e.code;
   if (e.key === 'Escape') {
@@ -86,6 +171,7 @@ onMounted(async () => {
   await sessionStore.initDB();
   if (auth.apiKey) config.refreshModels();
   window.addEventListener('keydown', handleShortcuts);
+  window.addEventListener('copy', handleGlobalCopy);
 
   window.addEventListener('afterprint', () => {
     ui.isPrinting = false;
@@ -122,6 +208,7 @@ const handleImport = async () => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleShortcuts);
+  window.removeEventListener('copy', handleGlobalCopy);
   window.removeEventListener('afterprint', () => ui.isPrinting = false);
 });
 </script>

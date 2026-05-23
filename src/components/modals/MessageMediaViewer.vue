@@ -97,7 +97,7 @@ onUnmounted(() => {
 <style lang="scss">
 .media-viewer-overlay {
   .modal-content { max-height: 85vh !important; display: flex !important; flex-direction: column !important; border-radius: 1rem !important; padding: 0 !important; overflow: hidden !important; }
-  .modal-header { padding: 1rem 1.5rem !important; background: var(--color-input) !important; border-bottom: 0.0625rem solid var(--color-border) !important; flex-shrink: 0 !important; }
+  .modal-header { padding: 1rem 1.5rem !important; background: var(--color-input) !important; border-bottom: 0.0625rem solid var(--color-border) !important; flex-shrink: 0 !important; min-width: 0 !important; gap: 0.5rem !important; }
   .modal-body { padding: 1.5rem !important; background: var(--color-sidebar) !important; flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; }
 
   &.media-viewer-flush {
@@ -112,6 +112,24 @@ onUnmounted(() => {
       overflow: hidden !important;
     }
   }
+
+  @media (max-width: 48rem) {
+    padding: 0 !important;
+    align-items: stretch !important;
+    justify-content: stretch !important;
+    
+    .modal-content,
+    &.media-viewer-flush .modal-content {
+      height: 100% !important;
+      max-height: 100% !important;
+      max-width: 100% !important;
+      width: 100% !important;
+      margin: 0 !important;
+      border-radius: 0 !important;
+      border: none !important;
+      flex: 1 1 auto !important;
+    }
+  }
 }
 </style>
 
@@ -119,12 +137,13 @@ onUnmounted(() => {
 <style scoped lang="scss">
 .title-group {
   display: flex; align-items: center; gap: 0.75rem;
-  .icon-accent { color: var(--accent-color); }
-  h3 { margin: 0; font-size: 1rem; color: var(--color-text-primary); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 25rem; }
+  min-width: 0; flex: 1; /* Позволяем контейнеру сжиматься */
+  .icon-accent { color: var(--accent-color); flex-shrink: 0; }
+  h3 { margin: 0; font-size: 1rem; color: var(--color-text-primary); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: none; }
 }
 
 .header-actions {
-  display: flex; align-items: center; gap: 0.75rem;
+  display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0;
   .base-button.copy-file-btn {
     background: transparent !important; border: 0.0625rem solid var(--color-border) !important; color: var(--color-text-secondary) !important;
     border-radius: var(--radius-md) !important; padding: 0.375rem 0.875rem !important; font-size: 0.8rem !important;
@@ -134,6 +153,12 @@ onUnmounted(() => {
   }
   .separator { width: 0.0625rem; height: 1.25rem; background: var(--color-border); margin: 0 0.25rem; }
   .base-button.close-btn { background: transparent !important; border: none !important; color: var(--color-text-muted) !important; padding: 0.25rem !important; width: auto !important; height: auto !important; &:hover { color: var(--color-text-primary) !important; } }
+
+  @media (max-width: 48rem) {
+    gap: 0.5rem;
+    .base-button.copy-file-btn span { display: none; } /* Скрываем текст на мобильных для компактности */
+    .base-button.copy-file-btn { padding: 0.375rem !important; }
+  }
 }
 
 .pdf-frame { flex: 1; width: 100%; height: 100%; border: none; background: var(--vt-c-white); }

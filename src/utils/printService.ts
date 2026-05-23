@@ -16,11 +16,17 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
         
         <style>
+          @media print {
+            body { background-color: #ffffff !important; color: #000000 !important; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          }
+          
           /* Базовые стили */
           body { 
             font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; 
             line-height: 1.6; 
-            color: #222; 
+            color: #000000; 
+            background-color: #ffffff;
             max-width: 50rem; 
             margin: 0 auto; 
             padding: 2.5rem 1.25rem; 
@@ -29,8 +35,11 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
           a { color: #0366d6; text-decoration: none; }
           blockquote { border-left: 0.25rem solid #ced4da; padding-left: 0.9375rem; color: #6c757d; font-style: italic; }
           
-          /* --- ИСПРАВЛЕНИЕ ДУБЛИРОВАНИЯ ФОРМУЛ --- */
+          /* --- ИСПРАВЛЕНИЕ ДУБЛИРОВАНИЯ ФОРМУЛ И СКРЫТИЕ МУСОРА --- */
           .katex-mathml { display: none !important; }
+          think { display: none !important; }
+          .thought-block { display: none !important; }
+          .grok-tool-completed { display: none !important; }
           
           /* --- СООБЩЕНИЯ --- */
           .message { 
@@ -151,18 +160,34 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
 
     printHtml += `</body></html>`;
 
-    const printWindow = window.open('', '_blank');
-    if (printWindow) {
-        printWindow.document.open();
-        printWindow.document.write(printHtml);
-        printWindow.document.close();
+    const iframe = document.createElement('iframe');
+    // Скрываем iframe, но оставляем его в DOM-дереве с размерами, чтобы iOS Safari не игнорировал его при печати
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '100vw';
+    iframe.style.height = '100vh';
+    iframe.style.zIndex = '-1';
+    iframe.style.opacity = '0';
+    iframe.style.pointerEvents = 'none';
+    document.body.appendChild(iframe);
 
-        // Увеличили таймаут до 500мс, чтобы стили KaTeX успели загрузиться по сети перед печатью
+    const doc = iframe.contentWindow?.document;
+    if (doc) {
+        doc.open();
+        doc.write(printHtml);
+        doc.close();
+
+        // Даем браузеру загрузить внешние стили (KaTeX) перед печатью
         setTimeout(() => {
-            printWindow.focus();
-            printWindow.print();
-            printWindow.onafterprint = () => printWindow.close();
-        }, 500);
+            iframe.contentWindow?.focus();
+            iframe.contentWindow?.print();
+            
+            // Удаляем iframe после небольшого тайм-аута, чтобы печать успела инициализироваться
+            setTimeout(() => {
+                document.body.removeChild(iframe);
+            }, 2000);
+        }, 800);
     }
 };
 
@@ -176,17 +201,26 @@ export const printSingleMessageAsPdf = (htmlContent: string) => {
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
         
         <style>
+          @media print {
+            body { background-color: #ffffff !important; color: #000000 !important; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          }
+          
           body { 
             font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; 
             line-height: 1.6; 
-            color: #222; 
+            color: #000000; 
+            background-color: #ffffff;
             max-width: 50rem; 
             margin: 0 auto; 
             padding: 2.5rem 1.25rem; 
           }
           
-          /* --- ИСПРАВЛЕНИЕ ДУБЛИРОВАНИЯ ФОРМУЛ --- */
+          /* --- ИСПРАВЛЕНИЕ ДУБЛИРОВАНИЯ ФОРМУЛ И СКРЫТИЕ МУСОРА --- */
           .katex-mathml { display: none !important; }
+          think { display: none !important; }
+          .thought-block { display: none !important; }
+          .grok-tool-completed { display: none !important; }
           
           h1, h2, h3, h4 { color: #111; margin-top: 1.5em; margin-bottom: 0.5em; page-break-after: avoid; }
           p { margin-bottom: 1em; page-break-inside: avoid; }
@@ -244,17 +278,31 @@ export const printSingleMessageAsPdf = (htmlContent: string) => {
       </html>
     `;
 
-    const printWindow = window.open('', '_blank');
-    if (printWindow) {
-        printWindow.document.open();
-        printWindow.document.write(printHtml);
-        printWindow.document.close();
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '100vw';
+    iframe.style.height = '100vh';
+    iframe.style.zIndex = '-1';
+    iframe.style.opacity = '0';
+    iframe.style.pointerEvents = 'none';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow?.document;
+    if (doc) {
+        doc.open();
+        doc.write(printHtml);
+        doc.close();
 
         // Увеличили таймаут
         setTimeout(() => {
-            printWindow.focus();
-            printWindow.print();
-            printWindow.onafterprint = () => printWindow.close();
-        }, 500);
+            iframe.contentWindow?.focus();
+            iframe.contentWindow?.print();
+            
+            setTimeout(() => {
+                document.body.removeChild(iframe);
+            }, 2000);
+        }, 800);
     }
 };
