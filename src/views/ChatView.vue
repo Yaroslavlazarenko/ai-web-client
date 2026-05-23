@@ -157,7 +157,7 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.6);
-  z-index: 45;
+  z-index: var(--z-backdrop);
   opacity: 0;
   transition: opacity 0.3s;
   pointer-events: none;
