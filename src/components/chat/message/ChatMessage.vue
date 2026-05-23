@@ -14,12 +14,14 @@ import MessageHeader from './parts/MessageHeader.vue';
 import MessageSources from './parts/MessageSources.vue';
 import MessageBranches from './parts/MessageBranches.vue';
 import MessageAttachments from './parts/MessageAttachments.vue';
+import MobileMessageMenu from './MobileMessageMenu.vue';
 
 const props = defineProps<{ message: Message; dataMessageId: string }>();
 const chat = useChatStore();
 
 const isEditing = ref(false);
 const isTallEnough = ref(false);
+const isMobileMenuOpen = ref(false);
 const currentEditText = ref('');
 const currentEditAttachments = ref<Attachment[]>([]);
 
@@ -72,6 +74,24 @@ const handleEditEvent = (e: Event) => {
   }
 };
 
+const handleMessageClick = (e: Event) => {
+  if (window.innerWidth <= 768 && !isEditing.value) {
+    // Only open if the click is not on a link, button, input, or inside an attachment
+    const target = e.target as HTMLElement;
+    if (
+      target.closest('a') || 
+      target.closest('button') || 
+      target.closest('input') || 
+      target.closest('textarea') ||
+      target.closest('.attachment-item') ||
+      target.closest('.thought-block')
+    ) {
+      return;
+    }
+    isMobileMenuOpen.value = true;
+  }
+};
+
 onMounted(() => {
   window.addEventListener('edit-message', handleEditEvent);
 });
@@ -83,13 +103,13 @@ onUnmounted(() => {
 
 <template>
   <div class="message-wrapper" v-resize="handleResize" :class="[message.role, { 'is-editing': isEditing }]" :data-message-id="dataMessageId">
-    <div class="message-content">
+    <div class="message-content" @click="handleMessageClick">
       <MessageAvatar :role="message.role" class="desktop-avatar" />
 
       <div class="text-block">
         <div class="mobile-top-row">
           <MessageHeader :role="message.role" :generation-time="message.generationTime" />
-          <div class="sticky-actions-container">
+          <div class="sticky-actions-container desktop-only-actions">
             <MessageActions />
           </div>
         </div>
@@ -124,6 +144,8 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+    
+    <MobileMessageMenu :is-open="isMobileMenuOpen" @close="isMobileMenuOpen = false" />
   </div>
 </template>
 
@@ -219,6 +241,10 @@ onUnmounted(() => {
       width: 100%;
       margin-bottom: 0.375rem;
       gap: 0.5rem;
+    }
+
+    .desktop-only-actions {
+      display: none !important;
     }
 
     .sticky-actions-container {

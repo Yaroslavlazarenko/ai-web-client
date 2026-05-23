@@ -33,6 +33,8 @@ const runExport = (type: 'md' | 'txt' | 'pdf') => {
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
     </BaseButton>
 
+    <div v-if="showMenu" class="dropdown-backdrop" @click.stop="showMenu = false" @touchstart.stop.prevent="showMenu = false"></div>
+
     <Transition name="fade-scale">
       <div v-if="showMenu" class="export-menu">
         <div class="menu-header">Export Chat</div>
@@ -72,6 +74,7 @@ const runExport = (type: 'md' | 'txt' | 'pdf') => {
 <style scoped lang="scss">
 .toggle-sidebar-btn { background: transparent !important; border: none !important; color: var(--color-text-muted) !important; padding: 0.5rem !important; border-radius: 0.5rem !important; width: auto; height: auto; &:hover { background: var(--color-background-soft) !important; color: var(--color-text-primary) !important; } &.active { background: rgba(var(--accent-rgb), 0.1) !important; color: var(--color-text-primary) !important; } }
 .export-dropdown-wrapper { position: relative; }
+.dropdown-backdrop { position: fixed; inset: 0; z-index: 99; background: transparent; cursor: default; }
 .fade-scale-enter-active, .fade-scale-leave-active { transition: all var(--transition-normal) ease; }
 .fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: scale(0.95) translateY(-0.3125rem); }
 .export-menu {

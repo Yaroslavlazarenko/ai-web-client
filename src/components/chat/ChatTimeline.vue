@@ -175,18 +175,7 @@ const handleTimelineLeave = () => {
   z-index: 20;
 
   @media (max-width: 37.5rem) {
-    position: absolute;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    background: transparent;
-    pointer-events: none;
-    
-    .timeline-sidebar {
-      pointer-events: auto;
-      background: rgba(var(--color-background-rgb), 0.5);
-      backdrop-filter: blur(0.25rem);
-    }
+    display: none;
   }
 }
 

@@ -138,6 +138,9 @@ const onTouchEnd = () => {
     </button>
 
     <!-- Выпадающее меню -->
+    <!-- Transparent/dimmed backdrop to prevent clicks from passing through -->
+    <div v-if="isOpen" class="dropdown-backdrop" @click.stop="isOpen = false" @touchstart.stop.prevent="isOpen = false"></div>
+
     <Transition name="slide-fade" @after-leave="touchStartY = 0">
       <div v-if="isOpen" class="dropdown-menu" :style="dropdownTransform">
 
@@ -223,6 +226,9 @@ const onTouchEnd = () => {
   @media (max-width: 37.5rem) {
     padding: 0.5rem;
     justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    flex-shrink: 0;
   }
 }
 
@@ -230,7 +236,7 @@ const onTouchEnd = () => {
 .current-info {
   display: flex; align-items: center; gap: 0.5rem; min-width: 0; flex: 1;
   font-size: 0.9rem; font-weight: 500;
-  @media (max-width: 37.5rem) { font-size: 0.8rem; gap: 0; flex: 0 0 auto; justify-content: center; }
+  @media (max-width: 37.5rem) { gap: 0; flex: 0 0 auto; justify-content: center; }
 }
 
 .model-label {
@@ -248,8 +254,25 @@ const onTouchEnd = () => {
 
 .model-type-icon { color: var(--accent-color); }
 .chevron { transition: transform 0.3s ease; color: var(--color-text-muted); &.is-rotated { transform: rotate(180deg); } }
+  
+@media (max-width: 37.5rem) {
+  .chevron { display: none; }
+}
 
 /* --- Выпадающее меню --- */
+.dropdown-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+  background: transparent;
+  
+  @media (max-width: 37.5rem) {
+    z-index: 9998;
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(2px);
+  }
+}
+
 .dropdown-menu {
   position: absolute; top: calc(100% + 0.5rem); left: 0; right: 0;
   background: var(--color-card); border: 0.0625rem solid var(--color-border); border-radius: var(--radius-xl);
