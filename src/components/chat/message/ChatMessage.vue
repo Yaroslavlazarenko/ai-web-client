@@ -83,7 +83,7 @@ const handleMessageClick = (e: Event) => {
       target.closest('button') || 
       target.closest('input') || 
       target.closest('textarea') ||
-      target.closest('.attachment-item') ||
+      target.closest('.file-card') ||
       target.closest('.thought-block')
     ) {
       return;
