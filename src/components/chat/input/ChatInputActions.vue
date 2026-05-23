@@ -1,6 +1,6 @@
 <!-- src/components/chat/input/ChatInputActions.vue -->
 <script setup lang="ts">
-import { ref, onMounted, inject } from 'vue';
+import { ref, computed, onMounted, onUnmounted, inject } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { useConfigStore } from '../../../stores/config';
 import ModelSelector from '../../shared/ModelSelector.vue';
@@ -15,24 +15,144 @@ const config = useConfigStore();
 const {
   attachments, canSend, isRecording, isTranscribing, volume,
   isGrokSearching,
-  triggerFileInput, handleOpenLinkModal, handleToggleMic, handleSend, stopGeneration
+  triggerFileInput, triggerImageInput, triggerCameraInput, handleOpenLinkModal, handleToggleMic, handleSend, stopGeneration
 } = inject<any>('chatInputContext');
 
 const isMac = ref(false);
+const isMobile = ref(false);
+const isAttachmentMenuOpen = ref(false);
+const attachmentMenuRef = ref<HTMLElement | null>(null);
+
+const toggleAttachmentMenu = () => {
+  if (config.isBanana) return;
+  if (!isMobile.value) {
+    triggerFileInput();
+  } else {
+    isAttachmentMenuOpen.value = !isAttachmentMenuOpen.value;
+  }
+};
+
+const handleUploadFile = () => {
+  isAttachmentMenuOpen.value = false;
+  triggerFileInput();
+};
+
+const handlePhotoGallery = () => {
+  isAttachmentMenuOpen.value = false;
+  triggerImageInput();
+};
+
+const handleTakePhoto = () => {
+  isAttachmentMenuOpen.value = false;
+  triggerCameraInput();
+};
+
+const handleClickOutside = (e: MouseEvent) => {
+  if (attachmentMenuRef.value && !attachmentMenuRef.value.contains(e.target as Node)) {
+    isAttachmentMenuOpen.value = false;
+  }
+};
+
+const updateIsMobile = () => {
+  isMobile.value = window.innerWidth <= 600;
+};
+
 onMounted(() => {
   isMac.value = /Mac|iPod|iPhone|iPad/.test(navigator.platform) || /Mac OS X/.test(navigator.userAgent);
+  updateIsMobile();
+  window.addEventListener('resize', updateIsMobile);
+  document.addEventListener('click', handleClickOutside);
 });
+
+onUnmounted(() => {
+  window.removeEventListener('resize', updateIsMobile);
+  document.removeEventListener('click', handleClickOutside);
+});
+
+// --- Свайп для закрытия на мобильных ---
+const touchStartY = ref(0);
+const touchCurrentY = ref(0);
+const dropdownTransform = computed(() => {
+  if (touchStartY.value === 0) return {};
+  const delta = touchCurrentY.value - touchStartY.value;
+  if (delta > 0) {
+    return { transform: `translateY(${delta}px)`, transition: 'none' };
+  }
+  return {};
+});
+const onTouchStart = (e: TouchEvent) => {
+  touchStartY.value = e.touches[0].clientY;
+  touchCurrentY.value = e.touches[0].clientY;
+};
+const onTouchMove = (e: TouchEvent) => {
+  if (!touchStartY.value) return;
+  const currentY = e.touches[0].clientY;
+  if (currentY > touchStartY.value) {
+    touchCurrentY.value = currentY;
+    e.preventDefault();
+  }
+};
+const onTouchEnd = () => {
+  if (!touchStartY.value) return;
+  const delta = touchCurrentY.value - touchStartY.value;
+  if (delta > 60) {
+    isAttachmentMenuOpen.value = false;
+  }
+  touchStartY.value = 0;
+  touchCurrentY.value = 0;
+};
 </script>
 
 <template>
   <div class="controls-row">
     <!-- ЛЕВАЯ ЧАСТЬ -->
     <div class="actions-left">
-      <BaseButton class="action-icon-btn" @click="triggerFileInput" title="Attach file or image" :disabled="config.isBanana">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
-        </svg>
-      </BaseButton>
+      <div class="attachment-menu-container" ref="attachmentMenuRef">
+        <BaseButton class="action-icon-btn" @click="toggleAttachmentMenu" title="Attach file or image" :disabled="config.isBanana" :class="{ 'is-active': isAttachmentMenuOpen }">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+          </svg>
+        </BaseButton>
+
+        <Transition name="menu-fade" @after-leave="touchStartY = 0">
+          <div v-if="isAttachmentMenuOpen" class="popover-menu mobile-bottom-sheet" :style="dropdownTransform">
+            
+            <div class="drag-handle-container"
+                 @touchstart="onTouchStart"
+                 @touchmove="onTouchMove"
+                 @touchend="onTouchEnd"
+                 @touchcancel="onTouchEnd">
+              <div class="drag-handle"></div>
+            </div>
+
+            <div class="popover-actions-row">
+              <button class="popover-item" @click="handleTakePhoto">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                  <circle cx="12" cy="13" r="4"></circle>
+                </svg>
+                <span>Camera</span>
+              </button>
+              <button class="popover-item" @click="handlePhotoGallery">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                  <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                  <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+                <span>Photo</span>
+              </button>
+              <button class="popover-item" @click="handleUploadFile">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+                <span>Files</span>
+              </button>
+            </div>
+          </div>
+        </Transition>
+      </div>
 
       <BaseButton class="action-icon-btn" @click="handleOpenLinkModal" title="Attach Cloud Link or YouTube" :disabled="config.isBanana">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -129,6 +249,123 @@ onMounted(() => {
   gap: 0.5rem;
   flex-shrink: 0;
 
+  .attachment-menu-container {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .popover-menu {
+    position: absolute;
+    bottom: calc(100% + 0.5rem);
+    left: 0;
+    background: var(--color-card);
+    border: 0.0625rem solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.3);
+    padding: 0.25rem;
+    display: flex;
+    flex-direction: column;
+    min-width: 10rem;
+    z-index: var(--z-dropdown);
+
+    @media (max-width: 37.5rem) {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      width: 100%;
+      border-radius: 1.25rem 1.25rem 0 0;
+      border: none;
+      border-top: 0.0625rem solid var(--color-border);
+      padding: 0 1rem 2rem 1rem;
+      min-width: unset;
+      box-shadow: 0 -0.5rem 2rem rgba(0, 0, 0, 0.5);
+    }
+  }
+
+  .drag-handle-container {
+    display: none;
+    @media (max-width: 37.5rem) {
+      display: flex;
+      justify-content: center;
+      padding: 1rem 0;
+      cursor: grab;
+      touch-action: none;
+
+      .drag-handle {
+        width: 2.5rem;
+        height: 0.25rem;
+        background: var(--color-border);
+        border-radius: var(--radius-round);
+      }
+    }
+  }
+
+  .popover-actions-row {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+
+    @media (max-width: 37.5rem) {
+      flex-direction: row;
+      justify-content: center;
+      gap: 1rem;
+      padding: 0.5rem 0;
+    }
+  }
+
+  .popover-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-sm);
+    color: var(--color-text-primary);
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all var(--transition-normal);
+
+    @media (max-width: 37.5rem) {
+      width: 4.5rem;
+      height: 4.5rem;
+      flex-direction: column;
+      padding: 0;
+      font-size: 0.75rem;
+      color: var(--color-text-secondary);
+      border-radius: var(--radius-lg);
+      border: 0.0625rem solid var(--color-border);
+      background: transparent;
+      justify-content: center;
+      align-items: center;
+      gap: 0.375rem;
+      
+      svg { width: 1.25rem; height: 1.25rem; margin: 0; stroke-width: 1.5; color: var(--color-text-muted); }
+    }
+
+    &:hover {
+      background: var(--color-background-soft);
+    }
+    
+    svg { color: var(--color-text-muted); }
+  }
+
+  .menu-fade-enter-active,
+  .menu-fade-leave-active {
+    transition: opacity 0.2s, transform 0.2s;
+  }
+  .menu-fade-enter-from,
+  .menu-fade-leave-to {
+    opacity: 0;
+    transform: translateY(0.5rem);
+    
+    @media (max-width: 37.5rem) {
+      transform: translateY(100%);
+    }
+  }
+
   .info-text {
     font-size: 0.75rem;
     color: var(--color-text-muted);
@@ -202,6 +439,11 @@ onMounted(() => {
     &.is-transcribing {
       color: var(--accent-color) !important;
     }
+  }
+
+  &.is-active {
+    color: var(--color-text-primary) !important;
+    background: var(--color-background-soft) !important;
   }
 }
 

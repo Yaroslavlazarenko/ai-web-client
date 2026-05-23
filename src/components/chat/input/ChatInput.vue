@@ -19,6 +19,8 @@ const chat = useChatStore();
 const ui = useUIStore();
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
+const imageInputRef = ref<HTMLInputElement | null>(null);
+const cameraInputRef = ref<HTMLInputElement | null>(null);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const measurerRef = ref<HTMLTextAreaElement | null>(null);
 
@@ -142,10 +144,14 @@ const canSend = computed(() => {
   return text.value.trim().length > 0 || attachments.value.length > 0;
 });
 const triggerFileInput = () => fileInputRef.value?.click();
+const triggerImageInput = () => imageInputRef.value?.click();
+const triggerCameraInput = () => cameraInputRef.value?.click();
 const handleFileUpload = async (e: Event) => {
   const files = (e.target as HTMLInputElement).files;
   if (files) await addFiles(files);
   if (fileInputRef.value) fileInputRef.value.value = '';
+  if (imageInputRef.value) imageInputRef.value.value = '';
+  if (cameraInputRef.value) cameraInputRef.value.value = '';
 };
 
 const handleSend = (useAltModel: boolean = false) => {
@@ -237,6 +243,8 @@ provide('chatInputContext', {
   volume,
   isGrokSearching: computed(() => chat.isGrokSearching),
   triggerFileInput,
+  triggerImageInput,
+  triggerCameraInput,
   handleOpenLinkModal,
   handleToggleMic,
   handleSend,
@@ -267,6 +275,22 @@ provide('chatInputContext', {
             style="display: none"
             multiple
             :accept="ALLOWED_FILE_TYPES"
+            @change="handleFileUpload"
+        />
+        <input
+            type="file"
+            ref="imageInputRef"
+            style="display: none"
+            multiple
+            accept="image/*"
+            @change="handleFileUpload"
+        />
+        <input
+            type="file"
+            ref="cameraInputRef"
+            style="display: none"
+            accept="image/*"
+            capture="environment"
             @change="handleFileUpload"
         />
         <textarea class="measurer" ref="measurerRef" rows="1" tabindex="-1" aria-hidden="true"></textarea>
