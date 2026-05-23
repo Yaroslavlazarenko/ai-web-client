@@ -114,6 +114,8 @@ const onTouchEnd = () => {
           </svg>
         </BaseButton>
 
+        <div v-if="isAttachmentMenuOpen" class="dropdown-backdrop" @click.stop="isAttachmentMenuOpen = false" @touchstart.stop.prevent="isAttachmentMenuOpen = false"></div>
+
         <Transition name="menu-fade" @after-leave="touchStartY = 0">
           <div v-if="isAttachmentMenuOpen" class="popover-menu mobile-bottom-sheet" :style="dropdownTransform">
             
@@ -237,6 +239,19 @@ const onTouchEnd = () => {
   width: 100%;
 
   @media (max-width: 37.5rem) { gap: 0.5rem; }
+}
+
+.dropdown-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+  background: transparent;
+  cursor: default;
+
+  @media (max-width: 37.5rem) {
+    z-index: 9998;
+    background: transparent;
+  }
 }
 
 .mobile-hide {

@@ -60,6 +60,8 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
       </svg>
     </button>
 
+    <div v-if="isOpen" class="dropdown-backdrop" @click.stop="isOpen = false" @touchstart.stop.prevent="isOpen = false"></div>
+
     <!-- Выпадающее меню -->
     <Transition name="dropdown-fade">
       <div v-if="isOpen" class="dropdown-menu">
@@ -117,6 +119,14 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
     border-color: var(--accent-color);
     box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.15);
   }
+}
+
+.dropdown-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+  background: transparent;
+  cursor: default;
 }
 
 .selected-label {

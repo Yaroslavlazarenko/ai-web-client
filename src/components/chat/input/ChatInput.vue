@@ -14,15 +14,26 @@ import { useAudioRecorder } from '../../../composables/input/useAudioRecorder';
 
 import ChatAttachmentGrid from './ChatAttachmentGrid.vue';
 import ChatInputActions from './ChatInputActions.vue';
+import { useConfigStore } from '../../../stores/config';
 
 const chat = useChatStore();
 const ui = useUIStore();
+const config = useConfigStore();
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const imageInputRef = ref<HTMLInputElement | null>(null);
 const cameraInputRef = ref<HTMLInputElement | null>(null);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const measurerRef = ref<HTMLTextAreaElement | null>(null);
+
+const inputPlaceholder = computed(() => {
+  if (isRecording.value) return 'Listening...';
+  let currentModel = config.sortedModels.find(m => m.name === config.selectedModelId);
+  if (!currentModel && config.sortedModels.length > 0) {
+    currentModel = config.sortedModels[0];
+  }
+  return `Message ${currentModel?.displayName || 'Gemini'}...`;
+});
 
 // 1. Инициализируем менеджер вложений
 const { attachments, addFiles, addTextAsFile, addLinkAsAttachment, clearAttachments, registerContext } = useAttachmentManager();
@@ -306,7 +317,7 @@ provide('chatInputContext', {
             @change="handleFileUpload"
         />
         <textarea class="measurer" ref="measurerRef" rows="1" tabindex="-1" aria-hidden="true"></textarea>
-        <textarea class="real-input" ref="textareaRef" v-model="text" :placeholder="isRecording ? 'Listening...' : 'Message Gemini...'" rows="1" @input="adjustHeight"></textarea>
+        <textarea class="real-input" ref="textareaRef" v-model="text" :placeholder="inputPlaceholder" rows="1" @input="adjustHeight"></textarea>
       </div>
 
       <ChatInputActions />
