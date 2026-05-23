@@ -144,7 +144,10 @@ const handleToggleMic = async () => {
   nextTick(() => {
     const el = textareaRef.value;
     if (el) {
-      el.focus();
+      const isMobile = window.innerWidth <= 768;
+      if (!isMobile) {
+        el.focus();
+      }
       el.selectionStart = text.value.length;
       el.selectionEnd = text.value.length;
     }

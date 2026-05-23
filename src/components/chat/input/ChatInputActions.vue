@@ -186,6 +186,7 @@ const onTouchEnd = () => {
           class="action-icon-btn mic-btn"
           :class="{ 'is-recording': isRecording, 'is-transcribing': isTranscribing }"
           :style="isRecording ? { transform: `scale(${1 + Math.min(volume * 8, 0.5)})` } : {}"
+          @mousedown.prevent
           @click="handleToggleMic"
           :disabled="isTranscribing || config.isBanana"
           :title="config.isBanana ? 'Voice disabled for Nano Banana' : (isRecording ? 'Stop recording' : 'Voice input (Whisper)')"
@@ -249,7 +250,7 @@ const onTouchEnd = () => {
   cursor: default;
 
   @media (max-width: 37.5rem) {
-    z-index: 9998;
+    z-index: var(--z-overlay);
     background: transparent;
   }
 }
@@ -295,6 +296,7 @@ const onTouchEnd = () => {
       padding: 0 1rem 2rem 1rem;
       min-width: unset;
       box-shadow: 0 -0.5rem 2rem rgba(0, 0, 0, 0.5);
+      z-index: var(--z-modal);
     }
   }
 
