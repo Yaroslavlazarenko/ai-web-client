@@ -104,6 +104,7 @@ const feedTools = computed(() => {
 
 <template>
   <div class="thought-block">
+    <div class="left-click-area" @click="toggleDetails" @mousedown.prevent title="Toggle reasoning"></div>
     <div class="right-click-area" @click="toggleDetails" @mousedown.prevent title="Toggle reasoning"></div>
     <details ref="detailsRef">
       <summary>
@@ -295,6 +296,16 @@ const feedTools = computed(() => {
 @keyframes icon-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+.left-click-area {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 1rem;
+  cursor: pointer;
+  z-index: 10;
 }
 
 .right-click-area {
