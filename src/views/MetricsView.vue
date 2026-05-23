@@ -3,8 +3,32 @@
 import { ref, onMounted, computed, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
+import { useUIStore } from '../stores/ui';
 import { useInfluxMetrics } from '../composables/useInfluxMetrics';
 import { useCookieManager } from '../composables/useCookieManager';
+import {
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  Title,
+  Tooltip,
+  Legend,
+  Filler
+} from 'chart.js';
+import { Line } from 'vue-chartjs';
+
+ChartJS.register(
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  Title,
+  Tooltip,
+  Legend,
+  Filler
+);
 
 import BaseButton from '../components/ui/BaseButton.vue';
 import BaseBadge from '../components/ui/BaseBadge.vue';
@@ -16,10 +40,12 @@ import { ArrowLeft, Activity, AlertTriangle, RefreshCw, LockKeyhole, Clock, X, A
 const router = useRouter();
 const route = useRoute();
 const auth = useAuthStore();
+const ui = useUIStore();
 
 const {
   metrics, isLoading, errorMsg, fetchMetrics,
-  errorLogs, isLogsLoading, fetchErrorDetails
+  errorLogs, isLogsLoading, fetchErrorDetails,
+  timeSeries, isTimeSeriesLoading, fetchTimeSeries
 } = useInfluxMetrics();
 
 // Загружаем список аккаунтов для сопоставления ID -> Email
@@ -38,8 +64,99 @@ const activeAccountFilter = computed(() => route.query.account as string | undef
 const handleRefresh = () => {
   if (auth.apiKey) {
     fetchMetrics(selectedTimeRange.value, activeAccountFilter.value);
+    fetchTimeSeries(selectedTimeRange.value, activeAccountFilter.value);
   }
 };
+
+const chartData = computed(() => {
+  const labels = timeSeries.value.map(pt => {
+    const d = new Date(pt.time);
+    if (selectedTimeRange.value.includes('1 hour')) {
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  });
+
+  return {
+    labels,
+    datasets: [
+      {
+        label: 'Success',
+        data: timeSeries.value.map(pt => pt.successCount),
+        borderColor: '#4ade80',
+        backgroundColor: 'rgba(74, 222, 128, 0.1)',
+        tension: 0.3,
+        fill: true,
+        pointRadius: 2
+      },
+      {
+        label: 'Errors',
+        data: timeSeries.value.map(pt => pt.errorCount),
+        borderColor: '#f87171',
+        backgroundColor: 'rgba(248, 113, 113, 0.1)',
+        tension: 0.3,
+        fill: true,
+        pointRadius: 2
+      }
+    ]
+  };
+});
+
+const chartOptions = computed(() => {
+  const isDark = ui.isDark;
+  
+  const textColor = isDark ? '#e2e8f0' : '#334155';
+  const textMuted = isDark ? '#94a3b8' : '#64748b';
+  const gridColor = isDark ? '#334155' : '#e2e8f0';
+  const tooltipBg = isDark ? '#1e293b' : '#ffffff';
+
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: {
+      mode: 'index',
+      intersect: false,
+    },
+    plugins: {
+      legend: {
+        labels: { color: textColor }
+      },
+      tooltip: {
+        backgroundColor: tooltipBg,
+        titleColor: textColor,
+        bodyColor: textMuted,
+        borderColor: gridColor,
+        borderWidth: 1,
+        callbacks: {
+          afterLabel: function(context: any) {
+            if (context.dataset.label === 'Errors') {
+              const pt = timeSeries.value[context.dataIndex];
+              if (pt && pt.errorCount > 0 && Object.keys(pt.errorTypes).length > 0) {
+                const lines = [];
+                for (const [type, count] of Object.entries(pt.errorTypes)) {
+                  lines.push(`  ${type}: ${count}`);
+                }
+                return lines;
+              }
+            }
+            return null;
+          }
+        }
+      }
+    },
+    scales: {
+      x: {
+        grid: { color: gridColor, drawBorder: false },
+        ticks: { color: textMuted }
+      },
+      y: {
+        grid: { color: gridColor, drawBorder: false },
+        ticks: { color: textMuted, precision: 0 },
+        beginAtZero: true
+      }
+    }
+  };
+});
 
 watch(() => route.query.account, () => {
   handleRefresh();
@@ -66,7 +183,7 @@ const getAccountLabel = (id: string | number) => {
   return '••••••••••••';
 };
 
-// --- ЛОГИКА СОРТИРОВКИ ---
+// --- ЛОГИКА СОРТИРОВКИ И ФИЛЬТРАЦИИ ПО ОШИБКАМ ---
 type SortKey = 'requests' | 'time';
 type SortOrder = 'asc' | 'desc';
 
@@ -82,8 +199,30 @@ const toggleSort = (key: SortKey) => {
   }
 };
 
+const selectedLastErrorType = ref('all');
+
+const uniqueLastErrorTypes = computed(() => {
+  const types = new Set<string>();
+  metrics.value.forEach(m => {
+    if (m.lastErrorType) {
+      types.add(m.lastErrorType);
+    }
+  });
+  const options = [{ value: 'all', label: 'All Errors (or None)' }];
+  Array.from(types).sort().forEach(type => {
+    options.push({ value: type, label: `Last Error: ${type}` });
+  });
+  return options;
+});
+
 const sortedMetrics = computed(() => {
-  return [...metrics.value].sort((a, b) => {
+  let result = metrics.value;
+  
+  if (selectedLastErrorType.value !== 'all') {
+    result = result.filter(m => m.lastErrorType === selectedLastErrorType.value);
+  }
+
+  return [...result].sort((a, b) => {
     if (sortKey.value === 'requests') {
       return sortOrder.value === 'asc' ? a.total - b.total : b.total - a.total;
     } else { // time
@@ -177,6 +316,13 @@ onMounted(() => {
               />
             </div>
 
+            <div v-if="uniqueLastErrorTypes.length > 1" class="error-filter" style="margin-left: 1rem; width: 16rem;">
+              <BaseDropdown
+                  v-model="selectedLastErrorType"
+                  :options="uniqueLastErrorTypes"
+              />
+            </div>
+
             <Transition name="fade">
               <div v-if="activeAccountFilter" class="active-filter-badge">
                 <span class="filter-label">Filtering by Account:</span>
@@ -191,6 +337,19 @@ onMounted(() => {
           <div v-if="errorMsg" class="error-banner">
             <AlertTriangle :size="18" />
             <span>{{ errorMsg }}</span>
+          </div>
+
+          <div class="card chart-card" v-if="timeSeries.length > 0 || isTimeSeriesLoading">
+            <div class="card-header">
+              <h3 style="margin: 0;">Traffic Overview</h3>
+            </div>
+            <div class="chart-container">
+              <div v-if="isTimeSeriesLoading" class="chart-loading">
+                <BaseSpinner size="md" color="var(--accent-color)" />
+                <span>Loading chart data...</span>
+              </div>
+              <Line v-else :data="chartData" :options="(chartOptions as any)" />
+            </div>
           </div>
 
           <div class="card list-card">
@@ -277,11 +436,13 @@ onMounted(() => {
                           v-for="(count, type) in metric.errorTypes"
                           :key="type"
                           class="clickable-badge-wrapper"
+                          :class="{'last-error-badge': type === metric.lastErrorType}"
                           @click="openErrorLogs(metric.accountId, String(type))"
-                          title="Click to view error history"
+                          :title="type === metric.lastErrorType ? 'Most recent error for this account. Click to view error history.' : 'Click to view error history'"
                       >
                         <BaseBadge variant="error" size="sm" class="hover-badge">
                           {{ type }}: {{ count }}
+                          <span v-if="type === metric.lastErrorType" style="margin-left: 4px; font-size: 0.8em; opacity: 0.8;">(Last)</span>
                         </BaseBadge>
                       </div>
                       <span v-if="Object.keys(metric.errorTypes).length === 0" class="text-dim">None</span>
@@ -431,6 +592,10 @@ onMounted(() => {
 
 .card-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 0.0625rem solid var(--color-border); padding-bottom: 1rem; margin-bottom: 1rem; h3 { margin: 0; color: var(--color-text-primary); } }
 
+.chart-card { margin-bottom: 1.5rem; }
+.chart-container { position: relative; height: 300px; width: 100%; display: flex; justify-content: center; align-items: center; }
+.chart-loading { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; color: var(--color-text-muted); }
+
 /* КНОПКА СКРЫТИЯ ПОЧТЫ */
 .visibility-btn {
   background: none; border: none; padding: 0.25rem; cursor: pointer; color: var(--color-text-muted);
@@ -473,6 +638,7 @@ onMounted(() => {
 .badges-row { display: flex; flex-wrap: wrap; gap: 0.375rem; }
 .clickable-badge-wrapper {
   cursor: pointer;
+  &.last-error-badge .hover-badge { box-shadow: 0 0 0 2px rgba(255, 107, 107, 0.4); border-color: var(--color-error); }
   .hover-badge { transition: all var(--transition-normal) ease; &:hover { background: rgba(255, 107, 107, 0.25); border-color: rgba(255, 107, 107, 0.6); transform: translateY(-0.0625rem); } }
 }
 
