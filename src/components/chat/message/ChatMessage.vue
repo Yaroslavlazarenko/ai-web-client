@@ -75,7 +75,7 @@ const handleEditEvent = (e: Event) => {
 };
 
 const handleMessageClick = (e: Event) => {
-  if (window.innerWidth <= 768 && !isEditing.value) {
+  if (window.innerWidth <= 768 && window.matchMedia('(hover: none)').matches && !isEditing.value) {
     // Only open if the click is not on a link, button, input, or inside an attachment
     const target = e.target as HTMLElement;
     if (
@@ -243,8 +243,10 @@ onUnmounted(() => {
       gap: 0.5rem;
     }
 
-    .desktop-only-actions {
-      display: none !important;
+    @media (hover: none) {
+      .desktop-only-actions {
+        display: none !important;
+      }
     }
 
     .sticky-actions-container {
