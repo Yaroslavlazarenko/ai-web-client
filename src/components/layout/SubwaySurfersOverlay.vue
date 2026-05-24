@@ -97,6 +97,8 @@ const dynamicStyle = computed(() => {
 
 const startDrag = (e: MouseEvent | TouchEvent) => {
   if (!overlayRef.value || isMobile.value) return;
+  if ((e.target as HTMLElement).closest('.close-btn')) return;
+  e.preventDefault();
   isDragging.value = true;
   
   const pos = getClientPos(e);
@@ -216,7 +218,7 @@ const handleFabClick = () => {
 };
 
 const handleHeaderAction = () => {
-  if (isMobile.value && ui.subwaySurfersVisibility === 'always') {
+  if (isMobile.value) {
     isMinimized.value = true;
   } else {
     ui.isSubwaySurfersMode = false;
@@ -263,12 +265,12 @@ onBeforeUnmount(() => {
       :class="{ 'is-hidden': !showGame, 'is-dragging': isDragging }"
       :style="dynamicStyle"
     >
-      <div class="drag-handle" @mousedown.prevent="startDrag" @touchstart.prevent="startDrag">
+      <div class="drag-handle" @mousedown="startDrag" @touchstart="startDrag">
         <GripHorizontal :size="16" v-if="!isMobile" />
         <span class="mobile-title" v-else>Subway Surfers</span>
         
-        <button class="close-btn" @click.stop="handleHeaderAction" :title="isMobile && ui.subwaySurfersVisibility === 'always' ? 'Minimize Game' : 'Close Game'">
-          <Minus v-if="isMobile && ui.subwaySurfersVisibility === 'always'" :size="20" />
+        <button class="close-btn" @touchstart.stop.prevent="handleHeaderAction" @click.stop.prevent="handleHeaderAction" :title="isMobile && ui.subwaySurfersVisibility === 'always' ? 'Minimize Game' : 'Close Game'">
+          <Minus v-if="isMobile" :size="20" />
           <X v-else :size="20" />
         </button>
       </div>
@@ -348,10 +350,14 @@ onBeforeUnmount(() => {
     border-radius: 0;
     max-height: none;
     max-width: none;
+    background: var(--color-background);
   }
   
   .drag-handle {
     cursor: default !important; /* No dragging needed in fullscreen */
+    background: var(--color-background);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 }
 
@@ -433,10 +439,10 @@ onBeforeUnmount(() => {
 
 .subway-surfers-overlay iframe {
   position: absolute;
-  top: 0;
+  top: 36px;
   left: 0;
   width: 100%;
-  height: 100%;
+  height: calc(100% - 36px);
   display: block;
   border: none;
   z-index: 1;
