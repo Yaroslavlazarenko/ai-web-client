@@ -6,12 +6,16 @@ function mapRoleToOpenAI(role: 'user' | 'model' | 'error'): 'user' | 'assistant'
     return 'user'; // We shouldn't send 'error' messages, but default to user just in case
 }
 
-export async function fetchOpenAIModels(apiKey: string, baseUrl: string): Promise<string[]> {
-    const client = new OpenAI({
+export async function fetchOpenAIModels(apiKey: string, baseUrl: string, customHeaders?: Record<string, string>): Promise<string[]> {
+    const config: any = {
         apiKey: apiKey,
         baseURL: baseUrl,
         dangerouslyAllowBrowser: true
-    });
+    };
+    if (customHeaders && Object.keys(customHeaders).length > 0) {
+        config.defaultHeaders = customHeaders;
+    }
+    const client = new OpenAI(config);
     
     try {
         const response = await client.models.list();
@@ -28,14 +32,19 @@ export async function* generateOpenAIResponseStream(
     history: Message[],
     modelName: string,
     systemInstruction?: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    customHeaders?: Record<string, string>
 ): AsyncGenerator<{ text?: string; usage?: { historyPrompt: number; historyResponse: number; toolTokens: number; thoughtTokens: number; } }> {
     
-    const client = new OpenAI({
+    const config: any = {
         apiKey: apiKey,
         baseURL: baseUrl,
         dangerouslyAllowBrowser: true, // Required for running in the browser
-    });
+    };
+    if (customHeaders && Object.keys(customHeaders).length > 0) {
+        config.defaultHeaders = customHeaders;
+    }
+    const client = new OpenAI(config);
 
     const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [];
 

@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { useConfigStore, type CustomProvider } from '../../../stores/config';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseInput from '../../ui/BaseInput.vue';
+import BaseTextarea from '../../ui/BaseTextarea.vue';
 import BaseDropdown from '../../ui/BaseDropdown.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
 import { Plus, Trash2, Edit2, Check, X, RefreshCw } from 'lucide-vue-next';
@@ -30,7 +31,7 @@ const providerTypeOptions = [
 ];
 
 const startAdding = () => {
-  newProvider.value = { name: '', type: 'openai', baseUrl: '', apiKey: '', models: '' };
+  newProvider.value = { name: '', type: 'openai', baseUrl: '', apiKey: '', models: '', customHeaders: '' };
   isAdding.value = true;
   editingId.value = null;
   saveError.value = '';
@@ -42,11 +43,25 @@ const cancelEditing = () => {
   saveError.value = '';
 };
 
-const fetchModelsForProvider = async (providerType: string, apiKey: string, baseUrl: string) => {
+const parseCustomHeaders = (headersStr?: string): Record<string, string> | undefined => {
+  if (!headersStr || !headersStr.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(headersStr);
+    if (typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error("Headers must be a JSON object");
+    }
+    return parsed;
+  } catch (err) {
+    throw new Error("Invalid JSON format for custom headers");
+  }
+};
+
+const fetchModelsForProvider = async (providerType: string, apiKey: string, baseUrl: string, customHeaders?: string) => {
+  const headersObj = parseCustomHeaders(customHeaders);
   if (providerType === 'openai') {
-    return await fetchOpenAIModels(apiKey, baseUrl);
+    return await fetchOpenAIModels(apiKey, baseUrl, headersObj);
   } else {
-    const models = await fetchAvailableModels(apiKey, baseUrl);
+    const models = await fetchAvailableModels(apiKey, baseUrl, headersObj);
     return models.map(m => m.name.replace('models/', ''));
   }
 };
@@ -63,7 +78,8 @@ const saveProvider = async () => {
     const fetchedModels = await fetchModelsForProvider(
       newProvider.value.type as string,
       newProvider.value.apiKey,
-      newProvider.value.baseUrl
+      newProvider.value.baseUrl,
+      newProvider.value.customHeaders
     );
     
     if (!fetchedModels || fetchedModels.length === 0) {
@@ -96,7 +112,7 @@ const saveProvider = async () => {
 const refreshModels = async (provider: CustomProvider) => {
   isSaving.value = true;
   try {
-    const fetchedModels = await fetchModelsForProvider(provider.type, provider.apiKey, provider.baseUrl);
+    const fetchedModels = await fetchModelsForProvider(provider.type, provider.apiKey, provider.baseUrl, provider.customHeaders);
     if (fetchedModels && fetchedModels.length > 0) {
       provider.models = fetchedModels.join(',');
     }
@@ -168,6 +184,8 @@ const deleteProvider = (id: string) => {
         <BaseInput v-model="newProvider.baseUrl" label="Base URL" placeholder="https://api.groq.com/openai/v1" />
         
         <BaseInput v-model="newProvider.apiKey" type="password" label="API Key" placeholder="sk-..." />
+        
+        <BaseTextarea v-model="newProvider.customHeaders" label="Custom Headers (JSON)" placeholder='{"X-My-Header": "value"}' />
       </div>
 
       <div v-if="saveError" class="error-text">

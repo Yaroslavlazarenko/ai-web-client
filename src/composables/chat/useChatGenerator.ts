@@ -242,6 +242,15 @@ export function useChatGenerator(
                     finalBaseUrl = provider.baseUrl;
                     finalModelId = rawModelName;
                     providerType = provider.type;
+                    
+                    if (provider.customHeaders) {
+                        try {
+                            const parsed = JSON.parse(provider.customHeaders);
+                            Object.assign(customHeaders, parsed);
+                        } catch (e) {
+                            console.error("Failed to parse provider custom headers:", e);
+                        }
+                    }
                 }
             }
 
@@ -254,7 +263,8 @@ export function useChatGenerator(
                     messagesForGeneration,
                     finalModelId,
                     effectiveSystemInstruction,
-                    abortController.signal
+                    abortController.signal,
+                    Object.keys(customHeaders).length > 0 ? customHeaders : undefined
                 );
             } else {
                 stream = generateResponseStream(

@@ -28,6 +28,7 @@ export interface CustomProvider {
     baseUrl: string;
     apiKey: string;
     models: string; // comma separated list
+    customHeaders?: string; // JSON string for additional headers
 }
 
 export const useConfigStore = defineStore('config', () => {
