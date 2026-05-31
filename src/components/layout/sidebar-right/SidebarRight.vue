@@ -20,6 +20,8 @@ import PanelEnvironment from './PanelEnvironment.vue';
 import PanelChatFiles from './PanelChatFiles.vue';
 import PanelSubwaySurfers from './PanelSubwaySurfers.vue';
 
+import PanelCustomProviders from './PanelCustomProviders.vue';
+
 const router = useRouter();
 const config = useConfigStore();
 const ui = useUIStore();
@@ -114,6 +116,9 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
         <label class="group-label">Appearance</label>
         <ThemeSettings />
       </div>
+
+      <!-- Custom Providers -->
+      <PanelCustomProviders />
 
       <!-- 6. External File Storage -->
       <PanelBucketUpload />

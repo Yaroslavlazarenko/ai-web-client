@@ -21,10 +21,25 @@ const GROK_MODELS: GeminiModel[] = [
     { name: 'grok-3-fast', displayName: 'Grok 3 (Fast)', description: 'xAI Grok Fast' }
 ];
 
+export interface CustomProvider {
+    id: string;
+    name: string;
+    type: 'gemini' | 'openai';
+    baseUrl: string;
+    apiKey: string;
+    models: string; // comma separated list
+}
+
 export const useConfigStore = defineStore('config', () => {
     const auth = useAuthStore();
 
     // --- СОСТОЯНИЕ (STATE) ---
+    const customProviders = ref<CustomProvider[]>(
+        JSON.parse(localStorage.getItem('gemini_custom_providers') || '[]')
+    );
+    watch(customProviders, (val) => {
+        localStorage.setItem('gemini_custom_providers', JSON.stringify(val));
+    }, { deep: true });
 
     const models = ref<GeminiModel[]>([]);
     const isLoading = ref(false);
@@ -201,6 +216,7 @@ export const useConfigStore = defineStore('config', () => {
     return {
         // State
         models,
+        customProviders,
         selectedModelId,
         isBanana,
         systemPrompt,
