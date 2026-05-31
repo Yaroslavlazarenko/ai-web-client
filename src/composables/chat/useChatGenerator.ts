@@ -5,6 +5,7 @@ import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
 import { generateResponseStream } from '../../api/gemini';
+import { generateOpenAIResponseStream } from '../../api/openai';
 import { renderMarkdown } from '../../utils/markdown';
 import * as db from '../../utils/db';
 import type { Message, Attachment } from '../../types/chat';
@@ -228,23 +229,62 @@ export function useChatGenerator(
             const thinkingLevelToUse = useAltModel ? config.altThinkingLevel : (session.thinkingLevel ?? config.thinkingLevel);
             const thinkingBudgetToUse = useAltModel ? config.altThinkingBudget : (session.thinkingBudget ?? config.thinkingBudget);
 
-            const stream = generateResponseStream(
-                auth.apiKey,
-                activeBaseUrl,
-                messagesForGeneration,
-                modelIdToUse,
-                effectiveSystemInstruction,
-                thinkingLevelToUse,
-                thinkingBudgetToUse,
-                abortController.signal,
-                {
-                    enabled: session.useGrokSearch ?? config.useGrokSearch,
-                    model: session.grokModel || config.grokModel,
-                    extraData: session.grokExtraData,
-                    grokApiKey: auth.apiKey // <--- СТРОГО ИСПОЛЬЗУЕМ ТОТ ЖЕ САМЫЙ КЛЮЧ
-                },
-                Object.keys(customHeaders).length > 0 ? customHeaders : undefined
-            );
+            let finalApiKey = auth.apiKey;
+            let finalBaseUrl = activeBaseUrl;
+            let finalModelId = modelIdToUse;
+            let providerType = 'gemini';
+
+            if (modelIdToUse && modelIdToUse.includes('::')) {
+                const [providerId, rawModelName] = modelIdToUse.split('::');
+                const provider = config.customProviders.find(p => p.id === providerId);
+                if (provider) {
+                    finalApiKey = provider.apiKey;
+                    finalBaseUrl = provider.baseUrl;
+                    finalModelId = rawModelName;
+                    providerType = provider.type;
+                    
+                    if (provider.customHeaders) {
+                        try {
+                            const parsed = JSON.parse(provider.customHeaders);
+                            Object.assign(customHeaders, parsed);
+                        } catch (e) {
+                            console.error("Failed to parse provider custom headers:", e);
+                        }
+                    }
+                }
+            }
+
+            let stream;
+            
+            if (providerType === 'openai') {
+                stream = generateOpenAIResponseStream(
+                    finalApiKey,
+                    finalBaseUrl,
+                    messagesForGeneration,
+                    finalModelId,
+                    effectiveSystemInstruction,
+                    abortController.signal,
+                    Object.keys(customHeaders).length > 0 ? customHeaders : undefined
+                );
+            } else {
+                stream = generateResponseStream(
+                    finalApiKey,
+                    finalBaseUrl,
+                    messagesForGeneration,
+                    finalModelId,
+                    effectiveSystemInstruction,
+                    thinkingLevelToUse,
+                    thinkingBudgetToUse,
+                    abortController.signal,
+                    {
+                        enabled: session.useGrokSearch ?? config.useGrokSearch,
+                        model: session.grokModel || config.grokModel,
+                        extraData: session.grokExtraData,
+                        grokApiKey: auth.apiKey // <--- СТРОГО ИСПОЛЬЗУЕМ ТОТ ЖЕ САМЫЙ КЛЮЧ
+                    },
+                    Object.keys(customHeaders).length > 0 ? customHeaders : undefined
+                );
+            }
 
             for await (const chunk of stream) {
                 if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {

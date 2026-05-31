@@ -1,0 +1,133 @@
+import OpenAI from 'openai';
+import type { Message, Attachment } from '../types/chat';
+
+function mapRoleToOpenAI(role: 'user' | 'model' | 'error'): 'user' | 'assistant' {
+    if (role === 'model') return 'assistant';
+    return 'user'; // We shouldn't send 'error' messages, but default to user just in case
+}
+
+export async function fetchOpenAIModels(apiKey: string, baseUrl: string, customHeaders?: Record<string, string>): Promise<string[]> {
+    const config: any = {
+        apiKey: apiKey,
+        baseURL: baseUrl,
+        dangerouslyAllowBrowser: true
+    };
+    if (customHeaders && Object.keys(customHeaders).length > 0) {
+        config.defaultHeaders = customHeaders;
+    }
+    const client = new OpenAI(config);
+    
+    try {
+        const response = await client.models.list();
+        return response.data.map(m => m.id);
+    } catch (error) {
+        console.error("Failed to fetch OpenAI models:", error);
+        throw error;
+    }
+}
+
+export async function* generateOpenAIResponseStream(
+    apiKey: string,
+    baseUrl: string,
+    history: Message[],
+    modelName: string,
+    systemInstruction?: string,
+    signal?: AbortSignal,
+    customHeaders?: Record<string, string>
+): AsyncGenerator<{ text?: string; usage?: { historyPrompt: number; historyResponse: number; toolTokens: number; thoughtTokens: number; } }> {
+    
+    const config: any = {
+        apiKey: apiKey,
+        baseURL: baseUrl,
+        dangerouslyAllowBrowser: true, // Required for running in the browser
+    };
+    if (customHeaders && Object.keys(customHeaders).length > 0) {
+        config.defaultHeaders = customHeaders;
+    }
+    const client = new OpenAI(config);
+
+    const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [];
+
+    if (systemInstruction) {
+        messages.push({
+            role: 'system',
+            content: systemInstruction
+        });
+    }
+
+    for (const msg of history) {
+        if (msg.role === 'error') continue;
+
+        const role = mapRoleToOpenAI(msg.role);
+        
+        let content: OpenAI.Chat.ChatCompletionContentPart[] = [];
+        
+        if (msg.text) {
+            content.push({ type: 'text', text: msg.text });
+        }
+        
+        // Basic mapping for attachments (images)
+        if (msg.attachments && msg.attachments.length > 0) {
+            for (const att of msg.attachments) {
+                if (att.type === 'image' && att.content) {
+                    content.push({
+                        type: 'image_url',
+                        image_url: {
+                            url: att.content // Assuming content is a data URL for images
+                        }
+                    });
+                } else if (att.type === 'quote') {
+                    const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
+                    content.push({
+                        type: 'text',
+                        text: `\n\n[Quoted Context]:\n${quoted}`
+                    });
+                }
+            }
+        }
+        
+        // If no content parts were created, ensure we at least send empty text if required, or skip
+        if (content.length === 0 && !msg.text) {
+            continue;
+        }
+
+        messages.push({
+            role: role,
+            content: content.length === 1 && content[0].type === 'text' ? content[0].text : content
+        } as OpenAI.Chat.ChatCompletionMessageParam);
+    }
+
+    try {
+        const stream = await client.chat.completions.create({
+            model: modelName,
+            messages: messages,
+            stream: true,
+            stream_options: { include_usage: true }
+        }, { signal });
+
+        for await (const chunk of stream) {
+            const content = chunk.choices[0]?.delta?.content || '';
+            const usage = chunk.usage;
+            
+            let mappedUsage;
+            if (usage) {
+                mappedUsage = {
+                    historyPrompt: usage.prompt_tokens || 0,
+                    historyResponse: usage.completion_tokens || 0,
+                    toolTokens: 0,
+                    thoughtTokens: 0
+                };
+            }
+
+            if (content || mappedUsage) {
+                yield { 
+                    text: content,
+                    usage: mappedUsage
+                };
+            }
+        }
+    } catch (error: any) {
+        console.error("OpenAI generation error:", error);
+        throw error;
+    }
+}

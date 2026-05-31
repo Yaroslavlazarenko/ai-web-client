@@ -3,10 +3,11 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import type { GeminiModel } from '../../types/chat';
 import { useClipboard } from '../../composables/useClipboard';
+import { useConfigStore } from '../../stores/config';
 
 import BaseSpinner from '../ui/BaseSpinner.vue';
 import BaseButton from '../ui/BaseButton.vue';
-import { Sparkles, Zap, ChevronDown, Check, RefreshCw, Copy } from 'lucide-vue-next';
+import { Sparkles, Zap, ChevronDown, Check, RefreshCw, Copy, Layers, ChevronLeft, ChevronRight } from 'lucide-vue-next';
 
 const props = defineProps<{
   modelValue: string;
@@ -19,19 +20,102 @@ const emit = defineEmits<{
   (e: 'refresh'): void;
 }>();
 
+const config = useConfigStore();
 const isOpen = ref(false);
 const selectorRef = ref<HTMLElement | null>(null);
+const tabsContainerRef = ref<HTMLElement | null>(null);
+const showLeftArrow = ref(false);
+const showRightArrow = ref(false);
+
+const checkScroll = () => {
+  if (!tabsContainerRef.value) return;
+  const { scrollLeft, scrollWidth, clientWidth } = tabsContainerRef.value;
+  showLeftArrow.value = scrollLeft > 0;
+  showRightArrow.value = Math.ceil(scrollLeft + clientWidth) < scrollWidth;
+};
+
+const scrollTabs = (direction: 'left' | 'right') => {
+  if (!tabsContainerRef.value) return;
+  const scrollAmount = 150;
+  const currentScroll = tabsContainerRef.value.scrollLeft;
+  tabsContainerRef.value.scrollTo({
+    left: direction === 'left' ? currentScroll - scrollAmount : currentScroll + scrollAmount,
+    behavior: 'smooth'
+  });
+};
+
+const activeTab = ref<string>('all'); // 'all', 'google', or provider ID
+const searchQuery = ref('');
+
+const currentProviderModels = computed(() => {
+  let modelsToFilter: GeminiModel[] = [];
+
+  if (activeTab.value === 'all') {
+    // Combine base models and custom provider models
+    const customModelsList: GeminiModel[] = [];
+    config.customProviders.forEach(p => {
+      if (p.models) {
+        const pModels = p.models.split(',').map(m => m.trim()).filter(Boolean);
+        pModels.forEach(m => {
+          customModelsList.push({
+            name: `${p.id}::${m}`,
+            displayName: m,
+            description: `${p.name} (${p.type})`
+          });
+        });
+      }
+    });
+    modelsToFilter = [...props.models, ...customModelsList];
+  } else if (activeTab.value === 'google') {
+    modelsToFilter = props.models;
+  } else {
+    // Find provider by ID
+    const provider = config.customProviders.find(p => p.id === activeTab.value);
+    if (provider && provider.models) {
+      modelsToFilter = provider.models.split(',').map(m => m.trim()).filter(Boolean).map(m => ({
+        name: `${provider.id}::${m}`,
+        displayName: m,
+        description: `${provider.name} (${provider.type})`
+      }));
+    }
+  }
+
+  if (!searchQuery.value.trim()) return modelsToFilter;
+
+  const lowerQuery = searchQuery.value.toLowerCase();
+  return modelsToFilter.filter(m => 
+    m.displayName.toLowerCase().includes(lowerQuery) || 
+    m.name.toLowerCase().includes(lowerQuery) ||
+    (m.description && m.description.toLowerCase().includes(lowerQuery))
+  );
+});
 
 // Подключаем наш новый composable (он управляет стейтом ID!)
 const { copiedId: copiedModelId, copy } = useClipboard();
 
-const selectedModelData = computed(() =>
-    props.models.find(m => m.name === props.modelValue)
-);
+const selectedModelData = computed(() => {
+  const currentVal = props.modelValue;
+  // If it's a custom provider model
+  if (currentVal && currentVal.includes('::')) {
+    const [providerId, modelName] = currentVal.split('::');
+    const provider = config.customProviders.find(p => p.id === providerId);
+    if (provider) {
+      return {
+        name: currentVal,
+        displayName: modelName,
+        description: `${provider.name} (${provider.type})`
+      };
+    }
+  }
+  return props.models.find(m => m.name === props.modelValue);
+});
 
 const toggleDropdown = () => {
   if (!props.isLoading && props.models.length > 0) {
     isOpen.value = !isOpen.value;
+    if (isOpen.value) {
+      setTimeout(checkScroll, 50); // check after transition
+    }
   }
 };
 
@@ -55,10 +139,12 @@ const handleClickOutside = (event: MouseEvent) => {
 
 onMounted(() => {
   document.addEventListener('click', handleClickOutside);
+  window.addEventListener('resize', checkScroll);
 });
 
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside);
+  window.removeEventListener('resize', checkScroll);
 });
 
 // --- Свайп для закрытия на мобильных ---
@@ -152,14 +238,59 @@ const onTouchEnd = () => {
              @touchcancel="onTouchEnd">
           <div class="drag-handle"></div>
         </div>
+        
+        <div class="search-container">
+          <input 
+            type="text" 
+            v-model="searchQuery" 
+            placeholder="Search models..." 
+            class="model-search-input"
+            @click.stop
+          />
+        </div>
 
         <div class="dropdown-header"
              @touchstart="onTouchStart"
              @touchmove="onTouchMove"
              @touchend="onTouchEnd"
              @touchcancel="onTouchEnd">
-          <span class="models-count">{{ models.length }} models available</span>
+             
+          <div class="provider-tabs-wrapper">
+            <button v-if="showLeftArrow" class="tab-scroll-btn left" @click.stop="scrollTabs('left')">
+              <ChevronLeft :size="14" />
+            </button>
+            <div class="provider-tabs" ref="tabsContainerRef" @scroll="checkScroll">
+              <button 
+                class="provider-tab" 
+                :class="{ active: activeTab === 'all' }" 
+                @click.stop="activeTab = 'all'"
+              >
+                All
+              </button>
+              <button 
+                class="provider-tab" 
+                :class="{ active: activeTab === 'google' }" 
+                @click.stop="activeTab = 'google'"
+              >
+                Google
+              </button>
+              <button 
+                v-for="provider in config.customProviders" 
+                :key="provider.id"
+                class="provider-tab" 
+                :class="{ active: activeTab === provider.id }" 
+                @click.stop="activeTab = provider.id"
+              >
+                {{ provider.name }}
+              </button>
+            </div>
+            <button v-if="showRightArrow" class="tab-scroll-btn right" @click.stop="scrollTabs('right')">
+              <ChevronRight :size="14" />
+            </button>
+          </div>
+          
           <BaseButton
+              v-if="activeTab === 'all' || activeTab === 'google'"
               variant="ghost"
               size="icon"
               @click.stop="emit('refresh')"
@@ -173,7 +304,7 @@ const onTouchEnd = () => {
 
         <div class="menu-scroll-area">
           <button
-              v-for="model in models"
+              v-for="model in currentProviderModels"
               :key="model.name"
               class="model-option"
               :class="{ 'is-selected': model.name === modelValue }"
@@ -301,9 +432,97 @@ const onTouchEnd = () => {
   border-radius: var(--radius-round);
 }
 
+.search-container {
+  padding: 0.5rem 0.75rem;
+  background: var(--color-background-soft);
+  border-bottom: 0.0625rem solid var(--color-border);
+}
+
+.model-search-input {
+  width: 100%;
+  padding: 0.4rem 0.75rem;
+  background: var(--color-input);
+  border: 0.0625rem solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  font-size: 0.8rem;
+  outline: none;
+  transition: border-color var(--transition-normal);
+  
+  &:focus {
+    border-color: var(--accent-color);
+  }
+}
+
 .dropdown-header {
   display: flex; justify-content: space-between; align-items: center;
   padding: 0.5rem 0.75rem; background: var(--color-background-soft); border-bottom: 0.0625rem solid var(--color-border);
+}
+
+.provider-tabs-wrapper {
+  display: flex;
+  align-items: center;
+  position: relative;
+  max-width: calc(100% - 2rem); /* Leave space for refresh button */
+}
+
+.tab-scroll-btn {
+  background: var(--color-background-soft);
+  border: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: 0.25rem;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  box-shadow: 0 0 4px rgba(0,0,0,0.1);
+  
+  &:hover {
+    color: var(--color-text-primary);
+    background: var(--color-border);
+  }
+  
+  &.left {
+    margin-right: 0.25rem;
+  }
+  
+  &.right {
+    margin-left: 0.25rem;
+  }
+}
+
+.provider-tabs {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+  &::-webkit-scrollbar { display: none; }
+}
+
+.provider-tab {
+  background: transparent;
+  border: none;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  
+  &:hover {
+    background: var(--color-border);
+    color: var(--color-text-primary);
+  }
+  
+  &.active {
+    background: var(--color-background);
+    color: var(--accent-color);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+  }
 }
 
 .models-count { font-size: 0.7rem; font-weight: 600; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.0313rem; @media (max-width: 37.5rem) { font-size: 0.65rem; } }
