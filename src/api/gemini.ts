@@ -74,6 +74,12 @@ export async function countTokens(
                                 mimeType: att.mimeType || 'application/octet-stream'
                             }
                         });
+                        let textPart = parts.find(p => p.text !== undefined);
+                        if (!textPart) {
+                            textPart = { text: '' };
+                            parts.unshift(textPart);
+                        }
+                        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] can also be downloaded from: ${att.gcsUri}`;
                     }
                     else if (att.type === 'text-file') {
                         let textPart = parts.find(p => p.text !== undefined);
@@ -93,6 +99,12 @@ export async function countTokens(
                                 mimeType: att.mimeType || 'application/octet-stream'
                             }
                         });
+                        let textPart = parts.find(p => p.text !== undefined);
+                        if (!textPart) {
+                            textPart = { text: '' };
+                            parts.unshift(textPart);
+                        }
+                        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] can also be downloaded from: ${att.url}`;
                     }
                 });
             }
@@ -114,6 +126,7 @@ export async function countTokens(
                             mimeType: att.mimeType || 'application/octet-stream'
                         }
                     });
+                    userParts[0].text += `\n\n[Attached File: ${att.name || 'file'}] can also be downloaded from: ${att.gcsUri}`;
                 }
                 else if (att.type === 'text-file') {
                     userParts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
@@ -128,6 +141,7 @@ export async function countTokens(
                             mimeType: att.mimeType || 'application/octet-stream'
                         }
                     });
+                    userParts[0].text += `\n\n[Attached File: ${att.name || 'file'}] can also be downloaded from: ${att.url}`;
                 }
 
             });
@@ -263,6 +277,12 @@ export async function* generateResponseStream(
                         textPart.text += `\n\n[Quoted Context]:\n${quoted}`;
                     } else if (att.gcsUri) {
                         parts.push({ fileData: { fileUri: att.gcsUri, mimeType: att.mimeType || 'application/octet-stream' } });
+                        let textPart = parts.find(p => p.text !== undefined);
+                        if (!textPart) {
+                            textPart = { text: '' };
+                            parts.unshift(textPart);
+                        }
+                        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] can also be downloaded from: ${att.gcsUri}`;
                     } else if (att.type === 'text-file') {
                         let textPart = parts.find(p => p.text !== undefined);
                         if (!textPart) {
@@ -275,6 +295,12 @@ export async function* generateResponseStream(
                     }
  else if (att.url) {
                         parts.push({ fileData: { fileUri: att.url, mimeType: att.mimeType || 'application/octet-stream' } });
+                        let textPart = parts.find(p => p.text !== undefined);
+                        if (!textPart) {
+                            textPart = { text: '' };
+                            parts.unshift(textPart);
+                        }
+                        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] can also be downloaded from: ${att.url}`;
                     }
                 });
             }
@@ -384,7 +410,13 @@ export async function* generateResponseStream(
                             if (p.thoughtSignature) lastSeenSignature = p.thoughtSignature;
                         } else {
                             const toolName = p.functionCall.name;
-                            thoughtOutput += `\n<div class="grok-tool-running" data-tool="${toolName}">\n  <span class="grok-spin"></span>\n  <span>Using <b>${toolName}</b>...</span>\n</div>\n`;
+                            let argsStr = '';
+                            try {
+                                argsStr = typeof p.functionCall.args === 'string' ? p.functionCall.args : JSON.stringify(p.functionCall.args, null, 2);
+                            } catch(e) {
+                                argsStr = String(p.functionCall.args);
+                            }
+                            thoughtOutput += `\n<details class="grok-tool-call" data-tool="${toolName}">\n  <summary>\n    <div class="grok-summary-left">\n      <span class="grok-spin"></span>\n      <span>Using <b>${toolName}</b>...</span>\n    </div>\n    <span class="grok-chevron"></span>\n  </summary>\n  <div class="grok-tool-content">\n\n\`\`\`json\n${argsStr}\n\`\`\`\n\n  </div>\n</details>\n`;
                         }
                     }
 
@@ -446,7 +478,13 @@ export async function* generateResponseStream(
                 yield { isGrokSearching: true };
 
                 // Выводим промпт, который Gemini составила для Grok
-                yield { thought: `\n<div class="grok-tool-running" data-tool="research_agent">\n  <span class="grok-spin"></span>\n  <span>Dispatching <b>Research Agent (Grok)</b>...</span>\n</div>\n` };
+                let argsStr = '';
+                try {
+                    argsStr = typeof funcCall.args === 'string' ? funcCall.args : JSON.stringify(funcCall.args, null, 2);
+                } catch(e) {
+                    argsStr = String(funcCall.args);
+                }
+                yield { thought: `\n<details class="grok-tool-call" data-tool="research_agent">\n  <summary>\n    <div class="grok-summary-left">\n      <span class="grok-spin"></span>\n      <span>Dispatching <b>Research Agent (Grok)</b>...</span>\n    </div>\n    <span class="grok-chevron"></span>\n  </summary>\n  <div class="grok-tool-content">\n\n\`\`\`json\n${argsStr}\n\`\`\`\n\n  </div>\n</details>\n` };
 
                 try {
                     // Отправляем развернутый промпт в Grok

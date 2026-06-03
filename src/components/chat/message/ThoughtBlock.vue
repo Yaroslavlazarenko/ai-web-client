@@ -1,11 +1,21 @@
 <!-- src/components/chat/message/ThoughtBlock.vue -->
 <script setup lang="ts">
-import { ref, computed, onMounted, onUpdated } from 'vue';
+import { ref, computed, onMounted, onUpdated, onBeforeUpdate } from 'vue';
 import { BrainCircuit, ChevronRight, Wrench, Loader2, Check } from 'lucide-vue-next';
 
 const props = defineProps<{ thoughtHtml: string; thought?: string }>();
 
 const detailsRef = ref<HTMLDetailsElement | null>(null);
+
+// Preserve inner details state during updates
+const innerDetailsStates = ref<boolean[]>([]);
+
+onBeforeUpdate(() => {
+  if (detailsRef.value) {
+    const detailsElements = detailsRef.value.querySelectorAll('.thought-content details');
+    innerDetailsStates.value = Array.from(detailsElements).map(el => (el as HTMLDetailsElement).open);
+  }
+});
 
 const toggleDetails = () => {
   if (detailsRef.value) {
@@ -15,26 +25,61 @@ const toggleDetails = () => {
 
 const hideCompletedRunningBlocks = () => {
   if (!detailsRef.value) return;
-  const runningBlocks = detailsRef.value.querySelectorAll('.grok-tool-running');
-  const completedBlocks = detailsRef.value.querySelectorAll('.grok-tool-completed');
-  
-  // Create a map of how many completed blocks exist for each tool
-  const completedCounts = new Map<string, number>();
-  completedBlocks.forEach(el => {
-    const tool = el.getAttribute('data-tool');
-    if (tool) {
-      completedCounts.set(tool, (completedCounts.get(tool) || 0) + 1);
-    }
-  });
 
-  // Hide running blocks if there is a completed block available to "consume" it
-  runningBlocks.forEach(el => {
+  // Restore inner details states first
+  if (innerDetailsStates.value.length > 0) {
+    const detailsElements = detailsRef.value.querySelectorAll('.thought-content details');
+    detailsElements.forEach((el, index) => {
+      if (index < innerDetailsStates.value.length && innerDetailsStates.value[index]) {
+        (el as HTMLDetailsElement).open = true;
+      }
+    });
+  }
+
+  const allToolBlocks = detailsRef.value.querySelectorAll('.grok-tool-call, .grok-tool-running, .grok-tool-completed');
+  const pendingCalls = new Map<string, HTMLElement[]>();
+
+  allToolBlocks.forEach(el => {
     const tool = el.getAttribute('data-tool');
-    if (tool && completedCounts.has(tool) && completedCounts.get(tool)! > 0) {
-      (el as HTMLElement).style.display = 'none';
-      completedCounts.set(tool, completedCounts.get(tool)! - 1);
-    } else {
-      (el as HTMLElement).style.display = 'flex';
+    if (!tool) return;
+    
+    if (el.classList.contains('grok-tool-call') || el.classList.contains('grok-tool-running')) {
+      if (!pendingCalls.has(tool)) pendingCalls.set(tool, []);
+      pendingCalls.get(tool)!.push(el as HTMLElement);
+    } else if (el.classList.contains('grok-tool-completed')) {
+      const calls = pendingCalls.get(tool);
+      if (calls && calls.length > 0) {
+        const callEl = calls.shift()!;
+        
+        // Hide the original call block so we don't have two blocks for the same tool call
+        callEl.style.display = 'none';
+        
+        // Extract parameters from call block and move to result block
+        const callContent = callEl.querySelector('.grok-tool-content');
+        if (callContent && !el.hasAttribute('data-merged')) {
+           const completedContent = el.querySelector('.grok-tool-content');
+           if (completedContent) {
+              const argsHeader = document.createElement('div');
+              argsHeader.innerHTML = '<span style="opacity:0.7;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Parameters</span>';
+              argsHeader.style.marginBottom = '0.5rem';
+              
+              const clone = callContent.cloneNode(true) as HTMLElement;
+              clone.style.padding = '0';
+              clone.style.background = 'transparent';
+              clone.style.marginBottom = '1rem';
+              
+              const resHeader = document.createElement('div');
+              resHeader.innerHTML = '<span style="opacity:0.7;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Result</span>';
+              resHeader.style.marginBottom = '0.5rem';
+
+              completedContent.insertBefore(resHeader, completedContent.firstChild);
+              completedContent.insertBefore(clone, resHeader);
+              completedContent.insertBefore(argsHeader, clone);
+              
+              el.setAttribute('data-merged', 'true');
+           }
+        }
+      }
     }
   });
 };
@@ -47,15 +92,15 @@ const toolStates = computed(() => {
   
   const tools: { name: string; status: 'running' | 'completed', id: number }[] = [];
   
-  const regex = /> (?:⚙️ \*\*Using tool (.*?)\.\.\.\*\*|✅ \*\*Tool (.*?) returned a result:\*\*)|<div class="grok-tool-running" data-tool="(.*?)">|<details class="grok-tool-completed" data-tool="(.*?)">/g;
+  const regex = /> (?:⚙️ \*\*Using tool (.*?)\.\.\.\*\*|✅ \*\*Tool (.*?) returned a result:\*\*)|<div class="grok-tool-running" data-tool="(.*?)">|<details class="grok-tool-call" data-tool="(.*?)">|<details class="grok-tool-completed" data-tool="(.*?)">/g;
   let match;
   
   while ((match = regex.exec(props.thought)) !== null) {
-    if (match[1] || match[3]) {
-      const name = match[1] || match[3];
+    if (match[1] || match[3] || match[4]) {
+      const name = match[1] || match[3] || match[4];
       tools.push({ name, status: 'running', id: tools.length });
-    } else if (match[2] || match[4]) {
-      const toolName = match[2] || match[4];
+    } else if (match[2] || match[5]) {
+      const toolName = match[2] || match[5];
       for (let i = tools.length - 1; i >= 0; i--) {
         if (tools[i].name === toolName && tools[i].status === 'running') {
           tools[i].status = 'completed';
@@ -69,13 +114,16 @@ const toolStates = computed(() => {
 
 const groupedTools = computed(() => {
   const groups = new Map<string, { total: number; completed: number }>();
-  const order: string[] = [];
+  let order: string[] = [];
 
   for (const t of toolStates.value) {
     if (!groups.has(t.name)) {
       groups.set(t.name, { total: 0, completed: 0 });
-      order.push(t.name);
     }
+    // Always move to the end of the order when encountered again
+    order = order.filter(n => n !== t.name);
+    order.push(t.name);
+
     const group = groups.get(t.name)!;
     group.total++;
     if (t.status === 'completed') {
@@ -364,7 +412,7 @@ const feedTools = computed(() => {
     b { color: var(--color-text-primary); font-weight: 600; }
   }
 
-  details.grok-tool-completed {
+  details.grok-tool-completed, details.grok-tool-call {
     background: var(--color-background-soft);
     border: 0.0625rem solid var(--color-border);
     border-radius: var(--radius-lg);
@@ -394,6 +442,16 @@ const feedTools = computed(() => {
         color: var(--color-text-secondary);
 
         b { color: var(--color-text-primary); font-weight: 600; }
+
+        .grok-spin {
+          display: inline-block;
+          width: 14px;
+          height: 14px;
+          border: 2px solid var(--color-border-hover);
+          border-top-color: var(--accent-color);
+          border-radius: 50%;
+          animation: icon-spin 0.8s linear infinite;
+        }
 
         .grok-check {
           display: inline-flex;
@@ -435,8 +493,16 @@ const feedTools = computed(() => {
       padding: 1rem;
       background: var(--color-background-mute);
       font-size: 0.85rem;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
       
-      pre { margin: 0; }
+      pre { 
+        margin: 0;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+        word-break: break-all;
+      }
     }
   }
 
@@ -455,7 +521,7 @@ const feedTools = computed(() => {
   }
 
   // Support legacy details format too
-  details:not(.grok-tool-completed) {
+  details:not(.grok-tool-completed):not(.grok-tool-call) {
     background: var(--color-background-soft);
     border: 0.0625rem solid var(--color-border);
     border-radius: 0.5rem;
