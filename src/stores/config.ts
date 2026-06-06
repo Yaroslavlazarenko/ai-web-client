@@ -54,7 +54,14 @@ export const useConfigStore = defineStore('config', () => {
 
     const savedGcs = localStorage.getItem('gemini_use_gcs_bucket');
     const useGcsBucket = ref(savedGcs === null ? true : savedGcs === 'true');
-    watch(useGcsBucket, (val) => localStorage.setItem('gemini_use_gcs_bucket', String(val)));
+    watch(useGcsBucket, (val) => {
+        localStorage.setItem('gemini_use_gcs_bucket', String(val));
+        if (!val) rawDocumentMode.value = false;
+    });
+
+    const savedRawDoc = localStorage.getItem('gemini_raw_document_mode');
+    const rawDocumentMode = ref((savedRawDoc === null ? false : savedRawDoc === 'true') && useGcsBucket.value);
+    watch(rawDocumentMode, (val) => localStorage.setItem('gemini_raw_document_mode', String(val)));
 
     // Статистика использования моделей: { 'models/gemini-1.5-flash': 12, ... }
     const modelUsageStats = ref<Record<string, number>>(
@@ -231,6 +238,7 @@ export const useConfigStore = defineStore('config', () => {
         thinkingLevel,     // <--- ДОБАВИТЬ
         thinkingBudget,
         useGcsBucket,
+        rawDocumentMode,
 
         useGrokSearch,
         grokModel,

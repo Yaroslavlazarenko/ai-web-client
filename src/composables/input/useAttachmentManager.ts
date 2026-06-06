@@ -198,7 +198,7 @@ export function useAttachmentManager() {
             id: crypto.randomUUID(),
             name: file.name,
             content: content,
-            type: 'link', // Обрабатываем как ссылку, так как Gemini SDK требует fileData для них (или inlineData если есть контент)
+            type: 'sandbox-link',
             mimeType: file.type || 'application/octet-stream',
             durationSeconds
         };
@@ -240,6 +240,45 @@ export function useAttachmentManager() {
         } catch (e) {
             console.error("Excel parse error:", e);
             throw new Error(`Failed to parse Excel file ${file.name}`);
+        }
+    };
+
+    // --- ПАРСЕР DOCX (.docx) ---
+    const processDocxFile = async (file: File): Promise<Attachment> => {
+        try {
+            const zip = new JSZip();
+            const loadedZip = await zip.loadAsync(file);
+            let extractedText = '';
+
+            const documentXml = loadedZip.files['word/document.xml'];
+            if (documentXml) {
+                const xmlContent = await documentXml.async('string');
+                // Простейший парсинг: берем текст внутри тегов <w:t>, разделяя <w:p> переводами строки
+                // Это не идеальный парсер, но достаточный для LLM
+                extractedText = xmlContent
+                    .replace(/<w:p[^>]*>/g, '\n\n') // Абзацы
+                    .replace(/<w:tab\/>/g, '\t')    // Табуляция
+                    .replace(/<w:t[^>]*>/g, '')     // Открывающие теги текста
+                    .replace(/<[^>]+>/g, '')        // Все остальные теги удаляем
+                    .replace(/&lt;/g, '<')
+                    .replace(/&gt;/g, '>')
+                    .replace(/&amp;/g, '&')
+                    .replace(/&quot;/g, '"')
+                    .replace(/&apos;/g, "'")
+                    .trim();
+            } else {
+                throw new Error("Invalid docx format: word/document.xml not found");
+            }
+
+            return {
+                id: crypto.randomUUID(),
+                name: file.name,
+                content: extractedText.trim(),
+                type: 'text-file' // Отдаем как текст
+            };
+        } catch (e) {
+            console.error("DOCX parse error:", e);
+            throw new Error(`Failed to parse DOCX file ${file.name}`);
         }
     };
 
@@ -353,9 +392,18 @@ export function useAttachmentManager() {
             const name = file.name.toLowerCase();
             const isImage = file.type.startsWith('image/');
             const isPdf = file.type === 'application/pdf' || name.endsWith('.pdf');
-            const isExcel = /\.(xlsx|xlsm|xlsb|xls|ods|csv)$/.test(name);
+            
+            // Если включен режим Sandbox (rawDocumentMode), мы отправляем docx и xlsx без парсинга (как бинарные)
+            const isStrictExcel = /\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name);
+            const isDocx = name.endsWith('.docx');
+            
+            const isExcel = !config.rawDocumentMode && (isStrictExcel || name.endsWith('.csv'));
             const isEpub = name.endsWith('.epub');
-            const isBinary = file.type.startsWith('video/') || 
+            
+            // Если это документ, но rawDocumentMode = true, считаем его бинарным (чтобы загрузить в облако как link)
+            const isForcedBinary = config.rawDocumentMode && (isStrictExcel || isDocx);
+            
+            const isBinary = isForcedBinary || file.type.startsWith('video/') || 
                              file.type.startsWith('audio/') || 
                              /\.(mp4|avi|mov|mp3|wav|ogg|zip|rar|7z|tar|gz|exe|dll|bin|iso|dmg|apk|msi|deb|rpm|7z)$/.test(name) ||
                              (file.size > 2 * 1024 * 1024 && !isImage && !isPdf && !isExcel && !isEpub); // Любой большой файл не-текст
@@ -403,6 +451,8 @@ export function useAttachmentManager() {
                             attachment = await processPdfFile(file);
                         } else if (isExcel) {
                             attachment = await processXlsxFile(file);
+                        } else if (isDocx && !isForcedBinary) {
+                            attachment = await processDocxFile(file);
                         } else if (isEpub) {
                             attachment = await processEpubFile(file);
                         } else if (isBinary) {
@@ -419,7 +469,7 @@ export function useAttachmentManager() {
                         });
 
                         // ВАЖНО: Прямая загрузка в Google Cloud Storage для Gemini
-                        if (shouldUseGcs && ['image', 'pdf', 'link'].includes(attachment.type)) {
+                        if (shouldUseGcs && ['image', 'pdf', 'link', 'sandbox-link'].includes(attachment.type)) {
                             try {
                                 let fileToUpload = file;
                                 let contentType = file.type || 'application/octet-stream';

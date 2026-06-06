@@ -67,6 +67,15 @@ export async function countTokens(
                         }
                         textPart.text += `\n\n[Quoted Context]:\n${quoted}`;
                     }
+                    else if (att.type === 'sandbox-link') {
+                        let textPart = parts.find(p => p.text !== undefined);
+                        if (!textPart) {
+                            textPart = { text: '' };
+                            parts.unshift(textPart);
+                        }
+                        const uri = att.gcsUri || att.url || 'Not available';
+                        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] - This file is provided for sandbox usage. Download link: ${uri}`;
+                    }
                     else if (att.gcsUri) {
                         parts.push({
                             fileData: {
@@ -118,6 +127,10 @@ export async function countTokens(
                 if (att.type === 'quote') {
                     const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
                     userParts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
+                }
+                else if (att.type === 'sandbox-link') {
+                    const uri = att.gcsUri || att.url || 'Not available';
+                    userParts[0].text += `\n\n[Attached File: ${att.name || 'file'}] - This file is provided for sandbox usage. Download link: ${uri}`;
                 }
                 else if (att.gcsUri) {
                     userParts.push({
@@ -275,6 +288,14 @@ export async function* generateResponseStream(
                             parts.unshift(textPart);
                         }
                         textPart.text += `\n\n[Quoted Context]:\n${quoted}`;
+                    } else if (att.type === 'sandbox-link') {
+                        let textPart = parts.find(p => p.text !== undefined);
+                        if (!textPart) {
+                            textPart = { text: '' };
+                            parts.unshift(textPart);
+                        }
+                        const uri = att.gcsUri || att.url || 'Not available';
+                        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] - This file is provided for sandbox usage. Download link: ${uri}`;
                     } else if (att.gcsUri) {
                         parts.push({ fileData: { fileUri: att.gcsUri, mimeType: att.mimeType || 'application/octet-stream' } });
                         let textPart = parts.find(p => p.text !== undefined);

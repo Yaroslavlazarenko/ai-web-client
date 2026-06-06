@@ -16,6 +16,7 @@ import PanelSystemPrompt from './PanelSystemPrompt.vue';
 import PanelReasoning from './PanelReasoning.vue';
 import PanelCloudSync from './PanelCloudSync.vue';
 import PanelBucketUpload from './PanelBucketUpload.vue';
+import PanelDocumentHandling from './PanelDocumentHandling.vue';
 import PanelEnvironment from './PanelEnvironment.vue';
 import PanelChatFiles from './PanelChatFiles.vue';
 import PanelSubwaySurfers from './PanelSubwaySurfers.vue';
@@ -122,6 +123,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 
       <!-- 6. External File Storage -->
       <PanelBucketUpload />
+      <PanelDocumentHandling />
 
       <!-- 7. Main Model Reasoning -->
       <PanelReasoning />
