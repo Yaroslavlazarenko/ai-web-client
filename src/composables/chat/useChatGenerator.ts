@@ -206,13 +206,39 @@ export function useChatGenerator(
                 }
             };
             let effectiveSystemInstruction = session.systemInstruction || '';
+            
+            const getCountryInfo = () => {
+                let timeZoneName = 'Неизвестно';
+                try {
+                    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+                    timeZoneName = tz;
+                } catch(e) {}
+                return { timeZoneName };
+            };
+
             if (config.includeCurrentTime) {
                 const now = new Date();
                 const dateStr = now.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
-                const timePrefix = `Текущая дата: ${dateStr}`;
+                const { timeZoneName } = getCountryInfo();
+                const timeStr = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+                const timePrefix = `Current date and time: ${dateStr} ${timeStr}, Timezone: ${timeZoneName}`;
                 effectiveSystemInstruction = effectiveSystemInstruction
                     ? `${timePrefix}\n\n${effectiveSystemInstruction}`
                     : timePrefix;
+            }
+
+            let finalMessagesForGeneration = messagesForGeneration;
+            if (config.includeMessageTime) {
+                finalMessagesForGeneration = messagesForGeneration.map(m => {
+                    if (m.role !== 'user') return m;
+                    const clone = { ...m };
+                    const mDate = new Date(m.timestamp);
+                    const dateStr = mDate.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+                    const timeStr = mDate.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+                    const timePrefix = `[Sent: ${dateStr} ${timeStr}]`;
+                    clone.text = clone.text ? `${clone.text}\n\n${timePrefix}` : timePrefix;
+                    return clone;
+                });
             }
 
             const mcp = useMcpStore();
@@ -260,7 +286,7 @@ export function useChatGenerator(
                 stream = generateOpenAIResponseStream(
                     finalApiKey,
                     finalBaseUrl,
-                    messagesForGeneration,
+                    finalMessagesForGeneration,
                     finalModelId,
                     effectiveSystemInstruction,
                     abortController.signal,
@@ -270,7 +296,7 @@ export function useChatGenerator(
                 stream = generateResponseStream(
                     finalApiKey,
                     finalBaseUrl,
-                    messagesForGeneration,
+                    finalMessagesForGeneration,
                     finalModelId,
                     effectiveSystemInstruction,
                     thinkingLevelToUse,
