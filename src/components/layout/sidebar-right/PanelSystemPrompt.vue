@@ -19,7 +19,7 @@ const config = useConfigStore();
     />
     <BaseCheckbox
         v-model="config.includeCurrentTime"
-        label="Include current date & country"
+        label="Include current date & timezone"
         class="time-checkbox"
     />
     <BaseCheckbox
