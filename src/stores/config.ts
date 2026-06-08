@@ -11,6 +11,7 @@ const LS_SELECTED_MODEL = 'gemini_selected_model';
 const LS_LAST_FETCH = 'gemini_models_last_fetch';
 const LS_SYSTEM_PROMPT = 'gemini_system_prompt';
 const LS_INCLUDE_CURRENT_TIME = 'gemini_include_current_time';
+const LS_INCLUDE_MESSAGE_TIME = 'gemini_include_message_time';
 const LS_MODEL_USAGE = 'gemini_model_usage_stats';
 const LS_THINKING_LEVEL = 'gemini_thinking_level';
 const LS_THINKING_BUDGET = 'gemini_thinking_budget';
@@ -49,6 +50,7 @@ export const useConfigStore = defineStore('config', () => {
     const selectedModelId = ref(localStorage.getItem(LS_SELECTED_MODEL) || '');
     const systemPrompt = ref(localStorage.getItem(LS_SYSTEM_PROMPT) || '');
     const includeCurrentTime = ref(localStorage.getItem(LS_INCLUDE_CURRENT_TIME) !== 'false');
+    const includeMessageTime = ref(localStorage.getItem(LS_INCLUDE_MESSAGE_TIME) === 'true');
 
     const cloudSyncMode = ref<'auto'|'manual'>((localStorage.getItem(LS_CLOUD_SYNC_MODE) as any) || 'manual');
 
@@ -205,6 +207,10 @@ export const useConfigStore = defineStore('config', () => {
         localStorage.setItem(LS_INCLUDE_CURRENT_TIME, String(val));
     });
 
+    watch(includeMessageTime, (val) => {
+        localStorage.setItem(LS_INCLUDE_MESSAGE_TIME, String(val));
+    });
+
     watch(modelUsageStats, (val) => {
         localStorage.setItem(LS_MODEL_USAGE, JSON.stringify(val));
     }, { deep: true });
@@ -229,6 +235,7 @@ export const useConfigStore = defineStore('config', () => {
         isBanana,
         systemPrompt,
         includeCurrentTime,
+        includeMessageTime,
         isLoading,
         titleModelId,
         altModelId,
