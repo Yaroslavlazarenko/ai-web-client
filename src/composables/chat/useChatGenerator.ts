@@ -220,8 +220,7 @@ export function useChatGenerator(
                 const now = new Date();
                 const dateStr = now.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
                 const { timeZoneName } = getCountryInfo();
-                const timeStr = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-                const timePrefix = `Current date and time: ${dateStr} ${timeStr}, Timezone: ${timeZoneName}`;
+                const timePrefix = `Current date: ${dateStr}, Timezone: ${timeZoneName}. Please take this date and timezone into account in your responses if the user's request depends on the current date or their location.`;
                 effectiveSystemInstruction = effectiveSystemInstruction
                     ? `${timePrefix}\n\n${effectiveSystemInstruction}`
                     : timePrefix;
