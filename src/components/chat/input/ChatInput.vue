@@ -5,7 +5,7 @@ import { useChatStore } from '../../../stores/chat';
 import { useUIStore } from '../../../stores/ui';
 import { FileUp } from 'lucide-vue-next';
 
-import { ALLOWED_FILE_TYPES } from '../../../utils/constants';
+import { ALLOWED_FILE_TYPES, DOCUMENT_FILE_TYPES } from '../../../utils/constants';
 
 import { useFileHandlers } from '../../../composables/useFileHandlers';
 import { useAttachmentManager } from '../../../composables/input/useAttachmentManager';
@@ -298,7 +298,7 @@ provide('chatInputContext', {
             ref="fileInputRef"
             class="hidden-input"
             multiple
-            :accept="ALLOWED_FILE_TYPES"
+            :accept="DOCUMENT_FILE_TYPES"
             @change="handleFileUpload"
         />
         <input
