@@ -1,6 +1,6 @@
 <!-- src/components/chat/message/ThoughtBlock.vue -->
 <script setup lang="ts">
-import { ref, computed, onMounted, onUpdated, onBeforeUpdate } from 'vue';
+import { ref, computed, watch, onMounted, onUpdated, onBeforeUpdate } from 'vue';
 import { BrainCircuit, ChevronRight, Wrench, Loader2, Check } from 'lucide-vue-next';
 
 const props = defineProps<{ thoughtHtml: string; thought?: string }>();
@@ -17,26 +17,29 @@ onBeforeUpdate(() => {
   }
 });
 
-const toggleDetails = () => {
-  if (detailsRef.value) {
-    detailsRef.value.open = !detailsRef.value.open;
+const handleToggle = (event: Event) => {
+  const target = event.target as HTMLDetailsElement;
+  if (target.tagName === 'DETAILS' && detailsRef.value) {
+    const detailsElements = Array.from(detailsRef.value.querySelectorAll('.thought-content details'));
+    const index = detailsElements.indexOf(target);
+    if (index !== -1) {
+      innerDetailsStates.value[index] = target.open;
+    }
   }
 };
 
-const hideCompletedRunningBlocks = () => {
-  if (!detailsRef.value) return;
+const processedHtmlText = ref('');
 
-  // Restore inner details states first
-  if (innerDetailsStates.value.length > 0) {
-    const detailsElements = detailsRef.value.querySelectorAll('.thought-content details');
-    detailsElements.forEach((el, index) => {
-      if (index < innerDetailsStates.value.length && innerDetailsStates.value[index]) {
-        (el as HTMLDetailsElement).open = true;
-      }
-    });
+watch(() => props.thoughtHtml, (newHtml) => {
+  if (!newHtml) {
+    processedHtmlText.value = '';
+    return;
   }
-
-  const allToolBlocks = detailsRef.value.querySelectorAll('.grok-tool-call, .grok-tool-running, .grok-tool-completed');
+  
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(newHtml, 'text/html');
+  
+  const allToolBlocks = doc.querySelectorAll('.grok-tool-call, .grok-tool-running, .grok-tool-completed');
   const pendingCalls = new Map<string, HTMLElement[]>();
 
   allToolBlocks.forEach(el => {
@@ -50,16 +53,13 @@ const hideCompletedRunningBlocks = () => {
       const calls = pendingCalls.get(tool);
       if (calls && calls.length > 0) {
         const callEl = calls.shift()!;
-        
-        // Hide the original call block so we don't have two blocks for the same tool call
         callEl.style.display = 'none';
         
-        // Extract parameters from call block and move to result block
         const callContent = callEl.querySelector('.grok-tool-content');
         if (callContent && !el.hasAttribute('data-merged')) {
            const completedContent = el.querySelector('.grok-tool-content');
            if (completedContent) {
-              const argsHeader = document.createElement('div');
+              const argsHeader = doc.createElement('div');
               argsHeader.innerHTML = '<span style="opacity:0.7;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Parameters</span>';
               argsHeader.style.marginBottom = '0.5rem';
               
@@ -68,7 +68,7 @@ const hideCompletedRunningBlocks = () => {
               clone.style.background = 'transparent';
               clone.style.marginBottom = '1rem';
               
-              const resHeader = document.createElement('div');
+              const resHeader = doc.createElement('div');
               resHeader.innerHTML = '<span style="opacity:0.7;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Result</span>';
               resHeader.style.marginBottom = '0.5rem';
 
@@ -82,10 +82,23 @@ const hideCompletedRunningBlocks = () => {
       }
     }
   });
-};
 
-onMounted(hideCompletedRunningBlocks);
-onUpdated(hideCompletedRunningBlocks);
+  const detailsElements = doc.querySelectorAll('details');
+  const states = innerDetailsStates.value;
+  detailsElements.forEach((el, index) => {
+    if (index < states.length && states[index]) {
+      el.setAttribute('open', '');
+    }
+  });
+
+  processedHtmlText.value = doc.body.innerHTML;
+}, { immediate: true });
+
+const toggleDetails = () => {
+  if (detailsRef.value) {
+    detailsRef.value.open = !detailsRef.value.open;
+  }
+};
 
 const toolStates = computed(() => {
   if (!props.thought) return [];
@@ -180,7 +193,7 @@ const feedTools = computed(() => {
         </div>
         <ChevronRight :size="16" class="chevron-icon" />
       </summary>
-      <div class="thought-content markdown-body" v-html="thoughtHtml"></div>
+      <div class="thought-content markdown-body" v-html="processedHtmlText" @toggle.capture="handleToggle"></div>
     </details>
   </div>
 </template>
