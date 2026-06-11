@@ -591,9 +591,11 @@ export function useChatGenerator(
                 delete a.uploadStatus;
                 delete a.uploadPromise;
             });
+            
+            // Напрямую обновляем оригинальный объект, чтобы гарантировать синхронность изменений
             newMsg.attachments = resolvedAttachments;
             
-            // Обновляем сообщение в БД и UI с актуальными ссылками и удаленными статусами загрузки
+            // Обновляем сообщение в БД с актуальными ссылками и удаленными статусами загрузки
             await db.putMessage(newMsg);
             
             const msgIndex = sessionStore.currentMessages.findIndex(m => m.id === newMsg.id);
@@ -602,9 +604,12 @@ export function useChatGenerator(
                 // Создаем новый объект сообщения, чтобы Vue отследил изменение пропса
                 updatedMsgs[msgIndex] = {
                     ...updatedMsgs[msgIndex],
-                    attachments: JSON.parse(JSON.stringify(resolvedAttachments))
+                    attachments: resolvedAttachments
                 };
                 sessionStore.currentMessages = updatedMsgs;
+            } else {
+                // Фолбек на случай непредвиденных изменений массива во время асинхронного ожидания
+                sessionStore.currentMessages = [...sessionStore.currentMessages];
             }
             
             if (!text.trim() && (!newMsg.attachments || newMsg.attachments.length === 0)) {
