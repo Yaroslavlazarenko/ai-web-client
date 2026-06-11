@@ -11,8 +11,9 @@ const emit = defineEmits(['close']);
 useEscapeKey(() => emit('close'), () => !!props.image);
 
 const {
-  scale, isDragging, handleWheel, startDrag, onDrag, stopDrag, reset, transformStyle
-} = useZoomPan(() => !!props.image);
+  scale, isDragging, handleWheel, startDrag, onDrag, stopDrag, reset, transformStyle,
+  handleTouchStart, handleTouchMove, handleTouchEnd
+} = useZoomPan(() => !!props.image, { allowSingleFingerPan: true });
 
 // Сбрасываем зум, если открыли другую картинку
 watch(() => props.image, (newImg) => {
@@ -37,6 +38,10 @@ const handleStartDrag = (e: MouseEvent) => {
             @mousemove="onDrag"
             @mouseup="stopDrag"
             @mouseleave="stopDrag"
+            @touchstart="handleTouchStart"
+            @touchmove="handleTouchMove"
+            @touchend="handleTouchEnd"
+            @touchcancel="handleTouchEnd"
         >
           <img
               :src="image.url || image.gcsUri || (image.originalContent ? `data:${image.mimeType || 'image/jpeg'};base64,${image.originalContent}` : `data:${image.mimeType || 'image/jpeg'};base64,${image.content}`)"

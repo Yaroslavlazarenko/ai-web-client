@@ -1,7 +1,7 @@
 // src/composables/useZoomPan.ts
 import { ref, computed, watch, onUnmounted } from 'vue';
 
-export function useZoomPan(getIsActive: () => boolean) {
+export function useZoomPan(getIsActive: () => boolean, options: { allowSingleFingerPan?: boolean } = {}) {
     const scale = ref(1);
     const translateX = ref(0);
     const translateY = ref(0);
@@ -75,7 +75,7 @@ export function useZoomPan(getIsActive: () => boolean) {
         
         let clientX, clientY;
         if ('touches' in e) {
-            if (e.touches.length === 2) return; // Prevent panning with 1 finger if it's a pinch
+            if (e.touches.length === 2 && !options.allowSingleFingerPan) return;
             clientX = e.touches[0].clientX;
             clientY = e.touches[0].clientY;
         } else {
@@ -92,7 +92,7 @@ export function useZoomPan(getIsActive: () => boolean) {
         
         let clientX, clientY;
         if ('touches' in e) {
-             if (e.touches.length === 2) return; // Prevent panning if it's a pinch
+             if (e.touches.length === 2 && !options.allowSingleFingerPan) return;
              clientX = e.touches[0].clientX;
              clientY = e.touches[0].clientY;
         } else {
@@ -119,10 +119,9 @@ export function useZoomPan(getIsActive: () => boolean) {
                 e.touches[0].clientY - e.touches[1].clientY
             );
             initialPinchScale = scale.value;
-        } else if (e.touches.length === 1 && scale.value > 1) {
-            // Two-finger pan start - actually let's allow single finger pan if zoomed in,
-            // or maybe users expect two finger pan? Let's use 2-finger pan to avoid conflict with drawing.
-            // Wait, if it's an editor, 1 finger draws. So we MUST use 2 fingers to pan.
+        } else if (e.touches.length === 1 && scale.value > 1 && options.allowSingleFingerPan) {
+            // Allow single finger pan when zoomed in if allowed
+            startDrag(e);
         }
     };
     
@@ -184,6 +183,8 @@ export function useZoomPan(getIsActive: () => boolean) {
                  translateX.value = centerX - startX;
                  translateY.value = centerY - startY;
             }
+        } else if (e.touches.length === 1 && isDragging.value && options.allowSingleFingerPan) {
+             onDrag(e);
         }
     };
     
@@ -191,7 +192,9 @@ export function useZoomPan(getIsActive: () => boolean) {
         if (!getIsActive()) return;
         if (e.touches.length < 2) {
             initialPinchDistance = 0;
-            isDragging.value = false;
+        }
+        if (e.touches.length === 0) {
+            stopDrag();
         }
     };
 

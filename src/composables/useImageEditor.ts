@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue';
+import { ref, watch, type Ref } from 'vue';
 import type { Attachment } from '../types/chat';
 
 export function useImageEditor(canvasRef: Ref<HTMLCanvasElement | null>) {
@@ -10,6 +10,7 @@ export function useImageEditor(canvasRef: Ref<HTMLCanvasElement | null>) {
     const isCropping = ref(false);
     const cropStart = ref({ x: 0, y: 0 });
     const cropEnd = ref({ x: 0, y: 0 });
+    const activeHandle = ref<string | null>(null);
 
     let ctx: CanvasRenderingContext2D | null = null;
     let isDrawing = false;
@@ -55,6 +56,58 @@ export function useImageEditor(canvasRef: Ref<HTMLCanvasElement | null>) {
         };
     };
 
+    watch(mode, (newMode) => {
+        if (newMode === 'crop' && canvasRef.value) {
+            // Инициализируем рамку обрезки по размеру холста, если она еще не создана
+            if (cropStart.value.x === cropEnd.value.x) {
+                const w = canvasRef.value.width;
+                const h = canvasRef.value.height;
+                const margin = Math.min(w, h) * 0.1; // 10% отступ
+                cropStart.value = { x: margin, y: margin };
+                cropEnd.value = { x: w - margin, y: h - margin };
+            }
+        } else {
+            clearCrop();
+        }
+    });
+
+    const getHandleAtPosition = (x: number, y: number) => {
+        if (!canvasRef.value) return null;
+        // Расчет радиуса захвата ручек в координатах канваса
+        // Так как канвас может быть большим, берем абсолютное значение (например, 20px экранных)
+        const rect = canvasRef.value.getBoundingClientRect();
+        const scale = canvasRef.value.width / rect.width;
+        const handleRadius = 25 * scale; // 25px на экране
+
+        const minX = Math.min(cropStart.value.x, cropEnd.value.x);
+        const maxX = Math.max(cropStart.value.x, cropEnd.value.x);
+        const minY = Math.min(cropStart.value.y, cropEnd.value.y);
+        const maxY = Math.max(cropStart.value.y, cropEnd.value.y);
+
+        const handles = [
+            { id: 'tl', x: minX, y: minY },
+            { id: 'tr', x: maxX, y: minY },
+            { id: 'bl', x: minX, y: maxY },
+            { id: 'br', x: maxX, y: maxY },
+            { id: 't', x: (minX + maxX) / 2, y: minY },
+            { id: 'b', x: (minX + maxX) / 2, y: maxY },
+            { id: 'l', x: minX, y: (minY + maxY) / 2 },
+            { id: 'r', x: maxX, y: (minY + maxY) / 2 },
+            { id: 'center', x: (minX + maxX) / 2, y: (minY + maxY) / 2 } // Для перемещения всей рамки
+        ];
+
+        for (const handle of handles) {
+            const dist = handle.id === 'center' 
+                ? (x > minX + handleRadius && x < maxX - handleRadius && y > minY + handleRadius && y < maxY - handleRadius ? 0 : Infinity)
+                : Math.hypot(handle.x - x, handle.y - y);
+            
+            if (dist < handleRadius || handle.id === 'center' && dist === 0) {
+                return handle.id;
+            }
+        }
+        return null;
+    };
+
     const startAction = (e: MouseEvent | TouchEvent) => {
         e.preventDefault();
         const { x, y } = getCoordinates(e);
@@ -64,9 +117,19 @@ export function useImageEditor(canvasRef: Ref<HTMLCanvasElement | null>) {
             lastX = x;
             lastY = y;
         } else if (mode.value === 'crop') {
-            isCropping.value = true;
-            cropStart.value = { x, y };
-            cropEnd.value = { x, y };
+            activeHandle.value = getHandleAtPosition(x, y);
+            
+            if (activeHandle.value) {
+                isCropping.value = true;
+                lastX = x;
+                lastY = y;
+            } else {
+                // Начинаем рисовать новую рамку
+                isCropping.value = true;
+                activeHandle.value = 'new';
+                cropStart.value = { x, y };
+                cropEnd.value = { x, y };
+            }
         }
     };
 
@@ -86,7 +149,56 @@ export function useImageEditor(canvasRef: Ref<HTMLCanvasElement | null>) {
             lastX = x;
             lastY = y;
         } else if (mode.value === 'crop' && isCropping.value) {
-            cropEnd.value = { x, y };
+            if (!canvasRef.value) return;
+            const w = canvasRef.value.width;
+            const h = canvasRef.value.height;
+            const clampedX = Math.max(0, Math.min(w, x));
+            const clampedY = Math.max(0, Math.min(h, y));
+
+            if (activeHandle.value === 'new') {
+                cropEnd.value = { x: clampedX, y: clampedY };
+                return;
+            }
+
+            const dx = clampedX - lastX;
+            const dy = clampedY - lastY;
+
+            let sX = cropStart.value.x;
+            let sY = cropStart.value.y;
+            let eX = cropEnd.value.x;
+            let eY = cropEnd.value.y;
+
+            if (sX > eX) [sX, eX] = [eX, sX];
+            if (sY > eY) [sY, eY] = [eY, sY];
+
+            if (activeHandle.value === 'center') {
+                const rectW = eX - sX;
+                const rectH = eY - sY;
+                let newSx = sX + dx;
+                let newSy = sY + dy;
+                
+                // Ограничиваем движение рамки границами канваса
+                if (newSx < 0) newSx = 0;
+                if (newSy < 0) newSy = 0;
+                if (newSx + rectW > w) newSx = w - rectW;
+                if (newSy + rectH > h) newSy = h - rectH;
+
+                cropStart.value = { x: newSx, y: newSy };
+                cropEnd.value = { x: newSx + rectW, y: newSy + rectH };
+                lastX = x;
+                lastY = y;
+                return;
+            }
+
+            if (activeHandle.value?.includes('l')) sX = Math.min(eX - 10, Math.max(0, sX + dx));
+            if (activeHandle.value?.includes('r')) eX = Math.max(sX + 10, Math.min(w, eX + dx));
+            if (activeHandle.value?.includes('t')) sY = Math.min(eY - 10, Math.max(0, sY + dy));
+            if (activeHandle.value?.includes('b')) eY = Math.max(sY + 10, Math.min(h, eY + dy));
+
+            cropStart.value = { x: sX, y: sY };
+            cropEnd.value = { x: eX, y: eY };
+            lastX = clampedX;
+            lastY = clampedY;
         }
     };
 
@@ -96,6 +208,7 @@ export function useImageEditor(canvasRef: Ref<HTMLCanvasElement | null>) {
             saveHistoryState();
         } else if (mode.value === 'crop' && isCropping.value) {
             isCropping.value = false;
+            activeHandle.value = null;
         }
     };
 
@@ -124,6 +237,7 @@ export function useImageEditor(canvasRef: Ref<HTMLCanvasElement | null>) {
         canvas.height = height;
         ctx.drawImage(tempCanvas, 0, 0);
 
+        mode.value = 'draw';
         clearCrop();
         saveHistoryState();
     };
@@ -131,6 +245,7 @@ export function useImageEditor(canvasRef: Ref<HTMLCanvasElement | null>) {
     const clearCrop = () => {
         cropStart.value = { x: 0, y: 0 };
         cropEnd.value = { x: 0, y: 0 };
+        activeHandle.value = null;
     };
 
     const undo = () => {
@@ -146,6 +261,7 @@ export function useImageEditor(canvasRef: Ref<HTMLCanvasElement | null>) {
                 ctx?.drawImage(img, 0, 0);
             };
             img.src = prevData;
+            clearCrop();
         }
     };
 

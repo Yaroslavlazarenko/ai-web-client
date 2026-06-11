@@ -116,7 +116,19 @@ onUnmounted(() => {
             width: `${Math.abs(cropEnd.x - cropStart.x) / internalCanvas.width * 100}%`,
             height: `${Math.abs(cropEnd.y - cropStart.y) / internalCanvas.height * 100}%`
           }"
-      ></div>
+      >
+        <!-- Уголки для изменения размера -->
+        <div class="crop-handle handle-tl"></div>
+        <div class="crop-handle handle-tr"></div>
+        <div class="crop-handle handle-bl"></div>
+        <div class="crop-handle handle-br"></div>
+        
+        <!-- Линии-границы -->
+        <div class="crop-border border-t"></div>
+        <div class="crop-border border-b"></div>
+        <div class="crop-border border-l"></div>
+        <div class="crop-border border-r"></div>
+      </div>
     </div>
   </div>
 </template>
@@ -125,9 +137,43 @@ onUnmounted(() => {
 .canvas-container {
   flex: 1; background: var(--color-background); display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 1.25rem; position: relative;
   .canvas-wrapper {
-    position: relative; max-width: 100%; max-height: 100%; box-shadow: 0 0 1.25rem rgba(0, 0, 0, 0.5);
+    position: relative; max-width: 100%; max-height: 100%; box-shadow: 0 0 1.25rem rgba(0, 0, 0, 0.5); overflow: hidden;
     .main-canvas { display: block; max-width: 100%; max-height: 75vh; touch-action: none; &.crosshair { cursor: crosshair; } }
-    .crop-overlay { position: absolute; border: 0.125rem dashed var(--vt-c-white); background: rgba(var(--accent-rgb), 0.1); box-shadow: 0 0 0 624.9375rem rgba(0, 0, 0, 0.6); pointer-events: none; }
+    .crop-overlay { 
+      position: absolute; 
+      border: 0.125rem solid var(--vt-c-white); 
+      background: transparent; 
+      box-shadow: 0 0 0 624.9375rem rgba(0, 0, 0, 0.6); 
+      pointer-events: none; 
+      
+      .crop-handle {
+        position: absolute;
+        width: 0.75rem;
+        height: 0.75rem;
+        background: var(--accent-color);
+        border: 1px solid var(--vt-c-white);
+        border-radius: 50%;
+        pointer-events: none; /* События перехватывает канвас, ручки лишь визуальные */
+        transform: translate(-50%, -50%);
+        box-shadow: 0 1px 3px rgba(0,0,0,0.5);
+        
+        &.handle-tl { top: 0; left: 0; }
+        &.handle-tr { top: 0; left: 100%; }
+        &.handle-bl { top: 100%; left: 0; }
+        &.handle-br { top: 100%; left: 100%; }
+      }
+      
+      .crop-border {
+        position: absolute;
+        background: transparent;
+        pointer-events: none;
+        
+        &.border-t { top: -2px; left: 0; width: 100%; height: 4px; }
+        &.border-b { bottom: -2px; left: 0; width: 100%; height: 4px; }
+        &.border-l { top: 0; left: -2px; width: 4px; height: 100%; }
+        &.border-r { top: 0; right: -2px; width: 4px; height: 100%; }
+      }
+    }
   }
 }
 </style>
