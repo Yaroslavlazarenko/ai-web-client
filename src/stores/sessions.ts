@@ -475,16 +475,24 @@ export const useSessionStore = defineStore('sessions', () => {
                     for (const att of msg.attachments) {
                         if (att.type === 'pdf' && !att.pageCount && att.content) {
                             try {
-                                console.log(`Migrating PDF page count for ${att.name}...`);
-                                const binaryString = window.atob(att.content);
-                                const len = binaryString.length;
-                                const bytes = new Uint8Array(len);
-                                for (let i = 0; i < len; i++) {
-                                    bytes[i] = binaryString.charCodeAt(i);
+                                // Защита от OOM (Out of Memory) на мобильных:
+                                // Не пытаемся парсить слишком большие PDF из Base64 на лету.
+                                if (att.content.length < 5 * 1024 * 1024) { // Строгое ограничение ~5MB base64
+                                    console.log(`Migrating PDF page count for ${att.name}...`);
+                                    const binaryString = window.atob(att.content);
+                                    const len = binaryString.length;
+                                    const bytes = new Uint8Array(len);
+                                    for (let i = 0; i < len; i++) {
+                                        bytes[i] = binaryString.charCodeAt(i);
+                                    }
+                                    const pdfDoc = await PDFDocument.load(bytes.buffer, { ignoreEncryption: true });
+                                    att.pageCount = pdfDoc.getPageCount();
+                                    dbModified = true;
+                                } else {
+                                    console.warn(`PDF ${att.name} is too large to migrate page count on client, skipping.`);
+                                    att.pageCount = 1;
+                                    dbModified = true;
                                 }
-                                const pdfDoc = await PDFDocument.load(bytes.buffer, { ignoreEncryption: true });
-                                att.pageCount = pdfDoc.getPageCount();
-                                dbModified = true;
                             } catch (e) {
                                 console.warn(`Failed to migrate PDF page count for ${att.name}, fallback to 1`);
                                 att.pageCount = 1;

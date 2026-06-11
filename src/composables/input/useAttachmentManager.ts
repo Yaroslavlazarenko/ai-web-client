@@ -134,17 +134,30 @@ export function useAttachmentManager() {
         });
     };
 
-    const processPdfFile = async (file: File): Promise<Attachment> => {
-        let pageCount = 1;
+    const getPdfPageCount = async (file: File): Promise<number> => {
+        // Защита от OOM: не парсим PDF больше 10MB для подсчета страниц.
+        // 20MB PDF может занимать до 500-800MB в JS Heap из-за AST объектов.
+        if (file.size > 10 * 1024 * 1024) return 1; 
         try {
             const arrayBuffer = await file.arrayBuffer();
             const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
-            pageCount = pdfDoc.getPageCount();
+            return pdfDoc.getPageCount();
         } catch (e) {
             console.warn('Failed to parse PDF page count, defaulting to 1', e);
+            return 1;
         }
+    };
 
-        return new Promise((resolve) => {
+    const processPdfFile = async (file: File): Promise<Attachment> => {
+        // Мы выносим загрузку pdfDoc в отдельную функцию, чтобы как только 
+        // она отработает, сборщик мусора (GC) мог очистить память от тяжелого AST
+        // и ArrayBuffer ДО того, как мы начнем кодировать весь файл в Base64.
+        const pageCount = await getPdfPageCount(file);
+
+        // Даем браузеру паузу на удаление мусора (GC), чтобы избежать пика потребления RAM на мобилках.
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        return new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = (event) => {
                 const base64String = (event.target?.result as string).split(',')[1];
@@ -157,6 +170,7 @@ export function useAttachmentManager() {
                     pageCount
                 });
             };
+            reader.onerror = () => reject(new Error('Failed to read PDF file'));
             reader.readAsDataURL(file);
         });
     };
