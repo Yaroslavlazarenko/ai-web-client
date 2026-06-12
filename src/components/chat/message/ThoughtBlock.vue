@@ -3,6 +3,7 @@
 import { ref, computed, watch, onMounted, onUpdated, onBeforeUpdate } from 'vue';
 import { BrainCircuit, ChevronRight, Wrench, Loader2, Check } from 'lucide-vue-next';
 import { useChatStore } from '../../../stores/chat';
+import BaseButton from '../../ui/BaseButton.vue';
 
 const props = defineProps<{ thoughtHtml: string; thought?: string }>();
 
@@ -207,6 +208,85 @@ const activeToolPreview = computed(() => {
     result: result.trim()
   };
 });
+
+const isContentExpanded = ref(false);
+const contentHeight = ref(0);
+const contentRef = ref<HTMLElement | null>(null);
+
+const needsCollapse = computed(() => {
+  return contentHeight.value > 280;
+});
+
+const measureHeight = () => {
+  if (contentRef.value) {
+    contentHeight.value = contentRef.value.scrollHeight;
+  }
+};
+
+const enhanceCodeBlocks = () => {
+  if (!contentRef.value) return;
+  
+  const codeWrappers = contentRef.value.querySelectorAll('.code-wrapper');
+  codeWrappers.forEach((wrapper: any) => {
+    if (wrapper.dataset.enhanced) return;
+    wrapper.dataset.enhanced = 'true';
+    
+    const pre = wrapper.querySelector('pre');
+    if (!pre) return;
+    
+    const preHeight = pre.scrollHeight;
+    if (preHeight <= 220) return;
+    
+    const container = document.createElement('div');
+    container.className = 'code-scroll-container collapsed';
+    pre.parentNode.insertBefore(container, pre);
+    container.appendChild(pre);
+    
+    const overlay = document.createElement('div');
+    overlay.className = 'code-fade-overlay';
+    
+    const btn = document.createElement('button');
+    btn.className = 'code-expand-btn';
+    btn.textContent = 'Expand Code';
+    
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      
+      if (container.classList.contains('collapsed')) {
+        container.classList.remove('collapsed');
+        btn.textContent = 'Collapse Code';
+        overlay.style.display = 'none';
+      } else {
+        container.classList.add('collapsed');
+        btn.textContent = 'Expand Code';
+        overlay.style.display = 'flex';
+        container.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    });
+    
+    overlay.appendChild(btn);
+    wrapper.appendChild(overlay);
+  });
+};
+
+watch(processedHtmlText, () => {
+  setTimeout(() => {
+    measureHeight();
+    enhanceCodeBlocks();
+  }, 50);
+});
+
+onMounted(() => {
+  setTimeout(() => {
+    measureHeight();
+    enhanceCodeBlocks();
+  }, 50);
+});
+
+onUpdated(() => {
+  enhanceCodeBlocks();
+});
 </script>
 
 <template>
@@ -271,7 +351,28 @@ const activeToolPreview = computed(() => {
         </div>
         <ChevronRight :size="16" class="chevron-icon" />
       </summary>
-      <div class="thought-content markdown-body" v-html="processedHtmlText" @toggle.capture="handleToggle"></div>
+      <div class="thought-content-wrapper" :class="{ 'is-collapsed': needsCollapse && !isContentExpanded }">
+        <div 
+          ref="contentRef" 
+          class="thought-content markdown-body" 
+          v-html="processedHtmlText" 
+          @toggle.capture="handleToggle"
+        ></div>
+        
+        <!-- Gradient Overlay and Expand Button -->
+        <div v-if="needsCollapse && !isContentExpanded" class="fade-overlay">
+          <BaseButton variant="secondary" size="sm" class="expand-content-btn" @click="isContentExpanded = true">
+            Expand Reasoning Process
+          </BaseButton>
+        </div>
+        
+        <!-- Collapse Button -->
+        <div v-if="needsCollapse && isContentExpanded" class="collapse-overlay">
+          <BaseButton variant="secondary" size="sm" class="collapse-content-btn" @click="isContentExpanded = false">
+            Collapse Reasoning Process
+          </BaseButton>
+        </div>
+      </div>
     </details>
   </div>
 </template>
@@ -299,10 +400,12 @@ const activeToolPreview = computed(() => {
   border-radius: var(--radius-xl);
   overflow: hidden;
   transition: border-color 0.3s ease, background 0.3s ease;
+  --fade-color: var(--color-background-soft);
 
   &:hover {
     border-left-color: var(--accent-color);
     background: var(--color-background-mute);
+    --fade-color: var(--color-background-mute);
   }
 
   @media (max-width: 37.5rem) {
@@ -458,6 +561,40 @@ const activeToolPreview = computed(() => {
 }
 
 // --- Внутренний контейнер с Markdown ---
+.thought-content-wrapper {
+  position: relative;
+  transition: max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  width: 100%;
+
+  &.is-collapsed {
+    max-height: 20rem;
+    overflow: hidden;
+  }
+
+  .fade-overlay {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 6rem;
+    background: linear-gradient(to top, var(--fade-color) 30%, transparent 100%);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 0.75rem;
+    z-index: 5;
+  }
+
+  .collapse-overlay {
+    display: flex;
+    justify-content: center;
+    padding: 0.5rem 0 1rem 0;
+    border-top: 0.0625rem dashed var(--color-border);
+    margin-top: 1rem;
+    width: 100%;
+  }
+}
+
 .thought-content {
   padding: 1rem 1.25rem;
   color: var(--color-text-secondary);
@@ -504,26 +641,31 @@ const activeToolPreview = computed(() => {
   }
 
   details.tool-completed, details.tool-call {
-    background: var(--color-background-soft);
-    border: 0.0625rem solid var(--color-border);
-    border-radius: var(--radius-lg);
+    background: transparent;
+    border: none;
+    border-radius: 0;
     margin: 0.75rem 0;
-    overflow: hidden;
+    overflow: visible;
     font-family: system-ui, -apple-system, sans-serif;
 
     summary {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0.75rem 1rem;
-      background: transparent;
+      padding: 0.625rem 0.875rem;
+      background: var(--color-background-soft);
+      border: 0.0625rem solid var(--color-border);
+      border-radius: var(--radius-lg);
       cursor: pointer;
       list-style: none;
       user-select: none;
-      transition: background var(--transition-normal);
+      transition: all var(--transition-normal);
 
       &::-webkit-details-marker { display: none; }
-      &:hover { background: rgba(var(--accent-rgb), 0.04); }
+      &:hover { 
+        background: var(--color-background-mute);
+        border-color: var(--color-border-hover);
+      }
 
       .tool-summary-left {
         display: flex;
@@ -573,7 +715,8 @@ const activeToolPreview = computed(() => {
     }
 
     &[open] > summary {
-      border-bottom: 0.0625rem solid var(--color-border);
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      border-bottom: none;
       .tool-chevron {
         transform: rotate(-135deg);
         margin-top: 4px;
@@ -581,8 +724,8 @@ const activeToolPreview = computed(() => {
     }
 
     .tool-content {
-      padding: 0;
-      background: var(--color-background-mute);
+      padding: 0.75rem 0 0 0;
+      background: transparent;
       font-size: 0.85rem;
       word-wrap: break-word;
       overflow-wrap: break-word;
@@ -595,12 +738,20 @@ const activeToolPreview = computed(() => {
         overflow-wrap: break-word;
         word-break: break-all;
       }
+
+      :deep(.code-wrapper) {
+        margin: 0.75rem 0 !important;
+        width: 100% !important;
+        box-sizing: border-box;
+      }
     }
 
     @media (max-width: 37.5rem) {
       margin: 0.5rem 0;
 
       .tool-content {
+        padding-top: 0.5rem;
+        
         pre {
           padding: 0.5rem 0.75rem !important;
           font-size: 0.8rem;
@@ -869,5 +1020,58 @@ const activeToolPreview = computed(() => {
 @keyframes text-pulse-live {
   0%, 100% { opacity: 0.6; }
   50% { opacity: 1; }
+}
+
+// --- СТИЛИ ОГРАНИЧЕНИЯ ВЫСОТЫ КОДА И КНОПОК РАСКРЫТИЯ ---
+:deep(.code-scroll-container) {
+  overflow: hidden;
+  transition: max-height 0.3s ease;
+  width: 100%;
+
+  &.collapsed {
+    max-height: 12rem; // ~190px
+  }
+}
+
+:deep(.code-fade-overlay) {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 4rem;
+  background: linear-gradient(to top, var(--color-background-mute) 25%, transparent 100%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 0.5rem;
+  pointer-events: none;
+  z-index: 3;
+  
+  .code-expand-btn {
+    pointer-events: auto;
+    background: var(--color-card);
+    border: 0.0625rem solid var(--color-border);
+    border-radius: var(--radius-sm);
+    color: var(--color-text-secondary);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.25rem 0.75rem;
+    cursor: pointer;
+    transition: all var(--transition-normal);
+    box-shadow: var(--shadow-sm);
+
+    &:hover {
+      background: var(--color-background-soft);
+      color: var(--color-text-primary);
+      border-color: var(--color-border-hover);
+    }
+  }
+}
+
+// Принудительно делаем обертку кода позиционируемой, чтобы центрировать градиент
+:deep(.code-wrapper) {
+  position: relative !important;
 }
 </style>
