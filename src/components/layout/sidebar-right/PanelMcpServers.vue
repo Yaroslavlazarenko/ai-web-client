@@ -1,4 +1,4 @@
-<!-- src/components/layout/sidebar-right/PanelTools.vue -->
+<!-- src/components/layout/sidebar-right/PanelMcpServers.vue -->
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useConfigStore } from '../../../stores/config';
@@ -11,12 +11,8 @@ import McpManagementModal from '../../modals/McpManagementModal.vue';
 const config = useConfigStore();
 const mcpStore = useMcpStore();
 
-const grokModels = [
-  { value: 'grok-3-fast', label: 'grok-3-fast', description: 'Fast responses' }
-];
 
 const expandedServers = ref<string[]>([]);
-const isGrokExpanded = ref(false);
 const isMcpModalOpen = ref(false);
 
 const createRipple = (e: MouseEvent | TouchEvent) => {
@@ -53,21 +49,6 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
   }, 600);
 };
 
-const toggleGrokSearch = (e: MouseEvent | TouchEvent) => {
-  if (config.isBanana) return;
-  if ((e.target as HTMLElement).closest('.base-switch')) return;
-  if ((e.target as HTMLElement).closest('.grok-model-select')) return;
-  if ((e.target as HTMLElement).closest('.settings-btn')) return;
-  
-  createRipple(e);
-  config.useGrokSearch = !config.useGrokSearch;
-};
-
-const toggleGrokSettings = (e: MouseEvent | TouchEvent) => {
-  e.stopPropagation();
-  isGrokExpanded.value = !isGrokExpanded.value;
-};
-
 const toggleSettings = (e: MouseEvent | TouchEvent, serverId: string) => {
   e.stopPropagation();
   const index = expandedServers.value.indexOf(serverId);
@@ -95,46 +76,14 @@ const getServerTools = (serverName: string) => {
 <template>
   <div class="settings-group">
     <div class="group-header">
-      <label class="group-label">Tools</label>
+      <label class="group-label">MCP Servers</label>
       <button class="edit-mcp-btn" @click="isMcpModalOpen = true" title="Manage MCP">
         <Edit2 :size="14" />
       </button>
     </div>
     
     <div class="tools-list">
-      <!-- 1. Grok Search -->
-      <div class="card-box interactive-card" @click="toggleGrokSearch" :class="{ 'is-disabled': config.isBanana }" :title="config.isBanana ? 'Search disabled for Nano Banana' : ''">
-        <div class="ripple-container"></div>
-
-        <div class="row-between">
-          <div class="tool-info">
-            <Search class="tool-icon" :size="18" />
-            <div class="tool-text">
-              <span class="tool-title">Enable Grok Search</span>
-              <span class="tool-desc">{{ config.isBanana ? 'Disabled for current model' : 'Pre-process via xAI' }}</span>
-            </div>
-          </div>
-          <div class="actions-group">
-            <button 
-              v-if="grokModels.length > 1"
-              class="settings-btn" 
-              :class="{ 'is-active': isGrokExpanded }"
-              @click="toggleGrokSettings" 
-              title="Configure Grok"
-            >
-              <Settings :size="18" />
-            </button>
-            <BaseSwitch v-model="config.useGrokSearch" size="md" :disabled="config.isBanana" />
-          </div>
-        </div>
-
-        <div v-if="isGrokExpanded && !config.isBanana && grokModels.length > 1" class="grok-model-select" @click.stop>
-          <label class="sub-label">Grok Model</label>
-          <BaseDropdown v-model="config.grokModel" :options="grokModels" />
-        </div>
-      </div>
-
-      <!-- 2. MCP Servers -->
+      <!-- MCP Servers -->
       <div 
         v-for="server in mcpStore.servers" 
         :key="server.id"
@@ -317,14 +266,6 @@ const getServerTools = (serverName: string) => {
   }
 }
 
-/* Специфичные стили для выпадающего списка Grok */
-.grok-model-select {
-  margin-top: 1rem;
-  padding-top: 1rem;
-  border-top: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.2);
-  animation: slideDownFade 0.3s ease-out forwards;
-}
-
 .sub-label {
   display: block;
   font-size: 0.75rem;
@@ -444,7 +385,7 @@ const getServerTools = (serverName: string) => {
 }
 
 /* Поднимаем контент над волной */
-.row-between, .grok-model-select, .tools-pill-container {
+.row-between, .tools-pill-container {
   position: relative;
   z-index: 2;
 }

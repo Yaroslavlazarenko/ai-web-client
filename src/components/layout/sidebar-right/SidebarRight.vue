@@ -8,7 +8,7 @@ import { useUIStore } from '../../../stores/ui';
 import BaseButton from '../../ui/BaseButton.vue';
 import PanelTitleModel from './PanelTitleModel.vue';
 import { X, Settings2, Activity } from 'lucide-vue-next';
-import PanelTools from './PanelTools.vue';
+import PanelMcpServers from './PanelMcpServers.vue';
 import ThemeSettings from '../header/ThemeSettings.vue';
 
 // Импорт разбитых панелей
@@ -104,8 +104,8 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
         </BaseButton>
       </div>
 
-      <!-- 4. Tools & Agents -->
-      <PanelTools />
+      <!-- 4. MCP Servers -->
+      <PanelMcpServers />
 
       <!-- 5. Subway Surfers -->
       <PanelSubwaySurfers />

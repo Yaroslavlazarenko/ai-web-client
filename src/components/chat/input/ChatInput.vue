@@ -264,7 +264,6 @@ provide('chatInputContext', {
   isRecording,
   isTranscribing,
   volume,
-  isGrokSearching: computed(() => chat.isGrokSearching),
   triggerFileInput,
   triggerImageInput,
   triggerCameraInput,

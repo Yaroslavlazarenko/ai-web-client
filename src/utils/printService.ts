@@ -39,7 +39,7 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
           .katex-mathml { display: none !important; }
           think { display: none !important; }
           .thought-block { display: none !important; }
-          .grok-tool-completed { display: none !important; }
+          .tool-completed { display: none !important; }
           
           /* --- СООБЩЕНИЯ --- */
           .message { 
@@ -220,7 +220,7 @@ export const printSingleMessageAsPdf = (htmlContent: string) => {
           .katex-mathml { display: none !important; }
           think { display: none !important; }
           .thought-block { display: none !important; }
-          .grok-tool-completed { display: none !important; }
+          .tool-completed { display: none !important; }
           
           h1, h2, h3, h4 { color: #111; margin-top: 1.5em; margin-bottom: 0.5em; page-break-after: avoid; }
           p { margin-bottom: 1em; page-break-inside: avoid; }

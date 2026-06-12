@@ -44,10 +44,6 @@ export function calculateCost(
     newUserTokens: number, // <--- Теперь мы принимаем размер НОВОГО куска текста
     outputTokens: number
 ): CostBreakdown {
-    if (modelId.startsWith('grok-')) {
-        return { total: 0, input: 0, output: 0 };
-    }
-
     const normalizedId = modelId.replace('models/', '').toLowerCase();
 
     let pricing = MODEL_PRICING['gemini-2.5-flash'];
