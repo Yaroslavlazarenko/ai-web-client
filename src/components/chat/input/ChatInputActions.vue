@@ -14,7 +14,6 @@ const config = useConfigStore();
 // Деструктурируем напрямую! Так как мы передали обычный объект с Refs, они остаются реактивными.
 const {
   attachments, canSend, isRecording, isTranscribing, volume,
-  isGrokSearching,
   triggerFileInput, triggerImageInput, triggerCameraInput, handleOpenLinkModal, handleToggleMic, handleSend, stopGeneration
 } = inject<any>('chatInputContext');
 
@@ -197,15 +196,14 @@ const onTouchEnd = () => {
 
       <BaseButton
           class="send-btn"
-          :class="{ 'generating': chat.isGenerating || isGrokSearching }"
-          :disabled="(!canSend && !chat.isGenerating && !isRecording && !isGrokSearching)"
-          @click="(chat.isGenerating || isGrokSearching) ? stopGeneration() : handleSend()"
+          :class="{ 'generating': chat.isGenerating }"
+          :disabled="(!canSend && !chat.isGenerating && !isRecording)"
+          @click="chat.isGenerating ? stopGeneration() : handleSend()"
       >
-        <div v-if="chat.isGenerating || isGrokSearching" class="btn-content">
-          <span class="run-text">{{ isGrokSearching ? 'Grok...' : 'Stop' }}</span>
+        <div v-if="chat.isGenerating" class="btn-content">
+          <span class="run-text">Stop</span>
           <div class="loader-wrapper">
-            <BaseSpinner v-if="isGrokSearching" size="sm" />
-            <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
               <rect x="6" y="6" width="12" height="12" rx="2"/>
             </svg>
           </div>
@@ -517,7 +515,7 @@ const onTouchEnd = () => {
   background: var(--color-border) !important;
   color: var(--color-text-muted) !important;
   flex-shrink: 0;
-  min-width: 5rem; /* Чтобы кнопка "Grok..." не сужалась/расширялась резко */
+  min-width: 5rem;
   justify-content: center;
 
   @media (max-width: 37.5rem) { padding: 0 0.75rem !important; }

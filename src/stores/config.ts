@@ -18,10 +18,6 @@ const LS_THINKING_BUDGET = 'gemini_thinking_budget';
 const LS_CLOUD_SYNC_MODE = 'gemini_cloud_sync_mode';
 const LS_TITLE_MODEL = 'gemini_title_model';
 
-const GROK_MODELS: GeminiModel[] = [
-    { name: 'grok-3-fast', displayName: 'Grok 3 (Fast)', description: 'xAI Grok Fast' }
-];
-
 export interface CustomProvider {
     id: string;
     name: string;
@@ -174,11 +170,9 @@ export const useConfigStore = defineStore('config', () => {
                 activeBaseUrl
             );
 
-            // --- НОВОЕ: Подмешиваем Grok модели в конец списка ---
-            const combinedModels = [...fetchedModels, ...GROK_MODELS];
-            models.value = combinedModels;
+            models.value = fetchedModels;
 
-            localStorage.setItem(LS_MODELS, JSON.stringify(combinedModels));
+            localStorage.setItem(LS_MODELS, JSON.stringify(fetchedModels));
             localStorage.setItem(LS_LAST_FETCH, now.toString());
 
             if (!selectedModelId.value && fetchedModels.length > 0) {
@@ -215,13 +209,6 @@ export const useConfigStore = defineStore('config', () => {
         localStorage.setItem(LS_MODEL_USAGE, JSON.stringify(val));
     }, { deep: true });
 
-    const useGrokSearch = ref(localStorage.getItem('gemini_use_grok_search') === 'true');
-    const grokModel = ref(localStorage.getItem('gemini_grok_model') || 'grok-3-fast');
-
-    watch(useGrokSearch, (val) => localStorage.setItem('gemini_use_grok_search', String(val)));
-    watch(grokModel, (val) => localStorage.setItem('gemini_grok_model', val));
-
-
     const isBanana = computed(() => {
         const id = selectedModelId.value.toLowerCase();
         return id.includes('-image');
@@ -246,9 +233,6 @@ export const useConfigStore = defineStore('config', () => {
         thinkingBudget,
         useGcsBucket,
         rawDocumentMode,
-
-        useGrokSearch,
-        grokModel,
 
         // Getters
         sortedModels,

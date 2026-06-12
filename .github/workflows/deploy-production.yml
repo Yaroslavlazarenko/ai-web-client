@@ -42,7 +42,6 @@ jobs:
             VITE_GROQ_API_KEY=${{ secrets.VITE_GROQ_API_KEY }}
             VITE_YT_API_BASE_URL=${{ secrets.VITE_YT_API_BASE_URL }}
             VITE_METRICS_API_BASE_URL=${{ secrets.VITE_METRICS_API_BASE_URL }}
-            VITE_GROK_API_URL=${{secrets.VITE_GROK_API_URL}}
             VITE_MCP_PROXY_URL=${{ secrets.VITE_MCP_PROXY_URL }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

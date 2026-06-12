@@ -543,9 +543,7 @@ export const useSessionStore = defineStore('sessions', () => {
         thinkingLevel: 'minimal' | 'low' | 'medium' | 'high' = 'high',
         thinkingBudget: number = -1,
         cloudSync: boolean = false,
-        isNotes: boolean = false,
-        useGrokSearch: boolean = false,
-        grokModel: string = 'grok-3-fast'
+        isNotes: boolean = false
     ): string {
         forceSaveCurrentSession();
 
@@ -558,9 +556,6 @@ export const useSessionStore = defineStore('sessions', () => {
             thinkingLevel,
             thinkingBudget,
             cloudSync,
-            useGrokSearch,
-            grokModel,
-            grokExtraData: null,
             createdAt: Date.now(),
             lastMessageAt: Date.now(),
             tokenCount: 0,

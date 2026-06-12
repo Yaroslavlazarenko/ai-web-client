@@ -1,6 +1,5 @@
 // src/api/gemini.ts
 import { GoogleGenAI } from '@google/genai';
-import { fetchGrokResponse } from './grok';
 import type { Attachment, GeminiModel, Message } from '../types/chat';
 import { getModelCapabilities } from "../utils/modelUtils";
 
@@ -20,8 +19,6 @@ export async function countTokens(
     customHeaders?: Record<string, string>
 ): Promise<number> {
     if (!apiKey || !modelName) return 0;
-
-    if (modelName.startsWith('grok-')) return 0;
 
     // ensure baseUrl ends with slash for SDK or strip depending on what works best for SDK
     // Actually the SDK handles baseUrl fine, but we need to ensure proxy URL is clean.
@@ -214,7 +211,6 @@ export async function* generateResponseStream(
     thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high',
     thinkingBudget?: number,
     signal?: AbortSignal,
-    grokConfig?: { enabled: boolean, model: string, extraData: any, grokApiKey: string },
     customHeaders?: Record<string, string>
 ): AsyncGenerator<{
     text?: string;
@@ -229,30 +225,7 @@ export async function* generateResponseStream(
     sources?: { uri: string; title: string }[];
     attachments?: Attachment[];
     rawParts?: any[];
-    isGrokSearching?: boolean;
-    grokExtraData?: any;
 }> {
-    if (modelName.startsWith('grok-')) {
-        // Берем только последний запрос пользователя, как указано в ТЗ
-        const lastUserMsg = history.filter(m => m.role === 'user').pop();
-        const queryText = lastUserMsg?.text || '';
-
-        try {
-            // apiKey в данном контексте - это единый X-API-Key для бэкенда
-            const grokRes = await fetchGrokResponse(queryText, modelName, apiKey, signal);
-
-            // Извлекаем текст
-            const textResponse = grokRes.response || grokRes.message || JSON.stringify(grokRes);
-
-            // Отправляем как один большой кусок (typewriter-эффект всё равно его плавно анимирует)
-            yield { text: textResponse, usage: undefined };
-        } catch (error: any) {
-            console.error("Grok direct generation error:", error);
-            throw error;
-        }
-        return; // Завершаем выполнение, в Gemini не отправляем!
-    }
-
     const ai = getClient(apiKey, baseUrl, customHeaders);
 
     const contents = history
@@ -335,30 +308,10 @@ export async function* generateResponseStream(
         systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
         abortSignal: signal
     };
-
-    // === ДЕКЛАРАЦИЯ ИНСТРУМЕНТА ДЛЯ GROK ===
-    if (grokConfig?.enabled) {
-        requestConfig.tools = [{
-            functionDeclarations: [{
-                name: 'research_agent', // <--- Переименовали, чтобы подчеркнуть суть
-                description: 'A powerful AI research agent with real-time internet access (powered by Grok). Use this agent to gather up-to-date facts, news, or deep analysis. IMPORTANT: Do NOT use simple search keywords (like "news today"). Instead, write a FULL, detailed prompt instructing the agent exactly what to research, what specific details to find, and how to format the summary.',
-                parameters: {
-                    type: 'OBJECT',
-                    properties: {
-                        prompt: {
-                            type: 'STRING',
-                            description: 'A detailed, multi-sentence prompt for the research agent. Example: "Search the web for the latest news on drone attacks in Odesa, Ukraine today. Provide a chronological summary of events, specify the exact dates and times mentioned in reports, and list the affected infrastructure.".'
-                        }
-                    },
-                    required: ['prompt']
-                }
-            }]
-        }];
-    }
     
     // Если используются кастомные заголовки (MCP), мы НЕ должны отправлять пустой массив tools,
     // так как это может перезаписать инструменты, добавленные прокси-сервером.
-    // Если массив tools есть, но пустой, удаляем его (за исключением случая когда включен Grok).
+    // Если массив tools есть, но пустой, удаляем его.
     if (requestConfig.tools && requestConfig.tools.length === 0) {
         delete requestConfig.tools;
     }
@@ -426,19 +379,14 @@ export async function* generateResponseStream(
                     }
 
                     if ('functionCall' in p && p.functionCall) {
-                        if (p.functionCall.name === 'research_agent') {
-                            funcCall = p.functionCall;
-                            if (p.thoughtSignature) lastSeenSignature = p.thoughtSignature;
-                        } else {
-                            const toolName = p.functionCall.name;
-                            let argsStr = '';
-                            try {
-                                argsStr = typeof p.functionCall.args === 'string' ? p.functionCall.args : JSON.stringify(p.functionCall.args, null, 2);
-                            } catch(e) {
-                                argsStr = String(p.functionCall.args);
-                            }
-                            thoughtOutput += `\n<details class="grok-tool-call" data-tool="${toolName}">\n  <summary>\n    <div class="grok-summary-left">\n      <span class="grok-spin"></span>\n      <span>Using <b>${toolName}</b>...</span>\n    </div>\n    <span class="grok-chevron"></span>\n  </summary>\n  <div class="grok-tool-content">\n\n\`\`\`json\n${argsStr}\n\`\`\`\n\n  </div>\n</details>\n`;
+                        const toolName = p.functionCall.name;
+                        let argsStr = '';
+                        try {
+                            argsStr = typeof p.functionCall.args === 'string' ? p.functionCall.args : JSON.stringify(p.functionCall.args, null, 2);
+                        } catch(e) {
+                            argsStr = String(p.functionCall.args);
                         }
+                        thoughtOutput += `\n<details class="tool-call" data-tool="${toolName}">\n  <summary>\n    <div class="tool-summary-left">\n      <span class="tool-spin"></span>\n      <span>Using <b>${toolName}</b>...</span>\n    </div>\n    <span class="tool-chevron"></span>\n  </summary>\n  <div class="tool-content">\n\n\`\`\`json\n${argsStr}\n\`\`\`\n\n  </div>\n</details>\n`;
                     }
 
                     if ('functionResponse' in p && p.functionResponse) {
@@ -450,7 +398,7 @@ export async function* generateResponseStream(
                         } catch(e) {
                             resultStr = String(resultObj);
                         }
-                        thoughtOutput += `\n<details class="grok-tool-completed" data-tool="${toolName}">\n  <summary>\n    <div class="grok-summary-left">\n      <span class="grok-check"></span>\n      <span><b>${toolName}</b> returned a result</span>\n    </div>\n    <span class="grok-chevron"></span>\n  </summary>\n  <div class="grok-tool-content">\n\n\`\`\`json\n${resultStr}\n\`\`\`\n\n  </div>\n</details>\n`;
+                        thoughtOutput += `\n<details class="tool-completed" data-tool="${toolName}">\n  <summary>\n    <div class="tool-summary-left">\n      <span class="tool-check"></span>\n      <span><b>${toolName}</b> returned a result</span>\n    </div>\n    <span class="tool-chevron"></span>\n  </summary>\n  <div class="tool-content">\n\n\`\`\`json\n${resultStr}\n\`\`\`\n\n  </div>\n</details>\n`;
                     }
 
                     if ('inlineData' in p && p.inlineData) {
@@ -485,89 +433,8 @@ export async function* generateResponseStream(
                     attachments: chunkAttachments,
                     rawParts: accumulatedParts
                 };
-
-                if (funcCall) break; // Прерываем чтение потока для обработки функции
             }
-
-            // Модель не вызвала функцию, значит она генерирует финальный ответ
-            if (!funcCall) break;
-
-            // === ОБРАБОТКА ВЫЗОВА ИНСТРУМЕНТА ===
-            if (funcCall.name === 'research_agent') { // <--- Новое имя
-                const agentPrompt = funcCall.args.prompt || ''; // <--- Новый аргумент
-
-                yield { isGrokSearching: true };
-
-                // Выводим промпт, который Gemini составила для Grok
-                let argsStr = '';
-                try {
-                    argsStr = typeof funcCall.args === 'string' ? funcCall.args : JSON.stringify(funcCall.args, null, 2);
-                } catch(e) {
-                    argsStr = String(funcCall.args);
-                }
-                yield { thought: `\n<details class="grok-tool-call" data-tool="research_agent">\n  <summary>\n    <div class="grok-summary-left">\n      <span class="grok-spin"></span>\n      <span>Dispatching <b>Research Agent (Grok)</b>...</span>\n    </div>\n    <span class="grok-chevron"></span>\n  </summary>\n  <div class="grok-tool-content">\n\n\`\`\`json\n${argsStr}\n\`\`\`\n\n  </div>\n</details>\n` };
-
-                try {
-                    // Отправляем развернутый промпт в Grok
-                    const grokRes = await fetchGrokResponse(
-                        agentPrompt,
-                        grokConfig!.model,
-                        grokConfig!.grokApiKey,
-                        signal
-                    );
-
-                    const textResponse = grokRes.response || grokRes.message || JSON.stringify(grokRes);
-                    console.log(`[Research Agent] Prompt: "${agentPrompt}"\nReport:`, textResponse);
-
-                    yield { thought: `\n<details class="grok-tool-completed" data-tool="research_agent">\n  <summary>\n    <div class="grok-summary-left">\n      <span class="grok-check"></span>\n      <span><b>Research Agent (Grok)</b> report received</span>\n    </div>\n    <span class="grok-chevron"></span>\n  </summary>\n  <div class="grok-tool-content">\n\n${textResponse}\n\n  </div>\n</details>\n` };
-
-                    const modelPart: any = { functionCall: { name: funcCall.name, args: funcCall.args } };
-                    if (funcCall.id) modelPart.functionCall.id = funcCall.id;
-                    if (lastSeenSignature) modelPart.thoughtSignature = lastSeenSignature;
-
-                    contents.push({ role: 'model', parts: [modelPart] });
-
-                    const userPart: any = {
-                        functionResponse: {
-                            name: funcCall.name,
-                            response: { agent_report: textResponse } // <--- Возвращаем как отчет агента
-                        }
-                    };
-                    if (funcCall.id) userPart.functionResponse.id = funcCall.id;
-
-                    contents.push({ role: 'user', parts: [userPart] });
-                    accumulatedParts.push(userPart);
-
-                    // Перезапускаем поток с отчетом
-                    currentStream = await ai.models.generateContentStream({ model: modelName, contents: contents, config: requestConfig });
-                } catch (err: any) {
-                    yield { thought: `\n> ❌ **Agent failed:** ${err.message}. Formulating response based on existing knowledge...\n\n` };
-                    yield { isGrokSearching: false };
-
-                    console.error("[Research Agent] Failed:", err);
-
-                    const modelPart: any = { functionCall: { name: funcCall.name, args: funcCall.args } };
-                    if (funcCall.id) modelPart.functionCall.id = funcCall.id;
-                    if (lastSeenSignature) modelPart.thoughtSignature = lastSeenSignature;
-                    contents.push({ role: 'model', parts: [modelPart] });
-
-                    const userPart: any = {
-                        functionResponse: {
-                            name: funcCall.name,
-                            response: { agent_report: `SYSTEM: Agent failed due to network error (${err.message}). Formulate answer based on existing knowledge.` }
-                        }
-                    };
-                    if (funcCall.id) userPart.functionResponse.id = funcCall.id;
-                    contents.push({ role: 'user', parts: [userPart] });
-                    accumulatedParts.push(userPart);
-
-                    currentStream = await ai.models.generateContentStream({ model: modelName, contents: contents, config: requestConfig });
-                } finally {
-                    yield { isGrokSearching: false };
-                }
-            } else {
-                break; // Вызвана неизвестная функция, выходим из цикла
-            }
+            break;
         }
     } catch (error: any) {
         console.error("Gemini API Stream Error:", error);

@@ -39,25 +39,25 @@ watch(() => props.thoughtHtml, (newHtml) => {
   const parser = new DOMParser();
   const doc = parser.parseFromString(newHtml, 'text/html');
   
-  const allToolBlocks = doc.querySelectorAll('.grok-tool-call, .grok-tool-running, .grok-tool-completed');
+  const allToolBlocks = doc.querySelectorAll('.tool-call, .tool-running, .tool-completed');
   const pendingCalls = new Map<string, HTMLElement[]>();
 
   allToolBlocks.forEach(el => {
     const tool = el.getAttribute('data-tool');
     if (!tool) return;
     
-    if (el.classList.contains('grok-tool-call') || el.classList.contains('grok-tool-running')) {
+    if (el.classList.contains('tool-call') || el.classList.contains('tool-running')) {
       if (!pendingCalls.has(tool)) pendingCalls.set(tool, []);
       pendingCalls.get(tool)!.push(el as HTMLElement);
-    } else if (el.classList.contains('grok-tool-completed')) {
+    } else if (el.classList.contains('tool-completed')) {
       const calls = pendingCalls.get(tool);
       if (calls && calls.length > 0) {
         const callEl = calls.shift()!;
         callEl.style.display = 'none';
         
-        const callContent = callEl.querySelector('.grok-tool-content');
+        const callContent = callEl.querySelector('.tool-content');
         if (callContent && !el.hasAttribute('data-merged')) {
-           const completedContent = el.querySelector('.grok-tool-content');
+           const completedContent = el.querySelector('.tool-content');
            if (completedContent) {
               const argsHeader = doc.createElement('div');
               argsHeader.innerHTML = '<span style="opacity:0.7;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Parameters</span>';
@@ -105,7 +105,7 @@ const toolStates = computed(() => {
   
   const tools: { name: string; status: 'running' | 'completed', id: number }[] = [];
   
-  const regex = /> (?:⚙️ \*\*Using tool (.*?)\.\.\.\*\*|✅ \*\*Tool (.*?) returned a result:\*\*)|<div class="grok-tool-running" data-tool="(.*?)">|<details class="grok-tool-call" data-tool="(.*?)">|<details class="grok-tool-completed" data-tool="(.*?)">/g;
+  const regex = /> (?:⚙️ \*\*Using tool (.*?)\.\.\.\*\*|✅ \*\*Tool (.*?) returned a result:\*\*)|<div class="tool-running" data-tool="(.*?)">|<details class="tool-call" data-tool="(.*?)">|<details class="tool-completed" data-tool="(.*?)">/g;
   let match;
   
   while ((match = regex.exec(props.thought)) !== null) {
@@ -398,8 +398,8 @@ const feedTools = computed(() => {
   p { margin-top: 0; margin-bottom: 0.625rem; }
   p:last-child { margin-bottom: 0; }
 
-  // --- СТИЛИ ДЛЯ ИНСТРУМЕНТОВ В СТИЛЕ GROK ---
-  .grok-tool-running {
+  // --- СТИЛИ ДЛЯ ИНСТРУМЕНТОВ ---
+  .tool-running {
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -412,7 +412,7 @@ const feedTools = computed(() => {
     color: var(--color-text-secondary);
     font-family: system-ui, -apple-system, sans-serif;
 
-    .grok-spin {
+    .tool-spin {
       display: inline-block;
       width: 14px;
       height: 14px;
@@ -425,7 +425,7 @@ const feedTools = computed(() => {
     b { color: var(--color-text-primary); font-weight: 600; }
   }
 
-  details.grok-tool-completed, details.grok-tool-call {
+  details.tool-completed, details.tool-call {
     background: var(--color-background-soft);
     border: 0.0625rem solid var(--color-border);
     border-radius: var(--radius-lg);
@@ -447,7 +447,7 @@ const feedTools = computed(() => {
       &::-webkit-details-marker { display: none; }
       &:hover { background: rgba(var(--accent-rgb), 0.04); }
 
-      .grok-summary-left {
+      .tool-summary-left {
         display: flex;
         align-items: center;
         gap: 0.75rem;
@@ -456,7 +456,7 @@ const feedTools = computed(() => {
 
         b { color: var(--color-text-primary); font-weight: 600; }
 
-        .grok-spin {
+        .tool-spin {
           display: inline-block;
           width: 14px;
           height: 14px;
@@ -466,7 +466,7 @@ const feedTools = computed(() => {
           animation: icon-spin 0.8s linear infinite;
         }
 
-        .grok-check {
+        .tool-check {
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -483,7 +483,7 @@ const feedTools = computed(() => {
         }
       }
 
-      .grok-chevron {
+      .tool-chevron {
         display: inline-block;
         width: 8px;
         height: 8px;
@@ -496,13 +496,13 @@ const feedTools = computed(() => {
 
     &[open] > summary {
       border-bottom: 0.0625rem solid var(--color-border);
-      .grok-chevron {
+      .tool-chevron {
         transform: rotate(-135deg);
         margin-top: 4px;
       }
     }
 
-    .grok-tool-content {
+    .tool-content {
       padding: 1rem;
       background: var(--color-background-mute);
       font-size: 0.85rem;
@@ -534,7 +534,7 @@ const feedTools = computed(() => {
   }
 
   // Support legacy details format too
-  details:not(.grok-tool-completed):not(.grok-tool-call) {
+  details:not(.tool-completed):not(.tool-call) {
     background: var(--color-background-soft);
     border: 0.0625rem solid var(--color-border);
     border-radius: 0.5rem;
@@ -637,7 +637,7 @@ const feedTools = computed(() => {
     }
   }
 
-  // Если блок кода лежит прямо внутри спойлера (как отчет Grok), убираем у него двойные рамки
+  // Если блок кода лежит прямо внутри спойлера (как отчет), убираем у него двойные рамки
   details > .code-wrapper {
     margin: 0 !important;
     border: none !important;

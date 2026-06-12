@@ -40,7 +40,6 @@ export function useChatGenerator(
     const sessionStore = useSessionStore();
 
     const activeGenerations = ref<Record<string, GenerationState>>({});
-    const isGrokSearching = ref(false);
 
     watch(() => sessionStore.currentMessages, (newMsgs) => {
         const currentId = sessionStore.currentSessionId;
@@ -87,7 +86,6 @@ export function useChatGenerator(
             }
 
             delete activeGenerations.value[targetId];
-            isGrokSearching.value = false;
         }
     }
 
@@ -301,12 +299,6 @@ export function useChatGenerator(
                     thinkingLevelToUse,
                     thinkingBudgetToUse,
                     abortController.signal,
-                    {
-                        enabled: session.useGrokSearch ?? config.useGrokSearch,
-                        model: session.grokModel || config.grokModel,
-                        extraData: session.grokExtraData,
-                        grokApiKey: auth.apiKey // <--- СТРОГО ИСПОЛЬЗУЕМ ТОТ ЖЕ САМЫЙ КЛЮЧ
-                    },
                     Object.keys(customHeaders).length > 0 ? customHeaders : undefined
                 );
             }
@@ -314,14 +306,6 @@ export function useChatGenerator(
             for await (const chunk of stream) {
                 if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
                     break;
-                }
-
-                if (chunk.isGrokSearching !== undefined) {
-                    isGrokSearching.value = chunk.isGrokSearching;
-                }
-                if (chunk.grokExtraData !== undefined) {
-                    session.grokExtraData = chunk.grokExtraData;
-                    sessionStore.triggerSave(session.id);
                 }
 
                 if (chunk.text) targetText += chunk.text;
@@ -414,7 +398,6 @@ export function useChatGenerator(
 
         } catch (error: any) {
             cancelAnimationFrame(animationFrameId);
-            isGrokSearching.value = false;
 
             if (error.name === 'AbortError' || error.message?.includes('aborted')) {
                 console.log('Stream aborted by user');
@@ -448,7 +431,6 @@ export function useChatGenerator(
             }
         } finally {
             cancelAnimationFrame(animationFrameId);
-            isGrokSearching.value = false;
 
             const isAborted = activeGenerations.value[targetSessionId]?.runId !== currentRunId;
             const isEmpty = !targetText.trim() && !targetThought.trim() && (!newMsg.attachments || newMsg.attachments.length === 0);
@@ -523,9 +505,7 @@ export function useChatGenerator(
                 config.thinkingLevel,
                 config.thinkingBudget,
                 config.cloudSyncMode === 'auto',
-                false,
-                config.useGrokSearch,
-                config.grokModel
+                false
             );
         }
 
@@ -658,7 +638,6 @@ export function useChatGenerator(
         isGenerating,
         generationStartTime,
         isSessionGenerating,
-        isGrokSearching,
         sendMessage,
         retry,
         retryLastMessage,

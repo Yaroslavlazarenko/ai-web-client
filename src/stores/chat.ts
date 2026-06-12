@@ -87,9 +87,6 @@ export const useChatStore = defineStore('chat', () => {
                 config.selectedModelId = sessionStore.currentSession.model || '';
                 config.systemPrompt = sessionStore.currentSession.systemInstruction || '';
 
-                config.useGrokSearch = sessionStore.currentSession.useGrokSearch ?? false;
-                config.grokModel = sessionStore.currentSession.grokModel || 'grok-3-fast';
-
                 config.thinkingLevel = sessionStore.currentSession.thinkingLevel || 'high';
                 config.thinkingBudget = sessionStore.currentSession.thinkingBudget ?? -1;
             }
@@ -128,22 +125,6 @@ export const useChatStore = defineStore('chat', () => {
     watch(() => config.systemPrompt, (newPrompt) => {
         if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && sessionStore.currentSession.systemInstruction !== newPrompt) {
             sessionStore.currentSession.systemInstruction = newPrompt;
-            sessionStore.triggerSave(sessionStore.currentSession.id);
-            sessionStore.triggerCloudSync(sessionStore.currentSession.id);
-        }
-    });
-
-    watch(() => config.useGrokSearch, (newVal) => {
-        if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && sessionStore.currentSession.useGrokSearch !== newVal) {
-            sessionStore.currentSession.useGrokSearch = newVal;
-            sessionStore.triggerSave(sessionStore.currentSession.id);
-            sessionStore.triggerCloudSync(sessionStore.currentSession.id);
-        }
-    });
-
-    watch(() => config.grokModel, (newVal) => {
-        if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && sessionStore.currentSession.grokModel !== newVal) {
-            sessionStore.currentSession.grokModel = newVal;
             sessionStore.triggerSave(sessionStore.currentSession.id);
             sessionStore.triggerCloudSync(sessionStore.currentSession.id);
         }
@@ -258,20 +239,18 @@ export const useChatStore = defineStore('chat', () => {
         currentSessionId: computed(() => sessionStore.currentSessionId),
         currentSession: computed(() => sessionStore.currentSession),
         messages: computed(() => sessionStore.currentMessages),
-        isGrokSearching: chatGenerator.isGrokSearching,
         createNewChat: () => {
             // Безопасный fallback модели, если мы создаем чат из Заметок
             let modelId = config.selectedModelId;
             if (!modelId || modelId === 'notes') {
                 const flashModel = config.models.find(m => m.name.includes('flash'))?.name;
-                modelId = flashModel || config.models[0]?.name || 'models/gemini-2.5-flash';
+                modelId = flashModel || 'models/gemini-2.5-flash';
             }
 
             return sessionStore.createSession(
                 modelId, config.systemPrompt,
                 config.thinkingLevel, config.thinkingBudget,
-                config.cloudSyncMode === 'auto', false,
-                config.useGrokSearch, config.grokModel
+                config.cloudSyncMode === 'auto', false
             );
         },
         switchSession: sessionStore.switchSession,
