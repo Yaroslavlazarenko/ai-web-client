@@ -2,8 +2,11 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUpdated, onBeforeUpdate } from 'vue';
 import { BrainCircuit, ChevronRight, Wrench, Loader2, Check } from 'lucide-vue-next';
+import { useChatStore } from '../../../stores/chat';
 
 const props = defineProps<{ thoughtHtml: string; thought?: string }>();
+
+const chatStore = useChatStore();
 
 const detailsRef = ref<HTMLDetailsElement | null>(null);
 
@@ -161,6 +164,49 @@ const feedTools = computed(() => {
   if (groupedTools.value.length <= FEED_MAX) return groupedTools.value;
   return groupedTools.value.slice(-FEED_MAX);
 });
+
+const activeToolPreview = computed(() => {
+  if (!props.thoughtHtml) return null;
+  
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(props.thoughtHtml, 'text/html');
+  const allToolBlocks = doc.querySelectorAll('.tool-call, .tool-completed');
+  if (allToolBlocks.length === 0) return null;
+  
+  // Находим самый последний блок инструмента
+  const lastBlock = allToolBlocks[allToolBlocks.length - 1];
+  const toolName = lastBlock.getAttribute('data-tool') || 'Unknown Tool';
+  const isCompleted = lastBlock.classList.contains('tool-completed');
+  
+  let parameters = '';
+  let result = '';
+  
+  if (isCompleted) {
+    // Если выполнение завершено, ищем соответствующий блок tool-call, чтобы забрать параметры
+    const callBlock = Array.from(allToolBlocks)
+      .reverse()
+      .find(el => el.classList.contains('tool-call') && el.getAttribute('data-tool') === toolName);
+      
+    if (callBlock) {
+      const codeEl = callBlock.querySelector('.tool-content pre code');
+      parameters = codeEl ? codeEl.textContent || '' : '';
+    }
+    
+    const resCodeEl = lastBlock.querySelector('.tool-content pre code');
+    result = resCodeEl ? resCodeEl.textContent || '' : '';
+  } else {
+    // Инструмент еще выполняется
+    const codeEl = lastBlock.querySelector('.tool-content pre code');
+    parameters = codeEl ? codeEl.textContent || '' : '';
+  }
+  
+  return {
+    name: toolName,
+    status: isCompleted ? 'completed' : 'running',
+    parameters: parameters.trim(),
+    result: result.trim()
+  };
+});
 </script>
 
 <template>
@@ -189,6 +235,38 @@ const feedTools = computed(() => {
           <div v-else class="feed-item feed-item-active">
             <BrainCircuit :size="14" class="text-accent" />
             <span>Reasoning Process</span>
+          </div>
+
+          <!-- Live Tool Preview Block during generation -->
+          <div 
+            v-if="chatStore.isGenerating && activeToolPreview" 
+            class="live-preview-box" 
+            @click.stop
+          >
+            <div class="live-preview-header">
+              <span class="pulse-dot" :class="{ 'completed': activeToolPreview.status === 'completed' }"></span>
+              <span class="live-preview-title">
+                Live: <b>{{ activeToolPreview.name }}</b> 
+                ({{ activeToolPreview.status === 'completed' ? 'Response received' : 'Executing...' }})
+              </span>
+            </div>
+            
+            <div class="live-preview-columns">
+              <div v-if="activeToolPreview.parameters" class="preview-col">
+                <div class="preview-col-label">Input Parameters</div>
+                <pre class="preview-code"><code>{{ activeToolPreview.parameters }}</code></pre>
+              </div>
+              <div v-if="activeToolPreview.status === 'completed' || activeToolPreview.result" class="preview-col">
+                <div class="preview-col-label">Output Result</div>
+                <pre class="preview-code"><code>{{ activeToolPreview.result || 'Reading stream...' }}</code></pre>
+              </div>
+              <div v-else class="preview-col flex-center">
+                <div class="preview-spinner-wrapper">
+                  <Loader2 :size="18" class="spin-icon text-accent" />
+                  <span class="waiting-text">Awaiting response...</span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
         <ChevronRight :size="16" class="chevron-icon" />
@@ -388,7 +466,7 @@ const feedTools = computed(() => {
   animation: slideDownFade 0.3s ease-out;
 
   @media (max-width: 37.5rem) {
-    padding: 0.75rem 1rem;
+    padding: 0.5rem 0.75rem;
   }
 }
 
@@ -503,7 +581,7 @@ const feedTools = computed(() => {
     }
 
     .tool-content {
-      padding: 1rem;
+      padding: 0;
       background: var(--color-background-mute);
       font-size: 0.85rem;
       word-wrap: break-word;
@@ -511,10 +589,22 @@ const feedTools = computed(() => {
       
       pre { 
         margin: 0;
+        padding: 0.75rem 1rem !important;
         white-space: pre-wrap;
         word-wrap: break-word;
         overflow-wrap: break-word;
         word-break: break-all;
+      }
+    }
+
+    @media (max-width: 37.5rem) {
+      margin: 0.5rem 0;
+
+      .tool-content {
+        pre {
+          padding: 0.5rem 0.75rem !important;
+          font-size: 0.8rem;
+        }
       }
     }
   }
@@ -651,5 +741,133 @@ const feedTools = computed(() => {
     text-decoration: none;
     &:hover { text-decoration: underline; }
   }
+}
+
+// --- СТИЛИ ДЛЯ ЛАЙВ-ПРЕВЬЮ ИНСТРУМЕНТОВ ---
+.live-preview-box {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  background: var(--color-background-soft);
+  border: 0.0625rem solid var(--color-border);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  cursor: default;
+  font-family: system-ui, -apple-system, sans-serif;
+  animation: slideDownFade 0.3s ease-out;
+  width: 100%;
+  box-sizing: border-box;
+
+  .live-preview-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      background: var(--accent-color, #3498db);
+      border-radius: 50%;
+      box-shadow: 0 0 0 0 rgba(var(--accent-rgb, 52, 152, 219), 0.7);
+      animation: pulse-live 1.5s infinite;
+
+      &.completed {
+        background: rgb(16, 185, 129);
+        box-shadow: none;
+        animation: none;
+      }
+    }
+  }
+
+  .live-preview-columns {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+    max-height: 12rem;
+    overflow-y: auto;
+    width: 100%;
+
+    @media (min-width: 48rem) {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  .preview-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    background: var(--color-background-mute);
+    border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.15);
+    border-radius: var(--radius-md);
+    padding: 0.5rem;
+    overflow: hidden;
+    box-sizing: border-box;
+
+    &.flex-center {
+      justify-content: center;
+      align-items: center;
+      background: rgba(var(--accent-rgb), 0.01);
+      border-style: dashed;
+      min-height: 4rem;
+    }
+  }
+
+  .preview-col-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+
+  .preview-code {
+    margin: 0;
+    font-family: 'Fira Code', 'Cascadia Code', monospace;
+    font-size: 0.75rem;
+    color: var(--color-text-primary);
+    white-space: pre-wrap;
+    word-break: break-all;
+    background: transparent;
+    padding: 0;
+    border: none;
+  }
+
+  .preview-spinner-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--color-text-muted);
+    font-size: 0.75rem;
+
+    .waiting-text {
+      animation: text-pulse-live 1.5s infinite;
+    }
+  }
+}
+
+@keyframes pulse-live {
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(var(--accent-rgb, 52, 152, 219), 0.7);
+  }
+  70% {
+    transform: scale(1);
+    box-shadow: 0 0 0 6px rgba(var(--accent-rgb, 52, 152, 219), 0);
+  }
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(var(--accent-rgb, 52, 152, 219), 0);
+  }
+}
+
+@keyframes text-pulse-live {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
 }
 </style>
