@@ -209,19 +209,7 @@ const activeToolPreview = computed(() => {
   };
 });
 
-const isContentExpanded = ref(false);
-const contentHeight = ref(0);
 const contentRef = ref<HTMLElement | null>(null);
-
-const needsCollapse = computed(() => {
-  return contentHeight.value > 280;
-});
-
-const measureHeight = () => {
-  if (contentRef.value) {
-    contentHeight.value = contentRef.value.scrollHeight;
-  }
-};
 
 const enhanceCodeBlocks = () => {
   if (!contentRef.value) return;
@@ -272,14 +260,12 @@ const enhanceCodeBlocks = () => {
 
 watch(processedHtmlText, () => {
   setTimeout(() => {
-    measureHeight();
     enhanceCodeBlocks();
   }, 50);
 });
 
 onMounted(() => {
   setTimeout(() => {
-    measureHeight();
     enhanceCodeBlocks();
   }, 50);
 });
@@ -351,28 +337,12 @@ onUpdated(() => {
         </div>
         <ChevronRight :size="16" class="chevron-icon" />
       </summary>
-      <div class="thought-content-wrapper" :class="{ 'is-collapsed': needsCollapse && !isContentExpanded }">
-        <div 
-          ref="contentRef" 
-          class="thought-content markdown-body" 
-          v-html="processedHtmlText" 
-          @toggle.capture="handleToggle"
-        ></div>
-        
-        <!-- Gradient Overlay and Expand Button -->
-        <div v-if="needsCollapse && !isContentExpanded" class="fade-overlay">
-          <BaseButton variant="secondary" size="sm" class="expand-content-btn" @click="isContentExpanded = true">
-            Expand Reasoning Process
-          </BaseButton>
-        </div>
-        
-        <!-- Collapse Button -->
-        <div v-if="needsCollapse && isContentExpanded" class="collapse-overlay">
-          <BaseButton variant="secondary" size="sm" class="collapse-content-btn" @click="isContentExpanded = false">
-            Collapse Reasoning Process
-          </BaseButton>
-        </div>
-      </div>
+      <div 
+        ref="contentRef" 
+        class="thought-content markdown-body" 
+        v-html="processedHtmlText" 
+        @toggle.capture="handleToggle"
+      ></div>
     </details>
   </div>
 </template>
@@ -561,40 +531,6 @@ onUpdated(() => {
 }
 
 // --- Внутренний контейнер с Markdown ---
-.thought-content-wrapper {
-  position: relative;
-  transition: max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-  width: 100%;
-
-  &.is-collapsed {
-    max-height: 20rem;
-    overflow: hidden;
-  }
-
-  .fade-overlay {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 6rem;
-    background: linear-gradient(to top, var(--fade-color) 30%, transparent 100%);
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    padding-bottom: 0.75rem;
-    z-index: 5;
-  }
-
-  .collapse-overlay {
-    display: flex;
-    justify-content: center;
-    padding: 0.5rem 0 1rem 0;
-    border-top: 0.0625rem dashed var(--color-border);
-    margin-top: 1rem;
-    width: 100%;
-  }
-}
-
 .thought-content {
   padding: 1rem 1.25rem;
   color: var(--color-text-secondary);

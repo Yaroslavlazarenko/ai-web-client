@@ -24,8 +24,8 @@ export function useChatScroll(
         }, 2500);
     };
 
-    // Итоговое состояние: кнопка активна И пользователь не AFK
-    const showScrollDownBtn = computed(() => showScrollDownBtnInternal.value && !isUserIdle.value);
+    // Итоговое состояние: кнопка активна всегда, когда мы проскроллили вверх
+    const showScrollDownBtn = computed(() => showScrollDownBtnInternal.value);
 
     const isAutoScrolling = computed(() => stickToBottom.value);
     const isPinningAvatar = ref(false);
