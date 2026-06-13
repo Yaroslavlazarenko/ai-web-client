@@ -24,8 +24,13 @@ export function useChatScroll(
         }, 2500);
     };
 
-    // Итоговое состояние: кнопка активна всегда, когда мы проскроллили вверх
-    const showScrollDownBtn = computed(() => showScrollDownBtnInternal.value);
+    // Итоговое состояние: кнопка видна, если мы не в самом низу и (есть непрочитанные или юзер активен)
+    const showScrollDownBtn = computed(() => {
+        if (stickToBottom.value) return false;
+        
+        const hasUnread = chatStore.currentSession?.unreadCount > 0;
+        return hasUnread || (!isUserIdle.value && showScrollDownBtnInternal.value);
+    });
 
     const isAutoScrolling = computed(() => stickToBottom.value);
     const isPinningAvatar = ref(false);
@@ -141,6 +146,15 @@ export function useChatScroll(
         return distanceToBottom <= 30;
     };
 
+    const handleUserInteraction = () => {
+        if (isTeleporting.value || isRestoring.value) return;
+        const nearBottom = isNearBottom();
+        if (!nearBottom) {
+            stickToBottom.value = false;
+            showScrollDownBtnInternal.value = true;
+        }
+    };
+
     const handleScroll = () => {
         if (!scrollTicking) {
             scrollTicking = true;
@@ -169,7 +183,7 @@ export function useChatScroll(
                 // nearBottom станет false, и stickToBottom жестко отключится.
                 stickToBottom.value = nearBottom;
 
-                showScrollDownBtnInternal.value = !stickToBottom.value || hasUnread;
+                showScrollDownBtnInternal.value = !nearBottom || hasUnread;
 
                 if (nearBottom) {
                     if (chatStore.currentSessionId && hasUnread) {
@@ -377,8 +391,10 @@ export function useChatScroll(
         isAutoScrolling,
         isPinningAvatar,
         showScrollDownBtn,
+        handleUserInteraction,
         handleScroll,
         scrollToBottom,
-        restoreScrollPosition
+        restoreScrollPosition,
+        teleportToIndex
     };
 }

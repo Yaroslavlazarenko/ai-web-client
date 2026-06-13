@@ -22,9 +22,8 @@ let mutationObserver: MutationObserver | null = null;
 const updatePositions = () => {
   const container = document.querySelector('.chat-container-wrapper');
   const inputArea = document.querySelector('.input-area');
-  const editToolbar = document.querySelector('.edit-toolbar'); // Проверяем, есть ли тулбар редактирования
+  const editToolbar = document.querySelector('.edit-toolbar');
 
-  // 1. Логика смещения по горизонтали (центрирование)
   if (container) {
     const wrapperWidth = container.clientWidth;
     const contentMaxWidth = 840;
@@ -36,13 +35,13 @@ const updatePositions = () => {
     dynamicRightPosition.value = `${newRight}px`;
   }
 
-  // 2. Логика смещения по вертикали (поднимаем над тулбаром редактирования)
-  // Контейнер теперь физически заканчивается над инпутом, поэтому добавлять inputHeight больше не нужно
-  let baseBottom = 24; // Небольшой отступ от нижнего края (где начинается инпут)
+  let baseBottom = 24;
+  if (inputArea) {
+    baseBottom = inputArea.clientHeight + 16;
+  }
   
   if (editToolbar) {
-    // Если открыт тулбар редактирования сообщения, немного приподнимаем
-    baseBottom = 70;
+    baseBottom += 46;
   }
 
   dynamicBottomPosition.value = `${baseBottom}px`;
@@ -54,7 +53,7 @@ onMounted(() => {
 
   resizeObserver = new ResizeObserver(updatePositions);
   if (container) resizeObserver.observe(container);
-  if (inputArea) resizeObserver.observe(inputArea); // Следим за изменениями инпута
+  if (inputArea) resizeObserver.observe(inputArea);
 
   mutationObserver = new MutationObserver(updatePositions);
   mutationObserver.observe(document.body, { childList: true, subtree: true });
@@ -69,7 +68,6 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <Transition name="pop-up">
     <BaseButton
         v-if="show"
         ref="buttonRef"
@@ -89,7 +87,6 @@ onUnmounted(() => {
         <span class="unread-num">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
       </span>
     </BaseButton>
-  </Transition>
 </template>
 
 <style scoped lang="scss">
@@ -104,7 +101,7 @@ onUnmounted(() => {
   height: 2.75rem !important;
   padding: 0 !important;
   border-radius: var(--radius-round) !important;
-  z-index: var(--z-scroll-btn);
+  z-index: 50;
   background: var(--color-background-soft) !important;
   backdrop-filter: blur(0.75rem);
   border: 0.0625rem solid var(--color-border) !important;

@@ -15,9 +15,12 @@ import ChatTimeline from './ChatTimeline.vue';
 import ChatEmptyState from './window/ChatEmptyState.vue';
 import ChatLoadingBar from './window/ChatLoadingBar.vue';
 import ChatScrollButton from './window/ChatScrollButton.vue';
+import ChatLocalSearch from './window/ChatLocalSearch.vue';
+import { useSearchStore } from '../../stores/search';
 
 const chat = useChatStore();
 const ui = useUIStore();
+const searchStore = useSearchStore();
 const containerRef = ref<HTMLDivElement | null>(null);
 
 const isTeleporting = ref(false);
@@ -59,6 +62,7 @@ watch(() => chat.targetScrollMessageId, async (targetId) => {
         }
       }, 300);
     }
+    chat.targetScrollMessageId = null;
   }
 });
 
@@ -79,8 +83,31 @@ const {
   showScrollDownBtn,
   handleScroll,
   handleUserInteraction,
-  scrollToBottom
+  scrollToBottom,
+  teleportToIndex
 } = useChatScroll(containerRef, virtualizer, chat, updateActiveMessageIndex, isTeleporting);
+
+const handleSearchJump = (messageId: string) => {
+  const index = chat.messages.findIndex(m => m.id === messageId);
+  if (index !== -1) {
+    teleportToIndex(index, 'start');
+  }
+};
+
+const handleGlobalKeydown = (e: KeyboardEvent) => {
+  if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyF' || e.key.toLowerCase() === 'f' || e.key === 'а' || e.key === 'А')) {
+    e.preventDefault();
+    searchStore.openSearch();
+  }
+};
+
+onMounted(() => {
+  window.addEventListener('keydown', handleGlobalKeydown);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown);
+});
 
 // --- ЛОГИКА ВЫДЕЛЕНИЯ И ЦИТИРОВАНИЯ ---
 const quoteBtnStyle = ref({ display: 'none', top: '0rem', left: '0rem' });
@@ -253,6 +280,8 @@ onUnmounted(() => {
         :is-hidden-by-panels="ui.isLeftSidebarOpen || ui.isRightSidebarOpen"
         @click="scrollToBottom"
     />
+
+    <ChatLocalSearch @jump-to="handleSearchJump" />
 
     <!-- ПЛАВАЮЩАЯ КНОПКА ЦИТИРОВАНИЯ -->
     <Teleport to="body">
