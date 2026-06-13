@@ -141,6 +141,12 @@ export function useChatScroll(
         return distanceToBottom <= 30;
     };
 
+    const handleUserInteraction = () => {
+        if (isTeleporting.value || isRestoring.value) return;
+        stickToBottom.value = false;
+        showScrollDownBtnInternal.value = true;
+    };
+
     const handleScroll = () => {
         if (!scrollTicking) {
             scrollTicking = true;
@@ -377,6 +383,7 @@ export function useChatScroll(
         isAutoScrolling,
         isPinningAvatar,
         showScrollDownBtn,
+        handleUserInteraction,
         handleScroll,
         scrollToBottom,
         restoreScrollPosition

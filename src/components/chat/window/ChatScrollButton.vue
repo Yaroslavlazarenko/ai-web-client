@@ -69,9 +69,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <Transition name="pop-up">
     <BaseButton
-        v-if="show"
+        v-show="show"
         ref="buttonRef"
         variant="secondary"
         class="scroll-down-btn"
@@ -89,7 +88,6 @@ onUnmounted(() => {
         <span class="unread-num">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
       </span>
     </BaseButton>
-  </Transition>
 </template>
 
 <style scoped lang="scss">
