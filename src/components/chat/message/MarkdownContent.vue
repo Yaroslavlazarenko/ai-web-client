@@ -1,13 +1,19 @@
 <script setup lang="ts">
+import { ref } from 'vue';
 import ThoughtBlock from './ThoughtBlock.vue';
+import { useHighlight } from '../../../composables/chat/useHighlight';
 
 const props = defineProps<{
+  messageId: string;
   role: string;
   text: string;
   html?: string;
   thought?: string;
   thoughtHtml?: string;
 }>();
+
+const rootRef = ref<HTMLElement | null>(null);
+useHighlight(rootRef, props.messageId);
 
 const extractTableToTSV = (table: HTMLTableElement): string => {
   const rows = Array.from(table.querySelectorAll('tr'));
@@ -72,8 +78,10 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 <template>
   <div class="content-body" @mousedown="handleContentClick">
     <ThoughtBlock v-if="thoughtHtml" :thought-html="thoughtHtml" :thought="thought" />
-    <div v-if="role === 'model'" class="markdown-body" v-html="html"></div>
-    <div v-else class="user-text">{{ text }}</div>
+    <div ref="rootRef" class="message-text-content">
+      <div v-if="role === 'model'" class="markdown-body" v-html="html"></div>
+      <div v-else class="user-text">{{ text }}</div>
+    </div>
   </div>
 </template>
 
@@ -82,6 +90,19 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 @keyframes code-dot-jump {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-0.25rem); }
+}
+
+mark.search-highlight {
+  background-color: rgba(var(--accent-rgb), 0.35);
+  color: inherit;
+  border-radius: 0.125rem;
+  padding: 0 0.125rem;
+  
+  &.active {
+    background-color: var(--accent-color) !important;
+    color: var(--color-on-accent) !important;
+    box-shadow: 0 0 0.5rem var(--accent-color);
+  }
 }
 </style>
 

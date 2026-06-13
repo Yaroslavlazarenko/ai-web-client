@@ -394,6 +394,7 @@ export function useChatScroll(
         handleUserInteraction,
         handleScroll,
         scrollToBottom,
-        restoreScrollPosition
+        restoreScrollPosition,
+        teleportToIndex
     };
 }

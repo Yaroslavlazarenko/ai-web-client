@@ -125,6 +125,7 @@ onUnmounted(() => {
 
         <div v-else class="bubble-content">
           <MarkdownContent
+              :message-id="message.id"
               :role="message.role"
               :text="message.text || ''"
               :html="message.html"
