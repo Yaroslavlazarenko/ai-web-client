@@ -270,9 +270,17 @@ onUnmounted(() => {
         <ChatMessage v-for="msg in chat.messages" :key="msg.id" :message="msg" :data-message-id="msg.id" />
       </div>
 
-      <ChatLoadingBar v-if="chat.isGenerating" :start-time="chat.generationStartTime" />
       <div class="bottom-spacer" :style="{ height: `${dynamicSpacerHeight}px`, minHeight: `${dynamicSpacerHeight}px` }"></div>
     </div>
+
+    <Transition name="fade-loading">
+      <ChatLoadingBar
+          v-if="chat.isGenerating && isAutoScrolling"
+          :start-time="chat.generationStartTime"
+          class="floating-loading-bar"
+          :style="{ bottom: `${dynamicSpacerHeight}px` }"
+      />
+    </Transition>
 
     <ChatScrollButton
         :show="showScrollDownBtn"
@@ -307,6 +315,14 @@ onUnmounted(() => {
 .chat-lists-container { width: 100%; position: relative; display: flex; flex-direction: column; }
 .active-generation-item { width: 100%; flex-shrink: 0; }
 .bottom-spacer { flex-shrink: 0; transition: height 0.1s ease-out, min-height 0.1s ease-out; }
+
+/* Убираем горизонтальную линию над bottom-spacer (нижнюю границу последнего сообщения) */
+.virtual-row-item:last-child :deep(.message-wrapper) {
+  border-bottom: none !important;
+}
+.active-generation-item :deep(.message-wrapper) {
+  border-bottom: none !important;
+}
 @media print { .chat-container-wrapper, .chat-window { display: block !important; height: auto !important; overflow: visible !important; position: static !important; padding: 0 !important; } .bottom-spacer { display: none !important; } .print-only-list { display: block !important; width: 100% !important; } }
 
 /* --- ПРЕВЬЮ ТАЙМЛАЙНА --- */
@@ -342,6 +358,26 @@ onUnmounted(() => {
 @keyframes search-flash {
   0% { background: rgba(var(--accent-rgb), 0.3); }
   100% { background: transparent; }
+}
+
+/* --- СТИЛИ ДЛЯ ПЛАВАЮЩЕЙ ПАНЕЛИ ЗАГРУЗКИ (ТИПИНГ-ИНДИКАТОР) --- */
+.floating-loading-bar {
+  position: absolute !important;
+  left: 0;
+  right: 0;
+  margin-top: 0 !important;
+  z-index: var(--z-scroll-btn); /* Поверх списка сообщений, на уровне кнопки скролла */
+  background: transparent !important; /* Полностью прозрачный фон, так как он скрывается при скролле вверх */
+  pointer-events: none;
+}
+
+/* Анимация плавного появления и затухания индикатора печати */
+.fade-loading-enter-active, .fade-loading-leave-active {
+  transition: opacity var(--transition-normal) ease, transform 0.2s ease;
+}
+.fade-loading-enter-from, .fade-loading-leave-to {
+  opacity: 0;
+  transform: translateY(0.5rem);
 }
 
 /* --- СТИЛИ ДЛЯ ПЛАВАЮЩЕЙ КНОПКИ ЦИТИРОВАНИЯ --- */

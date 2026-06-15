@@ -41,6 +41,8 @@ export function useChatScroll(
     let ignoreScrollTimer: ReturnType<typeof setTimeout> | null = null;
     let scrollTicking = false;
     let timerFrame: number;
+    let hasAutoStoppedThisGeneration = false;
+    let justAutoStopped = false;
 
     let isPointerDown = false;
     let lastTouchY = 0;
@@ -130,6 +132,31 @@ export function useChatScroll(
 
     const loopDuringGeneration = () => {
         if (chatStore.isGenerating && containerRef.value) {
+            // Проверяем, не заняло ли начало нового ответа весь экран.
+            // Делаем это только когда в сообщении действительно появился контент (текст или мысли),
+            // чтобы избежать ложных срабатываний на пустом сообщении во время фазы ожидания (loading).
+            const activeItem = containerRef.value.querySelector('.active-generation-item');
+            const lastMsg = chatStore.messages[chatStore.messages.length - 1];
+            const hasContent = lastMsg && 
+                               lastMsg.role === 'model' && 
+                               (lastMsg.text?.trim() || lastMsg.thought?.trim() || (lastMsg.attachments && lastMsg.attachments.length > 0));
+
+            if (activeItem && stickToBottom.value && !hasAutoStoppedThisGeneration && hasContent) {
+                const containerRect = containerRef.value.getBoundingClientRect();
+                const itemRect = activeItem.getBoundingClientRect();
+                const relativeTop = itemRect.top - containerRect.top;
+
+                // 20px соответствует padding-top: 1.25rem у .chat-window.
+                // Если верхняя граница ответа поднялась до верха экрана, отключаем автоскролл,
+                // чтобы пользователь мог спокойно читать с начала, пока пишется продолжение.
+                if (relativeTop <= 20) {
+                    stickToBottom.value = false;
+                    hasAutoStoppedThisGeneration = true;
+                    justAutoStopped = true;
+                    setTimeout(() => { justAutoStopped = false; }, 100);
+                }
+            }
+
             // Если пользователь зажал мышку/палец, не мешаем ему (не форсируем скролл)
             if (stickToBottom.value && !isTeleporting.value && !isPointerDown) {
                 containerRef.value.scrollTop = containerRef.value.scrollHeight;
@@ -155,6 +182,8 @@ export function useChatScroll(
         }
     };
 
+    let previousScrollTop = 0;
+
     const handleScroll = () => {
         if (!scrollTicking) {
             scrollTicking = true;
@@ -163,29 +192,52 @@ export function useChatScroll(
 
                 if (!containerRef.value) return;
 
+                const { scrollTop, scrollHeight, clientHeight } = containerRef.value;
+
                 if (chatStore.messages.length === 0) {
                     showScrollDownBtnInternal.value = false;
                     stickToBottom.value = true;
+                    previousScrollTop = scrollTop;
                     return;
                 }
 
                 // Игнорируем события скролла, если мы сами телепортируем юзера
                 if (isTeleporting.value || isRestoring.value) {
+                    previousScrollTop = scrollTop;
                     return;
                 }
 
                 updateActiveMessageIndex();
 
-                const nearBottom = isNearBottom();
+                const distanceToBottom = scrollHeight - scrollTop - clientHeight;
+                const maxScroll = scrollHeight - clientHeight;
                 const hasUnread = chatStore.currentSession?.unreadCount > 0;
 
-                // Если вы сдвинули скролл так, что расстояние до низа > 30px, 
-                // nearBottom станет false, и stickToBottom жестко отключится.
-                stickToBottom.value = nearBottom;
+                const isScrollingUp = scrollTop < previousScrollTop;
+                // Защита от системного "отскока" (overscroll bounce) на macOS/iOS
+                const isSystemBounce = previousScrollTop >= maxScroll - 1;
 
-                showScrollDownBtnInternal.value = !nearBottom || hasUnread;
+                if (stickToBottom.value) {
+                    // Отключаем прилипание только если пользователь ФИЗИЧЕСКИ прокрутил вверх.
+                    // Во время генерации текста scrollTop не уменьшается (а только растет), 
+                    // поэтому генерация не вызовет ложного отключения.
+                    if (isScrollingUp && !isSystemBounce) {
+                        stickToBottom.value = false;
+                    }
+                } else {
+                    // Если мы оторваны от дна, прилипаем обратно только если докрутили в самый-самый низ
+                    // (2px - поправка на дробные пиксели при масштабировании в браузере).
+                    // Не прилипаем обратно, если мы только что автоматически остановили скролл на верху экрана.
+                    if (distanceToBottom <= 2 && !justAutoStopped) {
+                        stickToBottom.value = true;
+                    }
+                }
 
-                if (nearBottom) {
+                previousScrollTop = scrollTop;
+
+                showScrollDownBtnInternal.value = !stickToBottom.value || hasUnread;
+
+                if (stickToBottom.value) {
                     if (chatStore.currentSessionId && hasUnread) {
                         chatStore.clearUnreadCount(chatStore.currentSessionId);
                         delete firstUnreadIndices.value[chatStore.currentSessionId];
@@ -311,6 +363,7 @@ export function useChatScroll(
 
     watch(() => chatStore.isGenerating, (isGen, oldIsGen) => {
         if (isGen) {
+             hasAutoStoppedThisGeneration = false;
              if (timerFrame) cancelAnimationFrame(timerFrame);
              timerFrame = requestAnimationFrame(loopDuringGeneration);
         } else if (oldIsGen) {
