@@ -41,6 +41,8 @@ export function useChatScroll(
     let ignoreScrollTimer: ReturnType<typeof setTimeout> | null = null;
     let scrollTicking = false;
     let timerFrame: number;
+    let hasAutoStoppedThisGeneration = false;
+    let justAutoStopped = false;
 
     let isPointerDown = false;
     let lastTouchY = 0;
@@ -130,6 +132,24 @@ export function useChatScroll(
 
     const loopDuringGeneration = () => {
         if (chatStore.isGenerating && containerRef.value) {
+            // Проверяем, не заняло ли начало нового ответа весь экран
+            const activeItem = containerRef.value.querySelector('.active-generation-item');
+            if (activeItem && stickToBottom.value && !hasAutoStoppedThisGeneration) {
+                const containerRect = containerRef.value.getBoundingClientRect();
+                const itemRect = activeItem.getBoundingClientRect();
+                const relativeTop = itemRect.top - containerRect.top;
+
+                // 20px соответствует padding-top: 1.25rem у .chat-window.
+                // Если верхняя граница ответа поднялась до верха экрана, отключаем автоскролл,
+                // чтобы пользователь мог спокойно читать с начала, пока пишется продолжение.
+                if (relativeTop <= 20) {
+                    stickToBottom.value = false;
+                    hasAutoStoppedThisGeneration = true;
+                    justAutoStopped = true;
+                    setTimeout(() => { justAutoStopped = false; }, 100);
+                }
+            }
+
             // Если пользователь зажал мышку/палец, не мешаем ему (не форсируем скролл)
             if (stickToBottom.value && !isTeleporting.value && !isPointerDown) {
                 containerRef.value.scrollTop = containerRef.value.scrollHeight;
@@ -199,8 +219,9 @@ export function useChatScroll(
                     }
                 } else {
                     // Если мы оторваны от дна, прилипаем обратно только если докрутили в самый-самый низ
-                    // (2px - поправка на дробные пиксели при масштабировании в браузере)
-                    if (distanceToBottom <= 2) {
+                    // (2px - поправка на дробные пиксели при масштабировании в браузере).
+                    // Не прилипаем обратно, если мы только что автоматически остановили скролл на верху экрана.
+                    if (distanceToBottom <= 2 && !justAutoStopped) {
                         stickToBottom.value = true;
                     }
                 }
@@ -335,6 +356,7 @@ export function useChatScroll(
 
     watch(() => chatStore.isGenerating, (isGen, oldIsGen) => {
         if (isGen) {
+             hasAutoStoppedThisGeneration = false;
              if (timerFrame) cancelAnimationFrame(timerFrame);
              timerFrame = requestAnimationFrame(loopDuringGeneration);
         } else if (oldIsGen) {
