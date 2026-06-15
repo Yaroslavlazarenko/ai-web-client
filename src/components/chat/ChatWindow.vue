@@ -315,6 +315,14 @@ onUnmounted(() => {
 .chat-lists-container { width: 100%; position: relative; display: flex; flex-direction: column; }
 .active-generation-item { width: 100%; flex-shrink: 0; }
 .bottom-spacer { flex-shrink: 0; transition: height 0.1s ease-out, min-height 0.1s ease-out; }
+
+/* Убираем горизонтальную линию над bottom-spacer (нижнюю границу последнего сообщения) */
+.virtual-row-item:last-child :deep(.message-wrapper) {
+  border-bottom: none !important;
+}
+.active-generation-item :deep(.message-wrapper) {
+  border-bottom: none !important;
+}
 @media print { .chat-container-wrapper, .chat-window { display: block !important; height: auto !important; overflow: visible !important; position: static !important; padding: 0 !important; } .bottom-spacer { display: none !important; } .print-only-list { display: block !important; width: 100% !important; } }
 
 /* --- ПРЕВЬЮ ТАЙМЛАЙНА --- */
