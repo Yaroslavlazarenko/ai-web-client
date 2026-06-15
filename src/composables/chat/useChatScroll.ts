@@ -132,9 +132,16 @@ export function useChatScroll(
 
     const loopDuringGeneration = () => {
         if (chatStore.isGenerating && containerRef.value) {
-            // Проверяем, не заняло ли начало нового ответа весь экран
+            // Проверяем, не заняло ли начало нового ответа весь экран.
+            // Делаем это только когда в сообщении действительно появился контент (текст или мысли),
+            // чтобы избежать ложных срабатываний на пустом сообщении во время фазы ожидания (loading).
             const activeItem = containerRef.value.querySelector('.active-generation-item');
-            if (activeItem && stickToBottom.value && !hasAutoStoppedThisGeneration) {
+            const lastMsg = chatStore.messages[chatStore.messages.length - 1];
+            const hasContent = lastMsg && 
+                               lastMsg.role === 'model' && 
+                               (lastMsg.text?.trim() || lastMsg.thought?.trim() || (lastMsg.attachments && lastMsg.attachments.length > 0));
+
+            if (activeItem && stickToBottom.value && !hasAutoStoppedThisGeneration && hasContent) {
                 const containerRect = containerRef.value.getBoundingClientRect();
                 const itemRect = activeItem.getBoundingClientRect();
                 const relativeTop = itemRect.top - containerRect.top;
