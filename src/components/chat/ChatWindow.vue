@@ -4,11 +4,12 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import { useUIStore } from '../../stores/ui';
 import { useVirtualizer } from '@tanstack/vue-virtual';
-import { Quote } from 'lucide-vue-next';
+import { Quote, BookOpen } from 'lucide-vue-next';
 
 import SearchPreviewOverlay from './window/SearchPreviewOverlay.vue';
 import { useTimeline } from '../../composables/chat/useTimeline';
 import { useChatScroll } from '../../composables/chat/useChatScroll';
+import { useEscapeKey } from '../../composables/useEscapeKey';
 
 import ChatMessage from './message/ChatMessage.vue';
 import ChatTimeline from './ChatTimeline.vue';
@@ -184,6 +185,12 @@ onMounted(() => {
   });
 });
 
+useEscapeKey(() => {
+  if (ui.isReadMode) {
+    ui.isReadMode = false;
+  }
+}, () => ui.isReadMode);
+
 onUnmounted(() => {
   document.removeEventListener('selectionchange', handleSelectionChange);
   window.removeEventListener('scroll', hideQuoteBtn, true);
@@ -193,6 +200,17 @@ onUnmounted(() => {
 
 <template>
   <div class="chat-container-wrapper">
+    <div
+        v-if="ui.currentSettings?.backgroundImage"
+        class="custom-chat-background"
+        :style="{
+            backgroundImage: `url(${ui.currentSettings.backgroundImage})`,
+            opacity: ui.currentSettings.backgroundOpacity ?? 0.15,
+            filter: `blur(${ui.currentSettings.backgroundBlur ?? 0}px)`,
+            backgroundSize: ui.currentSettings.backgroundSize ?? 'cover'
+        }"
+    ></div>
+
     <SearchPreviewOverlay />
 
     <ChatTimeline
@@ -224,6 +242,7 @@ onUnmounted(() => {
 
     <div
         class="chat-window"
+        :class="{ 'has-custom-bg': ui.currentSettings?.backgroundImage }"
         ref="containerRef"
         @scroll.passive="handleScroll"
         @wheel.passive="handleUserInteraction"
@@ -289,6 +308,17 @@ onUnmounted(() => {
         @click="scrollToBottom"
     />
 
+    <button
+        v-if="!ui.isRightSidebarOpen"
+        class="read-mode-toggle-btn"
+        :class="{ 'active': ui.isReadMode }"
+        @click="ui.isReadMode = !ui.isReadMode"
+        :title="ui.isReadMode ? 'Exit Read Mode (Esc)' : 'Enter Read Mode'"
+        :style="{ bottom: ui.isReadMode ? '1.5rem' : `${dynamicSpacerHeight - 16}px` }"
+    >
+      <BookOpen :size="18" />
+    </button>
+
     <ChatLocalSearch @jump-to="handleSearchJump" />
 
     <!-- ПЛАВАЮЩАЯ КНОПКА ЦИТИРОВАНИЯ -->
@@ -308,7 +338,29 @@ onUnmounted(() => {
 
 <style scoped lang="scss">
 .chat-container-wrapper { flex: 1; display: flex; position: relative; overflow: hidden; height: 100%; background: var(--color-background); }
-.chat-window { flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: 1.25rem; overflow-anchor: none; &::-webkit-scrollbar { width: 0.375rem; } &::-webkit-scrollbar-track { background: transparent; } &::-webkit-scrollbar-thumb { background-color: var(--color-border); border-radius: var(--radius-lg); } }
+.custom-chat-background {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  z-index: 0;
+}
+.chat-window {
+  flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: 1.25rem; overflow-anchor: none; z-index: 1;
+  &::-webkit-scrollbar { width: 0.375rem; }
+  &::-webkit-scrollbar-track { background: transparent; }
+  &::-webkit-scrollbar-thumb { background-color: var(--color-border); border-radius: var(--radius-lg); }
+
+  &.has-custom-bg {
+    :deep(.message-wrapper.user) {
+      background: transparent !important;
+    }
+  }
+}
 .chat-window *, .virtual-list-inner *, .virtual-row-item * { overflow-anchor: none !important; }
 .virtual-list-inner { width: 100%; position: relative; flex-shrink: 0; overflow-anchor: none; }
 .virtual-row-item { box-sizing: border-box; overflow-anchor: none; }
@@ -378,6 +430,52 @@ onUnmounted(() => {
 .fade-loading-enter-from, .fade-loading-leave-to {
   opacity: 0;
   transform: translateY(0.5rem);
+}
+
+/* --- КНОПКА РЕЖИМА ЧТЕНИЯ --- */
+.read-mode-toggle-btn {
+  display: none; /* Скрыта по умолчанию на мобилках */
+
+  @media (min-width: 48rem) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    right: 5rem; /* Слева от кнопки скролла (80px) */
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    border: 0.0625rem solid var(--color-border);
+    background: var(--color-card);
+    backdrop-filter: blur(0.375rem);
+    color: var(--color-text-secondary);
+    box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.15);
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+    z-index: var(--z-scroll-btn, 30);
+
+    &:hover {
+      color: var(--color-text-primary);
+      border-color: var(--color-text-muted);
+      transform: scale(1.05);
+    }
+
+    &:active {
+      transform: scale(0.95);
+    }
+
+    &.active {
+      background: var(--accent-color) !important;
+      border-color: var(--accent-color) !important;
+      color: var(--color-on-accent, #ffffff) !important;
+      box-shadow: 0 0.25rem 1rem rgba(var(--accent-rgb), 0.4);
+
+      &:hover {
+        opacity: 0.9;
+        transform: scale(1.05);
+      }
+    }
+  }
 }
 
 /* --- СТИЛИ ДЛЯ ПЛАВАЮЩЕЙ КНОПКИ ЦИТИРОВАНИЯ --- */

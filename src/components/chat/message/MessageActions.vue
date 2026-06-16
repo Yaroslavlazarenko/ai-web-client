@@ -113,10 +113,6 @@ const handleToNotes = () => {
 
   &.is-vertical {
     flex-direction: column; justify-content: flex-start; align-items: flex-end; transform: translateX(0) translateY(0.25rem);
-    .base-button.action-btn {
-      background: var(--color-card) !important; backdrop-filter: blur(0.5rem); box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.2); border-color: var(--color-border) !important;
-      &:hover:not(:disabled) { background: var(--color-border-hover) !important; border-color: var(--color-text-muted) !important; }
-    }
   }
 
   @media (max-width: 48rem) {
@@ -139,13 +135,14 @@ const handleToNotes = () => {
 }
 
 .base-button.action-btn {
-  background: var(--color-border) !important; border: 0.0625rem solid var(--color-border) !important; color: var(--color-text-secondary) !important;
+  background: var(--color-card) !important; border: 0.0625rem solid var(--color-border) !important; color: var(--color-text-secondary) !important;
   min-width: 1.75rem !important; width: auto !important; height: 1.75rem !important; padding: 0 0.375rem !important;
   flex-shrink: 0; border-radius: var(--radius-md) !important;
+  backdrop-filter: blur(0.5rem); box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.15);
 
   svg { width: 0.875rem; height: 0.875rem; stroke: currentColor; fill: none; display: block; }
 
-  &:hover:not(:disabled) { color: var(--color-text-primary) !important; border-color: var(--color-text-muted) !important; background: var(--color-border) !important; }
+  &:hover:not(:disabled) { color: var(--color-text-primary) !important; border-color: var(--color-text-muted) !important; background: var(--color-border-hover) !important; }
   &:active:not(:disabled) { transform: scale(0.85); }
 
   /* Стиль для заблокированной кнопки */

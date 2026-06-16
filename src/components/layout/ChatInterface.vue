@@ -10,11 +10,14 @@ import ImageEditorModal from '../modals/ImageEditorModal.vue';
 import AttachLinkModal from '../modals/AttachLinkModal.vue';
 import ChatFilesModal from '../modals/ChatFilesModal.vue';
 import SubwaySurfersOverlay from './SubwaySurfersOverlay.vue';
+import { useUIStore } from '../../stores/ui';
+
+const ui = useUIStore();
 </script>
 
 <template>
   <section class="chat-interface">
-    <ChatHeader />
+    <ChatHeader v-show="!ui.isReadMode" />
 
 
 
@@ -22,8 +25,12 @@ import SubwaySurfersOverlay from './SubwaySurfersOverlay.vue';
       <ChatWindow />
     </div>
 
-    <footer class="input-area">
-      <div class="input-wrapper">
+    <footer v-show="!ui.isReadMode" class="input-area">
+      <div 
+          class="input-wrapper" 
+          :class="{ 'has-chat-bg': ui.currentSettings?.backgroundImage }"
+          :style="{ '--bg-gradient-opacity': ui.currentSettings?.backgroundImage ? Math.max(0, 1 - (ui.currentSettings?.backgroundOpacity ?? 0.15)) : 1 }"
+      >
         <ChatInput />
       </div>
     </footer>
@@ -109,7 +116,7 @@ import SubwaySurfersOverlay from './SubwaySurfersOverlay.vue';
       z-index: -1;
       pointer-events: none;
 
-      background: var(--color-background);
+      background: rgba(var(--color-background-rgb), var(--bg-gradient-opacity, 1));
 
       /* Делаем размытие и по бокам (чтобы не было квадратных углов), и сверху (для плавного перехода к сообщениям) */
       mask-image: linear-gradient(to bottom, transparent 0%, black 1.5rem), linear-gradient(to right, transparent 0%, black 1.5rem, black calc(100% - 1.5rem), transparent 100%);

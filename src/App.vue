@@ -279,9 +279,9 @@ onUnmounted(() => {
 
     <div
         class="sidebar-left-wrapper"
-        :inert="!ui.isLeftSidebarOpen"
+        :inert="!ui.isLeftSidebarOpen || ui.isReadMode"
         :class="{
-          'collapsed': !ui.isLeftSidebarOpen,
+          'collapsed': !ui.isLeftSidebarOpen || ui.isReadMode,
           'no-transition': isDraggingLeft
         }"
     >
