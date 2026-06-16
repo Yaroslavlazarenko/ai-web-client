@@ -17,7 +17,7 @@ const ui = useUIStore();
 
 <template>
   <section class="chat-interface">
-    <ChatHeader />
+    <ChatHeader v-show="!ui.isReadMode" />
 
 
 
@@ -25,7 +25,7 @@ const ui = useUIStore();
       <ChatWindow />
     </div>
 
-    <footer class="input-area">
+    <footer v-show="!ui.isReadMode" class="input-area">
       <div 
           class="input-wrapper" 
           :class="{ 'has-chat-bg': ui.currentSettings?.backgroundImage }"
