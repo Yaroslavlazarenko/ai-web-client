@@ -1,6 +1,6 @@
 <!-- src/App.vue -->
 <script setup lang="ts">
-import {onMounted, onUnmounted, ref} from 'vue';
+import {onMounted, onUnmounted, ref, watch} from 'vue';
 import { useAuthStore } from './stores/auth';
 import { useConfigStore } from './stores/config';
 import { useUIStore } from './stores/ui';
@@ -31,7 +31,11 @@ const { isDragging: isDraggingLeft, startDrag: startDragLeft } = useResizable(
     (newWidth) => { ui.leftSidebarWidth = newWidth; },
     230,
     450
-    );
+);
+
+watch(isDraggingLeft, (val) => {
+  ui.isDraggingLeft = val;
+});
 
 const handleGlobalCopy = (event: ClipboardEvent) => {
   const selection = window.getSelection();
@@ -286,8 +290,15 @@ onUnmounted(() => {
         }"
     >
       <SidebarLeft />
-      <div class="sidebar-resizer" @mousedown="startDragLeft"></div>
     </div>
+
+    <div 
+        v-if="ui.isLeftSidebarOpen && !ui.isReadMode"
+        class="sidebar-resizer" 
+        @mousedown="startDragLeft"
+        :style="{ left: `calc(${ui.leftSidebarWidth}px - var(--sidebar-resizer-width) / 2)` }"
+        :class="{ 'no-transition': isDraggingLeft }"
+    ></div>
 
     <main class="main-content">
       <RouterView />
@@ -341,14 +352,20 @@ onUnmounted(() => {
 }
 
 .sidebar-left-wrapper {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
   width: var(--left-width);
   height: 100%;
-  flex-shrink: 0;
   border-right: 0.0625rem solid var(--color-border);
-  background: var(--color-sidebar);
-  transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), width 0.3s ease;
+  background: color-mix(in srgb, var(--color-sidebar) 70%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  transition: width 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
   z-index: var(--z-sidebar);
-  position: relative;
+  box-shadow: 0.25rem 0 1.5rem rgba(0, 0, 0, 0.15);
+  overflow: hidden; /* Идеальное клипирование содержимого на каждом кадре */
 
   &.no-transition {
     transition: none !important;
@@ -357,42 +374,39 @@ onUnmounted(() => {
   &.collapsed {
     width: 0 !important;
     border-right: none;
-
-    .sidebar-resizer {
-      display: none;
-      pointer-events: none;
-    }
-
-    @media (max-width: 48rem) {
-      transform: translateX(-100%);
-      border-right: 0.0625rem solid var(--color-border);
-    }
+    box-shadow: none;
   }
 
   @media (max-width: 48rem) {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
     width: 17.5rem !important;
+    transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
     transform: translateX(0);
     box-shadow: 0.3125rem 0 0.9375rem rgba(0, 0, 0, 0.5);
+
+    &.collapsed {
+      transform: translateX(-100%) !important;
+      width: 17.5rem !important;
+      border-right: 0.0625rem solid var(--color-border);
+    }
   }
 }
 
 .sidebar-resizer {
   position: absolute;
   top: 0;
-  right: calc(var(--sidebar-resizer-width) / -2);
   bottom: 0;
   width: var(--sidebar-resizer-width);
   cursor: col-resize;
   z-index: var(--z-sidebar-resizer);
   background: transparent;
-  transition: background var(--transition-normal) ease;
+  transition: left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), background var(--transition-normal) ease;
+
+  &.no-transition {
+    transition: none !important;
+  }
 
   &:hover,
-  .sidebar-left-wrapper.no-transition & {
+  &.no-transition {
     background: var(--accent-color);
     opacity: 0.5;
   }

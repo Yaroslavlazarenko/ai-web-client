@@ -199,7 +199,14 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="chat-container-wrapper">
+  <div 
+      class="chat-container-wrapper"
+      :class="{ 'no-transition': ui.isDraggingLeft || ui.isDraggingRight }"
+      :style="{
+          left: ui.isLeftSidebarOpen && !ui.isReadMode ? `${ui.leftSidebarWidth}px` : '0px',
+          right: ui.isRightSidebarOpen ? `${ui.rightSidebarWidth}px` : '0px'
+      }"
+  >
     <div
         v-if="ui.currentSettings?.backgroundImage"
         class="custom-chat-background"
@@ -341,9 +348,28 @@ onUnmounted(() => {
 </template>
 
 <style scoped lang="scss">
-.chat-container-wrapper { flex: 1; display: flex; position: relative; overflow: hidden; height: 100%; background: var(--color-background); }
-.custom-chat-background {
+.chat-container-wrapper {
   position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  overflow: hidden;
+  background: var(--color-background);
+  transition: left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), right 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+
+  &.no-transition {
+    transition: none !important;
+  }
+
+  @media (max-width: 48rem) {
+    left: 0 !important;
+    right: 0 !important;
+  }
+}
+.custom-chat-background {
+  position: fixed;
   top: 0;
   left: 0;
   right: 0;

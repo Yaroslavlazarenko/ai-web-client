@@ -25,7 +25,15 @@ const ui = useUIStore();
       <ChatWindow />
     </div>
 
-    <footer v-show="!ui.isReadMode" class="input-area">
+    <footer 
+        v-show="!ui.isReadMode" 
+        class="input-area"
+        :class="{ 'no-transition': ui.isDraggingLeft || ui.isDraggingRight }"
+        :style="{
+            left: ui.isLeftSidebarOpen && !ui.isReadMode ? `${ui.leftSidebarWidth}px` : '0px',
+            right: ui.isRightSidebarOpen ? `${ui.rightSidebarWidth}px` : '0px'
+        }"
+    >
       <div class="input-wrapper">
         <ChatInput />
       </div>
@@ -86,8 +94,17 @@ const ui = useUIStore();
   background: transparent;
   pointer-events: none;
   z-index: var(--z-input-area);
+  transition: left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), right 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 
-  @media (max-width: 48rem) { padding: 0 0.75rem 0.5rem 0.75rem; }
+  &.no-transition {
+    transition: none !important;
+  }
+
+  @media (max-width: 48rem) {
+    left: 0 !important;
+    right: 0 !important;
+    padding: 0 0.75rem 0.5rem 0.75rem;
+  }
   @media (max-width: 37.5rem) { padding: 0 0.625rem 0.5rem 0.625rem; }
   @media print { display: none !important; }
 
