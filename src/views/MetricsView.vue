@@ -202,11 +202,11 @@ const toggleSort = (key: SortKey) => {
 };
 
 const buildStatusFilter = ref<'all' | 'ready' | 'not_ready'>('all');
-const totalErrorsFilter = ref<'all' | 'last_ok' | 'without_success'>('all');
-const authFilter = ref<'any' | 'last' | 'without'>('any');
-const geminiFilter = ref<'any' | 'last' | 'without'>('any');
-const rateFilter = ref<'any' | 'last' | 'without'>('any');
-const lambdaFilter = ref<'any' | 'last' | 'without'>('any');
+const totalErrorsFilter = ref<'all' | 'last_ok' | 'without_success' | 'with_success'>('all');
+const authFilter = ref<'any' | 'last' | 'with' | 'without'>('any');
+const geminiFilter = ref<'any' | 'last' | 'with' | 'without'>('any');
+const rateFilter = ref<'any' | 'last' | 'with' | 'without'>('any');
+const lambdaFilter = ref<'any' | 'last' | 'with' | 'without'>('any');
 
 const isAuthError = (t: string) => t.toLowerCase().includes('auth');
 const isGeminiError = (t: string) => t.toLowerCase().includes('gemini');
@@ -227,6 +227,8 @@ const sortedMetrics = computed(() => {
 
   if (totalErrorsFilter.value === 'without_success') {
     result = result.filter(m => m.success === 0);
+  } else if (totalErrorsFilter.value === 'with_success') {
+    result = result.filter(m => m.success > 0);
   }
 
   // Combine all 'last' states into a single OR filter if ANY of them are active
@@ -252,17 +254,28 @@ const sortedMetrics = computed(() => {
     });
   }
 
-  // Handle 'without' filters using AND logic
-  if (authFilter.value === 'without') {
+  // Handle 'with' / 'without' filters using AND logic
+  if (authFilter.value === 'with') {
+    result = result.filter(m => Object.keys(m.errorTypes).some(isAuthError));
+  } else if (authFilter.value === 'without') {
     result = result.filter(m => !Object.keys(m.errorTypes).some(isAuthError));
   }
-  if (geminiFilter.value === 'without') {
+
+  if (geminiFilter.value === 'with') {
+    result = result.filter(m => Object.keys(m.errorTypes).some(isGeminiError));
+  } else if (geminiFilter.value === 'without') {
     result = result.filter(m => !Object.keys(m.errorTypes).some(isGeminiError));
   }
-  if (rateFilter.value === 'without') {
+
+  if (rateFilter.value === 'with') {
+    result = result.filter(m => Object.keys(m.errorTypes).some(isRateError));
+  } else if (rateFilter.value === 'without') {
     result = result.filter(m => !Object.keys(m.errorTypes).some(isRateError));
   }
-  if (lambdaFilter.value === 'without') {
+
+  if (lambdaFilter.value === 'with') {
+    result = result.filter(m => Object.keys(m.errorTypes).some(isLambdaError));
+  } else if (lambdaFilter.value === 'without') {
     result = result.filter(m => !Object.keys(m.errorTypes).some(isLambdaError));
   }
 
@@ -378,6 +391,7 @@ onMounted(() => {
                     <div class="filter-options">
                       <BaseRadio v-model="totalErrorsFilter" value="all" label="Show All" name="total_errors" />
                       <BaseRadio v-model="totalErrorsFilter" value="last_ok" label="Last is OK" name="total_errors" />
+                      <BaseRadio v-model="totalErrorsFilter" value="with_success" label="With Success" name="total_errors" />
                       <BaseRadio v-model="totalErrorsFilter" value="without_success" label="Without Success" name="total_errors" />
                     </div>
                   </div>
@@ -387,6 +401,7 @@ onMounted(() => {
                     <div class="filter-options">
                       <BaseRadio v-model="authFilter" value="any" label="Any" name="auth_error" />
                       <BaseRadio v-model="authFilter" value="last" label="Last is Auth" name="auth_error" />
+                      <BaseRadio v-model="authFilter" value="with" label="With Auth Error" name="auth_error" />
                       <BaseRadio v-model="authFilter" value="without" label="Without Auth Error" name="auth_error" />
                     </div>
                   </div>
@@ -396,6 +411,7 @@ onMounted(() => {
                     <div class="filter-options">
                       <BaseRadio v-model="geminiFilter" value="any" label="Any" name="gemini_error" />
                       <BaseRadio v-model="geminiFilter" value="last" label="Last is Gemini" name="gemini_error" />
+                      <BaseRadio v-model="geminiFilter" value="with" label="With Gemini Error" name="gemini_error" />
                       <BaseRadio v-model="geminiFilter" value="without" label="Without Gemini Error" name="gemini_error" />
                     </div>
                   </div>
@@ -405,6 +421,7 @@ onMounted(() => {
                     <div class="filter-options">
                       <BaseRadio v-model="rateFilter" value="any" label="Any" name="rate_error" />
                       <BaseRadio v-model="rateFilter" value="last" label="Last is Rate Limit" name="rate_error" />
+                      <BaseRadio v-model="rateFilter" value="with" label="With Rate Limit Error" name="rate_error" />
                       <BaseRadio v-model="rateFilter" value="without" label="Without Rate Limit Error" name="rate_error" />
                     </div>
                   </div>
@@ -414,6 +431,7 @@ onMounted(() => {
                     <div class="filter-options">
                       <BaseRadio v-model="lambdaFilter" value="any" label="Any" name="lambda_error" />
                       <BaseRadio v-model="lambdaFilter" value="last" label="Last is Lambda" name="lambda_error" />
+                      <BaseRadio v-model="lambdaFilter" value="with" label="With Lambda Error" name="lambda_error" />
                       <BaseRadio v-model="lambdaFilter" value="without" label="Without Lambda Error" name="lambda_error" />
                     </div>
                   </div>
