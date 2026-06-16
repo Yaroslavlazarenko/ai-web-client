@@ -2,6 +2,9 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick } from 'vue';
 import { useChatStore } from '../../stores/chat';
+import { useUIStore } from '../../stores/ui';
+
+const ui = useUIStore();
 
 // --- БАЗОВЫЕ КОМПОНЕНТЫ И ИКОНКИ ---
 import BaseButton from '../ui/BaseButton.vue';
@@ -116,7 +119,7 @@ const handleTimelineLeave = () => {
 </script>
 
 <template>
-  <div class="timeline-wrapper" @mouseleave="handleTimelineLeave">
+  <div class="timeline-wrapper" :class="{ 'is-read-mode': ui.isReadMode }" @mouseleave="handleTimelineLeave">
     <div class="timeline-sidebar">
 
       <!-- Кнопка ВВЕРХ -->
@@ -187,6 +190,11 @@ const handleTimelineLeave = () => {
   align-items: center;
   padding: calc(var(--header-height) + 0.75rem) 0 0.75rem 0;
   height: 100%;
+  transition: padding-top 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+.timeline-wrapper.is-read-mode .timeline-sidebar {
+  padding: 0.75rem 0; /* No header height offset in Read Mode! */
 }
 
 .tl-arrow {

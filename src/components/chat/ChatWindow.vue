@@ -252,7 +252,8 @@ onUnmounted(() => {
         :class="{ 
             'has-custom-bg': ui.currentSettings?.backgroundImage,
             'contrast-light': ui.isBackgroundLight === true,
-            'contrast-dark': ui.isBackgroundLight === false
+            'contrast-dark': ui.isBackgroundLight === false,
+            'is-read-mode': ui.isReadMode
         }"
         ref="containerRef"
         @scroll.passive="handleScroll"
@@ -381,9 +382,14 @@ onUnmounted(() => {
 }
 .chat-window {
   flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: calc(var(--header-height) + 1.25rem); overflow-anchor: none; z-index: 1;
+  transition: padding-top 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
   &::-webkit-scrollbar { width: 0.375rem; }
   &::-webkit-scrollbar-track { background: transparent; }
   &::-webkit-scrollbar-thumb { background-color: var(--color-border); border-radius: var(--radius-lg); }
+
+  &.is-read-mode {
+    padding-top: 1.25rem;
+  }
 
   &.has-custom-bg {
     :deep(.message-wrapper.user) {
