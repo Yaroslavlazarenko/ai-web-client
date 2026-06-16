@@ -73,7 +73,7 @@ const handleClearConfig = () => {
 
 <style scoped lang="scss">
 .storage-panel {
-  flex-shrink: 0; padding: 1rem; background: var(--color-background-soft); border-top: 0.0625rem solid var(--color-border); display: flex; flex-direction: column; gap: 0.75rem;
+  flex-shrink: 0; padding: 1rem; background: color-mix(in srgb, var(--color-background-soft) 45%, transparent); border-top: 0.0625rem solid var(--color-border); display: flex; flex-direction: column; gap: 0.75rem;
   .storage-item {
     display: flex; flex-direction: column; gap: 0.375rem;
     .storage-header {

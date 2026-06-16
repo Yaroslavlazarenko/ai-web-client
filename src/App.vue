@@ -359,7 +359,7 @@ onUnmounted(() => {
   width: var(--left-width);
   height: 100%;
   border-right: 0.0625rem solid var(--color-border);
-  background: color-mix(in srgb, var(--color-sidebar) 70%, transparent);
+  background: color-mix(in srgb, var(--color-sidebar) 80%, transparent);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   transition: width 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);

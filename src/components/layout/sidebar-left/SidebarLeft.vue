@@ -50,8 +50,8 @@ const activeTab = ref<'all' | 'favorites'>('all'); // Стейт вкладок 
 <style scoped lang="scss">
 .sidebar-left {
   width: 100%;
-  background-color: var(--color-sidebar);
-  border-right: 0.0625rem solid var(--color-border);
+  background-color: transparent;
+  border-right: none;
   display: flex;
   flex-direction: column;
   height: 100%;
