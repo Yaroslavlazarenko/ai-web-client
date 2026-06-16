@@ -10,6 +10,7 @@ import BaseModal from '../../ui/BaseModal.vue';
 import BaseInput from '../../ui/BaseInput.vue';
 import BaseCheckbox from '../../ui/BaseCheckbox.vue';
 import ConfirmButton from '../../ui/ConfirmButton.vue';
+import BaseDropdown from '../../ui/BaseDropdown.vue';
 
 import {
   Clock, RefreshCw, CheckCircle2, AlertTriangle,
@@ -82,13 +83,28 @@ const submitEdit = () => {
 };
 
 const sortDirection = ref<'asc' | 'desc'>('asc');
+const statusFilter = ref<BuildStatus | 'all'>('all');
 
 const toggleSort = () => {
   sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc';
 };
 
+const statusOptions = [
+  { value: 'all', label: 'All Statuses' },
+  { value: BuildStatus.Pending, label: 'Pending' },
+  { value: BuildStatus.Building, label: 'Building' },
+  { value: BuildStatus.Ready, label: 'Ready' },
+  { value: BuildStatus.Error, label: 'Error' },
+];
+
 const sortedAccounts = computed(() => {
-  return [...props.accounts].sort((a, b) => {
+  let filtered = props.accounts;
+  
+  if (statusFilter.value !== 'all') {
+    filtered = filtered.filter(a => a.buildStatus === statusFilter.value);
+  }
+
+  return [...filtered].sort((a, b) => {
     const comparison = a.email.localeCompare(b.email);
     return sortDirection.value === 'asc' ? comparison : -comparison;
   });
@@ -99,15 +115,23 @@ const sortedAccounts = computed(() => {
   <div class="card list-card">
     <div class="card-header list-header">
       <div style="display: flex; align-items: center; gap: 0.75rem;">
-        <h3>Managed Accounts ({{ accounts.length }})</h3>
+        <h3>Managed Accounts ({{ sortedAccounts.length }}{{ statusFilter !== 'all' ? ` / ${accounts.length}` : '' }})</h3>
         <button class="visibility-btn" @click="isEmailVisible = !isEmailVisible" title="Toggle email visibility">
           <Eye v-if="!isEmailVisible" :size="16" />
           <EyeOff v-else :size="16" />
         </button>
       </div>
-      <BaseButton variant="secondary" size="sm" :disabled="isLoading" @click="emit('refresh')">
-        <RefreshCw :size="16" :class="{ 'spinning': isLoading }" /> Refresh
-      </BaseButton>
+      <div class="header-actions" style="display: flex; align-items: center; gap: 0.75rem;">
+        <div style="width: 150px;">
+          <BaseDropdown
+            v-model="statusFilter"
+            :options="statusOptions"
+          />
+        </div>
+        <BaseButton variant="secondary" size="sm" :disabled="isLoading" @click="emit('refresh')">
+          <RefreshCw :size="16" :class="{ 'spinning': isLoading }" /> Refresh
+        </BaseButton>
+      </div>
     </div>
 
     <div class="table-container">

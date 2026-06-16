@@ -5,7 +5,9 @@ import { useRouter, useRoute } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useUIStore } from '../stores/ui';
 import { useInfluxMetrics } from '../composables/useInfluxMetrics';
-import { useCookieManager } from '../composables/useCookieManager';
+import { useCookieManager, BuildStatus } from '../composables/useCookieManager';
+import BaseDropdownWithCustomContent from '../components/ui/BaseDropdownWithCustomContent.vue';
+import BaseRadio from '../components/ui/BaseRadio.vue';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -199,27 +201,69 @@ const toggleSort = (key: SortKey) => {
   }
 };
 
-const selectedLastErrorType = ref('all');
+const buildStatusFilter = ref<'all' | 'ready' | 'not_ready'>('all');
+const totalErrorsFilter = ref<'all' | 'last_ok' | 'without_success'>('all');
+const authFilter = ref<'any' | 'last' | 'without'>('any');
+const geminiFilter = ref<'any' | 'last' | 'without'>('any');
+const rateFilter = ref<'any' | 'last' | 'without'>('any');
+const lambdaFilter = ref<'any' | 'last' | 'without'>('any');
 
-const uniqueLastErrorTypes = computed(() => {
-  const types = new Set<string>();
-  metrics.value.forEach(m => {
-    if (m.lastErrorType) {
-      types.add(m.lastErrorType);
-    }
-  });
-  const options = [{ value: 'all', label: 'All Errors (or None)' }];
-  Array.from(types).sort().forEach(type => {
-    options.push({ value: type, label: `Last Error: ${type}` });
-  });
-  return options;
-});
+const isAuthError = (t: string) => t.toLowerCase().includes('auth');
+const isGeminiError = (t: string) => t.toLowerCase().includes('gemini');
+const isRateError = (t: string) => t.includes('429') || t.toLowerCase().includes('rate') || t.toLowerCase().includes('quota');
+const isLambdaError = (t: string) => t.toLowerCase().includes('lambda');
 
 const sortedMetrics = computed(() => {
   let result = metrics.value;
   
-  if (selectedLastErrorType.value !== 'all') {
-    result = result.filter(m => m.lastErrorType === selectedLastErrorType.value);
+  // 1. Build Status
+  if (buildStatusFilter.value !== 'all') {
+    result = result.filter(m => {
+      const acc = accounts.value.find(a => String(a.id) === String(m.accountId));
+      const isReady = acc && acc.buildStatus === BuildStatus.Ready;
+      return buildStatusFilter.value === 'ready' ? isReady : !isReady;
+    });
+  }
+
+  if (totalErrorsFilter.value === 'without_success') {
+    result = result.filter(m => m.success === 0);
+  }
+
+  // Combine all 'last' states into a single OR filter if ANY of them are active
+  const isLastOk = totalErrorsFilter.value === 'last_ok';
+  const isLastAuth = authFilter.value === 'last';
+  const isLastGemini = geminiFilter.value === 'last';
+  const isLastRate = rateFilter.value === 'last';
+  const isLastLambda = lambdaFilter.value === 'last';
+  
+  if (isLastOk || isLastAuth || isLastGemini || isLastRate || isLastLambda) {
+    result = result.filter(m => {
+      const isOk = !m.lastErrorType;
+      
+      if (isLastOk && isOk) return true;
+      if (!isOk) {
+        if (isLastAuth && isAuthError(m.lastErrorType)) return true;
+        if (isLastGemini && isGeminiError(m.lastErrorType)) return true;
+        if (isLastRate && isRateError(m.lastErrorType)) return true;
+        if (isLastLambda && isLambdaError(m.lastErrorType)) return true;
+      }
+      
+      return false;
+    });
+  }
+
+  // Handle 'without' filters using AND logic
+  if (authFilter.value === 'without') {
+    result = result.filter(m => !Object.keys(m.errorTypes).some(isAuthError));
+  }
+  if (geminiFilter.value === 'without') {
+    result = result.filter(m => !Object.keys(m.errorTypes).some(isGeminiError));
+  }
+  if (rateFilter.value === 'without') {
+    result = result.filter(m => !Object.keys(m.errorTypes).some(isRateError));
+  }
+  if (lambdaFilter.value === 'without') {
+    result = result.filter(m => !Object.keys(m.errorTypes).some(isLambdaError));
   }
 
   return [...result].sort((a, b) => {
@@ -316,11 +360,66 @@ onMounted(() => {
               />
             </div>
 
-            <div v-if="uniqueLastErrorTypes.length > 1" class="error-filter" style="margin-left: 1rem; width: 16rem;">
-              <BaseDropdown
-                  v-model="selectedLastErrorType"
-                  :options="uniqueLastErrorTypes"
-              />
+            <div class="filters-group" style="display: flex; gap: 0.5rem; margin-left: 1rem; flex-wrap: wrap;">
+              <div class="advanced-filter" style="width: 14rem;">
+                <BaseDropdownWithCustomContent label="Filter Accounts">
+                  
+                  <div class="filter-section">
+                    <span class="filter-title">Build Status</span>
+                    <div class="filter-options">
+                      <BaseRadio v-model="buildStatusFilter" value="all" label="All Statuses" name="build_status" />
+                      <BaseRadio v-model="buildStatusFilter" value="ready" label="Ready (Built)" name="build_status" />
+                      <BaseRadio v-model="buildStatusFilter" value="not_ready" label="Not Ready" name="build_status" />
+                    </div>
+                  </div>
+
+                  <div class="filter-section">
+                    <span class="filter-title">General Errors</span>
+                    <div class="filter-options">
+                      <BaseRadio v-model="totalErrorsFilter" value="all" label="Show All" name="total_errors" />
+                      <BaseRadio v-model="totalErrorsFilter" value="last_ok" label="Last is OK" name="total_errors" />
+                      <BaseRadio v-model="totalErrorsFilter" value="without_success" label="Without Success" name="total_errors" />
+                    </div>
+                  </div>
+
+                  <div class="filter-section">
+                    <span class="filter-title">Auth Errors</span>
+                    <div class="filter-options">
+                      <BaseRadio v-model="authFilter" value="any" label="Any" name="auth_error" />
+                      <BaseRadio v-model="authFilter" value="last" label="Last is Auth" name="auth_error" />
+                      <BaseRadio v-model="authFilter" value="without" label="Without Auth Error" name="auth_error" />
+                    </div>
+                  </div>
+
+                  <div class="filter-section">
+                    <span class="filter-title">Gemini Errors</span>
+                    <div class="filter-options">
+                      <BaseRadio v-model="geminiFilter" value="any" label="Any" name="gemini_error" />
+                      <BaseRadio v-model="geminiFilter" value="last" label="Last is Gemini" name="gemini_error" />
+                      <BaseRadio v-model="geminiFilter" value="without" label="Without Gemini Error" name="gemini_error" />
+                    </div>
+                  </div>
+
+                  <div class="filter-section">
+                    <span class="filter-title">Rate Limit Errors</span>
+                    <div class="filter-options">
+                      <BaseRadio v-model="rateFilter" value="any" label="Any" name="rate_error" />
+                      <BaseRadio v-model="rateFilter" value="last" label="Last is Rate Limit" name="rate_error" />
+                      <BaseRadio v-model="rateFilter" value="without" label="Without Rate Limit Error" name="rate_error" />
+                    </div>
+                  </div>
+
+                  <div class="filter-section">
+                    <span class="filter-title">Lambda Errors</span>
+                    <div class="filter-options">
+                      <BaseRadio v-model="lambdaFilter" value="any" label="Any" name="lambda_error" />
+                      <BaseRadio v-model="lambdaFilter" value="last" label="Last is Lambda" name="lambda_error" />
+                      <BaseRadio v-model="lambdaFilter" value="without" label="Without Lambda Error" name="lambda_error" />
+                    </div>
+                  </div>
+
+                </BaseDropdownWithCustomContent>
+              </div>
             </div>
 
             <Transition name="fade">
@@ -657,5 +756,34 @@ onMounted(() => {
   .log-content { display: flex; flex-direction: column; gap: 0.5rem; }
   .log-header { display: flex; align-items: center; gap: 0.75rem; .status-code { font-size: 0.8rem; font-weight: 600; color: var(--color-warning); background: rgba(var(--color-warning-rgb), 0.1); padding: 0.125rem 0.375rem; border-radius: var(--radius-sm); font-family: 'Fira Code', monospace; } }
   .log-message { font-size: 0.85rem; color: var(--color-text-secondary); background: var(--color-sidebar); padding: 0.5rem 0.75rem; border-radius: var(--radius-md); border: 0.0625rem solid var(--color-border); font-family: 'Fira Code', monospace; white-space: pre-wrap; word-break: break-all; }
+}
+</style>
+<style scoped lang="scss">
+.filter-section {
+  padding-bottom: 0.75rem;
+  margin-bottom: 0.75rem;
+  border-bottom: 0.0625rem solid var(--color-border);
+  
+  &:last-child {
+    border-bottom: none;
+    margin-bottom: 0;
+    padding-bottom: 0;
+  }
+}
+
+.filter-title {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  margin-bottom: 0.5rem;
+  letter-spacing: 0.05em;
+}
+
+.filter-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
 }
 </style>

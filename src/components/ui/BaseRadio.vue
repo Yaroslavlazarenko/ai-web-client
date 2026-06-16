@@ -1,25 +1,33 @@
 <!-- src/components/ui/BaseRadio.vue -->
 <script setup lang="ts">
-defineProps<{
-  modelValue: boolean;
+import { computed } from 'vue';
+
+const props = defineProps<{
+  modelValue: any;
+  value: any;
+  name?: string;
   label?: string;
   disabled?: boolean;
 }>();
 
 const emit = defineEmits(['update:modelValue']);
+
+const isChecked = computed(() => props.modelValue === props.value);
 </script>
 
 <template>
   <label class="base-radio-wrapper" :class="{ 'is-disabled': disabled }">
     <input
-        type="checkbox"
-        :checked="modelValue"
+        type="radio"
+        :name="name"
+        :value="value"
+        :checked="isChecked"
         :disabled="disabled"
-        @change="emit('update:modelValue', ($event.target as HTMLInputElement).checked)"
+        @change="emit('update:modelValue', value)"
         class="hidden-input"
     />
     <span class="custom-radio">
-      <span v-if="modelValue" class="radio-dot"></span>
+      <span v-if="isChecked" class="radio-dot"></span>
     </span>
     <span v-if="label" class="label-text">{{ label }}</span>
   </label>
