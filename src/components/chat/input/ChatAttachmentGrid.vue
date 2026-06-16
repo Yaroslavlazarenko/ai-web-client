@@ -29,8 +29,9 @@ defineProps<{ attachments: Attachment[] }>();
   gap: 0.5rem;
 
   /* Фон и отступы */
-  background: rgba(var(--color-background-rgb), 0.85);
-  backdrop-filter: blur(0.75rem);
+  background: var(--color-attachments-preview-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 0.0625rem solid var(--color-border);
   border-radius: 1rem;
   padding: 0.75rem;

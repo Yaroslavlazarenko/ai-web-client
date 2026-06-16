@@ -23,8 +23,8 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
   <header 
       class="chat-header"
       :class="{ 
-          'contrast-light': ui.isBackgroundLight === true,
-          'contrast-dark': ui.isBackgroundLight === false,
+          'contrast-light': ui.isGlassmorphismEnabled && ui.isBackgroundLight === true,
+          'contrast-dark': ui.isGlassmorphismEnabled && ui.isBackgroundLight === false,
           'no-transition': ui.isDraggingLeft || ui.isDraggingRight
       }"
       :style="{

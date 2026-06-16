@@ -62,6 +62,19 @@ export const useUIStore = defineStore('ui', () => {
         localStorage.setItem('gemini_ui_is_read_mode', String(val));
     });
 
+    // --- СТЕКЛО / ПРОЗРАЧНОСТЬ ИНТЕРФЕЙСА ---
+    const isGlassEnabledSaved = localStorage.getItem('gemini_ui_glassmorphism');
+    const isGlassmorphismEnabled = ref(isGlassEnabledSaved !== null ? isGlassEnabledSaved === 'true' : true);
+
+    watch(isGlassmorphismEnabled, (val) => {
+        localStorage.setItem('gemini_ui_glassmorphism', String(val));
+        if (val) {
+            document.documentElement.classList.remove('opaque-interface');
+        } else {
+            document.documentElement.classList.add('opaque-interface');
+        }
+    }, { immediate: true });
+
     // --- ТЕМЫ (ОСНОВНОЕ) ---
     const savedMode = localStorage.getItem('gemini_ui_theme_mode');
     const legacyDark = localStorage.getItem('gemini_ui_theme');
@@ -349,6 +362,6 @@ export const useUIStore = defineStore('ui', () => {
         toggleLeft, toggleRight, closeAll, updateCustomColor, resetToDefaults,
         saveCurrentAsTheme, applyCustomTheme, deleteTheme,
         currentSettings, lightSettings, darkSettings,
-        isReadMode, isBackgroundLight
+        isReadMode, isBackgroundLight, isGlassmorphismEnabled
     };
 });

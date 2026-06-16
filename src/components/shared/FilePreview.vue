@@ -189,7 +189,7 @@ const handleView = () => {
   max-width: 100%;
 
   &.message {
-    background: color-mix(in srgb, var(--color-input) 65%, transparent);
+    background: var(--color-file-card-bg);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
   }

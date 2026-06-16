@@ -52,4 +52,10 @@
   --radius-lg: 0.625rem;
   --radius-xl: 0.75rem;
   --radius-round: 50%;
+
+  /* --- Glassmorphic Background Variables --- */
+  --color-file-card-bg: color-mix(in srgb, var(--color-input) 65%, transparent);
+  --color-thought-block-bg: color-mix(in srgb, var(--color-background-soft) 60%, transparent);
+  --color-thought-block-hover-bg: color-mix(in srgb, var(--color-background-mute) 65%, transparent);
+  --color-attachments-preview-bg: rgba(var(--color-background-rgb), 0.85);
 }

@@ -66,3 +66,71 @@ html.dark-theme .chat-input-wrapper.contrast-light .action-icon-btn:hover {
   color: var(--accent-color) !important;
   opacity: 1 !important;
 }
+
+/* --- Opaque Interface Overrides --- */
+/* Если в настройках выбран непрозрачный интерфейс (Opaque), */
+/* полностью убираем полупрозрачность, смешивание и размытие (backdrop-filter) */
+.opaque-interface {
+  /* Переопределяем базовые переменные подложек на 100% сплошные цвета тем */
+  --color-file-card-bg: var(--color-input) !important;
+  --color-thought-block-bg: var(--color-background-soft) !important;
+  --color-thought-block-hover-bg: var(--color-background-mute) !important;
+  --color-attachments-preview-bg: var(--color-background-soft) !important;
+
+  /* Шапка чата (используем 100% сплошной фоновый цвет темы во избежание полупрозрачности переменной --color-header) */
+  .chat-header {
+    background-color: var(--color-background-soft) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* Поле ввода */
+  .chat-input-wrapper {
+    background: var(--color-input) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    
+    &:focus-within {
+      background: var(--color-background-mute) !important;
+    }
+  }
+
+  /* Блоки мыслей (отключаем размытие) */
+  .thought-block {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* Карточки вложений (принудительно делаем сплошным фоном и отключаем размытие) */
+  .file-card.message {
+    background: var(--color-input) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* Панель предпросмотра прикрепленных файлов (в инпуте) */
+  .attachments-preview-grid {
+    background: var(--color-background-soft) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* Левая панель */
+  .sidebar-left-wrapper {
+    background: var(--color-sidebar) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* Нижняя плашка хранилища в левой панели */
+  .storage-panel {
+    background: var(--color-background-soft) !important;
+  }
+
+  /* Правая панель */
+  .sidebar-right-wrapper {
+    background: var(--color-sidebar) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
