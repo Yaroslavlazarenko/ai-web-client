@@ -193,6 +193,17 @@ onUnmounted(() => {
 
 <template>
   <div class="chat-container-wrapper">
+    <div
+        v-if="ui.currentSettings?.backgroundImage"
+        class="custom-chat-background"
+        :style="{
+            backgroundImage: `url(${ui.currentSettings.backgroundImage})`,
+            opacity: ui.currentSettings.backgroundOpacity ?? 0.15,
+            filter: `blur(${ui.currentSettings.backgroundBlur ?? 0}px)`,
+            backgroundSize: ui.currentSettings.backgroundSize ?? 'cover'
+        }"
+    ></div>
+
     <SearchPreviewOverlay />
 
     <ChatTimeline
@@ -224,6 +235,7 @@ onUnmounted(() => {
 
     <div
         class="chat-window"
+        :class="{ 'has-custom-bg': ui.currentSettings?.backgroundImage }"
         ref="containerRef"
         @scroll.passive="handleScroll"
         @wheel.passive="handleUserInteraction"
@@ -308,7 +320,29 @@ onUnmounted(() => {
 
 <style scoped lang="scss">
 .chat-container-wrapper { flex: 1; display: flex; position: relative; overflow: hidden; height: 100%; background: var(--color-background); }
-.chat-window { flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: 1.25rem; overflow-anchor: none; &::-webkit-scrollbar { width: 0.375rem; } &::-webkit-scrollbar-track { background: transparent; } &::-webkit-scrollbar-thumb { background-color: var(--color-border); border-radius: var(--radius-lg); } }
+.custom-chat-background {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  z-index: 0;
+}
+.chat-window {
+  flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: 1.25rem; overflow-anchor: none; z-index: 1;
+  &::-webkit-scrollbar { width: 0.375rem; }
+  &::-webkit-scrollbar-track { background: transparent; }
+  &::-webkit-scrollbar-thumb { background-color: var(--color-border); border-radius: var(--radius-lg); }
+
+  &.has-custom-bg {
+    :deep(.message-wrapper.user) {
+      background: transparent !important;
+    }
+  }
+}
 .chat-window *, .virtual-list-inner *, .virtual-row-item * { overflow-anchor: none !important; }
 .virtual-list-inner { width: 100%; position: relative; flex-shrink: 0; overflow-anchor: none; }
 .virtual-row-item { box-sizing: border-box; overflow-anchor: none; }

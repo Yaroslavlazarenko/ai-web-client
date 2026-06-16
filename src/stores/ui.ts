@@ -5,6 +5,10 @@ import type { Attachment } from '../types/chat';
 interface ThemeSettings {
     accentColor: string;
     customColors: Record<string, string>;
+    backgroundImage?: string;
+    backgroundOpacity?: number;
+    backgroundBlur?: number;
+    backgroundSize?: 'cover' | 'contain' | 'auto';
 }
 
 interface CustomTheme extends ThemeSettings {
@@ -12,6 +16,24 @@ interface CustomTheme extends ThemeSettings {
     name: string;
     isDark: boolean;
 }
+
+const defaultLightSettings: ThemeSettings = {
+    accentColor: '#d32f2f',
+    customColors: {},
+    backgroundImage: '',
+    backgroundOpacity: 0.15,
+    backgroundBlur: 0,
+    backgroundSize: 'cover'
+};
+
+const defaultDarkSettings: ThemeSettings = {
+    accentColor: '#b3204d',
+    customColors: {},
+    backgroundImage: '',
+    backgroundOpacity: 0.15,
+    backgroundBlur: 0,
+    backgroundSize: 'cover'
+};
 
 export const useUIStore = defineStore('ui', () => {
     // --- ПАНЕЛИ ---
@@ -49,16 +71,16 @@ export const useUIStore = defineStore('ui', () => {
     });
 
     // Настройки для светлой темы
-    const lightSettings = ref<ThemeSettings>(JSON.parse(localStorage.getItem('gemini_ui_light_settings') || JSON.stringify({
-        accentColor: '#d32f2f',
-        customColors: {}
-    })));
+    const lightSettings = ref<ThemeSettings>({
+        ...defaultLightSettings,
+        ...JSON.parse(localStorage.getItem('gemini_ui_light_settings') || '{}')
+    });
 
     // Настройки для темной темы
-    const darkSettings = ref<ThemeSettings>(JSON.parse(localStorage.getItem('gemini_ui_dark_settings') || JSON.stringify({
-        accentColor: '#b3204d',
-        customColors: {}
-    })));
+    const darkSettings = ref<ThemeSettings>({
+        ...defaultDarkSettings,
+        ...JSON.parse(localStorage.getItem('gemini_ui_dark_settings') || '{}')
+    });
 
     // Список пользовательских тем
     const customThemes = ref<CustomTheme[]>(JSON.parse(localStorage.getItem('gemini_ui_custom_themes') || '[]'));
@@ -257,6 +279,7 @@ export const useUIStore = defineStore('ui', () => {
         onFileSave, onImageSave, onLinkAttach,
         showError, viewMedia, openFileEditor, openImageEditor, openLinkModal,
         toggleLeft, toggleRight, closeAll, updateCustomColor, resetToDefaults,
-        saveCurrentAsTheme, applyCustomTheme, deleteTheme
+        saveCurrentAsTheme, applyCustomTheme, deleteTheme,
+        currentSettings, lightSettings, darkSettings
     };
 });

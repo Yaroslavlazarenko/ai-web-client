@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, reactive, nextTick } from 'vue';
 import { useUIStore } from '../../../stores/ui';
-import { Sun, Moon, Monitor, Palette, Check, RotateCcw, ChevronDown, ChevronUp, Pipette, X, Layout, Type, AlertCircle, Code, Save, Trash2 } from 'lucide-vue-next';
+import { Sun, Moon, Monitor, Palette, Check, RotateCcw, ChevronDown, ChevronUp, Pipette, X, Layout, Type, AlertCircle, Code, Save, Trash2, Image } from 'lucide-vue-next';
 import BaseButton from '../../ui/BaseButton.vue';
 import { useEscapeKey } from '../../../composables/useEscapeKey';
 
@@ -178,6 +178,56 @@ onUnmounted(() => {
   window.removeEventListener('mouseup', stopDragging);
   window.removeEventListener('mousedown', closeDropdown);
 });
+
+const handleBgImageUpload = (e: Event) => {
+  const file = (e.target as HTMLInputElement).files?.[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = (event) => {
+    const base64 = event.target?.result as string;
+    if (base64) {
+      if (ui.isDark) {
+        ui.darkSettings.backgroundImage = base64;
+      } else {
+        ui.lightSettings.backgroundImage = base64;
+      }
+    }
+  };
+  reader.readAsDataURL(file);
+};
+
+const removeBgImage = () => {
+  if (ui.isDark) {
+    ui.darkSettings.backgroundImage = '';
+  } else {
+    ui.lightSettings.backgroundImage = '';
+  }
+};
+
+const updateBgOpacity = (val: number) => {
+  if (ui.isDark) {
+    ui.darkSettings.backgroundOpacity = val;
+  } else {
+    ui.lightSettings.backgroundOpacity = val;
+  }
+};
+
+const updateBgBlur = (val: number) => {
+  if (ui.isDark) {
+    ui.darkSettings.backgroundBlur = val;
+  } else {
+    ui.lightSettings.backgroundBlur = val;
+  }
+};
+
+const updateBgSize = (val: 'cover' | 'contain' | 'auto') => {
+  if (ui.isDark) {
+    ui.darkSettings.backgroundSize = val;
+  } else {
+    ui.lightSettings.backgroundSize = val;
+  }
+};
 
 const updateColor = () => {
   const hex = hsvToHex(hsv.h, hsv.s, hsv.v);
@@ -359,6 +409,80 @@ function hsvToHex(h: number, s: number, v: number) {
 
             <div class="settings-divider"></div>
 
+            <!-- Custom Background Section -->
+            <div class="variable-group">
+              <div class="group-header" @click="toggleGroup('Chat Background')">
+                <Image :size="14" />
+                <span>Chat Background</span>
+                <ChevronDown :size="14" :class="{ 'rotated': expandedGroups['Chat Background'] }" />
+              </div>
+              
+              <div v-if="expandedGroups['Chat Background']" class="group-content custom-bg-section">
+                <!-- File Upload / Uploaded Image Preview -->
+                <div v-if="ui.currentSettings.backgroundImage" class="bg-preview-container">
+                  <img :src="ui.currentSettings.backgroundImage" class="bg-mini-preview-img" />
+                  <button class="remove-bg-btn" @click="removeBgImage" title="Remove Background">
+                    <Trash2 :size="14" />
+                  </button>
+                </div>
+                
+                <div v-else class="upload-bg-action">
+                  <label class="upload-label">
+                    <Image :size="16" />
+                    <span>Upload Image or GIF</span>
+                    <input type="file" accept="image/png, image/jpeg, image/webp, image/gif" class="bg-file-input" @change="handleBgImageUpload" />
+                  </label>
+                </div>
+
+                <!-- Settings Controls if Background Image Exists -->
+                <template v-if="ui.currentSettings.backgroundImage">
+                  <!-- Opacity Slider -->
+                  <div class="control-row">
+                    <span class="control-label">Opacity ({{ Math.round((ui.currentSettings.backgroundOpacity ?? 0.15) * 100) }}%)</span>
+                    <input 
+                        type="range" 
+                        min="0.01" 
+                        max="1.0" 
+                        step="0.01" 
+                        :value="ui.currentSettings.backgroundOpacity ?? 0.15" 
+                        @input="e => updateBgOpacity(Number((e.target as HTMLInputElement).value))" 
+                        class="bg-slider-range" 
+                    />
+                  </div>
+
+                  <!-- Blur Slider -->
+                  <div class="control-row">
+                    <span class="control-label">Blur ({{ ui.currentSettings.backgroundBlur ?? 0 }}px)</span>
+                    <input 
+                        type="range" 
+                        min="0" 
+                        max="30" 
+                        step="1" 
+                        :value="ui.currentSettings.backgroundBlur ?? 0" 
+                        @input="e => updateBgBlur(Number((e.target as HTMLInputElement).value))" 
+                        class="bg-slider-range" 
+                    />
+                  </div>
+
+                  <!-- Background Size Selector -->
+                  <div class="control-row flex-row">
+                    <span class="control-label">Size</span>
+                    <select 
+                        :value="ui.currentSettings.backgroundSize ?? 'cover'" 
+                        @change="e => updateBgSize((e.target as HTMLSelectElement).value as any)" 
+                        class="bg-select"
+                    >
+                      <option value="cover">Cover (Fill)</option>
+                      <option value="contain">Contain (Fit)</option>
+                      <option value="auto">Original</option>
+                    </select>
+                  </div>
+                </template>
+              </div>
+            </div>
+
+            <div class="settings-divider"></div>
+
             <!-- Grouped Full Space -->
             <div v-for="group in variableGroups" :key="group.name" class="variable-group">
               <div class="group-header" @click="toggleGroup(group.name)">
@@ -504,4 +628,127 @@ function hsvToHex(h: number, s: number, v: number) {
 
 .fade-slide-enter-active, .fade-slide-leave-active { transition: all 0.2s ease; }
 .fade-slide-enter-from, .fade-slide-leave-to { opacity: 0; transform: translateY(-10px); }
+
+/* CUSTOM BACKGROUND SECTION */
+.custom-bg-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.5rem;
+}
+
+.bg-preview-container {
+  position: relative;
+  width: 100%;
+  height: 5.5rem;
+  border-radius: 0.4rem;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+
+  .bg-mini-preview-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .remove-bg-btn {
+    position: absolute;
+    top: 0.35rem;
+    right: 0.35rem;
+    background: rgba(0, 0, 0, 0.6);
+    border: none;
+    color: white;
+    padding: 0.35rem;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s;
+
+    &:hover {
+      background: #ff4d4d;
+    }
+  }
+}
+
+.upload-bg-action {
+  width: 100%;
+
+  .upload-label {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.625rem;
+    background: transparent;
+    border: 1px dashed var(--color-border);
+    border-radius: 0.5rem;
+    color: var(--accent-color);
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+
+    &:hover {
+      background: var(--color-background-soft);
+      border-color: var(--accent-color);
+    }
+  }
+
+  .bg-file-input {
+    display: none;
+  }
+}
+
+.control-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+
+  &.flex-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .control-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--color-text-secondary);
+  }
+
+  .bg-slider-range {
+    width: 100%;
+    height: 0.25rem;
+    border-radius: 0.5rem;
+    background: var(--color-input);
+    accent-color: var(--accent-color);
+    outline: none;
+    cursor: pointer;
+
+    &::-webkit-slider-thumb {
+      width: 0.75rem;
+      height: 0.75rem;
+      border-radius: 50%;
+      background: var(--accent-color);
+    }
+  }
+
+  .bg-select {
+    background: var(--color-input);
+    color: var(--color-text-primary);
+    border: 1px solid var(--color-border);
+    border-radius: 0.35rem;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.75rem;
+    outline: none;
+    cursor: pointer;
+
+    &:focus {
+      border-color: var(--accent-color);
+    }
+  }
+}
 </style>
