@@ -144,8 +144,8 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 .sidebar-right {
   width: 100%;
   height: 100%;
-  background: var(--color-sidebar);
-  border-left: 0.0625rem solid var(--color-border);
+  background: transparent;
+  border-left: none;
   padding: 1.5rem 1.25rem;
   display: flex;
   flex-direction: column;

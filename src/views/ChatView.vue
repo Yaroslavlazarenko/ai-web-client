@@ -1,5 +1,6 @@
 <!-- src/views/ChatView.vue -->
 <script setup lang="ts">
+import { watch } from 'vue';
 import { useUIStore } from '../stores/ui';
 import ChatInterface from '../components/layout/ChatInterface.vue';
 import SidebarRight from '../components/layout/sidebar-right/SidebarRight.vue';
@@ -14,6 +15,10 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
     250, // Минимальная ширина
     600  // Максимальная ширина
 );
+
+watch(isDraggingRight, (val) => {
+  ui.isDraggingRight = val;
+});
 </script>
 
 <template>
@@ -35,11 +40,17 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
         'no-transition': isDraggingRight
       }"
     >
-      <!-- ПОЛЗУНОК РЕСАЙЗА -->
-      <div class="sidebar-resizer" @mousedown="startDragRight"></div>
-
       <SidebarRight />
     </div>
+
+    <!-- ПОЛЗУНОК РЕСАЙЗА ВНЕ САЙДБАРА -->
+    <div 
+        v-if="ui.isRightSidebarOpen"
+        class="sidebar-resizer" 
+        @mousedown="startDragRight"
+        :style="{ right: `calc(${ui.rightSidebarWidth}px - var(--sidebar-resizer-width) / 2)` }"
+        :class="{ 'no-transition': isDraggingRight }"
+    ></div>
 
   </div>
 </template>
@@ -75,14 +86,19 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
 
 // --- ПРАВЫЙ САЙДБАР ---
 .sidebar-right-wrapper {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
   width: var(--right-width); /* Используем CSS переменную */
-  flex-shrink: 0;
   border-left: 0.0625rem solid var(--color-border);
-  background: var(--color-sidebar);
-  transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), width 0.3s ease;
+  background: color-mix(in srgb, var(--color-sidebar) 80%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  transition: width 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
   z-index: var(--z-sidebar);
-  position: relative;
-  overflow: visible; /* Должно быть visible, чтобы ползунок выходил за край */
+  box-shadow: -0.25rem 0 1.5rem rgba(0, 0, 0, 0.15);
+  overflow: hidden; /* Идеальное клипирование содержимого на каждом кадре */
 
   // Отключаем плавность при перетаскивании
   &.no-transition {
@@ -93,17 +109,7 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
   &.collapsed {
     width: 0 !important;
     border-left: none;
-
-    // Скрываем ползунок
-    .sidebar-resizer {
-      display: none;
-      pointer-events: none;
-    }
-
-    @media (max-width: 48rem) {
-      transform: translateX(100%);
-      border-left: 0.0625rem solid var(--color-border);
-    }
+    box-shadow: none;
   }
 
   // Скрываем контент при сжатии до нуля, чтобы не вылезал
@@ -117,13 +123,16 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
 
   // Мобильный вид сайдбара
   @media (max-width: 48rem) {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    right: 0;
     width: 18.75rem !important; /* Жестко на мобилках */
+    transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
     transform: translateX(0);
     box-shadow: -0.3125rem 0 0.9375rem rgba(0, 0, 0, 0.5);
+
+    &.collapsed {
+      transform: translateX(100%) !important;
+      width: 18.75rem !important;
+      border-left: 0.0625rem solid var(--color-border);
+    }
   }
 }
 
@@ -131,17 +140,19 @@ const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
 .sidebar-resizer {
   position: absolute;
   top: 0;
-  left: -0.1875rem; /* Центрируем поверх границы */
   bottom: 0;
-  width: 0.375rem;
+  width: var(--sidebar-resizer-width);
   cursor: col-resize;
   z-index: var(--z-sidebar-resizer);
   background: transparent;
-  transition: background var(--transition-normal) ease;
+  transition: right 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), background var(--transition-normal) ease;
 
-  // Подсвечиваем при наведении ИЛИ когда родитель перетаскивается (имеет класс .no-transition)
+  &.no-transition {
+    transition: none !important;
+  }
+
   &:hover,
-  .sidebar-right-wrapper.no-transition & {
+  &.no-transition {
     background: var(--accent-color);
     opacity: 0.5;
   }

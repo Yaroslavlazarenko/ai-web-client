@@ -199,7 +199,14 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="chat-container-wrapper">
+  <div 
+      class="chat-container-wrapper"
+      :class="{ 'no-transition': ui.isDraggingLeft || ui.isDraggingRight }"
+      :style="{
+          left: ui.isLeftSidebarOpen && !ui.isReadMode ? `${ui.leftSidebarWidth}px` : '0px',
+          right: ui.isRightSidebarOpen ? `${ui.rightSidebarWidth}px` : '0px'
+      }"
+  >
     <div
         v-if="ui.currentSettings?.backgroundImage"
         class="custom-chat-background"
@@ -245,7 +252,8 @@ onUnmounted(() => {
         :class="{ 
             'has-custom-bg': ui.currentSettings?.backgroundImage,
             'contrast-light': ui.isBackgroundLight === true,
-            'contrast-dark': ui.isBackgroundLight === false
+            'contrast-dark': ui.isBackgroundLight === false,
+            'is-read-mode': ui.isReadMode
         }"
         ref="containerRef"
         @scroll.passive="handleScroll"
@@ -341,9 +349,28 @@ onUnmounted(() => {
 </template>
 
 <style scoped lang="scss">
-.chat-container-wrapper { flex: 1; display: flex; position: relative; overflow: hidden; height: 100%; background: var(--color-background); }
-.custom-chat-background {
+.chat-container-wrapper {
   position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  overflow: hidden;
+  background: var(--color-background);
+  transition: left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), right 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+
+  &.no-transition {
+    transition: none !important;
+  }
+
+  @media (max-width: 48rem) {
+    left: 0 !important;
+    right: 0 !important;
+  }
+}
+.custom-chat-background {
+  position: fixed;
   top: 0;
   left: 0;
   right: 0;
@@ -355,9 +382,14 @@ onUnmounted(() => {
 }
 .chat-window {
   flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: calc(var(--header-height) + 1.25rem); overflow-anchor: none; z-index: 1;
+  transition: padding-top 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
   &::-webkit-scrollbar { width: 0.375rem; }
   &::-webkit-scrollbar-track { background: transparent; }
   &::-webkit-scrollbar-thumb { background-color: var(--color-border); border-radius: var(--radius-lg); }
+
+  &.is-read-mode {
+    padding-top: 1.25rem;
+  }
 
   &.has-custom-bg {
     :deep(.message-wrapper.user) {

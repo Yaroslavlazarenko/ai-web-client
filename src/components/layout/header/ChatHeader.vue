@@ -23,8 +23,13 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
   <header 
       class="chat-header"
       :class="{ 
-          'contrast-light': ui.isBackgroundLight === true,
-          'contrast-dark': ui.isBackgroundLight === false
+          'contrast-light': ui.isGlassmorphismEnabled && ui.isBackgroundLight === true,
+          'contrast-dark': ui.isGlassmorphismEnabled && ui.isBackgroundLight === false,
+          'no-transition': ui.isDraggingLeft || ui.isDraggingRight
+      }"
+      :style="{
+          left: ui.isLeftSidebarOpen && !ui.isReadMode ? `${ui.leftSidebarWidth}px` : '0px',
+          right: ui.isRightSidebarOpen ? `${ui.rightSidebarWidth}px` : '0px'
       }"
   >
     <div class="header-left">
@@ -110,6 +115,16 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
   left: 0;
   right: 0;
   height: var(--header-height); min-height: var(--header-height); display: flex; align-items: center; justify-content: space-between; padding: 0 1rem; background-color: color-mix(in srgb, var(--color-header) 65%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 0.0625rem solid var(--color-border); z-index: var(--z-header);
+  transition: left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), right 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), background-color 0.2s ease;
+
+  &.no-transition {
+    transition: none !important;
+  }
+
+  @media (max-width: 48rem) {
+    left: 0 !important;
+    right: 0 !important;
+  }
 }
 
 .header-left { display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 0; padding-right: 1rem; }

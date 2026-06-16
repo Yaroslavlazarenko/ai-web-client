@@ -107,7 +107,7 @@ onUnmounted(() => {
   border: 0.0625rem solid var(--color-border) !important;
   color: var(--color-text-secondary) !important;
   box-shadow: 0 0.25rem 0.9375rem rgba(0, 0, 0, 0.2);
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
+  transition: transform var(--transition-normal) ease, background-color var(--transition-normal) ease, opacity var(--transition-normal) ease, color var(--transition-normal) ease, border-color var(--transition-normal) ease !important;
 
   .icon-wrapper { display: flex; align-items: center; justify-content: center; transition: transform var(--transition-normal) ease; }
 

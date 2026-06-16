@@ -356,6 +356,21 @@ function hsvToHex(h: number, s: number, v: number) {
 
             <div class="settings-divider"></div>
 
+            <!-- Interface Style -->
+            <div class="settings-section">
+              <div class="section-label">Interface Style</div>
+              <div class="theme-toggle-group">
+                <button class="theme-btn" :class="{ 'active': ui.isGlassmorphismEnabled }" @click="ui.isGlassmorphismEnabled = true">
+                  <Layout :size="16" /> <span>Transparent</span>
+                </button>
+                <button class="theme-btn" :class="{ 'active': !ui.isGlassmorphismEnabled }" @click="ui.isGlassmorphismEnabled = false">
+                  <Layout :size="16" style="opacity: 0.5" /> <span>Opaque</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="settings-divider"></div>
+
             <!-- Custom Themes Section -->
             <div class="variable-group">
               <div class="group-header" @click="toggleGroup('Custom Themes')">

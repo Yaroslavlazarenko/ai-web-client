@@ -292,8 +292,8 @@ provide('chatInputContext', {
     <div 
         class="chat-input-wrapper"
         :class="{ 
-            'contrast-light': ui.isBackgroundLight === true,
-            'contrast-dark': ui.isBackgroundLight === false
+            'contrast-light': ui.isGlassmorphismEnabled && ui.isBackgroundLight === true,
+            'contrast-dark': ui.isGlassmorphismEnabled && ui.isBackgroundLight === false
         }"
     >
       <div class="input-box">
