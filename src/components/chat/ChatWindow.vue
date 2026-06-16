@@ -34,6 +34,13 @@ const virtualItemCount = computed(() => {
   return chat.messages.length;
 });
 
+const isActiveGenerationEmpty = computed(() => {
+  if (!chat.isGenerating || chat.messages.length === 0) return false;
+  const lastMsg = chat.messages[chat.messages.length - 1];
+  if (lastMsg.role !== 'model') return false;
+  return !lastMsg.text?.trim() && !lastMsg.thought?.trim() && !lastMsg.thoughtHtml?.trim() && (!lastMsg.attachments || lastMsg.attachments.length === 0);
+});
+
 const virtualizerOptions = computed(() => ({
   count: virtualItemCount.value,
   getScrollElement: () => containerRef.value,
@@ -289,6 +296,7 @@ onUnmounted(() => {
         <div
             v-if="chat.isGenerating && chat.messages.length > 0 && chat.messages[chat.messages.length - 1].role === 'model'"
             class="active-generation-item"
+            :class="{ 'is-empty-generation': isActiveGenerationEmpty }"
         >
           <ChatMessage
               :message="chat.messages[chat.messages.length - 1]"
@@ -401,7 +409,15 @@ onUnmounted(() => {
 .virtual-list-inner { width: 100%; position: relative; flex-shrink: 0; overflow-anchor: none; }
 .virtual-row-item { box-sizing: border-box; overflow-anchor: none; }
 .chat-lists-container { width: 100%; position: relative; display: flex; flex-direction: column; }
-.active-generation-item { width: 100%; flex-shrink: 0; }
+.active-generation-item {
+  width: 100%;
+  flex-shrink: 0;
+  transition: padding-bottom 0.2s ease-out;
+
+  &.is-empty-generation {
+    padding-bottom: 3.5rem;
+  }
+}
 .bottom-spacer { flex-shrink: 0; transition: height 0.1s ease-out, min-height 0.1s ease-out; }
 
 /* Убираем горизонтальную линию над bottom-spacer (нижнюю границу последнего сообщения) */
