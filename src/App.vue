@@ -225,7 +225,11 @@ onUnmounted(() => {
     <p>Loading secure storage...</p>
   </div>
 
-  <div v-else class="app-container" :style="{ '--left-width': ui.leftSidebarWidth + 'px', '--sidebar-right-width': ui.isRightSidebarOpen ? ui.rightSidebarWidth + 'px' : '0px' }">
+  <div v-else class="app-container" :style="{ 
+      '--left-width': ui.leftSidebarWidth + 'px', 
+      '--sidebar-right-width': ui.isRightSidebarOpen ? ui.rightSidebarWidth + 'px' : '0px',
+      '--main-margin-left': ($route.name !== 'chat' && ui.isLeftSidebarOpen && !ui.isReadMode) ? `${ui.leftSidebarWidth}px` : '0px'
+    }">
     <ApiKeyModal />
 
     <BaseModal 
@@ -300,7 +304,7 @@ onUnmounted(() => {
         :class="{ 'no-transition': isDraggingLeft }"
     ></div>
 
-    <main class="main-content">
+    <main class="main-content" :class="{ 'no-transition': isDraggingLeft }">
       <RouterView />
     </main>
 
@@ -327,6 +331,16 @@ onUnmounted(() => {
   flex-direction: column;
   position: relative;
   z-index: 1;
+  margin-left: var(--main-margin-left);
+  transition: margin-left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+
+  &.no-transition {
+    transition: none !important;
+  }
+
+  @media (max-width: 48rem) {
+    margin-left: 0 !important;
+  }
 }
 
 .db-loading-screen {
