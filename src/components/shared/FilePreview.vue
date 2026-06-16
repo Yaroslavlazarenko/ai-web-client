@@ -188,6 +188,12 @@ const handleView = () => {
   overflow: hidden;
   max-width: 100%;
 
+  &.message {
+    background: color-mix(in srgb, var(--color-input) 65%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
   &.draft {
     height: 3rem;
     max-width: 20rem;

@@ -20,7 +20,13 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
 </script>
 
 <template>
-  <header class="chat-header">
+  <header 
+      class="chat-header"
+      :class="{ 
+          'contrast-light': ui.isBackgroundLight === true,
+          'contrast-dark': ui.isBackgroundLight === false
+      }"
+  >
     <div class="header-left">
       <BaseButton class="toggle-sidebar-btn" @click="ui.toggleLeft" title="Toggle Sidebar">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -99,7 +105,11 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
 
 <style scoped lang="scss">
 .chat-header {
-  height: var(--header-height); min-height: var(--header-height); display: flex; align-items: center; justify-content: space-between; padding: 0 1rem; background-color: var(--color-header); backdrop-filter: blur(0.625rem); border-bottom: 0.0625rem solid var(--color-border); z-index: var(--z-header);
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--header-height); min-height: var(--header-height); display: flex; align-items: center; justify-content: space-between; padding: 0 1rem; background-color: color-mix(in srgb, var(--color-header) 65%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 0.0625rem solid var(--color-border); z-index: var(--z-header);
 }
 
 .header-left { display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 0; padding-right: 1rem; }

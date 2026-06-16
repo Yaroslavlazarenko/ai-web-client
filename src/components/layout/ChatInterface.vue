@@ -26,11 +26,7 @@ const ui = useUIStore();
     </div>
 
     <footer v-show="!ui.isReadMode" class="input-area">
-      <div 
-          class="input-wrapper" 
-          :class="{ 'has-chat-bg': ui.currentSettings?.backgroundImage }"
-          :style="{ '--bg-gradient-opacity': ui.currentSettings?.backgroundImage ? Math.max(0, 1 - (ui.currentSettings?.backgroundOpacity ?? 0.15)) : 1 }"
-      >
+      <div class="input-wrapper">
         <ChatInput />
       </div>
     </footer>
@@ -104,37 +100,7 @@ const ui = useUIStore();
     pointer-events: auto;
     position: relative;
 
-    /* ФОН СТРОГО ПОД ИНПУТОМ И ВЛОЖЕНИЯМИ */
-    &::before {
-      content: '';
-      position: absolute;
-      /* Начинаем чуть выше инпута, чтобы сделать плавный градиентный переход к фону чата */
-      top: -1.5rem;
-      bottom: -0.75rem;
-      left: -1.5rem;
-      right: -1.5rem;
-      z-index: -1;
-      pointer-events: none;
-
-      background: rgba(var(--color-background-rgb), var(--bg-gradient-opacity, 1));
-
-      /* Делаем размытие и по бокам (чтобы не было квадратных углов), и сверху (для плавного перехода к сообщениям) */
-      mask-image: linear-gradient(to bottom, transparent 0%, black 1.5rem), linear-gradient(to right, transparent 0%, black 1.5rem, black calc(100% - 1.5rem), transparent 100%);
-      mask-composite: intersect;
-      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 1.5rem), linear-gradient(to right, transparent 0%, black 1.5rem, black calc(100% - 1.5rem), transparent 100%);
-      -webkit-mask-composite: source-in;
-    }
-
-    @media (max-width: 48rem) {
-      &::before {
-        top: -1rem;
-        bottom: -0.5rem;
-        left: -0.75rem;
-        right: -0.75rem;
-        mask-image: linear-gradient(to bottom, transparent 0%, black 1rem);
-        -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 1rem);
-      }
-    }
+    /* ФОН СТРОГО ПОД ИНПУТОМ И ВЛОЖЕНИЯМИ - Убрано, чтобы стекло инпута работало прозрачно */
   }
 }
 </style>

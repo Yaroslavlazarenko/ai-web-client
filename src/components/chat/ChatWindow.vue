@@ -242,7 +242,11 @@ onUnmounted(() => {
 
     <div
         class="chat-window"
-        :class="{ 'has-custom-bg': ui.currentSettings?.backgroundImage }"
+        :class="{ 
+            'has-custom-bg': ui.currentSettings?.backgroundImage,
+            'contrast-light': ui.isBackgroundLight === true,
+            'contrast-dark': ui.isBackgroundLight === false
+        }"
         ref="containerRef"
         @scroll.passive="handleScroll"
         @wheel.passive="handleUserInteraction"
@@ -350,7 +354,7 @@ onUnmounted(() => {
   z-index: 0;
 }
 .chat-window {
-  flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: 1.25rem; overflow-anchor: none; z-index: 1;
+  flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: calc(var(--header-height) + 1.25rem); overflow-anchor: none; z-index: 1;
   &::-webkit-scrollbar { width: 0.375rem; }
   &::-webkit-scrollbar-track { background: transparent; }
   &::-webkit-scrollbar-thumb { background-color: var(--color-border); border-radius: var(--radius-lg); }
@@ -382,7 +386,7 @@ onUnmounted(() => {
 .fade-preview-enter-from, .fade-preview-leave-to { opacity: 0; transform: translateY(0.3125rem); }
 
 .timeline-preview-overlay {
-  position: absolute; top: 0; left: 1.5rem; right: 1.5rem; bottom: 0;
+  position: absolute; top: var(--header-height); left: 1.5rem; right: 1.5rem; bottom: 0;
   background: var(--color-card); backdrop-filter: blur(0.5rem);
   z-index: var(--z-sidebar); overflow-y: auto; display: flex; flex-direction: column;
   box-shadow: 0 0.5rem 1.875rem rgba(0, 0, 0, 0.25);
