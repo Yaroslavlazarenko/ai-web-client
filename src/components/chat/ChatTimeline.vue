@@ -185,7 +185,7 @@ const handleTimelineLeave = () => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 0.75rem 0;
+  padding: calc(var(--header-height) + 0.75rem) 0 0.75rem 0;
   height: 100%;
 }
 

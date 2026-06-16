@@ -364,18 +364,20 @@ onUpdated(() => {
 .thought-block {
   position: relative;
   margin-bottom: 1.25rem;
-  background: var(--color-background-soft);
+  background: color-mix(in srgb, var(--color-background-soft) 60%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 0.0625rem solid var(--color-border);
   border-left: 0.1875rem solid var(--color-border-hover);
   border-radius: var(--radius-xl);
   overflow: hidden;
   transition: border-color 0.3s ease, background 0.3s ease;
-  --fade-color: var(--color-background-soft);
+  --fade-color: color-mix(in srgb, var(--color-background-soft) 60%, transparent);
 
   &:hover {
     border-left-color: var(--accent-color);
-    background: var(--color-background-mute);
-    --fade-color: var(--color-background-mute);
+    background: color-mix(in srgb, var(--color-background-mute) 65%, transparent);
+    --fade-color: color-mix(in srgb, var(--color-background-mute) 65%, transparent);
   }
 
   @media (max-width: 37.5rem) {

@@ -94,6 +94,64 @@ export const useUIStore = defineStore('ui', () => {
 
     // Геттеры для текущих активных настроек
     const currentSettings = computed(() => isDark.value ? darkSettings.value : lightSettings.value);
+
+    const currentBgAverageColor = ref<{r: number, g: number, b: number} | null>(null);
+
+    function updateBgAverageColor(src?: string) {
+        if (!src) {
+            currentBgAverageColor.value = null;
+            return;
+        }
+        const img = new Image();
+        img.crossOrigin = "Anonymous";
+        img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1;
+            canvas.height = 1;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+            ctx.drawImage(img, 0, 0, 1, 1);
+            try {
+                const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+                currentBgAverageColor.value = { r, g, b };
+            } catch (e) {
+                console.error("Error getting image average color:", e);
+                currentBgAverageColor.value = null;
+            }
+        };
+        img.onerror = () => {
+            currentBgAverageColor.value = null;
+        };
+        img.src = src;
+    }
+
+    watch(() => currentSettings.value?.backgroundImage, (newVal) => {
+        updateBgAverageColor(newVal);
+    }, { immediate: true });
+
+    const isBackgroundLight = computed(() => {
+        const bgImg = currentSettings.value?.backgroundImage;
+        if (!bgImg) return null; // No background image
+        
+        const opacity = currentSettings.value?.backgroundOpacity ?? 0.15;
+        
+        // Solid background colors of dark vs light theme
+        const baseBg = isDark.value ? { r: 34, g: 34, b: 34 } : { r: 255, g: 255, b: 255 };
+        
+        // If we don't have the image average color yet, default to the solid background brightness
+        const imgColor = currentBgAverageColor.value || (isDark.value ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 });
+        
+        // Blend colors
+        const rBlend = imgColor.r * opacity + baseBg.r * (1 - opacity);
+        const gBlend = imgColor.g * opacity + baseBg.g * (1 - opacity);
+        const bBlend = imgColor.b * opacity + baseBg.b * (1 - opacity);
+        
+        // Luminance formula
+        const luminance = 0.299 * rBlend + 0.587 * gBlend + 0.114 * bBlend;
+        
+        // Threshold: > 140 is light
+        return luminance > 140;
+    });
     
     // Вспомогательные сокращения для реактивности в компонентах
     const accentColor = computed({
@@ -288,6 +346,6 @@ export const useUIStore = defineStore('ui', () => {
         toggleLeft, toggleRight, closeAll, updateCustomColor, resetToDefaults,
         saveCurrentAsTheme, applyCustomTheme, deleteTheme,
         currentSettings, lightSettings, darkSettings,
-        isReadMode
+        isReadMode, isBackgroundLight
     };
 });

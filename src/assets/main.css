@@ -17,3 +17,52 @@ html, body {
     height: 100%;
     overflow: hidden;
 }
+
+/* --- Background Contrast Overrides --- */
+/* Применяется ИСКЛЮЧИТЕЛЬНО к тексту сообщений и заголовкам (имя автора, время) в зависимости от яркости фона. */
+/* Вложения, мысли (ризонинг) и другие блоки используют оригинальные переменные активной темы. */
+
+/* Яркий фон - нужен темный текст для самого сообщения и автора */
+.chat-window.contrast-light .header-row,
+.chat-window.contrast-light .message-text-content {
+  --color-text: #4a4a4a !important;
+  --color-text-primary: #1a1a1a !important;
+  --color-text-secondary: #4a4a4a !important;
+  --color-text-muted: #7a7a7a !important;
+}
+
+/* Темный фон - нужен светлый текст для самого сообщения и автора */
+.chat-window.contrast-dark .header-row,
+.chat-window.contrast-dark .message-text-content {
+  --color-text: #cccccc !important;
+  --color-text-primary: #e0e0e0 !important;
+  --color-text-secondary: #aaaaaa !important;
+  --color-text-muted: #777777 !important;
+}
+
+/* Делаем метаданные файлов (тип, размер) заметно светлее в темной теме на темно-матовых плашках, но НЕ чисто белыми */
+.dark-theme .file-card.message .file-meta {
+  color: #b5b5b5 !important;
+}
+
+/* --- УЛУЧШЕНИЕ КОНТРАСТА КНОПОК И ИКОНОК В ТЕМНОЙ ТЕМЕ НА ЯРКОМ ФОНЕ --- */
+/* Если включена темная тема, но фоновый рисунок очень светлый, иконки кнопок */
+/* в шапке (панели, поделиться, генерация имени) и в инпуте (скрепка, ссылки, микрофон) */
+/* делаем мягким светло-серым (НЕ ядовито-белым), чтобы они отлично считывались на матовом стекле */
+html.dark-theme .chat-header.contrast-light .toggle-sidebar-btn,
+html.dark-theme .chat-theme .chat-header.contrast-light .auto-gen-btn, /* safe backup */
+html.dark-theme .chat-header.contrast-light .auto-gen-btn,
+html.dark-theme .chat-header.contrast-light .sync-icon-btn,
+html.dark-theme .chat-input-wrapper.contrast-light .action-icon-btn {
+  color: #e0e0e0 !important;
+  opacity: 0.92 !important;
+}
+
+/* Эффект наведения для этих же кнопок в условиях яркого фона в темной теме */
+html.dark-theme .chat-header.contrast-light .toggle-sidebar-btn:hover,
+html.dark-theme .chat-header.contrast-light .auto-gen-btn:hover,
+html.dark-theme .chat-header.contrast-light .sync-icon-btn:hover,
+html.dark-theme .chat-input-wrapper.contrast-light .action-icon-btn:hover {
+  color: var(--accent-color) !important;
+  opacity: 1 !important;
+}

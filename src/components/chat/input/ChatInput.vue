@@ -289,7 +289,13 @@ provide('chatInputContext', {
 
     <ChatAttachmentGrid :attachments="attachments" />
 
-    <div class="chat-input-wrapper" :class="{ 'has-chat-bg': ui.currentSettings?.backgroundImage }">
+    <div 
+        class="chat-input-wrapper"
+        :class="{ 
+            'contrast-light': ui.isBackgroundLight === true,
+            'contrast-dark': ui.isBackgroundLight === false
+        }"
+    >
       <div class="input-box">
         <input
             id="chat-file-input"
@@ -399,7 +405,9 @@ provide('chatInputContext', {
 .chat-input-wrapper {
   display: flex;
   flex-direction: column;
-  background: var(--color-input);
+  background: rgba(var(--color-background-rgb), 0.65);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border: 0.0625rem solid var(--color-border);
   border-radius: 1rem;
   padding: 0.4375rem 0.875rem 0.5rem 0.875rem;
@@ -408,18 +416,10 @@ provide('chatInputContext', {
 
   box-shadow: 0 0.5rem 1.5rem -0.375rem rgba(0, 0, 0, 0.3);
 
-  &.has-chat-bg {
-    box-shadow: none !important;
-  }
-
   &:focus-within {
     border-color: var(--color-text-muted);
-    background: var(--color-background-mute);
+    background: rgba(var(--color-background-rgb), 0.8);
     box-shadow: 0 0.75rem 2rem -0.5rem rgba(0, 0, 0, 0.4);
-
-    &.has-chat-bg {
-      box-shadow: none !important;
-    }
   }
 
   .input-box {
