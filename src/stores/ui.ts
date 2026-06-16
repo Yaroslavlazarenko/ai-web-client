@@ -52,6 +52,13 @@ export const useUIStore = defineStore('ui', () => {
     watch(subwaySurfersVisibility, (val) => localStorage.setItem('gemini_ui_subwaysurfers_vis', String(val)));
     watch(subwaySurfersSpeed, (val) => localStorage.setItem('gemini_ui_subwaysurfers_speed', String(val)));
 
+    // --- РЕЖИМ ЧТЕНИЯ ---
+    const isReadMode = ref(localStorage.getItem('gemini_ui_is_read_mode') === 'true');
+
+    watch(isReadMode, (val) => {
+        localStorage.setItem('gemini_ui_is_read_mode', String(val));
+    });
+
     // --- ТЕМЫ (ОСНОВНОЕ) ---
     const savedMode = localStorage.getItem('gemini_ui_theme_mode');
     const legacyDark = localStorage.getItem('gemini_ui_theme');
@@ -280,6 +287,7 @@ export const useUIStore = defineStore('ui', () => {
         showError, viewMedia, openFileEditor, openImageEditor, openLinkModal,
         toggleLeft, toggleRight, closeAll, updateCustomColor, resetToDefaults,
         saveCurrentAsTheme, applyCustomTheme, deleteTheme,
-        currentSettings, lightSettings, darkSettings
+        currentSettings, lightSettings, darkSettings,
+        isReadMode
     };
 });
