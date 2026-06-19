@@ -254,7 +254,7 @@ export function useTokenCounter() {
         return textTokens + fileTokens;
     }
 
-    function updatePromptTokens(text: string, attachments: Attachment[]) {
+    function updatePromptTokens(text: string, attachments: Attachment[], force = false) {
         if (!auth.apiKey || !config.selectedModelId) {
             promptTokens.value = 0;
             return 0;
@@ -264,10 +264,76 @@ export function useTokenCounter() {
             return 0;
         }
 
-        const calculated = estimateTokensForMessage(text, attachments);
-        promptTokens.value = calculated;
+        // 1. Возвращаем быструю локальную оценку для мгновенной реакции UI (без лагов)
+        const localEstimate = estimateTokensForMessage(text, attachments);
+        
+        if (promptTokens.value === 0) {
+            promptTokens.value = localEstimate;
+        }
 
-        return calculated;
+        // Сбрасываем старый таймер дебаунса
+        if (promptDebounceTimer) {
+            clearTimeout(promptDebounceTimer);
+        }
+
+        // 2. Если есть вложения, которые еще грузятся в бакет GCS, ждем завершения загрузки
+        const hasUploadingAttachments = attachments.some(att => att.uploadStatus === 'uploading');
+        if (hasUploadingAttachments) {
+            return localEstimate; // Не делаем API запрос, пока все вложения не будут загружены!
+        }
+
+        const executeCount = async () => {
+            if (promptAbortController) {
+                promptAbortController.abort();
+            }
+            promptAbortController = new AbortController();
+
+            try {
+                // Создаем временное сообщение для точного подсчета токенов апишкой
+                const tempMessages = [{
+                    id: 'draft',
+                    role: 'user',
+                    text: text,
+                    attachments: attachments
+                }];
+
+                const tokens = await countTokens(
+                    auth.apiKey,
+                    auth.baseUrl,
+                    config.selectedModelId,
+                    tempMessages,
+                    undefined,
+                    undefined,
+                    promptAbortController.signal
+                );
+
+                if (tokens > 0) {
+                    promptTokens.value = tokens;
+                } else {
+                    promptTokens.value = localEstimate;
+                }
+            } catch (e: any) {
+                if (e.name !== 'AbortError' && !e.message?.includes('aborted')) {
+                    console.warn('API prompt token count failed, using local estimate', e);
+                    promptTokens.value = localEstimate;
+                }
+            } finally {
+                if (promptAbortController && !promptAbortController.signal.aborted) {
+                    promptAbortController = null;
+                }
+            }
+        };
+
+        if (force) {
+            executeCount();
+        } else {
+            // Выдерживаем паузу ожидания в 1000мс перед запросом к апи, чтобы не спамить при наборе текста
+            promptDebounceTimer = setTimeout(() => {
+                executeCount();
+            }, 1000);
+        }
+
+        return localEstimate;
     }
 
     return {
