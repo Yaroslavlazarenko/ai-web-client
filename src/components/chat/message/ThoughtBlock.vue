@@ -884,7 +884,7 @@ onUpdated(() => {
     grid-template-columns: 1fr;
     gap: 0.75rem;
     max-height: 12rem;
-    overflow-y: auto;
+    overflow-y: hidden;
     width: 100%;
 
     @media (min-width: 48rem) {
@@ -900,8 +900,26 @@ onUpdated(() => {
     border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.15);
     border-radius: var(--radius-md);
     padding: 0.5rem;
-    overflow: hidden;
+    overflow-y: auto;
+    overflow-x: auto;
+    max-height: 10rem;
     box-sizing: border-box;
+
+    /* Плавные и тонкие скроллбары для колонок */
+    &::-webkit-scrollbar {
+      width: 0.25rem;
+      height: 0.25rem;
+    }
+    &::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    &::-webkit-scrollbar-thumb {
+      background: var(--color-border-hover, #ccc);
+      border-radius: var(--radius-md);
+    }
+    &::-webkit-scrollbar-thumb:hover {
+      background: var(--color-text-muted, #888);
+    }
 
     &.flex-center {
       justify-content: center;
@@ -922,10 +940,10 @@ onUpdated(() => {
   .preview-code {
     margin: 0;
     font-family: 'Fira Code', 'Cascadia Code', monospace;
-    font-size: 0.75rem;
+    font-size: 0.725rem;
     color: var(--color-text-primary);
-    white-space: pre-wrap;
-    word-break: break-all;
+    white-space: pre;
+    word-break: normal;
     background: transparent;
     padding: 0;
     border: none;
