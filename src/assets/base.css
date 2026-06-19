@@ -39,3 +39,55 @@ body {
 .katex-mathml {
   display: none !important;
 }
+
+/* --- ГЛОБАЛЬНАЯ ОПТИМИЗАЦИЯ АНИМАЦИЙ, СТЕКЛА И ПРОЗРАЧНОСТИ (GPU PERFORMANCE) --- */
+
+/* 1. Автоматическое аппаратное ускорение для ВСЕХ активных переходов Vue Transition */
+[class*="-enter-active"],
+[class*="-leave-active"],
+[class*="transition-"],
+.fade-enter-active,
+.fade-leave-active,
+.modal-fade-enter-active,
+.modal-fade-leave-active {
+  will-change: transform, opacity;
+  -webkit-transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  -webkit-perspective: 1000;
+  perspective: 1000;
+}
+
+/* 2. Оптимизация тяжелых элементов с эффектом стекла (backdrop-filter) */
+[style*="backdrop-filter"],
+[class*="glass"],
+.sidebar-left-wrapper,
+.sidebar-right-wrapper,
+.modal-overlay {
+  -webkit-transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+/* На мобильных устройствах уменьшаем радиус размытия стекла, чтобы разгрузить мобильные GPU */
+@media (max-width: 48rem) {
+  .sidebar-left-wrapper,
+  .sidebar-right-wrapper,
+  .modal-overlay,
+  [style*="backdrop-filter"] {
+    -webkit-backdrop-filter: blur(10px) !important;
+    backdrop-filter: blur(10px) !important;
+  }
+}
+
+/* 3. Вспомогательный класс для форсирования GPU ускорения на любом тяжелом элементе */
+.gpu-accelerate {
+  will-change: transform, opacity;
+  -webkit-transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
