@@ -33,15 +33,23 @@ export function useTokenCounter() {
             return;
         }
 
+        // Показываем крутилку загрузки сразу, так как идет точный пересчет апишкой
+        isCountingTokens.value = true;
+
+        // Сбрасываем старый таймер дебаунса
+        if (sessionDebounceTimer) {
+            clearTimeout(sessionDebounceTimer);
+        }
+
+        const sysPrompt = sessionStore.currentSession?.systemInstruction || config.systemPrompt || '';
+
+        // Определение функции точного подсчета через API в фоне
         const executeCount = async () => {
             if (sessionAbortController) {
                 sessionAbortController.abort();
             }
             sessionAbortController = new AbortController();
-            isCountingTokens.value = true;
             
-            // Token counting should always use the direct configured API (auth.baseUrl),
-            // because MCP proxies generally do not implement or proxy the countTokens endpoint properly.
             const activeBaseUrl = auth.baseUrl;
 
             try {
@@ -50,65 +58,45 @@ export function useTokenCounter() {
                     activeBaseUrl,
                     config.selectedModelId,
                     sessionStore.currentMessages,
-                    undefined,
+                    sysPrompt || undefined,
                     undefined,
                     sessionAbortController.signal
                 );
-                totalSessionTokens.value = tokens;
-                sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, tokens);
+                if (tokens > 0) {
+                    totalSessionTokens.value = tokens;
+                    sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, tokens);
+                }
             } catch (e: any) {
                 if (e.name !== 'AbortError' && !e.message?.includes('aborted')) {
-                    console.warn('Session token count failed', e);
-                    // Фолбэк на старую локальную эвристику, если API запрос упал (например, CORS)
-                    let total = 0;
+                    console.warn('Session API token count failed, using local estimate as fallback', e);
+                    
+                    // Локальный эвристический подсчет используется только как фолбэк на случай сетевой ошибки
+                    let localTotal = 0;
+                    if (sysPrompt) {
+                        localTotal += estimateTextTokensFast(sysPrompt);
+                    }
                     sessionStore.currentMessages.forEach(msg => {
-                        total += estimateTokensForMessage(msg.text, msg.attachments);
-                        if (msg.role === 'model') {
-                            if (msg.thought) total += estimateTextTokensFast(msg.thought, undefined, true);
-                        }
+                        localTotal += estimateTokensForMessage(msg.text, msg.attachments);
                     });
-                    totalSessionTokens.value = total;
-                    sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, total);
+                    totalSessionTokens.value = localTotal;
+                    sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, localTotal);
                 }
             } finally {
+                isCountingTokens.value = false;
                 if (sessionAbortController && !sessionAbortController.signal.aborted) {
-                    isCountingTokens.value = false;
                     sessionAbortController = null;
                 }
             }
         };
 
         if (force) {
-            if (sessionDebounceTimer) clearTimeout(sessionDebounceTimer);
-            if (isCountingTokens.value) {
-                 if (sessionAbortController) {
-                     sessionAbortController.abort();
-                     sessionAbortController = null;
-                     isCountingTokens.value = false;
-                     console.log('Token counting aborted by user');
-                 }
-                 return;
-            }
             await executeCount();
         } else {
-            if (sessionDebounceTimer) clearTimeout(sessionDebounceTimer);
+            // Запускаем точный подсчет токенов всей истории через API с задержкой в 1 секунду (дебаунс),
+            // чтобы сгруппировать частые удаления или изменения вложений в истории чата!
             sessionDebounceTimer = setTimeout(() => {
-                let total = 0;
-                
-                // 1. Считаем System Prompt
-                const sysPrompt = sessionStore.currentSession?.systemInstruction || config.systemPrompt || '';
-                if (sysPrompt) {
-                    total += estimateTextTokensFast(sysPrompt);
-                }
-                
-                // 2. Считаем все сообщения
-                sessionStore.currentMessages.forEach(msg => {
-                    total += estimateTokensForMessage(msg.text, msg.attachments);
-                });
-                
-                totalSessionTokens.value = total;
-                sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, total);
-            }, 300); // 300ms для локального пересчета вполне достаточно
+                executeCount();
+            }, 1000);
         }
     }
 
@@ -244,88 +232,40 @@ export function useTokenCounter() {
             return 0;
         }
 
-        // 1. Возвращаем быструю локальную оценку для мгновенной реакции UI (без лагов)
-        const localEstimate = estimateTokensForMessage(text, attachments);
-        
-        // Если вложений нет (пользователь просто печатает текст) — мы ВООБЩЕ не делаем запросов к API!
-        // Локальной оценки для обычного набора текста более чем достаточно.
-        if (attachments.length === 0) {
-            promptTokens.value = localEstimate;
-            if (promptDebounceTimer) {
-                clearTimeout(promptDebounceTimer);
-                promptDebounceTimer = null;
-            }
-            if (promptAbortController) {
-                promptAbortController.abort();
-                promptAbortController = null;
-            }
-            return localEstimate;
+        // Мы ВООБЩЕ не делаем сетевых запросов при вводе текста или перезагрузке страницы!
+        // Подсчитываем сумму локально:
+        // total = быстрая эвристика текста + точные сохраненные токены вложений (уже полученные от API при загрузке)
+        const textTokens = estimateTextTokensFast(text);
+        let fileTokens = 0;
+
+        if (attachments) {
+            attachments.forEach(att => {
+                if (att.tokenCount !== undefined) {
+                    fileTokens += att.tokenCount;
+                    return;
+                }
+                
+                if (att.type === 'text-file') {
+                    fileTokens += estimateTextTokensFast(att.content, att.name);
+                }
+                // Для нетекстовых файлов без tokenCount временно считаем как 0 (пока они грузятся или считаются API в фоне)
+            });
         }
 
-        // Сбрасываем старый таймер дебаунса
+        const calculated = textTokens + fileTokens;
+        promptTokens.value = calculated;
+
+        // Сбрасываем и очищаем старые неиспользуемые таймеры дебаунса
         if (promptDebounceTimer) {
             clearTimeout(promptDebounceTimer);
+            promptDebounceTimer = null;
+        }
+        if (promptAbortController) {
+            promptAbortController.abort();
+            promptAbortController = null;
         }
 
-        // 2. Если есть вложения, которые еще грузятся в бакет GCS, ждем завершения загрузки
-        const hasUploadingAttachments = attachments.some(att => att.uploadStatus === 'uploading');
-        if (hasUploadingAttachments) {
-            promptTokens.value = localEstimate;
-            return localEstimate; // Не делаем API запрос, пока все вложения не будут загружены!
-        }
-
-        const executeCount = async () => {
-            if (promptAbortController) {
-                promptAbortController.abort();
-            }
-            promptAbortController = new AbortController();
-
-            try {
-                // Создаем временное сообщение для точного подсчета токенов апишкой
-                const tempMessages = [{
-                    id: 'draft',
-                    role: 'user',
-                    text: text,
-                    attachments: attachments
-                }];
-
-                const tokens = await countTokens(
-                    auth.apiKey,
-                    auth.baseUrl,
-                    config.selectedModelId,
-                    tempMessages,
-                    undefined,
-                    undefined,
-                    promptAbortController.signal
-                );
-
-                if (tokens > 0) {
-                    promptTokens.value = tokens;
-                } else {
-                    promptTokens.value = localEstimate;
-                }
-            } catch (e: any) {
-                if (e.name !== 'AbortError' && !e.message?.includes('aborted')) {
-                    console.warn('API prompt token count failed, using local estimate', e);
-                    promptTokens.value = localEstimate;
-                }
-            } finally {
-                if (promptAbortController && !promptAbortController.signal.aborted) {
-                    promptAbortController = null;
-                }
-            }
-        };
-
-        if (force) {
-            executeCount();
-        } else {
-            // Выдерживаем паузу ожидания в 1000мс перед запросом к апи, чтобы не спамить при наборе текста
-            promptDebounceTimer = setTimeout(() => {
-                executeCount();
-            }, 1000);
-        }
-
-        return localEstimate;
+        return calculated;
     }
 
     return {
