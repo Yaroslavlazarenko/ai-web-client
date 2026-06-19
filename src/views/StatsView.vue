@@ -1,6 +1,6 @@
 <!-- src/views/StatsView.vue -->
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useStatsStore } from '../stores/stats';
 import { useUIStore } from '../stores/ui';
@@ -207,6 +207,24 @@ const sortedDays = computed(() => {
     date,
     data: statsStore.dailyStats[date]
   })).reverse(); // Сортируем от новых к старым
+});
+
+// --- ПАГИНАЦИЯ ДЛЯ DAILY BREAKDOWN ---
+const currentPage = ref(1);
+const itemsPerPage = ref(5); // Показываем по 5 дней на страницу, чтобы не загромождать интерфейс
+
+watch([timeFilter, filteredDates], () => {
+  currentPage.value = 1;
+});
+
+const totalPages = computed(() => {
+  return Math.max(1, Math.ceil(sortedDays.value.length / itemsPerPage.value));
+});
+
+const paginatedDays = computed(() => {
+  const start = (currentPage.value - 1) * itemsPerPage.value;
+  const end = start + itemsPerPage.value;
+  return sortedDays.value.slice(start, end);
 });
 
 // --- ДАННЫЕ ДЛЯ ГРАФИКА (ДВЕ ЛИНИИ С ЗАПОЛНЕНИЕМ НУЛЯМИ) ---
@@ -444,7 +462,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
           <!-- ДЕТАЛИЗАЦИЯ ПО ДНЯМ -->
           <h2 v-if="sortedDays.length > 0" class="section-title mt-40">Daily Breakdown</h2>
           <div v-if="sortedDays.length > 0" class="days-list">
-            <div v-for="day in sortedDays" :key="day.date" class="day-block">
+            <div v-for="day in paginatedDays" :key="day.date" class="day-block">
               <div class="day-header">
                 <div class="day-title">
                   <Calendar :size="16" />
@@ -499,6 +517,43 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
                 </table>
               </div>
             </div>
+          </div>
+
+          <!-- Пагинация списка дней -->
+          <div v-if="totalPages > 1" class="pagination-container">
+            <BaseButton 
+              variant="ghost" 
+              size="sm" 
+              :disabled="currentPage === 1" 
+              @click="currentPage--"
+              style="gap: 0.25rem !important; padding: 0.375rem 0.625rem !important;"
+            >
+              <ChevronLeft :size="14" />
+              <span>Prev</span>
+            </BaseButton>
+            
+            <div class="page-numbers">
+              <button 
+                v-for="page in totalPages" 
+                :key="page" 
+                class="page-num-btn" 
+                :class="{ active: page === currentPage }"
+                @click="currentPage = page"
+              >
+                {{ page }}
+              </button>
+            </div>
+
+            <BaseButton 
+              variant="ghost" 
+              size="sm" 
+              :disabled="currentPage === totalPages" 
+              @click="currentPage++"
+              style="gap: 0.25rem !important; padding: 0.375rem 0.625rem !important;"
+            >
+              <span>Next</span>
+              <ChevronRight :size="14" />
+            </BaseButton>
           </div>
 
           <!-- УПРАВЛЕНИЕ СТОИМОСТЬЮ МОДЕЛЕЙ (PRICING MANAGER) -->
@@ -920,6 +975,49 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
 
   .editing-row {
     background: rgba(var(--accent-rgb), 0.02) !important;
+  }
+}
+
+/* --- PAGINATION CONTROLS --- */
+.pagination-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.page-numbers {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.page-num-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0.0625rem solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-card);
+  color: var(--color-text-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast) ease;
+
+  &:hover {
+    background: var(--color-background-soft);
+    border-color: var(--color-border-hover);
+  }
+
+  &.active {
+    background: var(--accent-color);
+    color: var(--color-on-accent, #fff);
+    border-color: var(--accent-color);
   }
 }
 </style>
