@@ -332,7 +332,6 @@ onUnmounted(() => {
   position: relative;
   z-index: 1;
   margin-left: var(--main-margin-left);
-  transition: margin-left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
   will-change: margin-left, transform;
   -webkit-transform: translate3d(0, 0, 0);
   transform: translate3d(0, 0, 0);
