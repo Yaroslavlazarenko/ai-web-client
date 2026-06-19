@@ -13,7 +13,7 @@ export function useAttachmentActions() {
         }
     };
 
-    const handleView = (file: Attachment, onSave?: (content: string) => void) => ui.viewMedia(file, onSave);
+    const handleView = (file: Attachment) => ui.viewMedia(file);
 
     return { handleEdit, handleView };
 }

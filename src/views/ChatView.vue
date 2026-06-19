@@ -96,6 +96,11 @@ watch(isDraggingRight, (val) => {
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   transition: width 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  will-change: width, transform;
+  -webkit-transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
   z-index: var(--z-sidebar);
   box-shadow: -0.25rem 0 1.5rem rgba(0, 0, 0, 0.15);
   overflow: hidden; /* Идеальное клипирование содержимого на каждом кадре */

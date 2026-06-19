@@ -391,6 +391,8 @@ onUnmounted(() => {
 .chat-window {
   flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: calc(var(--header-height) + 1.25rem); overflow-anchor: none; z-index: 1;
   transition: padding-top 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
   &::-webkit-scrollbar { width: 0.375rem; }
   &::-webkit-scrollbar-track { background: transparent; }
   &::-webkit-scrollbar-thumb { background-color: var(--color-border); border-radius: var(--radius-lg); }
@@ -438,6 +440,8 @@ onUnmounted(() => {
   background: var(--color-card); backdrop-filter: blur(0.5rem);
   z-index: var(--z-sidebar); overflow-y: auto; display: flex; flex-direction: column;
   box-shadow: 0 0.5rem 1.875rem rgba(0, 0, 0, 0.25);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-text-muted) transparent;
   &::-webkit-scrollbar { width: 0.375rem; }
   &::-webkit-scrollbar-thumb { background-color: var(--color-text-muted); border-radius: var(--radius-lg); }
 }

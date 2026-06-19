@@ -56,12 +56,22 @@ useEscapeKey(() => emit('close'), () => props.isOpen);
 .modal-overlay {
   position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(0.125rem);
   z-index: var(--z-modal); display: flex; align-items: center; justify-content: center; padding: 1.25rem;
+  will-change: opacity;
+  -webkit-transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 
 .modal-content {
   background: var(--color-card); width: 100%; border-radius: 1rem; border: 0.0625rem solid var(--color-border);
   box-shadow: 0 1.875rem 3.75rem rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; transition: transform var(--transition-normal) ease;
   max-height: calc(100vh - 4rem);
+  will-change: transform;
+  -webkit-transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 
 .modal-header {

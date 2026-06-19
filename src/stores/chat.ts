@@ -284,6 +284,7 @@ export const useChatStore = defineStore('chat', () => {
 
         // Generator
         isGenerating: chatGenerator.isGenerating,
+        generatingMessageId: chatGenerator.generatingMessageId,
         generationStartTime: chatGenerator.generationStartTime,
         isSessionGenerating: chatGenerator.isSessionGenerating,
         sendMessage: chatGenerator.sendMessage,

@@ -5,9 +5,14 @@ import { BrainCircuit, ChevronRight, Wrench, Loader2, Check } from 'lucide-vue-n
 import { useChatStore } from '../../../stores/chat';
 import BaseButton from '../../ui/BaseButton.vue';
 
-const props = defineProps<{ thoughtHtml: string; thought?: string }>();
+const props = defineProps<{ thoughtHtml: string; thought?: string; messageId?: string }>();
 
 const chatStore = useChatStore();
+
+const isThisMessageGenerating = computed(() => {
+  if (!props.messageId) return false;
+  return chatStore.isGenerating && chatStore.generatingMessageId === props.messageId;
+});
 
 const detailsRef = ref<HTMLDetailsElement | null>(null);
 
@@ -166,6 +171,52 @@ const feedTools = computed(() => {
   return groupedTools.value.slice(-FEED_MAX);
 });
 
+const tryFormatAndUnescape = (text: string): string => {
+  if (!text) return '';
+  const trimmed = text.trim();
+  
+  // 1. Попытка десериализации как JSON
+  try {
+    const parsed = JSON.parse(trimmed);
+    
+    // Рекурсивно обходим дерево и форматируем вложенные JSON-строки, а также декодируем экранированные символы
+    const walk = (obj: any): any => {
+      if (typeof obj === 'string') {
+        const strTrimmed = obj.trim();
+        // Если это вложенная JSON-строка, парсим её рекурсивно
+        if ((strTrimmed.startsWith('{') && strTrimmed.endsWith('}')) || (strTrimmed.startsWith('[') && strTrimmed.endsWith(']'))) {
+          try {
+            return walk(JSON.parse(strTrimmed));
+          } catch (e) {}
+        }
+        // Декодируем стандартные последовательности типа \n и \t для красивого вывода
+        return obj.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+      }
+      if (Array.isArray(obj)) {
+        return obj.map(walk);
+      }
+      if (obj !== null && typeof obj === 'object') {
+        const res: any = {};
+        for (const key in obj) {
+          res[key] = walk(obj[key]);
+        }
+        return res;
+      }
+      return obj;
+    };
+    
+    const walked = walk(parsed);
+    return JSON.stringify(walked, null, 2);
+  } catch (e) {
+    // Если это не валидный JSON, просто красиво декодируем экранированные переносы и табы в тексте
+    return trimmed
+      .replace(/\\n/g, '\n')
+      .replace(/\\t/g, '\t')
+      .replace(/\\"/g, '"')
+      .replace(/\\\\/g, '\\');
+  }
+};
+
 const activeToolPreview = computed(() => {
   if (!props.thoughtHtml) return null;
   
@@ -204,8 +255,8 @@ const activeToolPreview = computed(() => {
   return {
     name: toolName,
     status: isCompleted ? 'completed' : 'running',
-    parameters: parameters.trim(),
-    result: result.trim()
+    parameters: tryFormatAndUnescape(parameters),
+    result: tryFormatAndUnescape(result)
   };
 });
 
@@ -305,7 +356,7 @@ onUpdated(() => {
 
           <!-- Live Tool Preview Block during generation -->
           <div 
-            v-if="chatStore.isGenerating && activeToolPreview" 
+            v-if="isThisMessageGenerating && activeToolPreview" 
             class="live-preview-box" 
             @click.stop
           >
@@ -878,12 +929,24 @@ onUpdated(() => {
     display: grid;
     grid-template-columns: 1fr;
     gap: 0.75rem;
-    max-height: 12rem;
+    max-height: 15rem;
     overflow-y: auto;
     width: 100%;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-hover, #ccc) transparent;
+
+    &::-webkit-scrollbar {
+      width: 0.25rem;
+    }
+    &::-webkit-scrollbar-thumb {
+      background: var(--color-border-hover, #ccc);
+      border-radius: var(--radius-md);
+    }
 
     @media (min-width: 48rem) {
       grid-template-columns: repeat(2, 1fr);
+      max-height: none;
+      overflow-y: hidden;
     }
   }
 
@@ -895,8 +958,33 @@ onUpdated(() => {
     border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.15);
     border-radius: var(--radius-md);
     padding: 0.5rem;
-    overflow: hidden;
+    overflow-y: visible;
+    overflow-x: auto;
+    max-height: none;
     box-sizing: border-box;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-hover, #ccc) transparent;
+
+    @media (min-width: 48rem) {
+      overflow-y: auto;
+      max-height: 10rem;
+    }
+
+    /* Плавные и тонкие скроллбары для колонок */
+    &::-webkit-scrollbar {
+      width: 0.25rem;
+      height: 0.25rem;
+    }
+    &::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    &::-webkit-scrollbar-thumb {
+      background: var(--color-border-hover, #ccc);
+      border-radius: var(--radius-md);
+    }
+    &::-webkit-scrollbar-thumb:hover {
+      background: var(--color-text-muted, #888);
+    }
 
     &.flex-center {
       justify-content: center;
@@ -917,10 +1005,10 @@ onUpdated(() => {
   .preview-code {
     margin: 0;
     font-family: 'Fira Code', 'Cascadia Code', monospace;
-    font-size: 0.75rem;
+    font-size: 0.725rem;
     color: var(--color-text-primary);
-    white-space: pre-wrap;
-    word-break: break-all;
+    white-space: pre;
+    word-break: normal;
     background: transparent;
     padding: 0;
     border: none;

@@ -22,11 +22,6 @@ const router = createRouter({
             path: '/metrics',
             name: 'metrics',
             component: MetricsView
-        },
-        {
-            path: '/document-editor',
-            name: 'document-editor',
-            component: () => import('../views/DocumentEditorView.vue')
         }
     ]
 });

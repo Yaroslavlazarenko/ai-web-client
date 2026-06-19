@@ -51,7 +51,7 @@ export function useAttachmentManager() {
         provide('attachmentContext', {
             remove: removeAttachment,
             expand: textRef ? expandAttachment : undefined,
-            view: (file: Attachment) => handleView(file, (newContent) => updateAttachmentContent(file.id, newContent)),
+            view: handleView,
             edit: (file: Attachment) => handleEdit(file, (newContent) => updateAttachmentContent(file.id, newContent))
         });
     };
