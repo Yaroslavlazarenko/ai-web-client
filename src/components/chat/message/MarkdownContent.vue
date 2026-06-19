@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import ThoughtBlock from './ThoughtBlock.vue';
 import { useHighlight } from '../../../composables/chat/useHighlight';
+import { useUIStore } from '../../../stores/ui';
 
 const props = defineProps<{
   messageId: string;
@@ -12,6 +13,7 @@ const props = defineProps<{
   thoughtHtml?: string;
 }>();
 
+const uiStore = useUIStore();
 const rootRef = ref<HTMLElement | null>(null);
 useHighlight(rootRef, props.messageId);
 
@@ -31,6 +33,21 @@ const extractTableToTSV = (table: HTMLTableElement): string => {
 
 const handleContentClick = (event: MouseEvent) => {
   const target = event.target as HTMLElement;
+
+  if (target.tagName === 'IMG') {
+    const src = target.getAttribute('src');
+    if (src) {
+      const alt = target.getAttribute('alt') || 'Image';
+      uiStore.fullScreenImage = {
+        id: crypto.randomUUID(),
+        name: alt,
+        content: '',
+        url: src,
+        type: 'image'
+      };
+    }
+    return;
+  }
 
   const btn = target.closest('.copy-btn') as HTMLElement;
   if (btn) {
@@ -191,6 +208,12 @@ mark.search-highlight {
       height: auto;
       border-radius: 0.5rem;
       margin: 1em 0;
+      cursor: zoom-in;
+      transition: opacity var(--transition-fast) ease;
+
+      &:hover {
+        opacity: 0.9;
+      }
     }
 
     ul ul, ol ol, ul ol, ol ul {
