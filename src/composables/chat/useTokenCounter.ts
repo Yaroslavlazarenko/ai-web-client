@@ -4,7 +4,6 @@ import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
 import { countTokens } from '../../api/gemini';
-import { getPdfTokensPerPage, getImageTokens } from '../../utils/modelUtils';
 import type { Attachment } from '../../types/chat';
 
 export function useTokenCounter() {
@@ -34,15 +33,23 @@ export function useTokenCounter() {
             return;
         }
 
+        // Показываем крутилку загрузки сразу, так как идет точный пересчет апишкой
+        isCountingTokens.value = true;
+
+        // Сбрасываем старый таймер дебаунса
+        if (sessionDebounceTimer) {
+            clearTimeout(sessionDebounceTimer);
+        }
+
+        const sysPrompt = sessionStore.currentSession?.systemInstruction || config.systemPrompt || '';
+
+        // Определение функции точного подсчета через API в фоне
         const executeCount = async () => {
             if (sessionAbortController) {
                 sessionAbortController.abort();
             }
             sessionAbortController = new AbortController();
-            isCountingTokens.value = true;
             
-            // Token counting should always use the direct configured API (auth.baseUrl),
-            // because MCP proxies generally do not implement or proxy the countTokens endpoint properly.
             const activeBaseUrl = auth.baseUrl;
 
             try {
@@ -51,65 +58,45 @@ export function useTokenCounter() {
                     activeBaseUrl,
                     config.selectedModelId,
                     sessionStore.currentMessages,
-                    undefined,
+                    sysPrompt || undefined,
                     undefined,
                     sessionAbortController.signal
                 );
-                totalSessionTokens.value = tokens;
-                sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, tokens);
+                if (tokens > 0) {
+                    totalSessionTokens.value = tokens;
+                    sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, tokens);
+                }
             } catch (e: any) {
                 if (e.name !== 'AbortError' && !e.message?.includes('aborted')) {
-                    console.warn('Session token count failed', e);
-                    // Фолбэк на старую локальную эвристику, если API запрос упал (например, CORS)
-                    let total = 0;
+                    console.warn('Session API token count failed, using local estimate as fallback', e);
+                    
+                    // Локальный эвристический подсчет используется только как фолбэк на случай сетевой ошибки
+                    let localTotal = 0;
+                    if (sysPrompt) {
+                        localTotal += estimateTextTokensFast(sysPrompt);
+                    }
                     sessionStore.currentMessages.forEach(msg => {
-                        total += estimateTokensForMessage(msg.text, msg.attachments);
-                        if (msg.role === 'model') {
-                            if (msg.thought) total += estimateTextTokensFast(msg.thought, undefined, true);
-                        }
+                        localTotal += estimateTokensForMessage(msg.text, msg.attachments);
                     });
-                    totalSessionTokens.value = total;
-                    sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, total);
+                    totalSessionTokens.value = localTotal;
+                    sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, localTotal);
                 }
             } finally {
+                isCountingTokens.value = false;
                 if (sessionAbortController && !sessionAbortController.signal.aborted) {
-                    isCountingTokens.value = false;
                     sessionAbortController = null;
                 }
             }
         };
 
         if (force) {
-            if (sessionDebounceTimer) clearTimeout(sessionDebounceTimer);
-            if (isCountingTokens.value) {
-                 if (sessionAbortController) {
-                     sessionAbortController.abort();
-                     sessionAbortController = null;
-                     isCountingTokens.value = false;
-                     console.log('Token counting aborted by user');
-                 }
-                 return;
-            }
             await executeCount();
         } else {
-            if (sessionDebounceTimer) clearTimeout(sessionDebounceTimer);
+            // Запускаем точный подсчет токенов всей истории через API с задержкой в 1 секунду (дебаунс),
+            // чтобы сгруппировать частые удаления или изменения вложений в истории чата!
             sessionDebounceTimer = setTimeout(() => {
-                let total = 0;
-                
-                // 1. Считаем System Prompt
-                const sysPrompt = sessionStore.currentSession?.systemInstruction || config.systemPrompt || '';
-                if (sysPrompt) {
-                    total += estimateTextTokensFast(sysPrompt);
-                }
-                
-                // 2. Считаем все сообщения
-                sessionStore.currentMessages.forEach(msg => {
-                    total += estimateTokensForMessage(msg.text, msg.attachments);
-                });
-                
-                totalSessionTokens.value = total;
-                sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, total);
-            }, 300); // 300ms для локального пересчета вполне достаточно
+                executeCount();
+            }, 1000);
         }
     }
 
@@ -133,24 +120,11 @@ export function useTokenCounter() {
 
             if (msg.attachments) {
                 msg.attachments.forEach(att => {
-                    if (att.tokenCount !== undefined && att.type !== 'text-file') {
+                    if (att.tokenCount !== undefined) {
                         knownTokens += att.tokenCount;
-                    } else if (att.type === 'image') {
-                        knownTokens += getImageTokens(config.selectedModelId);
-                    } else if (att.type === 'pdf') {
-                        knownTokens += getPdfTokensPerPage(config.selectedModelId) * (att.pageCount || 1);
-                    } else if (att.mimeType?.startsWith('video/')) {
-                        knownTokens += 263 * (att.durationSeconds || 0);
-                    } else if (att.mimeType?.startsWith('audio/')) {
-                        knownTokens += 32 * (att.durationSeconds || 0);
                     } else if (att.type === 'text-file') {
-                        if (att.tokenCount !== undefined && att.tokenCount > 0 && att.content === undefined) {
-                            // Большой файл, который был откалиброван через API напрямую
-                            knownTokens += att.tokenCount;
-                        } else {
-                            totalUnknownChars += (att.content?.length || 0);
-                            unknownAttachments.push(att);
-                        }
+                        totalUnknownChars += (att.content?.length || 0);
+                        unknownAttachments.push(att);
                     }
                 });
             }
@@ -237,24 +211,18 @@ export function useTokenCounter() {
                     return;
                 }
                 
-                if (att.type === 'image') {
-                    fileTokens += getImageTokens(config.selectedModelId);
-                } else if (att.type === 'pdf') {
-                    fileTokens += getPdfTokensPerPage(config.selectedModelId) * (att.pageCount || 1);
-                } else if (att.mimeType?.startsWith('video/')) {
-                    fileTokens += 263 * (att.durationSeconds || 0);
-                } else if (att.mimeType?.startsWith('audio/')) {
-                    fileTokens += 32 * (att.durationSeconds || 0);
-                } else if (att.type === 'text-file') {
+                if (att.type === 'text-file') {
                     fileTokens += estimateTextTokensFast(att.content, att.name);
                 }
+                // Для картинок, PDF, видео, аудио локально возвращаем 0 токенов (так как у каждой модели свой подсчет).
+                // Точное значение вернет асинхронный фоновый запрос к API!
             });
         }
 
         return textTokens + fileTokens;
     }
 
-    function updatePromptTokens(text: string, attachments: Attachment[]) {
+    function updatePromptTokens(text: string, attachments: Attachment[], force = false) {
         if (!auth.apiKey || !config.selectedModelId) {
             promptTokens.value = 0;
             return 0;
@@ -264,8 +232,38 @@ export function useTokenCounter() {
             return 0;
         }
 
-        const calculated = estimateTokensForMessage(text, attachments);
+        // Мы ВООБЩЕ не делаем сетевых запросов при вводе текста или перезагрузке страницы!
+        // Подсчитываем сумму локально:
+        // total = быстрая эвристика текста + точные сохраненные токены вложений (уже полученные от API при загрузке)
+        const textTokens = estimateTextTokensFast(text);
+        let fileTokens = 0;
+
+        if (attachments) {
+            attachments.forEach(att => {
+                if (att.tokenCount !== undefined) {
+                    fileTokens += att.tokenCount;
+                    return;
+                }
+                
+                if (att.type === 'text-file') {
+                    fileTokens += estimateTextTokensFast(att.content, att.name);
+                }
+                // Для нетекстовых файлов без tokenCount временно считаем как 0 (пока они грузятся или считаются API в фоне)
+            });
+        }
+
+        const calculated = textTokens + fileTokens;
         promptTokens.value = calculated;
+
+        // Сбрасываем и очищаем старые неиспользуемые таймеры дебаунса
+        if (promptDebounceTimer) {
+            clearTimeout(promptDebounceTimer);
+            promptDebounceTimer = null;
+        }
+        if (promptAbortController) {
+            promptAbortController.abort();
+            promptAbortController = null;
+        }
 
         return calculated;
     }

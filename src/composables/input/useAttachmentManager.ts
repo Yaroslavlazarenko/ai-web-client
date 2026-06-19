@@ -9,7 +9,6 @@ import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
 import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
 import { countTokens } from '../../api/gemini';
-import { getPdfTokensPerPage, getImageTokens } from '../../utils/modelUtils';
 import { PDFDocument } from 'pdf-lib';
 import { base64ToBlob } from '../../utils/gcsUtils';
 
@@ -533,48 +532,49 @@ export function useAttachmentManager() {
 
                         reactiveItem.uploadStatus = 'ready';
                         
-                        // Определяем токены локально для медиа (100% точность)
-                        let deterministicTokens: number | null = null;
-                        if (attachment.type === 'image') deterministicTokens = getImageTokens(config.selectedModelId);
-                        else if (attachment.type === 'pdf') deterministicTokens = getPdfTokensPerPage(config.selectedModelId) * (attachment.pageCount || 1);
-                        else if (attachment.mimeType?.startsWith('video/')) deterministicTokens = 263 * (attachment.durationSeconds || 0);
-                        else if (attachment.mimeType?.startsWith('audio/')) deterministicTokens = 32 * (attachment.durationSeconds || 0);
+                        // Подсчитываем точные токены для нового файла через API в фоне (один раз на загрузку)
+                        if (auth.apiKey && config.selectedModelId) {
+                            const activeBaseUrl = auth.baseUrl;
 
-                        if (deterministicTokens !== null) {
-                            reactiveItem.tokenCount = deterministicTokens;
-                        } else {
-                            // Эвристическая оценка токенов
-                            let charsPerToken = 4.0;
-                            const isTableOrCode = attachment.name && /\.(xlsx|xlsm|csv|json|md|html|xml|yaml|yml|js|ts|py|go|rs|java|cpp|c|h|css|scss)$/i.test(attachment.name);
-                            
-                            if (isTableOrCode) {
-                                if (/[а-яА-Я]/.test((attachment.content || '').slice(0, 1000))) {
-                                    charsPerToken = 2.95;
-                                } else {
-                                    charsPerToken = 3.2;
-                                }
-                            } else {
-                                if (/[а-яА-Я]/.test((attachment.content || '').slice(0, 1000))) {
+                            // Для маленьких текстовых файлов доверяем локальной быстрой эвристике без запросов к сети
+                            if (attachment.type === 'text-file') {
+                                let charsPerToken = 4.0;
+                                const isTableOrCode = attachment.name && /\.(xlsx|xlsm|csv|json|md|html|xml|yaml|yml|js|ts|py|go|rs|java|cpp|c|h|css|scss)$/i.test(attachment.name);
+                                
+                                if (isTableOrCode) {
+                                    charsPerToken = /[а-яА-Я]/.test((attachment.content || '').slice(0, 1000)) ? 2.95 : 3.2;
+                                } else if (/[а-яА-Я]/.test((attachment.content || '').slice(0, 1000))) {
                                     charsPerToken = 4.85;
                                 }
-                            }
-                            
-                            const estimatedTokens = Math.ceil((attachment.content?.length || 0) / charsPerToken);
-                            
-                            if (estimatedTokens < 10000) {
-                                // Для маленьких файлов доверяем эвристике
-                                reactiveItem.tokenCount = estimatedTokens;
-                            } else if (auth.apiKey && config.selectedModelId) {
-                                // Для больших текстов, кода и Excel делаем запрос к API
-                                // Always bypass MCP for counting tokens
-                                const activeBaseUrl = auth.baseUrl;
                                 
-                                countTokens(auth.apiKey, activeBaseUrl, config.selectedModelId, [], undefined, [reactiveItem], undefined, undefined)
-                                    .then(tokens => { reactiveItem.tokenCount = tokens; })
-                                    .catch(() => { reactiveItem.tokenCount = estimatedTokens; });
-                            } else {
-                                reactiveItem.tokenCount = estimatedTokens;
+                                const estimatedTokens = Math.ceil((attachment.content?.length || 0) / charsPerToken);
+                                
+                                if (estimatedTokens < 5000) {
+                                    reactiveItem.tokenCount = estimatedTokens;
+                                    return;
+                                }
                             }
+
+                            // Для картинок, PDF, видео, аудио и больших текстов делаем один точный запрос к API в фоне
+                            countTokens(auth.apiKey, activeBaseUrl, config.selectedModelId, [], undefined, [reactiveItem], undefined, undefined)
+                                .then(tokens => {
+                                    if (tokens > 0) {
+                                        reactiveItem.tokenCount = tokens;
+                                        // Принудительно вызываем обновление токенов инпута, чтобы обновился счетчик на экране
+                                        import('../../stores/chat').then(m => {
+                                            const chat = m.useChatStore();
+                                            chat.updatePromptTokens(chat.promptText || '', attachments.value);
+                                        });
+                                    }
+                                })
+                                .catch(e => {
+                                    console.warn(`API prompt token count failed for ${attachment.name}, using fallback:`, e);
+                                    if (attachment.type === 'text-file') {
+                                        reactiveItem.tokenCount = Math.ceil((attachment.content?.length || 0) / 4.0);
+                                    } else {
+                                        reactiveItem.tokenCount = 0;
+                                    }
+                                });
                         }
                     } catch (err: any) {
                         console.error('Error processing file async:', err);

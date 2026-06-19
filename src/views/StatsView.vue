@@ -5,7 +5,12 @@ import { useRouter } from 'vue-router';
 import { useStatsStore } from '../stores/stats';
 import { useUIStore } from '../stores/ui';
 import BaseButton from '../components/ui/BaseButton.vue';
-import { ArrowLeft, TrendingUp, Download, Upload, Calendar, Activity } from 'lucide-vue-next';
+import ConfirmButton from '../components/ui/ConfirmButton.vue';
+import { 
+  ArrowLeft, TrendingUp, Download, Upload, Calendar, Activity, 
+  Plus, Edit3, Check, Settings2, Trash2 
+} from 'lucide-vue-next';
+import { getCustomPricing, type ModelPricing } from '../utils/pricing';
 
 // --- Импорты для графика (Line Chart) ---
 import { Line } from 'vue-chartjs';
@@ -29,6 +34,100 @@ const statsStore = useStatsStore();
 const uiStore = useUIStore();
 
 const formatCost = (val: number) => '$' + val.toFixed(4);
+
+const formatTokens = (val?: number) => {
+  if (val === undefined || val === 0) return '0';
+  if (val >= 1_000_000) return (val / 1_000_000).toFixed(2) + 'M';
+  if (val >= 1_000) return (val / 1_000).toFixed(1) + 'k';
+  return val.toString();
+};
+
+// --- УПРАВЛЕНИЕ СТОИМОСТЬЮ МОДЕЛЕЙ ---
+const editingModelId = ref<string | null>(null);
+const editInputPrice = ref<number>(0);
+const editCachePrice = ref<number>(0);
+const editOutputPrice = ref<number>(0);
+
+const newModelId = ref('');
+const newModelInput = ref<number>(0);
+const newModelCache = ref<number>(0);
+const newModelOutput = ref<number>(0);
+const showAddForm = ref(false);
+
+const allModelsList = computed(() => {
+  const usedModels = new Set<string>();
+  
+  // Собираем все использованные модели из истории
+  Object.values(statsStore.dailyStats).forEach(day => {
+    if (day.models) {
+      Object.keys(day.models).forEach(m => usedModels.add(m));
+    }
+  });
+
+  return Array.from(usedModels).sort();
+});
+
+const getModelDisplayPricing = (modelId: string): ModelPricing => {
+  const custom = getCustomPricing();
+  return custom[modelId] || { input1M: 0, cache1M: 0, output1M: 0 };
+};
+
+const startEditModel = (modelId: string) => {
+  editingModelId.value = modelId;
+  const pricing = getModelDisplayPricing(modelId);
+  
+  editInputPrice.value = pricing.input1M;
+  editCachePrice.value = pricing.cache1M;
+  editOutputPrice.value = pricing.output1M;
+};
+
+const saveModelPricing = (modelId: string) => {
+  const custom = getCustomPricing();
+  custom[modelId] = {
+    input1M: editInputPrice.value,
+    cache1M: editCachePrice.value,
+    output1M: editOutputPrice.value
+  };
+  localStorage.setItem('gemini_custom_model_pricing', JSON.stringify(custom));
+  
+  // Пересчитываем всю статистику на основе новых тарифов
+  statsStore.recalculateAllStats();
+  
+  editingModelId.value = null;
+};
+
+const hasCustomPricing = (modelId: string): boolean => {
+  if (typeof window === 'undefined') return false;
+  const saved = localStorage.getItem('gemini_custom_model_pricing');
+  if (!saved) return false;
+  try {
+    const custom = JSON.parse(saved);
+    return !!custom[modelId];
+  } catch (e) {
+    return false;
+  }
+};
+
+const addCustomModel = () => {
+  if (!newModelId.value.trim()) return;
+  const id = newModelId.value.trim().toLowerCase();
+  
+  const custom = getCustomPricing();
+  custom[id] = {
+    input1M: newModelInput.value,
+    cache1M: newModelCache.value,
+    output1M: newModelOutput.value
+  };
+  localStorage.setItem('gemini_custom_model_pricing', JSON.stringify(custom));
+  
+  statsStore.recalculateAllStats();
+  
+  newModelId.value = '';
+  newModelInput.value = 0;
+  newModelCache.value = 0;
+  newModelOutput.value = 0;
+  showAddForm.value = false;
+};
 
 // --- СОСТОЯНИЕ ФИЛЬТРА ---
 const timeFilter = ref<'7d' | '30d' | 'all'>('7d'); // По умолчанию ставим 7d, чтобы график смотрелся логичнее
@@ -89,12 +188,17 @@ const displayTotals = computed(() => {
 
   return filteredDates.value.reduce((acc, date) => {
     const day = statsStore.dailyStats[date];
-    acc.total += day.total;
-    acc.input += day.input;
-    acc.output += day.output;
-    acc.requests += (day.requests || 0);
+    if (day) {
+      acc.total += day.total;
+      acc.input += day.input;
+      acc.output += day.output;
+      acc.requests += (day.requests || 0);
+      acc.inputTokens += (day.inputTokens || 0);
+      acc.outputTokens += (day.outputTokens || 0);
+      acc.cachedTokens += (day.cachedTokens || 0);
+    }
     return acc;
-  }, { total: 0, input: 0, output: 0, requests: 0 });
+  }, { total: 0, input: 0, output: 0, requests: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0 });
 });
 
 // --- ДАННЫЕ ДЛЯ ТАБЛИЦЫ ---
@@ -266,21 +370,30 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
             <div class="card-icon"><TrendingUp :size="24" /></div>
             <div class="card-info">
               <span class="label">Total Saved</span>
-              <span class="value">{{ formatCost(displayTotals.total) }}</span>
+              <span class="value" style="font-size: 1.5rem;">{{ formatCost(displayTotals.total) }}</span>
+              <span class="sub-value" style="font-size: 0.75rem; opacity: 0.7;">
+                {{ formatTokens((displayTotals.inputTokens || 0) + (displayTotals.cachedTokens || 0) + (displayTotals.outputTokens || 0)) }} tokens total
+              </span>
             </div>
           </div>
           <div class="stat-card">
             <div class="card-icon input-icon"><Upload :size="24" /></div>
             <div class="card-info">
               <span class="label">Input & Cache</span>
-              <span class="value">{{ formatCost(displayTotals.input) }}</span>
+              <span class="value" style="font-size: 1.5rem;">{{ formatCost(displayTotals.input) }}</span>
+              <span class="sub-value" style="font-size: 0.75rem; opacity: 0.7;">
+                {{ formatTokens(displayTotals.inputTokens) }} in <span v-if="displayTotals.cachedTokens">/ {{ formatTokens(displayTotals.cachedTokens) }} cache</span>
+              </span>
             </div>
           </div>
           <div class="stat-card">
             <div class="card-icon output-icon"><Download :size="24" /></div>
             <div class="card-info">
               <span class="label">Output</span>
-              <span class="value">{{ formatCost(displayTotals.output) }}</span>
+              <span class="value" style="font-size: 1.5rem;">{{ formatCost(displayTotals.output) }}</span>
+              <span class="sub-value" style="font-size: 0.75rem; opacity: 0.7;">
+                {{ formatTokens(displayTotals.outputTokens) }} out
+              </span>
             </div>
           </div>
           <!-- НОВАЯ КАРТОЧКА ДЛЯ КОЛИЧЕСТВА ЗАПРОСОВ -->
@@ -348,21 +461,175 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
                     <th>Model</th>
                     <th class="num-col">Reqs</th>
                     <th class="num-col">Input</th>
+                    <th class="num-col">Cache</th>
                     <th class="num-col">Output</th>
                     <th class="num-col">Total</th>
                   </tr>
                   </thead>
                   <tbody>
                   <tr v-for="(modelData, modelName) in day.data.models" :key="modelName">
-                    <td class="model-name-col">{{ modelName }}</td>
-                    <td class="num-col text-dim">{{ modelData.requests || 0 }}</td>
-                    <td class="num-col text-dim">{{ formatCost(modelData.input) }}</td>
-                    <td class="num-col text-dim">{{ formatCost(modelData.output) }}</td>
-                    <td class="num-col font-bold">{{ formatCost(modelData.total) }}</td>
+                    <td class="model-name-col" style="font-weight: 600;">{{ modelName }}</td>
+                    <td class="num-col text-dim" style="vertical-align: middle;">{{ modelData.requests || 0 }}</td>
+                    <td class="num-col text-dim">
+                      <div style="font-weight: 500; color: var(--color-text-primary);">{{ modelData.input > 0 ? formatCost(modelData.input) : '—' }}</div>
+                      <div class="token-sub-col" style="font-size: 0.725rem; opacity: 0.7; font-weight: normal;">
+                        {{ formatTokens(modelData.inputTokens) }} in
+                      </div>
+                    </td>
+                    <td class="num-col text-dim">
+                      <div style="font-weight: 500; color: var(--color-text-primary);">{{ modelData.cache > 0 ? formatCost(modelData.cache) : '—' }}</div>
+                      <div class="token-sub-col" style="font-size: 0.725rem; opacity: 0.7; font-weight: normal; color: var(--color-success) !important;">
+                        {{ formatTokens(modelData.cachedTokens) }} c
+                      </div>
+                    </td>
+                    <td class="num-col text-dim">
+                      <div style="font-weight: 500; color: var(--color-text-primary);">{{ modelData.output > 0 ? formatCost(modelData.output) : '—' }}</div>
+                      <div class="token-sub-col" style="font-size: 0.725rem; opacity: 0.7; font-weight: normal;">
+                        {{ formatTokens(modelData.outputTokens) }} out
+                      </div>
+                    </td>
+                    <td class="num-col font-bold">
+                      <div style="color: var(--color-text-primary);">{{ modelData.total > 0 ? formatCost(modelData.total) : '—' }}</div>
+                      <div class="token-sub-col" style="font-size: 0.725rem; opacity: 0.7; font-weight: normal;">
+                        {{ formatTokens((modelData.inputTokens || 0) + (modelData.cachedTokens || 0) + (modelData.outputTokens || 0)) }}
+                      </div>
+                    </td>
                   </tr>
                   </tbody>
                 </table>
               </div>
+            </div>
+          </div>
+
+          <!-- УПРАВЛЕНИЕ СТОИМОСТЬЮ МОДЕЛЕЙ (PRICING MANAGER) -->
+          <div class="pricing-manager-section mt-40">
+            <div class="section-header-row">
+              <h2 class="section-title" style="border: none; padding: 0; margin: 0; display: flex; align-items: center; gap: 0.5rem;">
+                <Settings2 :size="18" />
+                <span>Model Pricing Manager</span>
+              </h2>
+              <BaseButton 
+                variant="ghost" 
+                size="sm" 
+                class="add-model-btn" 
+                @click="showAddForm = !showAddForm"
+                style="gap: 0.375rem !important; padding: 0.375rem 0.75rem !important;"
+              >
+                <Plus :size="14" />
+                <span>Add Custom Model</span>
+              </BaseButton>
+            </div>
+
+            <!-- Форма добавления новой кастомной модели -->
+            <div v-if="showAddForm" class="add-model-form-card">
+              <h3>Configure Custom Model Pricing</h3>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label>Model ID (exact or substring, e.g. gpt-4o)</label>
+                  <input v-model="newModelId" type="text" placeholder="e.g. gpt-4o or claude-3-5" class="form-input" />
+                </div>
+                <div class="form-group">
+                  <label>Input Price (per 1M tokens) USD</label>
+                  <input v-model.number="newModelInput" type="number" step="0.0001" min="0" class="form-input" />
+                </div>
+                <div class="form-group">
+                  <label>Cache Price (per 1M tokens) USD</label>
+                  <input v-model.number="newModelCache" type="number" step="0.0001" min="0" class="form-input" />
+                </div>
+                <div class="form-group">
+                  <label>Output Price (per 1M tokens) USD</label>
+                  <input v-model.number="newModelOutput" type="number" step="0.0001" min="0" class="form-input" />
+                </div>
+              </div>
+              <div class="form-actions">
+                <BaseButton variant="ghost" size="sm" @click="showAddForm = false">Cancel</BaseButton>
+                <BaseButton variant="primary" size="sm" @click="addCustomModel">Save Pricing</BaseButton>
+              </div>
+            </div>
+
+            <!-- Список тарифов моделей -->
+            <div v-if="allModelsList.length > 0" class="table-wrapper">
+              <table class="stats-table pricing-table">
+                <thead>
+                  <tr>
+                    <th>Model Name / Pattern</th>
+                    <th class="num-col">Input / 1M</th>
+                    <th class="num-col">Cache / 1M</th>
+                    <th class="num-col">Output / 1M</th>
+                    <th class="action-col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="modelId in allModelsList" :key="modelId" :class="{ 'editing-row': editingModelId === modelId }">
+                    <td class="model-name-col font-bold">
+                      <div class="model-id-label" style="font-size: 0.95rem; color: var(--color-text-primary);">{{ modelId }}</div>
+                      <div v-if="hasCustomPricing(modelId)" class="pricing-badge custom">Pricing Set</div>
+                      <div v-else class="pricing-badge warning">No pricing set (Tokens only)</div>
+                    </td>
+
+                    <!-- Ввод/Редактирование цен -->
+                    <td class="num-col" style="vertical-align: middle;">
+                      <div v-if="editingModelId === modelId" class="edit-cell">
+                        <span class="currency-symbol">$</span>
+                        <input v-model.number="editInputPrice" type="number" step="0.0001" min="0" class="cell-input" />
+                      </div>
+                      <div v-else class="price-val" style="font-family: 'Fira Code', monospace; font-size: 0.85rem;">
+                        {{ getModelDisplayPricing(modelId).input1M > 0 ? '$' + getModelDisplayPricing(modelId).input1M.toFixed(4) : '—' }}
+                      </div>
+                    </td>
+
+                    <td class="num-col" style="vertical-align: middle;">
+                      <div v-if="editingModelId === modelId" class="edit-cell">
+                        <span class="currency-symbol">$</span>
+                        <input v-model.number="editCachePrice" type="number" step="0.0001" min="0" class="cell-input" />
+                      </div>
+                      <div v-else class="price-val" style="font-family: 'Fira Code', monospace; font-size: 0.85rem;">
+                        {{ getModelDisplayPricing(modelId).cache1M > 0 ? '$' + getModelDisplayPricing(modelId).cache1M.toFixed(4) : '—' }}
+                      </div>
+                    </td>
+
+                    <td class="num-col" style="vertical-align: middle;">
+                      <div v-if="editingModelId === modelId" class="edit-cell">
+                        <span class="currency-symbol">$</span>
+                        <input v-model.number="editOutputPrice" type="number" step="0.0001" min="0" class="cell-input" />
+                      </div>
+                      <div v-else class="price-val" style="font-family: 'Fira Code', monospace; font-size: 0.85rem;">
+                        {{ getModelDisplayPricing(modelId).output1M > 0 ? '$' + getModelDisplayPricing(modelId).output1M.toFixed(4) : '—' }}
+                      </div>
+                    </td>
+
+                    <!-- Кнопки управления -->
+                    <td class="action-col" style="vertical-align: middle; padding-right: 1rem;">
+                      <div v-if="editingModelId === modelId" class="row-actions" style="display: flex; gap: 0.25rem; justify-content: flex-end;">
+                        <BaseButton variant="primary" size="icon" class="save-row-btn" @click="saveModelPricing(modelId)" title="Save" style="padding: 0.25rem !important;">
+                          <Check :size="14" />
+                        </BaseButton>
+                        <BaseButton variant="ghost" size="icon" class="cancel-row-btn" @click="editingModelId = null" title="Cancel" style="padding: 0.25rem !important;">
+                          <X :size="14" />
+                        </BaseButton>
+                      </div>
+                      <div v-else class="row-actions" style="display: flex; gap: 0.25rem; justify-content: flex-end;">
+                        <BaseButton variant="ghost" size="icon" class="edit-row-btn" @click="startEditModel(modelId)" title="Edit Tariff" style="padding: 0.25rem !important;">
+                          <Edit3 :size="14" />
+                        </BaseButton>
+                        <ConfirmButton 
+                          :id="modelId"
+                          variant="ghost" 
+                          size="icon" 
+                          class="delete-row-btn" 
+                          @confirm="statsStore.deleteModelStats(modelId)" 
+                          title="Delete model and metrics from history"
+                          confirm-title="Click again to delete"
+                          style="padding: 0.25rem !important;"
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div v-else-if="!showAddForm" class="empty-pricing-state" style="text-align: center; padding: 2.5rem; background: var(--color-background-soft); border-radius: var(--radius-xl); border: 0.0625rem dashed var(--color-border); color: var(--color-text-muted); font-style: italic;">
+              All used models have default prices set. No custom model overrides needed!
             </div>
           </div>
         </template>
@@ -513,5 +780,146 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
   .stats-table { th, td { padding: 0.625rem 0.75rem; } }
   .chart-wrapper { height: 16.25rem; }
   .section-header { flex-direction: column; align-items: flex-start; gap: 1rem; }
+}
+
+/* --- PRICING MANAGER MANAGER --- */
+.section-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.25rem;
+  border-bottom: 0.0625rem solid var(--color-border);
+  padding-bottom: 0.625rem;
+
+  .section-title {
+    margin: 0;
+    border: none;
+    padding: 0;
+  }
+}
+
+.add-model-form-card {
+  background: var(--color-card);
+  border: 0.0625rem solid var(--color-border);
+  border-radius: 1rem;
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+  box-shadow: 0 0.5rem 1.5rem rgba(0,0,0,0.1);
+
+  h3 {
+    margin: 0 0 1rem 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--color-text-primary);
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+
+    label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--color-text-muted);
+    }
+
+    .form-input {
+      background: var(--color-background-soft);
+      border: 0.0625rem solid var(--color-border);
+      border-radius: var(--radius-md);
+      padding: 0.5rem;
+      font-size: 0.85rem;
+      color: var(--color-text-primary);
+      font-family: inherit;
+      outline: none;
+
+      &:focus {
+        border-color: var(--accent-color);
+      }
+    }
+  }
+
+  .form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+}
+
+.pricing-table {
+  .pricing-badge {
+    display: inline-block;
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 0.125rem 0.375rem;
+    border-radius: var(--radius-sm);
+    margin-top: 0.25rem;
+
+    &.custom {
+      background: rgba(var(--color-success-rgb), 0.1);
+      color: var(--color-success);
+    }
+    &.default {
+      background: rgba(var(--color-info-rgb), 0.1);
+      color: var(--color-info);
+    }
+    &.warning {
+      background: rgba(var(--color-warning-rgb), 0.1);
+      color: var(--color-warning);
+    }
+  }
+
+  .edit-cell {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    background: var(--color-background-soft);
+    border: 0.0625rem solid var(--color-border);
+    border-radius: var(--radius-sm);
+    padding: 0.125rem 0.25rem;
+    max-width: 6rem;
+    margin-left: auto;
+
+    .currency-symbol {
+      font-size: 0.75rem;
+      color: var(--color-text-muted);
+      font-weight: bold;
+    }
+
+    .cell-input {
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--color-text-primary);
+      width: 100%;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.8rem;
+      text-align: right;
+    }
+  }
+
+  .action-col {
+    text-align: right;
+    width: 6rem;
+  }
+
+  .row-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.25rem;
+  }
+
+  .editing-row {
+    background: rgba(var(--accent-rgb), 0.02) !important;
+  }
 }
 </style>

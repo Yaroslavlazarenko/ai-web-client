@@ -115,7 +115,8 @@ export async function* generateOpenAIResponseStream(
                     historyPrompt: usage.prompt_tokens || 0,
                     historyResponse: usage.completion_tokens || 0,
                     toolTokens: 0,
-                    thoughtTokens: 0
+                    thoughtTokens: 0,
+                    cachedPromptTokens: (usage as any).prompt_tokens_details?.cached_tokens || 0
                 };
             }
 

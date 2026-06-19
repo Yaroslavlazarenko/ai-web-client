@@ -420,7 +420,8 @@ export async function* generateResponseStream(
                         historyPrompt: meta.promptTokenCount || 0,
                         historyResponse: meta.candidatesTokenCount || 0,
                         toolTokens: meta.toolUsePromptTokenCount || 0,
-                        thoughtTokens: meta.thoughtsTokenCount || 0
+                        thoughtTokens: meta.thoughtsTokenCount || 0,
+                        cachedPromptTokens: meta.cachedContentTokenCount || 0
                     };
                 }
 

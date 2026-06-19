@@ -47,7 +47,7 @@ export const useChatStore = defineStore('chat', () => {
             return tokenCounter.updatePromptTokens(text, attachments || []);
         },
 
-        onTokensUpdate: (sessionId, historyTokens, billedInput, billedOutput, newUserTokens) => {
+        onTokensUpdate: (sessionId, historyTokens, billedInput, billedOutput, newUserTokens, cachedTokens) => {
             if (sessionStore.currentSessionId === sessionId) {
                 tokenCounter.totalSessionTokens.value = historyTokens;
             }
@@ -56,8 +56,8 @@ export const useChatStore = defineStore('chat', () => {
             if (session) {
                 const modelUsed = session.model || config.selectedModelId;
 
-                // newUserTokens — это локально рассчитанное число, которое мы прокинули!
-                const cost = calculateCost(modelUsed, billedInput, newUserTokens, billedOutput);
+                // Передаем точное количество кэшированных токенов от API напрямую в расчет стоимости
+                const cost = calculateCost(modelUsed, billedInput, billedOutput, cachedTokens || 0);
 
                 sessionStore.addSessionCost(sessionId, cost, historyTokens);
                 statsStore.addCost(modelUsed, cost);

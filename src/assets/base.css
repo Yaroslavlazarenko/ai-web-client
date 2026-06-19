@@ -12,9 +12,6 @@ body {
   min-height: 100vh;
   color: var(--color-text);
   background: var(--color-background);
-  transition:
-    color var(--transition-slow),
-    background-color var(--transition-slow);
   line-height: 1.6;
   font-family:
     Inter,
@@ -55,16 +52,17 @@ body {
   transform: translate3d(0, 0, 0);
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
-  -webkit-perspective: 1000;
-  perspective: 1000;
+  -webkit-perspective: 1000px;
+  perspective: 1000px;
 }
 
-/* 2. Оптимизация тяжелых элементов с эффектом стекла (backdrop-filter) */
+/* 2. Оптимизация тяжелых элементов с эффектом стекла (backdrop-filter) и страниц */
 [style*="backdrop-filter"],
 [class*="glass"],
 .sidebar-left-wrapper,
 .sidebar-right-wrapper,
-.modal-overlay {
+.modal-overlay,
+.page-layout {
   -webkit-transform: translate3d(0, 0, 0);
   transform: translate3d(0, 0, 0);
   -webkit-backface-visibility: hidden;
