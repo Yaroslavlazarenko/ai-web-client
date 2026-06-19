@@ -50,8 +50,39 @@ export function useChatScroll(
     const handlePointerDown = () => { isPointerDown = true; };
     const handlePointerUp = () => { isPointerDown = false; };
 
+    const isInsideScrollableSubElement = (el: HTMLElement | null): boolean => {
+        while (el && el !== containerRef.value) {
+            if (
+                el.classList.contains('thought-content') ||
+                el.classList.contains('live-preview-box') ||
+                el.classList.contains('code-scroll-container') ||
+                el.classList.contains('table-scroll-area') ||
+                el.tagName === 'PRE' ||
+                el.tagName === 'CODE' ||
+                el.tagName === 'TEXTAREA'
+            ) {
+                return true;
+            }
+            
+            const style = window.getComputedStyle(el);
+            if (
+                (el.scrollHeight > el.clientHeight && (style.overflowY === 'auto' || style.overflowY === 'scroll')) ||
+                (el.scrollWidth > el.clientWidth && (style.overflowX === 'auto' || style.overflowX === 'scroll'))
+            ) {
+                return true;
+            }
+            
+            el = el.parentElement;
+        }
+        return false;
+    };
+
     const handleInteraction = (e: Event) => {
         if (!e.isTrusted) return;
+
+        if (isInsideScrollableSubElement(e.target as HTMLElement)) {
+            return;
+        }
 
         if (e.type === 'wheel') {
             if ((e as WheelEvent).deltaY < 0) {
@@ -364,6 +395,18 @@ export function useChatScroll(
     watch(() => chatStore.isGenerating, (isGen, oldIsGen) => {
         if (isGen) {
              hasAutoStoppedThisGeneration = false;
+             
+             // Если при начале генерации пользователь находится близко к низу (в пределах 150px),
+             // принудительно фиксируем скролл внизу и прокручиваем
+             if (containerRef.value) {
+                 const { scrollTop, scrollHeight, clientHeight } = containerRef.value;
+                 const distanceToBottom = scrollHeight - scrollTop - clientHeight;
+                 if (distanceToBottom <= 150) {
+                     stickToBottom.value = true;
+                     teleportToBottom();
+                 }
+             }
+
              if (timerFrame) cancelAnimationFrame(timerFrame);
              timerFrame = requestAnimationFrame(loopDuringGeneration);
         } else if (oldIsGen) {

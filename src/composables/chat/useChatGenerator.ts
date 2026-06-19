@@ -60,6 +60,11 @@ export function useChatGenerator(
         return !!activeGenerations.value[sessionStore.currentSessionId];
     });
 
+    const generatingMessageId = computed(() => {
+        if (!sessionStore.currentSessionId) return null;
+        return activeGenerations.value[sessionStore.currentSessionId]?.generatingMessage?.id || null;
+    });
+
     const generationStartTime = computed(() => {
         if (!sessionStore.currentSessionId) return 0;
         return activeGenerations.value[sessionStore.currentSessionId]?.startTime || 0;
@@ -636,6 +641,7 @@ export function useChatGenerator(
 
     return {
         isGenerating,
+        generatingMessageId,
         generationStartTime,
         isSessionGenerating,
         sendMessage,

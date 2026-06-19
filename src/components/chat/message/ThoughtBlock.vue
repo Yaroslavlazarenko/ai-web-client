@@ -5,9 +5,14 @@ import { BrainCircuit, ChevronRight, Wrench, Loader2, Check } from 'lucide-vue-n
 import { useChatStore } from '../../../stores/chat';
 import BaseButton from '../../ui/BaseButton.vue';
 
-const props = defineProps<{ thoughtHtml: string; thought?: string }>();
+const props = defineProps<{ thoughtHtml: string; thought?: string; messageId?: string }>();
 
 const chatStore = useChatStore();
+
+const isThisMessageGenerating = computed(() => {
+  if (!props.messageId) return false;
+  return chatStore.isGenerating && chatStore.generatingMessageId === props.messageId;
+});
 
 const detailsRef = ref<HTMLDetailsElement | null>(null);
 
@@ -305,7 +310,7 @@ onUpdated(() => {
 
           <!-- Live Tool Preview Block during generation -->
           <div 
-            v-if="chatStore.isGenerating && activeToolPreview" 
+            v-if="isThisMessageGenerating && activeToolPreview" 
             class="live-preview-box" 
             @click.stop
           >

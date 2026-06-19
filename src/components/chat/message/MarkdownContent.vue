@@ -94,7 +94,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 
 <template>
   <div class="content-body" @mousedown="handleContentClick">
-    <ThoughtBlock v-if="thoughtHtml" :thought-html="thoughtHtml" :thought="thought" />
+    <ThoughtBlock v-if="thoughtHtml" :thought-html="thoughtHtml" :thought="thought" :message-id="messageId" />
     <div ref="rootRef" class="message-text-content">
       <div v-if="role === 'model'" class="markdown-body" v-html="html"></div>
       <div v-else class="user-text">{{ text }}</div>
