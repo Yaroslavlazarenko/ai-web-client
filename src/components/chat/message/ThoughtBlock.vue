@@ -883,12 +883,24 @@ onUpdated(() => {
     display: grid;
     grid-template-columns: 1fr;
     gap: 0.75rem;
-    max-height: 12rem;
-    overflow-y: hidden;
+    max-height: 15rem;
+    overflow-y: auto;
     width: 100%;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-hover, #ccc) transparent;
+
+    &::-webkit-scrollbar {
+      width: 0.25rem;
+    }
+    &::-webkit-scrollbar-thumb {
+      background: var(--color-border-hover, #ccc);
+      border-radius: var(--radius-md);
+    }
 
     @media (min-width: 48rem) {
       grid-template-columns: repeat(2, 1fr);
+      max-height: none;
+      overflow-y: hidden;
     }
   }
 
@@ -900,10 +912,17 @@ onUpdated(() => {
     border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.15);
     border-radius: var(--radius-md);
     padding: 0.5rem;
-    overflow-y: auto;
+    overflow-y: visible;
     overflow-x: auto;
-    max-height: 10rem;
+    max-height: none;
     box-sizing: border-box;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-hover, #ccc) transparent;
+
+    @media (min-width: 48rem) {
+      overflow-y: auto;
+      max-height: 10rem;
+    }
 
     /* Плавные и тонкие скроллбары для колонок */
     &::-webkit-scrollbar {
