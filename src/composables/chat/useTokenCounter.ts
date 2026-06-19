@@ -4,7 +4,6 @@ import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
 import { countTokens } from '../../api/gemini';
-import { getPdfTokensPerPage, getImageTokens } from '../../utils/modelUtils';
 import type { Attachment } from '../../types/chat';
 
 export function useTokenCounter() {
@@ -133,24 +132,11 @@ export function useTokenCounter() {
 
             if (msg.attachments) {
                 msg.attachments.forEach(att => {
-                    if (att.tokenCount !== undefined && att.type !== 'text-file') {
+                    if (att.tokenCount !== undefined) {
                         knownTokens += att.tokenCount;
-                    } else if (att.type === 'image') {
-                        knownTokens += getImageTokens(config.selectedModelId);
-                    } else if (att.type === 'pdf') {
-                        knownTokens += getPdfTokensPerPage(config.selectedModelId) * (att.pageCount || 1);
-                    } else if (att.mimeType?.startsWith('video/')) {
-                        knownTokens += 263 * (att.durationSeconds || 0);
-                    } else if (att.mimeType?.startsWith('audio/')) {
-                        knownTokens += 32 * (att.durationSeconds || 0);
                     } else if (att.type === 'text-file') {
-                        if (att.tokenCount !== undefined && att.tokenCount > 0 && att.content === undefined) {
-                            // Большой файл, который был откалиброван через API напрямую
-                            knownTokens += att.tokenCount;
-                        } else {
-                            totalUnknownChars += (att.content?.length || 0);
-                            unknownAttachments.push(att);
-                        }
+                        totalUnknownChars += (att.content?.length || 0);
+                        unknownAttachments.push(att);
                     }
                 });
             }
@@ -237,17 +223,11 @@ export function useTokenCounter() {
                     return;
                 }
                 
-                if (att.type === 'image') {
-                    fileTokens += getImageTokens(config.selectedModelId);
-                } else if (att.type === 'pdf') {
-                    fileTokens += getPdfTokensPerPage(config.selectedModelId) * (att.pageCount || 1);
-                } else if (att.mimeType?.startsWith('video/')) {
-                    fileTokens += 263 * (att.durationSeconds || 0);
-                } else if (att.mimeType?.startsWith('audio/')) {
-                    fileTokens += 32 * (att.durationSeconds || 0);
-                } else if (att.type === 'text-file') {
+                if (att.type === 'text-file') {
                     fileTokens += estimateTextTokensFast(att.content, att.name);
                 }
+                // Для картинок, PDF, видео, аудио локально возвращаем 0 токенов (так как у каждой модели свой подсчет).
+                // Точное значение вернет асинхронный фоновый запрос к API!
             });
         }
 
@@ -267,8 +247,19 @@ export function useTokenCounter() {
         // 1. Возвращаем быструю локальную оценку для мгновенной реакции UI (без лагов)
         const localEstimate = estimateTokensForMessage(text, attachments);
         
-        if (promptTokens.value === 0) {
+        // Если вложений нет (пользователь просто печатает текст) — мы ВООБЩЕ не делаем запросов к API!
+        // Локальной оценки для обычного набора текста более чем достаточно.
+        if (attachments.length === 0) {
             promptTokens.value = localEstimate;
+            if (promptDebounceTimer) {
+                clearTimeout(promptDebounceTimer);
+                promptDebounceTimer = null;
+            }
+            if (promptAbortController) {
+                promptAbortController.abort();
+                promptAbortController = null;
+            }
+            return localEstimate;
         }
 
         // Сбрасываем старый таймер дебаунса
@@ -279,6 +270,7 @@ export function useTokenCounter() {
         // 2. Если есть вложения, которые еще грузятся в бакет GCS, ждем завершения загрузки
         const hasUploadingAttachments = attachments.some(att => att.uploadStatus === 'uploading');
         if (hasUploadingAttachments) {
+            promptTokens.value = localEstimate;
             return localEstimate; // Не делаем API запрос, пока все вложения не будут загружены!
         }
 

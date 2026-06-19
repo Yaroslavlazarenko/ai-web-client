@@ -9,7 +9,6 @@ import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
 import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
 import { countTokens } from '../../api/gemini';
-import { getPdfTokensPerPage, getImageTokens } from '../../utils/modelUtils';
 import { PDFDocument } from 'pdf-lib';
 import { base64ToBlob } from '../../utils/gcsUtils';
 
@@ -533,17 +532,8 @@ export function useAttachmentManager() {
 
                         reactiveItem.uploadStatus = 'ready';
                         
-                        // Определяем токены локально для медиа (100% точность)
-                        let deterministicTokens: number | null = null;
-                        if (attachment.type === 'image') deterministicTokens = getImageTokens(config.selectedModelId);
-                        else if (attachment.type === 'pdf') deterministicTokens = getPdfTokensPerPage(config.selectedModelId) * (attachment.pageCount || 1);
-                        else if (attachment.mimeType?.startsWith('video/')) deterministicTokens = 263 * (attachment.durationSeconds || 0);
-                        else if (attachment.mimeType?.startsWith('audio/')) deterministicTokens = 32 * (attachment.durationSeconds || 0);
-
-                        if (deterministicTokens !== null) {
-                            reactiveItem.tokenCount = deterministicTokens;
-                        } else {
-                            // Эвристическая оценка токенов
+                        // Для текстовых вложений рассчитываем локальную оценку
+                        if (attachment.type === 'text-file') {
                             let charsPerToken = 4.0;
                             const isTableOrCode = attachment.name && /\.(xlsx|xlsm|csv|json|md|html|xml|yaml|yml|js|ts|py|go|rs|java|cpp|c|h|css|scss)$/i.test(attachment.name);
                             

@@ -4,7 +4,6 @@ import { ref, computed } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import { useChatStore } from '../../stores/chat';
 import { useConfigStore } from '../../stores/config';
-import { getPdfTokensPerPage, getImageTokens } from '../../utils/modelUtils';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseButton from '../ui/BaseButton.vue';
 import ConfirmButton from '../ui/ConfirmButton.vue';
@@ -74,16 +73,12 @@ const getAttachmentBytes = (att: Attachment) => {
 };
 
 const getAttachmentTokens = (att: Attachment) => {
-  if (att.type === 'image') return getImageTokens(config.selectedModelId);
-  if (att.type === 'pdf') return getPdfTokensPerPage(config.selectedModelId) * (att.pageCount || 1); 
-  if (att.mimeType?.startsWith('video/')) return 263 * (att.durationSeconds || 0);
-  if (att.mimeType?.startsWith('audio/')) return 32 * (att.durationSeconds || 0);
-
-  if (!att.content) return 0;
-  
   if (att.tokenCount !== undefined) {
       return att.tokenCount;
   }
+
+  // Для не-текстовых файлов не пытаемся угадать токены без ответа API
+  if (att.type !== 'text-file' || !att.content) return 0;
   
   const customSessionMultiplier = chat.currentSession?.charsPerToken;
   if (customSessionMultiplier) {
