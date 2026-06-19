@@ -51,7 +51,7 @@ export function useAttachmentManager() {
         provide('attachmentContext', {
             remove: removeAttachment,
             expand: textRef ? expandAttachment : undefined,
-            view: handleView,
+            view: (file: Attachment) => handleView(file, (newContent) => updateAttachmentContent(file.id, newContent)),
             edit: (file: Attachment) => handleEdit(file, (newContent) => updateAttachmentContent(file.id, newContent))
         });
     };
@@ -482,11 +482,23 @@ export function useAttachmentManager() {
                             sizeBytes: file.size
                         });
 
+                        const isWordDoc = file.name?.toLowerCase().endsWith('.docx') || file.name?.toLowerCase().endsWith('.doc');
+
                         // ВАЖНО: Прямая загрузка в Google Cloud Storage для Gemini
-                        if (shouldUseGcs && ['image', 'pdf', 'link', 'sandbox-link'].includes(attachment.type)) {
+                        if (shouldUseGcs && (['image', 'pdf', 'link', 'sandbox-link'].includes(attachment.type) || isWordDoc)) {
                             try {
                                 let fileToUpload = file;
                                 let contentType = file.type || 'application/octet-stream';
+
+                                // Устанавливаем правильный MIME-тип для Office файлов, если он пустой
+                                if (!contentType) {
+                                    if (file.name.toLowerCase().endsWith('.docx')) {
+                                        contentType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+                                    } else if (file.name.toLowerCase().endsWith('.doc')) {
+                                        contentType = 'application/msword';
+                                    }
+                                }
+
                                 let fileSize = file.size;
                                 
                                 if (attachment.type === 'image' && attachment.content) {

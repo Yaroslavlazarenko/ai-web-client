@@ -310,8 +310,43 @@ export const useUIStore = defineStore('ui', () => {
     const onLinkAttach = ref<((data: any) => void) | null>(null);
 
     const showError = (msg: string) => { errorMessage.value = msg; };
-    const viewMedia = (file: Attachment) => {
-        if (file.type === 'pdf' || file.name?.toLowerCase().endsWith('.pdf')) {
+
+    const docSaveCallbacks = new Map<string, (content: string) => void>();
+
+    if (typeof window !== 'undefined') {
+        const bc = new BroadcastChannel('doc-editor-channel');
+        bc.onmessage = (event) => {
+            if (event.data.type === 'save' && event.data.id) {
+                const cb = docSaveCallbacks.get(event.data.id);
+                if (cb) {
+                    cb(event.data.content);
+                }
+            }
+        };
+    }
+
+    const viewMedia = (file: Attachment, onSave?: (content: string) => void) => {
+        const nameLower = file.name?.toLowerCase() || '';
+        const isWordDoc = nameLower.endsWith('.docx') || nameLower.endsWith('.doc');
+
+        if (isWordDoc) {
+            // Если есть публичный URL (загруженный в GCS или прикрепленный вручную), открываем в Google Docs Viewer
+            const publicUrl = file.gcsUri || file.url;
+            if (publicUrl) {
+                window.open(`https://docs.google.com/viewer?url=${encodeURIComponent(publicUrl)}`, '_blank', 'noopener,noreferrer');
+                return;
+            }
+            
+            // Иначе открываем в нашем локальном редакторе в новой вкладке (как надежный fallback)
+            if (onSave) {
+                docSaveCallbacks.set(file.id, onSave);
+            }
+            localStorage.setItem(`doc-${file.id}`, JSON.stringify(file));
+            window.open(`/document-editor?id=${file.id}`, '_blank');
+            return;
+        }
+
+        if (file.type === 'pdf' || nameLower.endsWith('.pdf')) {
             if (file.url) {
                 window.open(file.url, '_blank', 'noopener,noreferrer');
                 return;
