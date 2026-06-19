@@ -303,6 +303,7 @@ export const useUIStore = defineStore('ui', () => {
     const editingImageFile = ref<Attachment | null>(null);
     const isLinkModalOpen = ref(false);
     const isChatFilesModalOpen = ref(false);
+    const renamingSessionId = ref<string | null>(null);
     const isPrinting = ref(false);
     const errorMessage = ref<string | null>(null);
     const onFileSave = ref<((content: string, regenerate: boolean) => void) | null>(null);
@@ -370,7 +371,7 @@ export const useUIStore = defineStore('ui', () => {
     return {
         isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, subwaySurfersSpeed, themeMode, isDark, accentColor, customColors, customThemes,
         leftSidebarWidth, rightSidebarWidth, isDraggingLeft, isDraggingRight,
-        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isChatFilesModalOpen, isPrinting, errorMessage,
+        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isChatFilesModalOpen, renamingSessionId, isPrinting, errorMessage,
         onFileSave, onImageSave, onLinkAttach,
         showError, viewMedia, openFileEditor, openImageEditor, openLinkModal,
         toggleLeft, toggleRight, closeAll, updateCustomColor, resetToDefaults,

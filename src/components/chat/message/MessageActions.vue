@@ -7,7 +7,7 @@ import { printSingleMessageAsPdf } from '../../../utils/printService';
 
 import BaseButton from '../../ui/BaseButton.vue';
 import ConfirmButton from '../../ui/ConfirmButton.vue';
-import { NotebookPen, Check } from 'lucide-vue-next';
+import { NotebookPen, Check, Link, FileText } from 'lucide-vue-next';
 
 const chat = useChatStore();
 
@@ -16,24 +16,43 @@ const { messageId, isEditing, isTallEnough, startEdit } = inject<any>('messageCo
 const message = computed(() => chat.messages.find(m => m.id === messageId));
 const isThisMessageGenerating = computed(() => chat.isGenerating && chat.messages.length > 0 && chat.messages[chat.messages.length - 1].id === messageId);
 
-const copyState = ref<0 | 1 | 2 | 3>(0);
+const copyState = ref<0 | 1 | 2 | 3>(0); // 0 = default, 1 = TXT, 2 = MD, 3 = PDF
 const notesState = ref(false);
+const isHovered = ref(false);
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
-const handleSmartCopy = async () => {
+const handleCopyText = async () => {
   if (!message.value) return;
   if (copyResetTimer) clearTimeout(copyResetTimer);
   try {
-    if (copyState.value === 2) {
-      copyState.value = 3;
-      printSingleMessageAsPdf(message.value.html || `<p>${message.value.text}</p>`);
-      copyResetTimer = setTimeout(() => { copyState.value = 0; }, 3000);
-      return;
-    }
-    const textToCopy = (copyState.value === 0 || copyState.value === 3) ? stripMarkdown(message.value.text || '') : (message.value.text || '');
+    const textToCopy = stripMarkdown(message.value.text || '');
     await navigator.clipboard.writeText(textToCopy);
-    copyState.value = copyState.value === 0 || copyState.value === 3 ? 1 : 2;
-    copyResetTimer = setTimeout(() => { copyState.value = 0; }, 3000);
+    copyState.value = 1; // TXT Copied
+    copyResetTimer = setTimeout(() => { copyState.value = 0; }, 2000);
+  } catch (err) {
+    copyState.value = 0;
+  }
+};
+
+const handleCopyMarkdown = async () => {
+  if (!message.value) return;
+  if (copyResetTimer) clearTimeout(copyResetTimer);
+  try {
+    await navigator.clipboard.writeText(message.value.text || '');
+    copyState.value = 2; // MD Copied
+    copyResetTimer = setTimeout(() => { copyState.value = 0; }, 2000);
+  } catch (err) {
+    copyState.value = 0;
+  }
+};
+
+const handleExportPdf = () => {
+  if (!message.value) return;
+  if (copyResetTimer) clearTimeout(copyResetTimer);
+  try {
+    printSingleMessageAsPdf(message.value.html || `<p>${message.value.text}</p>`);
+    copyState.value = 3; // PDF Exported
+    copyResetTimer = setTimeout(() => { copyState.value = 0; }, 2000);
   } catch (err) {
     copyState.value = 0;
   }
@@ -54,24 +73,64 @@ const handleToNotes = () => {
       <NotebookPen v-else :size="14" />
     </BaseButton>
 
-    <BaseButton class="action-btn copy-smart-btn" :class="{ 'copied-clean': copyState === 1, 'copied-raw': copyState === 2, 'copied-pdf': copyState === 3 }" @click="handleSmartCopy">
-      <svg v-if="copyState === 0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-      </svg>
-      <div v-else class="state-icon">
-        <span class="txt-label" v-if="copyState === 1">TXT</span>
-        <span class="txt-label" v-else-if="copyState === 2">MD</span>
-        <span class="txt-label" v-else-if="copyState === 3">PDF</span>
-        <svg v-if="copyState === 1 || copyState === 2" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
-          <polyline v-if="copyState === 1" points="20 6 9 17 4 12"></polyline>
-          <path v-else d="M18 6L7 17l-5-5M22 10l-7.5 7.5L13 16"></path>
+    <!-- СВЕРХЛЕГКАЯ ГРУППА КНОПОК ДЛЯ УДОБНОГО КОПИРОВАНИЯ И ЭКСПОРТА -->
+    <div 
+      class="copy-button-group" 
+      @mouseenter="isHovered = true" 
+      @mouseleave="isHovered = false"
+    >
+      <Transition name="slide-left">
+        <div v-if="isHovered" class="sub-actions-container">
+          <!-- Копировать как Markdown -->
+          <BaseButton 
+            class="action-btn sub-btn copy-md-btn" 
+            @click="handleCopyMarkdown" 
+            title="Copy as Markdown"
+          >
+            <span class="sub-label">MD</span>
+          </BaseButton>
+
+          <!-- Экспорт в PDF / Печать -->
+          <BaseButton 
+            class="action-btn sub-btn copy-pdf-btn" 
+            @click="handleExportPdf" 
+            title="Print / PDF"
+          >
+            <span class="sub-label">PDF</span>
+          </BaseButton>
+        </div>
+      </Transition>
+
+      <BaseButton 
+        class="action-btn main-copy-btn" 
+        :class="{ 
+          'copied-clean': copyState === 1, 
+          'copied-raw': copyState === 2, 
+          'copied-pdf': copyState === 3 
+        }" 
+        @click="handleCopyText"
+        title="Copy Clean Text"
+      >
+        <!-- Если идет показ статуса успешного копирования -->
+        <div v-if="copyState !== 0" class="state-icon">
+          <span class="txt-label" v-if="copyState === 1">TXT</span>
+          <span class="txt-label" v-else-if="copyState === 2">MD</span>
+          <span class="txt-label" v-else-if="copyState === 3">PDF</span>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="color: var(--color-success) !important;">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+        </div>
+
+        <!-- Если статус в покое, но мы НАВЕЛИСЬ мышкой (показываем TXT) -->
+        <span v-else-if="isHovered" class="txt-label default-txt-label" style="font-size: 0.65rem; font-weight: 800; font-family: 'Fira Code', monospace; animation: popIn 0.15s ease;">TXT</span>
+
+        <!-- Дефолтное состояние без наведения (показываем иконку) -->
+        <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
         </svg>
-        <svg v-if="copyState === 3" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/>
-        </svg>
-      </div>
-    </BaseButton>
+      </BaseButton>
+    </div>
 
     <BaseButton class="action-btn" @click="startEdit" :disabled="isThisMessageGenerating">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -99,8 +158,6 @@ const handleToNotes = () => {
     />
   </div>
 </template>
-
-
 
 <style lang="scss" scoped>
 @keyframes popIn { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
@@ -134,6 +191,29 @@ const handleToNotes = () => {
   }
 }
 
+/* СТИЛИ ГРУППЫ КОПИРОВАНИЯ */
+.copy-button-group {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 0.375rem;
+}
+
+.sub-actions-container {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+/* Плавная анимация скольжения влево */
+.slide-left-enter-active, .slide-left-leave-active {
+  transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+.slide-left-enter-from, .slide-left-leave-to {
+  opacity: 0;
+  transform: translateX(1rem) scale(0.9);
+}
+
 .base-button.action-btn {
   background: var(--color-card) !important; border: 0.0625rem solid var(--color-border) !important; color: var(--color-text-secondary) !important;
   min-width: 1.75rem !important; width: auto !important; height: 1.75rem !important; padding: 0 0.375rem !important;
@@ -149,7 +229,21 @@ const handleToNotes = () => {
   &:disabled { opacity: 0.3; cursor: not-allowed; }
 
   .state-icon { display: flex; align-items: center; gap: 0.25rem; font-size: 0.7rem; font-weight: 700; animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
-  .txt-label { font-family: 'Fira Code', monospace; font-size: 0.65rem; font-weight: 800; white-space: nowrap; }
+  .txt-label { font-family: 'Fira Code', monospace; font-size: 0.625rem; font-weight: 800; white-space: nowrap; margin-right: 0.125rem; }
+
+  &.sub-btn {
+    padding: 0 0.375rem !important;
+    font-size: 0.65rem;
+    font-weight: 800;
+    font-family: 'Fira Code', monospace;
+    animation: popIn 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    background: color-mix(in srgb, var(--color-background) 70%, transparent) !important;
+
+    .sub-label {
+      font-size: 0.625rem;
+      font-weight: 900;
+    }
+  }
 
   &.delete-btn {
     &:hover:not(:disabled) { color: var(--color-error) !important; border-color: var(--color-error) !important; }

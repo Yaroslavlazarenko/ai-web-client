@@ -13,6 +13,7 @@ import BaseModal from './components/ui/BaseModal.vue';
 import SidebarLeft from './components/layout/sidebar-left/SidebarLeft.vue';
 import SubwaySurfersOverlay from './components/layout/SubwaySurfersOverlay.vue';
 import ApiKeyModal from './components/modals/ApiKeyModal.vue';
+import RenameSessionModal from './components/modals/RenameSessionModal.vue';
 
 import { printChat } from './utils/printService';
 import { useResizable } from './composables/useResizable';
@@ -231,6 +232,7 @@ onUnmounted(() => {
       '--main-margin-left': ($route.name !== 'chat' && ui.isLeftSidebarOpen && !ui.isReadMode) ? `${ui.leftSidebarWidth}px` : '0px'
     }">
     <ApiKeyModal />
+    <RenameSessionModal />
 
     <BaseModal 
         :is-open="!!ui.errorMessage" 

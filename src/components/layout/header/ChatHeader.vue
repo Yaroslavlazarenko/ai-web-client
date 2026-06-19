@@ -1,13 +1,13 @@
+<!-- src/components/layout/header/ChatHeader.vue -->
 <script setup lang="ts">
 import { useUIStore } from '../../../stores/ui';
 import { useChatStore } from '../../../stores/chat';
 import { useAuthStore } from '../../../stores/auth';
-import { useSessionStore } from '../../../stores/sessions'; // <--- Добавили прямое подключение
+import { useSessionStore } from '../../../stores/sessions';
 
 import BaseButton from '../../ui/BaseButton.vue';
-import BaseSwitch from '../../ui/BaseSwitch.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Cloud, RefreshCw } from 'lucide-vue-next';
+import { Cloud, MessageSquarePlus } from 'lucide-vue-next';
 
 import HeaderTitle from './HeaderTitle.vue';
 import HeaderTokenCounter from './HeaderTokenCounter.vue';
@@ -16,7 +16,14 @@ import HeaderExportMenu from './HeaderExportMenu.vue';
 const ui = useUIStore();
 const chat = useChatStore();
 const auth = useAuthStore();
-const sessionStore = useSessionStore(); // <--- Инициализировали
+const sessionStore = useSessionStore();
+
+const handleNewChat = () => {
+  chat.createNewSession();
+  if (window.innerWidth < 768) {
+    ui.closeAll();
+  }
+};
 </script>
 
 <template>
@@ -47,53 +54,66 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
     <div class="header-right">
       <div v-if="chat.isGenerating" class="typing-indicator mobile-hide">Thinking...</div>
 
-      <!-- Блок синхронизации с Google Drive -->
-      <div v-if="auth.googleToken && chat.currentSession" class="header-sync-toggle">
+      <!-- Кнопка создания нового чата в хедере -->
+      <BaseButton 
+        class="toggle-sidebar-btn new-chat-header-btn" 
+        @click="handleNewChat" 
+        title="New Chat"
+      >
+        <MessageSquarePlus :size="18" />
+      </BaseButton>
 
+      <!-- УМНЫЙ, СВЕРХЛЕГКИЙ ИНДИКАТОР И КНОПКА ОБЛАКА (GOOGLE DRIVE) -->
+      <div v-if="auth.googleToken && chat.currentSession && chat.currentSession.driveFileId" class="header-cloud-indicator">
         <button
-            v-if="chat.currentSession.driveFileId"
-            class="sync-icon-btn pull-btn"
-            :disabled="sessionStore.pullingSessions[chat.currentSessionId!]"
-            @click="sessionStore.pullSessionFromDrive(chat.currentSessionId!)"
-            title="Pull latest changes for this chat from Drive"
-        >
-          <RefreshCw
-              :size="16"
-              :class="{ 'active-sync-spinner': sessionStore.pullingSessions[chat.currentSessionId!] }"
-          />
-        </button>
-
-        <div v-if="chat.currentSession.driveFileId && !chat.currentSession.cloudSync" class="sync-divider"></div>
-
-        <!-- КНОПКА РУЧНОГО СОХРАНЕНИЯ (КЛИКАБЕЛЬНОЕ ОБЛАКО) -->
-        <!-- Запрашиваем статус напрямую у sessionStore -->
-        <button
-            v-if="!chat.currentSession.cloudSync"
-            class="sync-icon-btn"
+            class="cloud-status-btn"
             :disabled="sessionStore.isSessionSaving(chat.currentSessionId)"
             @click="sessionStore.forceSyncToDrive(chat.currentSessionId!)"
-            title="Save to Drive now (Ctrl+S)"
+            :title="
+              sessionStore.isSessionSaving(chat.currentSessionId) ? 'Saving to Google Drive...' :
+              !chat.currentSession.driveFileId ? 'Not saved in cloud. Click to upload.' :
+              chat.currentSession.isCloudSynced ? 'Fully Synced with Google Drive' : 
+              'Unsaved changes. Click to sync now (Ctrl+S)'
+            "
         >
           <BaseSpinner
+              v-slot:default
               v-if="sessionStore.isSessionSaving(chat.currentSessionId)"
               size="sm"
-              class="active-sync-spinner"
+              class="cloud-sync-spinner"
           />
-          <Cloud
-              v-else
-              :size="18"
-              :class="{ 'synced-icon': chat.currentSession.isCloudSynced }"
-          />
+          <div v-else class="cloud-icon-composite">
+            <Cloud
+                :size="18"
+                :class="{ 
+                  'synced-cloud': chat.currentSession.driveFileId && chat.currentSession.isCloudSynced,
+                  'pending-cloud': chat.currentSession.driveFileId && !chat.currentSession.isCloudSynced,
+                  'not-uploaded-cloud': !chat.currentSession.driveFileId
+                }"
+            />
+            
+            <!-- Тучка с галочкой (сохранено в Drive) -->
+            <div v-if="chat.currentSession.driveFileId && chat.currentSession.isCloudSynced" class="cloud-badge success-badge">
+              <svg width="6" height="6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </div>
+
+            <!-- Тучка с дискетой (есть изменения, надо сохранить) -->
+            <div v-else-if="chat.currentSession.driveFileId && !chat.currentSession.isCloudSynced" class="cloud-badge save-badge">
+              <svg width="6" height="6" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm5 10v-6H7v6h10z"/>
+              </svg>
+            </div>
+
+            <!-- Тучка с плюсиком (еще не привязано к диску) -->
+            <div v-else class="cloud-badge not-uploaded-badge">
+              <svg width="5" height="5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                <path d="M12 5v14M5 12h14"/>
+              </svg>
+            </div>
+          </div>
         </button>
-
-        <div v-if="!chat.currentSession.cloudSync || chat.currentSession.driveFileId" class="sync-divider"></div>
-
-        <BaseSwitch
-            :model-value="chat.currentSession.cloudSync || false"
-            @update:model-value="val => sessionStore.setCloudSync(chat.currentSessionId!, val)"
-            size="sm"
-            title="Toggle Auto-sync"
-        />
       </div>
 
       <HeaderExportMenu />
@@ -133,35 +153,115 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
 .toggle-sidebar-btn { background: transparent !important; border: none !important; color: var(--color-text-muted) !important; padding: 0.5rem !important; border-radius: 0.5rem !important; width: auto; height: auto; &:hover { background: var(--color-background-soft) !important; color: var(--color-text-primary) !important; } }
 .typing-indicator { font-size: 0.8rem; color: var(--color-text-muted); font-style: italic; white-space: nowrap; }
 
-.header-sync-toggle {
-  display: flex; align-items: center; gap: 0.375rem; 
-  background: var(--color-background); 
-  padding: 0.25rem 0.5rem 0.25rem 0.25rem; 
-  border-radius: 0.5rem; 
-  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3);
-  &:hover { background: var(--color-background-soft); border-color: var(--color-text-muted); }
+/* --- СТИЛИ ДЛЯ ИНТЕРАКТИВНОЙ КНОПКИ ОБЛАКА --- */
+.header-cloud-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.sync-icon-btn {
-  display: flex; align-items: center; justify-content: center; width: 1.625rem; height: 1.625rem; 
-  background: transparent; 
-  border: none; 
-  padding: 0; border-radius: var(--radius-md); cursor: pointer; transition: all var(--transition-normal);
-  &:hover:not(:disabled) { 
-    background: var(--color-background-mute); 
-    border-color: var(--accent-color);
-    svg { color: var(--color-text-primary); } 
-    .synced-icon { color: var(--color-success); } 
+.cloud-status-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  color: var(--color-text-muted);
+  transition: all var(--transition-normal);
+
+  &:hover:not(:disabled) {
+    background: var(--color-background-soft);
+    color: var(--color-text-primary);
   }
-  &:disabled { cursor: default; }
-  .active-sync-spinner { color: var(--accent-color); width: 0.875rem; height: 0.875rem; animation: spin 1s linear infinite; }
-  svg { color: var(--color-text-muted); transition: color 0.3s; &.synced-icon { color: var(--color-success); } }
+
+  &:disabled {
+    cursor: default;
+  }
+
+  .cloud-sync-spinner {
+    color: var(--accent-color);
+  }
+
+  /* Композитный контейнер для индикации */
+  .cloud-icon-composite {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  /* Круглые иконки-бейджы в углу тучки */
+  .cloud-badge {
+    position: absolute;
+    bottom: -0.1875rem;
+    right: -0.1875rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50%;
+    border: 0.0625rem solid var(--color-card);
+    box-shadow: 0 0.0625rem 0.1875rem rgba(0, 0, 0, 0.3);
+    color: #fff !important;
+    animation: popIn 0.2s ease;
+
+    svg {
+      color: #fff !important;
+      stroke-width: 4px;
+    }
+
+    &.success-badge {
+      background: var(--color-success, #2ecc71);
+    }
+
+    &.save-badge {
+      background: #e67e22; /* Дискета (оранжевый) */
+    }
+
+    &.not-uploaded-badge {
+      background: var(--color-text-muted, #7f8c8d);
+      
+      svg {
+        stroke-width: 3px;
+      }
+    }
+  }
+
+  svg {
+    transition: all var(--transition-normal) ease;
+
+    &.synced-cloud {
+      color: var(--color-success, #2ecc71);
+      filter: drop-shadow(0 0 0.125rem rgba(46, 204, 113, 0.3));
+    }
+
+    &.pending-cloud {
+      color: #e67e22; /* Оранжевый мягкий цвет для несохраненных изменений */
+      animation: pulse-cloud 2s infinite ease-in-out;
+    }
+
+    &.not-uploaded-cloud {
+      opacity: 0.4;
+      color: var(--color-text-muted);
+    }
+  }
 }
 
-.sync-divider { width: 0.0625rem; height: 0.875rem; background: rgba(var(--accent-rgb), 0.1); margin: 0 0.125rem; }
+@keyframes popIn {
+  from { transform: scale(0.6); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
 
-@keyframes spin {
-  100% { transform: rotate(360deg); }
+@keyframes pulse-cloud {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
 }
 
 .mobile-hide { @media (max-width: 37.5rem) { display: none !important; } }
@@ -177,12 +277,5 @@ const sessionStore = useSessionStore(); // <--- Инициализировали
 
   /* Уменьшаем невидимые отступы у прозрачных кнопок (меню, настройки, экспорт) */
   .toggle-sidebar-btn { padding: 0.25rem !important; }
-
-  /* Уменьшаем блок синхронизации пропорционально на 15% */
-  .header-sync-toggle {
-    transform: scale(0.85);
-    transform-origin: center right;
-    margin: 0 -0.25rem; /* Компенсируем сдвиг от скейла */
-  }
 }
 </style>
