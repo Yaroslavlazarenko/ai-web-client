@@ -5,6 +5,7 @@ import type { ChatSession, Attachment, Message } from '../types/chat';
 import * as db from '../utils/db';
 import { useAuthStore } from './auth';
 import { useUIStore } from './ui';
+import type { CostBreakdown } from '../utils/pricing';
 import { getOrCreateAppFolder, saveChatToDrive, loadChatFromDrive, deleteDriveFile, listDriveFiles, downloadChatsBatch } from '../utils/drive';
 
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
@@ -758,13 +759,14 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
-    function addSessionCost(sessionId: string, cost: { total: number, input: number, output: number }, promptTokens: number) {
+    function addSessionCost(sessionId: string, cost: CostBreakdown, promptTokens: number) {
         const index = sessions.value.findIndex(s => s.id === sessionId);
         if (index !== -1) {
             const updatedSession = { ...sessions.value[index] };
 
             updatedSession.savedCostUSD = (updatedSession.savedCostUSD || 0) + cost.total;
             updatedSession.savedCostInputUSD = (updatedSession.savedCostInputUSD || 0) + cost.input;
+            updatedSession.savedCostCacheUSD = (updatedSession.savedCostCacheUSD || 0) + (cost.cache || 0);
             updatedSession.savedCostOutputUSD = (updatedSession.savedCostOutputUSD || 0) + cost.output;
 
             updatedSession.lastPromptTokens = promptTokens;

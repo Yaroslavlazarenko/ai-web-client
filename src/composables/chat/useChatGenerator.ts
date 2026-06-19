@@ -29,7 +29,14 @@ interface GenerationState {
 
 export function useChatGenerator(
     callbacks: {
-        onTokensUpdate: (sessionId: string, historyTokens: number, billedInput: number, billedOutput: number, newUserTokens: number) => void;
+        onTokensUpdate: (
+            sessionId: string, 
+            historyTokens: number, 
+            billedInput: number, 
+            billedOutput: number, 
+            newUserTokens: number,
+            cachedTokens?: number
+        ) => void;
         onPromptReset: () => void;
         onTokensRefresh: () => void;
         estimateMessageTokens: (text: string, attachments?: Attachment[]) => number;
@@ -463,8 +470,9 @@ export function useChatGenerator(
                         const historyTokens = finalUsage.historyPrompt + finalUsage.historyResponse;
                         const billedInput = finalUsage.historyPrompt + finalUsage.toolTokens;
                         const billedOutput = finalUsage.historyResponse + finalUsage.thoughtTokens; // В Gemini токены ответа уже содержат токены мыслей, так что нам не нужно их еще раз суммировать в historyTokens!
+                        const cachedTokens = (finalUsage as any).cachedPromptTokens || 0;
 
-                        callbacks.onTokensUpdate(targetSessionId, historyTokens, billedInput, billedOutput, newUserTokens);
+                        callbacks.onTokensUpdate(targetSessionId, historyTokens, billedInput, billedOutput, newUserTokens, cachedTokens);
                         
                         // Ретроспективная калибровка текстовых вложений
                         if (sessionStore.currentSessionId === targetSessionId) {
