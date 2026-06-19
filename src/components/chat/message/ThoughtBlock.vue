@@ -171,6 +171,52 @@ const feedTools = computed(() => {
   return groupedTools.value.slice(-FEED_MAX);
 });
 
+const tryFormatAndUnescape = (text: string): string => {
+  if (!text) return '';
+  const trimmed = text.trim();
+  
+  // 1. Попытка десериализации как JSON
+  try {
+    const parsed = JSON.parse(trimmed);
+    
+    // Рекурсивно обходим дерево и форматируем вложенные JSON-строки, а также декодируем экранированные символы
+    const walk = (obj: any): any => {
+      if (typeof obj === 'string') {
+        const strTrimmed = obj.trim();
+        // Если это вложенная JSON-строка, парсим её рекурсивно
+        if ((strTrimmed.startsWith('{') && strTrimmed.endsWith('}')) || (strTrimmed.startsWith('[') && strTrimmed.endsWith(']'))) {
+          try {
+            return walk(JSON.parse(strTrimmed));
+          } catch (e) {}
+        }
+        // Декодируем стандартные последовательности типа \n и \t для красивого вывода
+        return obj.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+      }
+      if (Array.isArray(obj)) {
+        return obj.map(walk);
+      }
+      if (obj !== null && typeof obj === 'object') {
+        const res: any = {};
+        for (const key in obj) {
+          res[key] = walk(obj[key]);
+        }
+        return res;
+      }
+      return obj;
+    };
+    
+    const walked = walk(parsed);
+    return JSON.stringify(walked, null, 2);
+  } catch (e) {
+    // Если это не валидный JSON, просто красиво декодируем экранированные переносы и табы в тексте
+    return trimmed
+      .replace(/\\n/g, '\n')
+      .replace(/\\t/g, '\t')
+      .replace(/\\"/g, '"')
+      .replace(/\\\\/g, '\\');
+  }
+};
+
 const activeToolPreview = computed(() => {
   if (!props.thoughtHtml) return null;
   
@@ -209,8 +255,8 @@ const activeToolPreview = computed(() => {
   return {
     name: toolName,
     status: isCompleted ? 'completed' : 'running',
-    parameters: parameters.trim(),
-    result: result.trim()
+    parameters: tryFormatAndUnescape(parameters),
+    result: tryFormatAndUnescape(result)
   };
 });
 
