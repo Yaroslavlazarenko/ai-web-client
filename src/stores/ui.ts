@@ -311,21 +311,7 @@ export const useUIStore = defineStore('ui', () => {
 
     const showError = (msg: string) => { errorMessage.value = msg; };
 
-    const docSaveCallbacks = new Map<string, (content: string) => void>();
-
-    if (typeof window !== 'undefined') {
-        const bc = new BroadcastChannel('doc-editor-channel');
-        bc.onmessage = (event) => {
-            if (event.data.type === 'save' && event.data.id) {
-                const cb = docSaveCallbacks.get(event.data.id);
-                if (cb) {
-                    cb(event.data.content);
-                }
-            }
-        };
-    }
-
-    const viewMedia = (file: Attachment, onSave?: (content: string) => void) => {
+    const viewMedia = (file: Attachment) => {
         const nameLower = file.name?.toLowerCase() || '';
         const isWordDoc = nameLower.endsWith('.docx') || nameLower.endsWith('.doc');
 
@@ -336,14 +322,7 @@ export const useUIStore = defineStore('ui', () => {
                 window.open(`https://docs.google.com/viewer?url=${encodeURIComponent(publicUrl)}`, '_blank', 'noopener,noreferrer');
                 return;
             }
-            
-            // Иначе открываем в нашем локальном редакторе в новой вкладке (как надежный fallback)
-            if (onSave) {
-                docSaveCallbacks.set(file.id, onSave);
-            }
-            localStorage.setItem(`doc-${file.id}`, JSON.stringify(file));
-            window.open(`/document-editor?id=${file.id}`, '_blank');
-            return;
+            // Иначе — открываем локально в стандартном модальном окне просмотра текста (просто падаем ниже)
         }
 
         if (file.type === 'pdf' || nameLower.endsWith('.pdf')) {
