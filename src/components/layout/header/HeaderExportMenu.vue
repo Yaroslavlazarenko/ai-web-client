@@ -12,7 +12,7 @@ import BaseSpinner from '../../ui/BaseSpinner.vue';
 import BaseSwitch from '../../ui/BaseSwitch.vue';
 import { 
   MoreVertical, Plus, Edit2, Sparkles, Star, Trash2, 
-  RotateCcw, FileText, Printer, Cloud, CheckCircle2, X, RefreshCw, Link, CloudOff 
+  RotateCcw, FileText, Printer, Cloud, CheckCircle2, X, RefreshCw, Link, CloudOff, BookOpen 
 } from 'lucide-vue-next';
 
 const chat = useChatStore();
@@ -53,7 +53,7 @@ const runExport = (type: 'md' | 'txt' | 'pdf') => {
 // --- ДЕЙСТВИЯ С СЕССИЯМИ ---
 
 const handleNewChat = () => {
-  chat.createNewSession();
+  chat.createNewChat();
   showMenu.value = false;
   if (window.innerWidth < 768) {
     ui.closeAll();
@@ -124,6 +124,11 @@ const handleUnlinkFromDrive = () => {
   showMenu.value = false;
 };
 
+const handleEnterReadMode = () => {
+  ui.isReadMode = true;
+  showMenu.value = false;
+};
+
 const isFavorite = computed(() => {
   return chat.currentSession?.isFavorite || false;
 });
@@ -168,6 +173,15 @@ const isFavorite = computed(() => {
             <div class="item-text">
               <span>{{ isFavorite ? 'Remove Pin' : 'Add to Favorites' }}</span>
               <small>{{ isFavorite ? 'Unpin chat' : 'Pin to top' }}</small>
+            </div>
+          </button>
+
+          <!-- Режим чтения (ТОЛЬКО на мобильных устройствах в выпадающем меню) -->
+          <button v-if="isMobile" class="menu-item" @click="handleEnterReadMode">
+            <BookOpen :size="16" />
+            <div class="item-text">
+              <span>Read Mode</span>
+              <small>Focus on reading</small>
             </div>
           </button>
 

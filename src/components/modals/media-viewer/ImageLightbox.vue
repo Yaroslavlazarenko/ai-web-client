@@ -67,7 +67,7 @@ const handleStartDrag = (e: MouseEvent) => {
   height: 100vh;
   background: rgba(var(--color-background-rgb), 0.95);
   backdrop-filter: blur(0.3125rem);
-  z-index: var(--z-typing-indicator); /* Поверх всего */
+  z-index: 10010 !important; /* Поверх всего */
   display: flex;
   justify-content: center;
   align-items: center;

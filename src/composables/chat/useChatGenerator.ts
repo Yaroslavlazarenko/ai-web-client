@@ -315,7 +315,7 @@ export function useChatGenerator(
                 );
             }
 
-            for await (const chunk of stream) {
+            for await (const chunk of (stream as any)) {
                 if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
                     break;
                 }
@@ -618,7 +618,7 @@ export function useChatGenerator(
         _executeAI(session.id, newUserInputTokens, useAltModel);
     }
 
-    async function retry(messageId: string) {
+    async function retry(messageId: string, useAltModel: boolean = false) {
         if (!sessionStore.currentSession || activeGenerations.value[sessionStore.currentSession.id]) return;
         if (sessionStore.currentSession.isNotes) return;
 
@@ -638,7 +638,7 @@ export function useChatGenerator(
         config.recordModelUsage(sessionStore.currentSession.model || config.selectedModelId);
         sessionStore.touchSession(sessionStore.currentSession.id, true);
 
-        _executeAI(sessionStore.currentSession.id);
+        _executeAI(sessionStore.currentSession.id, undefined, useAltModel);
     }
 
     function retryLastMessage() {

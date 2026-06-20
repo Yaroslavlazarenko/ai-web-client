@@ -5,7 +5,7 @@ import { useChatStore } from '../../../stores/chat';
 import { stripMarkdown } from '../../../utils/textUtils';
 import { printSingleMessageAsPdf } from '../../../utils/printService';
 
-import { NotebookPen, Copy, Edit2, GitBranch, RefreshCw, Trash2, Check, FileText, FileCode2, X } from 'lucide-vue-next';
+import { NotebookPen, Copy, Edit2, GitBranch, RefreshCw, Trash2, Check, FileText, FileCode2, X, Sparkles } from 'lucide-vue-next';
 
 const props = defineProps<{
   isOpen: boolean;
@@ -13,38 +13,56 @@ const props = defineProps<{
 
 const emit = defineEmits(['close']);
 
-const chat = useChatStore();
-const { messageId, startEdit } = inject<any>('messageContext');
-
-const message = computed(() => chat.messages.find(m => m.id === messageId));
-const isThisMessageGenerating = computed(() => chat.isGenerating && chat.messages.length > 0 && chat.messages[chat.messages.length - 1].id === messageId);
-
-const notesState = ref(false);
-
 const handleClose = () => {
   emit('close');
 };
 
+const chat = useChatStore();
+
+const { messageId, isEditing, isTallEnough, startEdit } = inject<any>('messageContext');
+
+const message = computed(() => chat.messages.find(m => m.id === messageId));
+const isThisMessageGenerating = computed(() => chat.isGenerating && chat.messages.length > 0 && chat.messages[chat.messages.length - 1].id === messageId);
+
+const copyState = ref<0 | 1 | 2 | 3>(0); // 0 = default, 1 = TXT, 2 = MD, 3 = PDF
+const notesState = ref(false);
+let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+
 const handleCopyText = async () => {
   if (!message.value) return;
+  if (copyResetTimer) clearTimeout(copyResetTimer);
   try {
-    await navigator.clipboard.writeText(stripMarkdown(message.value.text || ''));
-    handleClose();
-  } catch (err) {}
+    const textToCopy = stripMarkdown(message.value.text || '');
+    await navigator.clipboard.writeText(textToCopy);
+    copyState.value = 1; // TXT Copied
+    copyResetTimer = setTimeout(() => { copyState.value = 0; }, 2000);
+  } catch (err) {
+    copyState.value = 0;
+  }
 };
 
 const handleCopyMarkdown = async () => {
   if (!message.value) return;
+  if (copyResetTimer) clearTimeout(copyResetTimer);
   try {
     await navigator.clipboard.writeText(message.value.text || '');
-    handleClose();
-  } catch (err) {}
+    copyState.value = 2; // MD Copied
+    copyResetTimer = setTimeout(() => { copyState.value = 0; }, 2000);
+  } catch (err) {
+    copyState.value = 0;
+  }
 };
 
-const handleSavePdf = () => {
+const handleExportPdf = () => {
   if (!message.value) return;
-  printSingleMessageAsPdf(message.value.html || `<p>${message.value.text}</p>`);
-  handleClose();
+  if (copyResetTimer) clearTimeout(copyResetTimer);
+  try {
+    printSingleMessageAsPdf(message.value.html || `<p>${message.value.text}</p>`);
+    copyState.value = 3; // PDF Exported
+    copyResetTimer = setTimeout(() => { copyState.value = 0; }, 2000);
+  } catch (err) {
+    copyState.value = 0;
+  }
 };
 
 const handleToNotes = () => {
@@ -68,9 +86,9 @@ const handleBranch = () => {
   handleClose();
 };
 
-const handleRetry = () => {
+const handleRetry = (useAltModel: boolean = false) => {
   if (chat.isGenerating) return;
-  chat.retry(messageId);
+  chat.retry(messageId, useAltModel);
   handleClose();
 };
 
@@ -120,9 +138,14 @@ const handleDelete = () => {
               <span>Branch from here</span>
             </button>
             
-            <button v-if="!chat.isNotesSession" class="menu-item" @click="handleRetry" :disabled="chat.isGenerating">
+            <button v-if="!chat.isNotesSession" class="menu-item" @click="handleRetry(false)" :disabled="chat.isGenerating">
               <RefreshCw :size="20" />
               <span>Retry</span>
+            </button>
+            
+            <button v-if="!chat.isNotesSession" class="menu-item" @click="handleRetry(true)" :disabled="chat.isGenerating">
+              <Sparkles :size="20" />
+              <span>Retry (Alt Model)</span>
             </button>
             
             <button class="menu-item delete" @click="handleDelete" :disabled="isThisMessageGenerating">

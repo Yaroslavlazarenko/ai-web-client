@@ -32,20 +32,20 @@ watch(isDraggingRight, (val) => {
         @click="ui.closeAll"
     ></div>
 
-    <div
-        class="sidebar-right-wrapper"
-        :inert="!ui.isRightSidebarOpen"
-        :class="{
-        'collapsed': !ui.isRightSidebarOpen,
-        'no-transition': isDraggingRight
-      }"
-    >
-      <SidebarRight />
-    </div>
+    <Transition name="slide-right-panel">
+      <div
+          class="sidebar-right-wrapper"
+          v-if="!ui.isReadMode && ui.isRightSidebarOpen"
+          :inert="!ui.isRightSidebarOpen"
+          :class="{ 'no-transition': isDraggingRight }"
+      >
+        <SidebarRight />
+      </div>
+    </Transition>
 
     <!-- ПОЛЗУНОК РЕСАЙЗА ВНЕ САЙДБАРА -->
     <div 
-        v-if="ui.isRightSidebarOpen"
+        v-if="!ui.isReadMode && ui.isRightSidebarOpen"
         class="sidebar-resizer" 
         @mousedown="startDragRight"
         :style="{ right: `calc(${ui.rightSidebarWidth}px - var(--sidebar-resizer-width) / 2)` }"
@@ -86,11 +86,10 @@ watch(isDraggingRight, (val) => {
 
 // --- ПРАВЫЙ САЙДБАР ---
 .sidebar-right-wrapper {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  width: var(--right-width); /* Используем CSS переменную */
+  position: relative; /* Изменено на относительное позиционирование для идеального флекс-выравнивания на ПК */
+  width: var(--right-width);
+  height: 100%;
+  flex-shrink: 0; /* Предотвращаем сжатие сайдбара */
   border-left: 0.0625rem solid var(--color-border);
   background: color-mix(in srgb, var(--color-sidebar) 80%, transparent);
   backdrop-filter: blur(20px);
@@ -128,6 +127,7 @@ watch(isDraggingRight, (val) => {
 
   // Мобильный вид сайдбара
   @media (max-width: 48rem) {
+    position: absolute !important; /* На мобильных возвращаем абсолютное наложение */
     width: 18.75rem !important; /* Жестко на мобилках */
     transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
     transform: translateX(0);

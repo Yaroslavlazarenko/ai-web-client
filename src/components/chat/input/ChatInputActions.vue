@@ -6,7 +6,7 @@ import { useConfigStore } from '../../../stores/config';
 import ModelSelector from '../../shared/ModelSelector.vue';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Mic } from 'lucide-vue-next';
+import { Mic, X, Sparkles } from 'lucide-vue-next';
 
 const chat = useChatStore();
 const config = useConfigStore();
@@ -100,6 +100,96 @@ const onTouchEnd = () => {
   touchStartY.value = 0;
   touchCurrentY.value = 0;
 };
+
+// --- ДЕРЖАНИЕ КНОПКИ ОТПРАВКИ (LONG PRESS) НА МОБИЛКАХ ---
+let longPressTimer: ReturnType<typeof setTimeout> | null = null;
+const isCircularMenuOpen = ref(false);
+const startX = ref(0);
+const startY = ref(0);
+const isAltHovered = ref(false);
+
+const handleSendTouchStart = (e: TouchEvent) => {
+  if (chat.isGenerating || !canSend.value || !isMobile.value) return;
+  
+  startX.value = e.touches[0].clientX;
+  startY.value = e.touches[0].clientY;
+  isAltHovered.value = false;
+
+  // Запускаем таймер долгого нажатия в 350мс для плавной и быстрой радиальной активации
+  longPressTimer = setTimeout(() => {
+    if (navigator.vibrate) {
+      navigator.vibrate(30);
+    }
+    isCircularMenuOpen.value = true;
+    longPressTimer = null;
+  }, 350);
+};
+
+const handleSendTouchMove = (e: TouchEvent) => {
+  if (!isCircularMenuOpen.value) {
+    // Если потащили палец слишком далеко до активации, отменяем длинный тап
+    const curX = e.touches[0].clientX;
+    const curY = e.touches[0].clientY;
+    const dist = Math.hypot(curX - startX.value, curY - startY.value);
+    if (dist > 15 && longPressTimer) {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+    }
+    return;
+  }
+
+  // Считываем текущую координату пальца
+  const curX = e.touches[0].clientX;
+  const curY = e.touches[0].clientY;
+
+  // Считаем вектор смещения относительно центра
+  const dx = curX - startX.value;
+  const dy = curY - startY.value; // отрицательный dy — движение вверх
+  const dist = Math.hypot(dx, dy);
+
+  // Если палец смещен вверх (dy < -30px и dx по бокам не более 50px) и расстояние достаточное
+  const isUp = dy < -30 && Math.abs(dx) < 50;
+
+  if (isUp && dist > 35) {
+    isAltHovered.value = true;
+  } else {
+    isAltHovered.value = false;
+  }
+};
+
+const handleSendTouchEnd = (e: TouchEvent) => {
+  if (longPressTimer) {
+    clearTimeout(longPressTimer);
+    longPressTimer = null;
+    
+    // Обычный клик (отпустили до активации радиального меню)
+    if (!isCircularMenuOpen.value) {
+      handleSend(false);
+    }
+  } else if (isCircularMenuOpen.value) {
+    // Если радиальное меню открыто:
+    if (isAltHovered.value) {
+      // Если палец отпустили в области кнопки — генерируем на альтернативной модели!
+      triggerAltGen();
+    } else {
+      // Иначе просто закрываем меню без каких-либо действий
+      isCircularMenuOpen.value = false;
+    }
+  }
+};
+
+const handleSendTouchCancel = () => {
+  if (longPressTimer) {
+    clearTimeout(longPressTimer);
+    longPressTimer = null;
+  }
+  isCircularMenuOpen.value = false;
+};
+
+const triggerAltGen = () => {
+  isCircularMenuOpen.value = false;
+  handleSend(true); // Отправка с альтернативной моделью!
+};
 </script>
 
 <template>
@@ -171,7 +261,7 @@ const onTouchEnd = () => {
     </div>
 
     <!-- ПРАВАЯ ЧАСТЬ -->
-    <div class="actions-right">
+    <div class="actions-right" @touchmove="handleSendTouchMove" @touchend="handleSendTouchEnd" @touchcancel="handleSendTouchCancel">
       <div class="model-select-wrapper input-model-selector" v-if="!chat.isNotesSession">
         <ModelSelector
             v-model="config.selectedModelId"
@@ -194,29 +284,48 @@ const onTouchEnd = () => {
         <Mic v-else :size="20" />
       </BaseButton>
 
-      <BaseButton
-          class="send-btn"
-          :class="{ 'generating': chat.isGenerating }"
-          :disabled="(!canSend && !chat.isGenerating && !isRecording)"
-          @click="chat.isGenerating ? stopGeneration() : handleSend()"
-      >
-        <div v-if="chat.isGenerating" class="btn-content">
-          <span class="run-text">Stop</span>
-          <div class="loader-wrapper">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-              <rect x="6" y="6" width="12" height="12" rx="2"/>
-            </svg>
-          </div>
-        </div>
+      <div class="send-btn-wrapper">
+        <!-- Альтернативная кнопка (появляется на границе круга над кнопкой отправки) -->
+        <Transition name="radial-spring">
+          <button 
+            v-if="isCircularMenuOpen" 
+            class="circular-alt-btn"
+            :class="{ active: isAltHovered }"
+            @click="triggerAltGen"
+          >
+            <Sparkles :size="14" />
+            <span class="btn-lbl">ALT</span>
+          </button>
+        </Transition>
 
-        <div v-else class="btn-content">
-          <span class="run-text">Run</span>
-          <div class="shortcut-keys">
-            <span class="key" :class="{ 'mac-key': isMac }">{{ isMac ? '⌘' : 'Ctrl' }}</span>
-            <span class="key icon">↵</span>
+        <BaseButton
+            class="send-btn"
+            :class="{ 'generating': chat.isGenerating }"
+            :disabled="(!canSend && !chat.isGenerating && !isRecording)"
+            @click="chat.isGenerating ? stopGeneration() : (isMobile ? undefined : handleSend())"
+            @touchstart="handleSendTouchStart"
+            @touchmove="handleSendTouchMove"
+            @touchend="handleSendTouchEnd"
+            @touchcancel="handleSendTouchCancel"
+        >
+          <div v-if="chat.isGenerating" class="btn-content">
+            <span class="run-text">Stop</span>
+            <div class="loader-wrapper">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="6" width="12" height="12" rx="2"/>
+              </svg>
+            </div>
           </div>
-        </div>
-      </BaseButton>
+
+          <div v-else class="btn-content">
+            <span class="run-text">Run</span>
+            <div class="shortcut-keys">
+              <span class="key" :class="{ 'mac-key': isMac }">{{ isMac ? '⌘' : 'Ctrl' }}</span>
+              <span class="key icon">↵</span>
+            </div>
+          </div>
+        </BaseButton>
+      </div>
     </div>
   </div>
 </template>
@@ -555,6 +664,85 @@ const onTouchEnd = () => {
       padding: 0.0625rem 0.25rem; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.1); border: 0.0625rem solid rgba(0, 0, 0, 0.1);
       &.icon { font-size: 0.85rem; }
     }
+  }
+}
+
+/* --- СТИЛИ КРУГОВОГО МЕНЮ --- */
+.send-btn-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.circular-alt-btn {
+  position: absolute;
+  /* Центрируем и выталкиваем вверх на 16px (1rem) от верхней границы кнопки отправки */
+  bottom: calc(100% + 1rem); 
+  left: calc(50% - 1.25rem);
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--color-card);
+  color: var(--color-text-secondary);
+  border: 0.0625rem solid var(--color-border);
+  box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  outline: none;
+  transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+
+  .btn-lbl {
+    font-size: 0.55rem;
+    font-weight: 800;
+    margin-top: 1px;
+    font-family: 'Fira Code', monospace;
+  }
+
+  /* Активное подсвеченное состояние при наведении пальца (перетаскивании) */
+  &.active {
+    background: var(--accent-color) !important;
+    color: var(--color-on-accent, #fff) !important;
+    border-color: var(--accent-color) !important;
+    transform: scale(1.25);
+    box-shadow: 0 0.375rem 1.125rem rgba(var(--accent-rgb), 0.5) !important;
+  }
+
+  &:active {
+    transform: scale(0.9);
+  }
+}
+
+/* Анимация пружинного появления для радиальной кнопки */
+.radial-spring-enter-active {
+  animation: spring-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.radial-spring-leave-active {
+  animation: spring-in 0.2s reverse cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+@keyframes spring-in {
+  0% {
+    transform: scale(0.4) translateY(20px);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes radial-pop {
+  from {
+    transform: scale(0.8) rotate(-45deg);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1) rotate(0);
+    opacity: 1;
   }
 }
 </style>

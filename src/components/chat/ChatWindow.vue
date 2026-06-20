@@ -170,12 +170,53 @@ const hideQuoteBtn = () => {
 // --- ДИНАМИЧЕСКИЙ ОТСТУП ПОД ЧАТОМ ---
 const dynamicSpacerHeight = ref(150); // Дефолтное значение
 let resizeObserver: ResizeObserver | null = null;
+const isMobile = ref(false);
+
+const checkMobile = () => {
+  isMobile.value = window.innerWidth < 768;
+};
+
+const isTabletTouch = computed(() => {
+  return isMobile.value || window.matchMedia('(hover: none)').matches;
+});
+
+// --- КОНТРОЛЬ ПОКАЗА КНОПКИ ВЫХОДА ИЗ РЕЖИМА ЧТЕНИЯ ПРИ ДВИЖЕНИИ МЫШИ ---
+const showExitButton = ref(false);
+const lastExitX = ref(-1);
+const lastExitY = ref(-1);
+let exitStillnessTimer: ReturnType<typeof setTimeout> | null = null;
+
+const handleExitMouseMove = (e: MouseEvent) => {
+  if (e.clientX === lastExitX.value && e.clientY === lastExitY.value) {
+    return; // Игнорируем авто-движение мышки при скролле
+  }
+  lastExitX.value = e.clientX;
+  lastExitY.value = e.clientY;
+  showExitButton.value = true;
+
+  if (exitStillnessTimer) clearTimeout(exitStillnessTimer);
+  exitStillnessTimer = setTimeout(() => {
+    showExitButton.value = false; // Скрываем кнопку выхода при покое мыши более 2 секунд
+  }, 2000);
+};
+
+const handleExitMouseLeave = () => {
+  showExitButton.value = false;
+  if (exitStillnessTimer) {
+    clearTimeout(exitStillnessTimer);
+    exitStillnessTimer = null;
+  }
+  lastExitX.value = -1;
+  lastExitY.value = -1;
+};
 
 import { nextTick } from 'vue';
 
 onMounted(() => {
   document.addEventListener('selectionchange', handleSelectionChange);
   window.addEventListener('scroll', hideQuoteBtn, true);
+  checkMobile();
+  window.addEventListener('resize', checkMobile);
 
   // Следим за высотой инпута, чтобы динамически менять размер .bottom-spacer
   nextTick(() => {
@@ -192,39 +233,28 @@ onMounted(() => {
   });
 });
 
+onUnmounted(() => {
+  window.removeEventListener('resize', checkMobile);
+  document.removeEventListener('selectionchange', handleSelectionChange);
+  window.removeEventListener('scroll', hideQuoteBtn, true);
+  if (resizeObserver) resizeObserver.disconnect();
+  if (exitStillnessTimer) clearTimeout(exitStillnessTimer);
+});
+
 useEscapeKey(() => {
   if (ui.isReadMode) {
     ui.isReadMode = false;
   }
 }, () => ui.isReadMode);
-
-onUnmounted(() => {
-  document.removeEventListener('selectionchange', handleSelectionChange);
-  window.removeEventListener('scroll', hideQuoteBtn, true);
-  if (resizeObserver) resizeObserver.disconnect();
-});
 </script>
 
 <template>
   <div 
       class="chat-container-wrapper"
       :class="{ 'no-transition': ui.isDraggingLeft || ui.isDraggingRight }"
-      :style="{
-          left: ui.isLeftSidebarOpen && !ui.isReadMode ? `${ui.leftSidebarWidth}px` : '0px',
-          right: ui.isRightSidebarOpen ? `${ui.rightSidebarWidth}px` : '0px'
-      }"
+      @mousemove="handleExitMouseMove"
+      @mouseleave="handleExitMouseLeave"
   >
-    <div
-        v-if="ui.currentSettings?.backgroundImage"
-        class="custom-chat-background"
-        :style="{
-            backgroundImage: `url(${ui.currentSettings.backgroundImage})`,
-            opacity: ui.currentSettings.backgroundOpacity ?? 0.15,
-            filter: `blur(${ui.currentSettings.backgroundBlur ?? 0}px)`,
-            backgroundSize: ui.currentSettings.backgroundSize ?? 'cover'
-        }"
-    ></div>
-
     <SearchPreviewOverlay />
 
     <ChatTimeline
@@ -322,22 +352,41 @@ onUnmounted(() => {
     </Transition>
 
     <ChatScrollButton
-        :show="showScrollDownBtn"
+        :show="isTabletTouch ? showScrollDownBtn : (showScrollDownBtn && showExitButton)"
         :unread-count="chat.currentSession?.unreadCount || 0"
         :is-hidden-by-panels="ui.isLeftSidebarOpen || ui.isRightSidebarOpen"
         @click="scrollToBottom"
     />
 
-    <button
-        v-if="!ui.isRightSidebarOpen"
-        class="read-mode-toggle-btn"
-        :class="{ 'active': ui.isReadMode }"
-        @click="ui.isReadMode = !ui.isReadMode"
-        :title="ui.isReadMode ? 'Exit Read Mode (Esc)' : 'Enter Read Mode'"
-        :style="{ bottom: ui.isReadMode ? '1.5rem' : `${dynamicSpacerHeight - 16}px` }"
-    >
-      <BookOpen :size="18" />
-    </button>
+    <!-- Панель управления выходом из режима чтения (только в режиме чтения) -->
+    <div v-if="ui.isReadMode" class="read-mode-exit-controls" :class="{ visible: showExitButton || isTabletTouch }">
+      <!-- На телефоне: кнопка внизу "Вернуться назад" -->
+      <button 
+        v-if="isMobile" 
+        class="read-mode-exit-btn-mobile" 
+        @click="ui.isReadMode = false"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <path d="M19 12H5M12 19l-7-7 7-7"/>
+        </svg>
+        <span>Вернуться назад</span>
+      </button>
+
+      <!-- На ПК: кнопка справа вверху с текстовой подписью -->
+      <button 
+        v-else 
+        class="read-mode-exit-btn-pc" 
+        @click="ui.isReadMode = false"
+        title="Exit Read Mode (Esc)"
+      >
+        <span>Exit Read Mode</span>
+        <kbd class="esc-kbd">Esc</kbd>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
 
     <ChatLocalSearch @jump-to="handleSearchJump" />
 
@@ -365,7 +414,7 @@ onUnmounted(() => {
   right: 0;
   display: flex;
   overflow: hidden;
-  background: var(--color-background);
+  background: transparent !important; /* Прозрачный фон, чтобы просвечивала фоновая картинка из ChatInterface */
   transition: left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), right 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 
   &.no-transition {
@@ -376,17 +425,6 @@ onUnmounted(() => {
     left: 0 !important;
     right: 0 !important;
   }
-}
-.custom-chat-background {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-position: center;
-  background-repeat: no-repeat;
-  pointer-events: none;
-  z-index: 0;
 }
 .chat-window {
   flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: calc(var(--header-height) + 1.25rem); overflow-anchor: none; z-index: 1;
@@ -488,49 +526,110 @@ onUnmounted(() => {
   transform: translateY(0.5rem);
 }
 
-/* --- КНОПКА РЕЖИМА ЧТЕНИЯ --- */
-.read-mode-toggle-btn {
-  display: none; /* Скрыта по умолчанию на мобилках */
+/* --- КНОПКА И УПРАВЛЕНИЕ РЕЖИМА ЧТЕНИЯ --- */
+.read-mode-exit-controls {
+  position: absolute;
+  z-index: 1000;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 
-  @media (min-width: 48rem) {
-    display: flex;
+  &.visible {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+
+    .read-mode-exit-btn-mobile {
+      transform: translateX(-50%) translateY(0) !important;
+      opacity: 1 !important;
+    }
+
+    .read-mode-exit-btn-pc {
+      transform: translateY(0) !important;
+      opacity: 1 !important;
+    }
+  }
+}
+
+/* Кнопка выхода на телефонах (плавает по центру снизу) */
+.read-mode-exit-btn-mobile {
+  position: fixed;
+  bottom: 2rem;
+  left: 50%;
+  transform: translateX(-50%) translateY(0.625rem); /* Смещена вниз для выезда снизу вверх */
+  opacity: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 1.25rem;
+  border-radius: var(--radius-xl);
+  border: 0.0625rem solid var(--color-border);
+  background: var(--color-card);
+  color: var(--color-text-primary);
+  font-weight: 700;
+  font-size: 0.875rem;
+  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+
+  &:active {
+    transform: translateX(-50%) scale(0.95);
+    background: var(--color-background-soft);
+  }
+}
+
+/* Кнопка выхода на ПК (закреплена справа вверху с подписью) */
+.read-mode-exit-btn-pc {
+  position: fixed;
+  top: 1.5rem;
+  right: 1.5rem;
+  transform: translateY(-0.625rem); /* Смещена вверх для выезда сверху вниз */
+  opacity: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-lg);
+  border: 0.0625rem solid var(--color-border);
+  background: var(--color-card);
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+  font-weight: 700;
+  box-shadow: 0 0.375rem 1.125rem rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+
+  .esc-kbd {
+    display: inline-flex;
     align-items: center;
-    justify-content: center;
-    position: absolute;
-    right: 5rem; /* Слева от кнопки скролла (80px) */
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: 50%;
+    padding: 0.125rem 0.375rem;
+    font-size: 0.65rem;
+    font-weight: 800;
+    color: var(--color-text-muted);
+    background: var(--color-background-soft);
     border: 0.0625rem solid var(--color-border);
-    background: var(--color-card);
-    backdrop-filter: blur(0.375rem);
-    color: var(--color-text-secondary);
-    box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.15);
-    cursor: pointer;
-    transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-    z-index: var(--z-scroll-btn, 30);
+    border-radius: var(--radius-sm);
+    box-shadow: inset 0 -0.0625rem 0 rgba(0,0,0,0.1);
+  }
 
-    &:hover {
-      color: var(--color-text-primary);
-      border-color: var(--color-text-muted);
-      transform: scale(1.05);
+  svg {
+    opacity: 0.7;
+    transition: transform var(--transition-fast);
+  }
+
+  &:hover {
+    color: var(--color-text-primary);
+    border-color: var(--color-text-muted);
+    background: var(--color-border-hover);
+    transform: translateY(-0.0625rem) !important;
+
+    svg {
+      opacity: 1;
+      transform: rotate(90deg);
     }
+  }
 
-    &:active {
-      transform: scale(0.95);
-    }
-
-    &.active {
-      background: var(--accent-color) !important;
-      border-color: var(--accent-color) !important;
-      color: var(--color-on-accent, #ffffff) !important;
-      box-shadow: 0 0.25rem 1rem rgba(var(--accent-rgb), 0.4);
-
-      &:hover {
-        opacity: 0.9;
-        transform: scale(1.05);
-      }
-    }
+  &:active {
+    transform: translateY(0) !important;
   }
 }
 

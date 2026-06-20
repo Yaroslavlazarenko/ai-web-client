@@ -1,6 +1,6 @@
 <!-- src/components/chat/message/MessageActions.vue -->
 <script setup lang="ts">
-import { ref, computed, inject } from 'vue';
+import { ref, computed, inject, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { stripMarkdown } from '../../../utils/textUtils';
 import { printSingleMessageAsPdf } from '../../../utils/printService';
@@ -11,14 +11,24 @@ import { NotebookPen, Check, Link, FileText } from 'lucide-vue-next';
 
 const chat = useChatStore();
 
-const { messageId, isEditing, isTallEnough, startEdit } = inject<any>('messageContext');
+const context = inject<any>('messageContext') || {};
+const messageId = context.messageId;
+const isEditing = context.isEditing ?? ref(false);
+const isTallEnough = context.isTallEnough ?? ref(false);
+const startEdit = context.startEdit;
+const showActions = context.showActions ?? ref(true);
 
 const message = computed(() => chat.messages.find(m => m.id === messageId));
 const isThisMessageGenerating = computed(() => chat.isGenerating && chat.messages.length > 0 && chat.messages[chat.messages.length - 1].id === messageId);
+const isVerticalLayout = computed(() => {
+  if (isTallEnough === undefined) return false;
+  return typeof isTallEnough === 'object' && 'value' in isTallEnough ? isTallEnough.value : isTallEnough;
+});
 
 const copyState = ref<0 | 1 | 2 | 3>(0); // 0 = default, 1 = TXT, 2 = MD, 3 = PDF
 const notesState = ref(false);
 const isHovered = ref(false);
+const isRetryHovered = ref(false);
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
 const handleCopyText = async () => {
@@ -63,10 +73,94 @@ const handleToNotes = () => {
   notesState.value = true;
   setTimeout(() => { notesState.value = false; }, 2000);
 };
+
+// --- ПОДДЕРЖКА КАСАНИЙ И УДЕРЖАНИЙ (LONG PRESS) ДЛЯ ПЛАНШЕТОВ ---
+const isTouchDevice = ref(false);
+let copyHoldTimer: ReturnType<typeof setTimeout> | null = null;
+let retryHoldTimer: ReturnType<typeof setTimeout> | null = null;
+
+const handleCopyTouchStart = (e: TouchEvent) => {
+  isTouchDevice.value = true;
+  if (copyHoldTimer) clearTimeout(copyHoldTimer);
+
+  copyHoldTimer = setTimeout(() => {
+    if (navigator.vibrate) navigator.vibrate(30);
+    isHovered.value = true; // Раскрываем суб-кнопки копирования (MD, PDF)
+    copyHoldTimer = null;
+  }, 400);
+};
+
+const handleCopyTouchEnd = (e: TouchEvent) => {
+  if (copyHoldTimer) {
+    clearTimeout(copyHoldTimer);
+    copyHoldTimer = null;
+    
+    // Обычный быстрый тап
+    if (!isHovered.value) {
+      handleCopyText();
+    }
+  }
+};
+
+const handleCopyTouchCancel = () => {
+  if (copyHoldTimer) {
+    clearTimeout(copyHoldTimer);
+    copyHoldTimer = null;
+  }
+};
+
+const handleRetryTouchStart = (e: TouchEvent) => {
+  isTouchDevice.value = true;
+  if (retryHoldTimer) clearTimeout(retryHoldTimer);
+
+  retryHoldTimer = setTimeout(() => {
+    if (navigator.vibrate) navigator.vibrate(30);
+    isRetryHovered.value = true; // Раскрываем опцию альтернативной перегенерации
+    retryHoldTimer = null;
+  }, 400);
+};
+
+const handleRetryTouchEnd = (e: TouchEvent) => {
+  if (retryHoldTimer) {
+    clearTimeout(retryHoldTimer);
+    retryHoldTimer = null;
+    
+    // Обычный быстрый тап
+    if (!isRetryHovered.value) {
+      chat.retry(messageId, false);
+    }
+  }
+};
+
+const handleRetryTouchCancel = () => {
+  if (retryHoldTimer) {
+    clearTimeout(retryHoldTimer);
+    retryHoldTimer = null;
+  }
+};
+
+const isMobileLayout = computed(() => window.innerWidth < 768);
+
+// Сворачиваем раскрытые меню при тапе в любое другое место
+const closeAllTouchMenus = (e: TouchEvent) => {
+  const target = e.target as HTMLElement;
+  if (!target.closest('.copy-button-group') && !target.closest('.retry-button-group')) {
+    isHovered.value = false;
+    isRetryHovered.value = false;
+  }
+};
+
+onMounted(() => {
+  document.addEventListener('touchstart', closeAllTouchMenus);
+});
+
+onUnmounted(() => {
+  document.removeEventListener('touchstart', closeAllTouchMenus);
+});
 </script>
 
 <template>
-  <div v-if="!isEditing" class="action-buttons" :class="{ 'is-vertical': isTallEnough }">
+  <div v-if="!isEditing" class="action-buttons" :class="{ 'is-vertical': isTallEnough, 'visible': showActions }">
 
     <BaseButton v-if="!chat.isNotesSession" class="action-btn" @click="handleToNotes" title="Save to Notes">
       <Check v-if="notesState" :size="14" style="color: var(--color-success);" />
@@ -78,8 +172,11 @@ const handleToNotes = () => {
       class="copy-button-group" 
       @mouseenter="isHovered = true" 
       @mouseleave="isHovered = false"
+      @touchstart="handleCopyTouchStart"
+      @touchend="handleCopyTouchEnd"
+      @touchcancel="handleCopyTouchCancel"
     >
-      <Transition name="slide-left">
+      <Transition :name="isVerticalLayout ? 'slide-left' : 'slide-down'">
         <div v-if="isHovered" class="sub-actions-container">
           <!-- Копировать как Markdown -->
           <BaseButton 
@@ -87,7 +184,10 @@ const handleToNotes = () => {
             @click="handleCopyMarkdown" 
             title="Copy as Markdown"
           >
-            <span class="sub-label">MD</span>
+            <svg v-if="copyState === 2" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="color: var(--color-success) !important; animation: popIn 0.15s ease;">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+            <span v-else class="sub-label">MD</span>
           </BaseButton>
 
           <!-- Экспорт в PDF / Печать -->
@@ -96,26 +196,23 @@ const handleToNotes = () => {
             @click="handleExportPdf" 
             title="Print / PDF"
           >
-            <span class="sub-label">PDF</span>
+            <svg v-if="copyState === 3" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="color: var(--color-success) !important; animation: popIn 0.15s ease;">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+            <span v-else class="sub-label">PDF</span>
           </BaseButton>
         </div>
       </Transition>
 
       <BaseButton 
         class="action-btn main-copy-btn" 
-        :class="{ 
-          'copied-clean': copyState === 1, 
-          'copied-raw': copyState === 2, 
-          'copied-pdf': copyState === 3 
-        }" 
-        @click="handleCopyText"
+        :class="{ 'copied-clean': copyState === 1 }" 
+        @click="isTouchDevice ? undefined : handleCopyText()"
         title="Copy Clean Text"
       >
-        <!-- Если идет показ статуса успешного копирования -->
-        <div v-if="copyState !== 0" class="state-icon">
-          <span class="txt-label" v-if="copyState === 1">TXT</span>
-          <span class="txt-label" v-else-if="copyState === 2">MD</span>
-          <span class="txt-label" v-else-if="copyState === 3">PDF</span>
+        <!-- Если идет показ статуса успешного копирования TXT -->
+        <div v-if="copyState === 1" class="state-icon">
+          <span class="txt-label">TXT</span>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="color: var(--color-success) !important;">
             <polyline points="20 6 9 17 4 12"></polyline>
           </svg>
@@ -144,11 +241,39 @@ const handleToNotes = () => {
       </svg>
     </BaseButton>
 
-    <BaseButton v-if="!chat.isNotesSession" class="action-btn" @click="chat.retry(messageId)" :disabled="chat.isGenerating">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M23 4v6h-6M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-      </svg>
-    </BaseButton>
+    <div 
+      v-if="!chat.isNotesSession" 
+      class="retry-button-group" 
+      @mouseenter="isRetryHovered = true" 
+      @mouseleave="isRetryHovered = false"
+    >
+      <Transition :name="isVerticalLayout ? 'slide-left' : 'slide-down'">
+        <!-- Контейнер для кнопки альтернативной перегенерации -->
+        <div v-if="isRetryHovered" class="retry-sub-container">
+          <BaseButton 
+            class="action-btn sub-btn retry-alt-btn" 
+            @click="chat.retry(messageId, true)" 
+            title="Regenerate with Alternative Model"
+          >
+            <span class="sub-label">ALT</span>
+          </BaseButton>
+        </div>
+      </Transition>
+
+      <BaseButton 
+        class="action-btn main-retry-btn" 
+        @click="chat.isGenerating ? undefined : (isMobileLayout ? undefined : chat.retry(messageId, false))"
+        @touchstart="handleRetryTouchStart"
+        @touchend="handleRetryTouchEnd"
+        @touchcancel="handleRetryTouchCancel"
+        :disabled="chat.isGenerating"
+        title="Regenerate Response"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M23 4v6h-6M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+        </svg>
+      </BaseButton>
+    </div>
 
     <ConfirmButton
         class="action-btn delete-btn"
@@ -191,18 +316,57 @@ const handleToNotes = () => {
   }
 }
 
-/* СТИЛИ ГРУППЫ КОПИРОВАНИЯ */
-.copy-button-group {
+/* СТИЛИ ГРУППЫ КОПИРОВАНИЯ И ПЕРЕГЕНЕРАЦИИ */
+.copy-button-group, .retry-button-group {
   display: flex;
   align-items: center;
   position: relative;
-  gap: 0.375rem;
+  width: 1.75rem;
+  height: 1.75rem;
 }
 
-.sub-actions-container {
+/* --- ГОРИЗОНТАЛЬНАЯ РАСКЛАДКА КНОПОК ПО УМОЛЧАНИЮ (выпадают вниз) --- */
+.sub-actions-container, .retry-sub-container {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  left: 0;
   display: flex;
   align-items: center;
   gap: 0.375rem;
+  z-index: 10;
+
+  /* Невидимый hover-мост для предотвращения mouseleave при переходе зазора */
+  &::before {
+    content: '';
+    position: absolute;
+    top: -0.625rem; /* Перекрывает зазор сверху до основной кнопки */
+    left: -0.25rem;
+    right: -0.25rem;
+    bottom: -0.25rem;
+    background: transparent;
+    z-index: -1;
+  }
+}
+
+.retry-alt-btn {
+  /* ALT в горизонтальном меню имеет стандартный размер внутри retry-sub-container */
+}
+
+/* --- ВЕРТИКАЛЬНАЯ РАСКЛАДКА (.is-vertical) --- */
+.is-vertical {
+  .sub-actions-container, .retry-sub-container {
+    top: 0;
+    left: auto;
+    right: calc(100% + 0.375rem);
+
+    /* Меняем перекрытие hover-моста для слайда влево */
+    &::before {
+      top: -0.25rem;
+      bottom: -0.25rem;
+      left: -0.25rem;
+      right: -0.625rem; /* Перекрывает зазор справа до основной кнопки */
+    }
+  }
 }
 
 /* Плавная анимация скольжения влево */
@@ -212,6 +376,15 @@ const handleToNotes = () => {
 .slide-left-enter-from, .slide-left-leave-to {
   opacity: 0;
   transform: translateX(1rem) scale(0.9);
+}
+
+/* Плавная анимация скольжения вниз */
+.slide-down-enter-active, .slide-down-leave-active {
+  transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+.slide-down-enter-from, .slide-down-leave-to {
+  opacity: 0;
+  transform: translateY(-1rem) scale(0.9);
 }
 
 .base-button.action-btn {

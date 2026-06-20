@@ -1,5 +1,6 @@
 <!-- src/components/layout/header/ChatHeader.vue -->
 <script setup lang="ts">
+import { ref, onMounted, onUnmounted } from 'vue';
 import { useUIStore } from '../../../stores/ui';
 import { useChatStore } from '../../../stores/chat';
 import { useAuthStore } from '../../../stores/auth';
@@ -7,7 +8,7 @@ import { useSessionStore } from '../../../stores/sessions';
 
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Cloud, MessageSquarePlus } from 'lucide-vue-next';
+import { Cloud, MessageSquarePlus, BookOpen } from 'lucide-vue-next';
 
 import HeaderTitle from './HeaderTitle.vue';
 import HeaderTokenCounter from './HeaderTokenCounter.vue';
@@ -18,8 +19,23 @@ const chat = useChatStore();
 const auth = useAuthStore();
 const sessionStore = useSessionStore();
 
+const isMobile = ref(false);
+
+const checkMobile = () => {
+  isMobile.value = window.innerWidth < 768;
+};
+
+onMounted(() => {
+  checkMobile();
+  window.addEventListener('resize', checkMobile);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('resize', checkMobile);
+});
+
 const handleNewChat = () => {
-  chat.createNewSession();
+  chat.createNewChat();
   if (window.innerWidth < 768) {
     ui.closeAll();
   }
@@ -33,10 +49,6 @@ const handleNewChat = () => {
           'contrast-light': ui.isGlassmorphismEnabled && ui.isBackgroundLight === true,
           'contrast-dark': ui.isGlassmorphismEnabled && ui.isBackgroundLight === false,
           'no-transition': ui.isDraggingLeft || ui.isDraggingRight
-      }"
-      :style="{
-          left: ui.isLeftSidebarOpen && !ui.isReadMode ? `${ui.leftSidebarWidth}px` : '0px',
-          right: ui.isRightSidebarOpen ? `${ui.rightSidebarWidth}px` : '0px'
       }"
   >
     <div class="header-left">
@@ -116,6 +128,16 @@ const handleNewChat = () => {
         </button>
       </div>
 
+      <!-- Кнопка режима чтения (только на ПК) -->
+      <BaseButton 
+        v-if="!isMobile"
+        class="toggle-sidebar-btn read-mode-header-btn" 
+        @click="ui.isReadMode = true" 
+        title="Enter Read Mode"
+      >
+        <BookOpen :size="18" />
+      </BaseButton>
+
       <HeaderExportMenu />
 
       <BaseButton class="toggle-sidebar-btn" @click="ui.toggleRight" title="Toggle Settings">
@@ -135,7 +157,19 @@ const handleNewChat = () => {
   left: 0;
   right: 0;
   height: var(--header-height); min-height: var(--header-height); display: flex; align-items: center; justify-content: space-between; padding: 0 1rem; background-color: color-mix(in srgb, var(--color-header) 65%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 0.0625rem solid var(--color-border); z-index: var(--z-header);
-  transition: left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), right 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), background-color 0.2s ease;
+  transition: 
+    left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), 
+    right 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), 
+    transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
+    opacity 0.3s ease,
+    background-color 0.2s ease;
+  will-change: left, right, transform, opacity;
+
+  &.read-mode-header {
+    transform: translateY(-100%) !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
 
   &.no-transition {
     transition: none !important;

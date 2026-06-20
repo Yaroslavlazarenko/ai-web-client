@@ -1,6 +1,6 @@
 <!-- src/components/chat/message/ChatMessage.vue -->
 <script setup lang="ts">
-import { ref, provide, onMounted, onUnmounted } from 'vue';
+import { ref, provide, onMounted, onUnmounted, computed } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import type { Attachment, Message } from '../../../types/chat';
 
@@ -44,11 +44,55 @@ const handleStartEdit = () => {
   isEditing.value = true;
 };
 
+// --- КОНТРОЛЬ ПОКАЗА КНОПКИ ДЕЙСТВИЙ С ЗАДЕРЖКОЙ (FOCUS MODE) НА ПК ---
+const showActions = ref(false);
+const lastClientX = ref(-1);
+const lastClientY = ref(-1);
+let stillnessTimer: ReturnType<typeof setTimeout> | null = null;
+
+const isTouchOrTablet = computed(() => {
+  // На тач-устройствах (планшеты, мобильные) или экранах менее 1024px ховер не работает — показываем кнопки всегда
+  return window.innerWidth < 1024 || window.matchMedia('(hover: none)').matches;
+});
+
+const handleMouseMove = (e: MouseEvent) => {
+  if (isTouchOrTablet.value) {
+    showActions.value = true;
+    return;
+  }
+
+  if (e.clientX === lastClientX.value && e.clientY === lastClientY.value) {
+    return; // Игнорируем авто-движение мышки при скролле (листании страницы)
+  }
+
+  lastClientX.value = e.clientX;
+  lastClientY.value = e.clientY;
+  showActions.value = true;
+
+  if (stillnessTimer) clearTimeout(stillnessTimer);
+  stillnessTimer = setTimeout(() => {
+    showActions.value = false; // Плавный фейд-аут при покое мыши в 2 секунды
+  }, 2000);
+};
+
+const handleMouseLeave = () => {
+  if (isTouchOrTablet.value) return;
+
+  showActions.value = false;
+  if (stillnessTimer) {
+    clearTimeout(stillnessTimer);
+    stillnessTimer = null;
+  }
+  lastClientX.value = -1;
+  lastClientY.value = -1;
+};
+
 provide('messageContext', {
   messageId: props.message.id,
   isEditing,
   isTallEnough,
-  startEdit: handleStartEdit
+  startEdit: handleStartEdit,
+  showActions
 });
 
 const handleResize = () => {
@@ -94,15 +138,21 @@ const handleMessageClick = (e: Event) => {
 
 onMounted(() => {
   window.addEventListener('edit-message', handleEditEvent);
+  if (isTouchOrTablet.value) {
+    showActions.value = true;
+  }
 });
 
 onUnmounted(() => {
   window.removeEventListener('edit-message', handleEditEvent);
+  if (stillnessTimer) {
+    clearTimeout(stillnessTimer);
+  }
 });
 </script>
 
 <template>
-  <div class="message-wrapper" v-resize="handleResize" :class="[message.role, { 'is-editing': isEditing }]" :data-message-id="dataMessageId">
+  <div class="message-wrapper" v-resize="handleResize" :class="[message.role, { 'is-editing': isEditing }]" :data-message-id="dataMessageId" @mousemove="handleMouseMove" @mouseleave="handleMouseLeave">
     <div class="message-content" @click="handleMessageClick">
       <MessageAvatar :role="message.role" class="desktop-avatar" />
 
@@ -177,8 +227,12 @@ onUnmounted(() => {
 
   &.user { background: var(--color-background-soft); }
 
-  /* Показываем кнопки при наведении на весь блок сообщения */
-  &:hover :deep(.action-buttons) { opacity: 1; }
+  /* Кнопки теперь показываются динамически через класс .visible в MessageActions */
+  :deep(.action-buttons.visible) {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    transform: translateX(0) translateY(-0.375rem) !important;
+  }
 
   /* Мигающий курсор (Typewriter effect) для генерируемого сообщения */
   &:last-child:not(:has(.generation-time)) :deep(.markdown-body > *:last-child::after) {

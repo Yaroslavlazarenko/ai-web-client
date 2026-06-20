@@ -199,7 +199,7 @@ export const useChatStore = defineStore('chat', () => {
                 timestamp: Date.now()
             }];
 
-            const modelId = config.titleModelId || 'models/gemini-2.5-flash';
+            const modelId = config.titleModelId || config.selectedModelId;
 
             const stream = generateResponseStream(
                 auth.apiKey,
@@ -244,7 +244,7 @@ export const useChatStore = defineStore('chat', () => {
             let modelId = config.selectedModelId;
             if (!modelId || modelId === 'notes') {
                 const flashModel = config.models.find(m => m.name.includes('flash'))?.name;
-                modelId = flashModel || 'models/gemini-2.5-flash';
+                modelId = flashModel || config.selectedModelId;
             }
 
             return sessionStore.createSession(

@@ -57,9 +57,23 @@ export const useUIStore = defineStore('ui', () => {
 
     // --- РЕЖИМ ЧТЕНИЯ ---
     const isReadMode = ref(localStorage.getItem('gemini_ui_is_read_mode') === 'true');
+    const preReadModeLeftOpen = ref(false);
+    const preReadModeRightOpen = ref(false);
 
     watch(isReadMode, (val) => {
         localStorage.setItem('gemini_ui_is_read_mode', String(val));
+        if (val) {
+            // Запоминаем состояние сайдбаров перед входом в режим чтения
+            preReadModeLeftOpen.value = isLeftSidebarOpen.value;
+            preReadModeRightOpen.value = isRightSidebarOpen.value;
+
+            isLeftSidebarOpen.value = false;
+            isRightSidebarOpen.value = false;
+        } else {
+            // Восстанавливаем состояние сайдбаров при выходе
+            isLeftSidebarOpen.value = preReadModeLeftOpen.value;
+            isRightSidebarOpen.value = preReadModeRightOpen.value;
+        }
     });
 
     // --- СТЕКЛО / ПРОЗРАЧНОСТЬ ИНТЕРФЕЙСА ---
