@@ -57,9 +57,23 @@ export const useUIStore = defineStore('ui', () => {
 
     // --- РЕЖИМ ЧТЕНИЯ ---
     const isReadMode = ref(localStorage.getItem('gemini_ui_is_read_mode') === 'true');
+    const preReadModeLeftOpen = ref(false);
+    const preReadModeRightOpen = ref(false);
 
     watch(isReadMode, (val) => {
         localStorage.setItem('gemini_ui_is_read_mode', String(val));
+        if (val) {
+            // Запоминаем состояние сайдбаров перед входом в режим чтения
+            preReadModeLeftOpen.value = isLeftSidebarOpen.value;
+            preReadModeRightOpen.value = isRightSidebarOpen.value;
+
+            isLeftSidebarOpen.value = false;
+            isRightSidebarOpen.value = false;
+        } else {
+            // Восстанавливаем состояние сайдбаров при выходе
+            isLeftSidebarOpen.value = preReadModeLeftOpen.value;
+            isRightSidebarOpen.value = preReadModeRightOpen.value;
+        }
     });
 
     // --- СТЕКЛО / ПРОЗРАЧНОСТЬ ИНТЕРФЕЙСА ---
@@ -74,6 +88,13 @@ export const useUIStore = defineStore('ui', () => {
             document.documentElement.classList.add('opaque-interface');
         }
     }, { immediate: true });
+
+    // --- ТАКТИЛЬНЫЙ ОТКЛИК (ВИБРАЦИЯ) ---
+    const isHapticFeedbackEnabled = ref(localStorage.getItem('ai_client_haptic_feedback') !== 'false');
+
+    watch(isHapticFeedbackEnabled, (val) => {
+        localStorage.setItem('ai_client_haptic_feedback', String(val));
+    });
 
     // --- ТЕМЫ (ОСНОВНОЕ) ---
     const savedMode = localStorage.getItem('gemini_ui_theme_mode');
@@ -303,6 +324,7 @@ export const useUIStore = defineStore('ui', () => {
     const editingImageFile = ref<Attachment | null>(null);
     const isLinkModalOpen = ref(false);
     const isChatFilesModalOpen = ref(false);
+    const renamingSessionId = ref<string | null>(null);
     const isPrinting = ref(false);
     const errorMessage = ref<string | null>(null);
     const onFileSave = ref<((content: string, regenerate: boolean) => void) | null>(null);
@@ -370,12 +392,12 @@ export const useUIStore = defineStore('ui', () => {
     return {
         isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, subwaySurfersSpeed, themeMode, isDark, accentColor, customColors, customThemes,
         leftSidebarWidth, rightSidebarWidth, isDraggingLeft, isDraggingRight,
-        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isChatFilesModalOpen, isPrinting, errorMessage,
+        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isChatFilesModalOpen, renamingSessionId, isPrinting, errorMessage,
         onFileSave, onImageSave, onLinkAttach,
         showError, viewMedia, openFileEditor, openImageEditor, openLinkModal,
         toggleLeft, toggleRight, closeAll, updateCustomColor, resetToDefaults,
         saveCurrentAsTheme, applyCustomTheme, deleteTheme,
         currentSettings, lightSettings, darkSettings,
-        isReadMode, isBackgroundLight, isGlassmorphismEnabled
+        isReadMode, isBackgroundLight, isGlassmorphismEnabled, isHapticFeedbackEnabled
     };
 });

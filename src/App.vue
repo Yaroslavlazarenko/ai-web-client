@@ -13,6 +13,7 @@ import BaseModal from './components/ui/BaseModal.vue';
 import SidebarLeft from './components/layout/sidebar-left/SidebarLeft.vue';
 import SubwaySurfersOverlay from './components/layout/SubwaySurfersOverlay.vue';
 import ApiKeyModal from './components/modals/ApiKeyModal.vue';
+import RenameSessionModal from './components/modals/RenameSessionModal.vue';
 
 import { printChat } from './utils/printService';
 import { useResizable } from './composables/useResizable';
@@ -171,11 +172,36 @@ const handleShortcuts = (e: KeyboardEvent) => {
   }
 };
 
+// --- ПЕРЕХВАТ КНОПКИ "НАЗАД" НА МОБИЛЬНЫХ ДЛЯ ЗАКРЫТИЯ МЕНЮ ---
+const menuHistoryPushed = ref(false);
+
+watch([() => ui.isLeftSidebarOpen, () => ui.isRightSidebarOpen], ([left, right]) => {
+  if (window.innerWidth >= 768) return;
+
+  const isOpen = left || right;
+  if (isOpen && !menuHistoryPushed.value) {
+    window.history.pushState({ menuOpen: true }, '');
+    menuHistoryPushed.value = true;
+  } else if (!isOpen && menuHistoryPushed.value) {
+    window.history.back();
+    menuHistoryPushed.value = false;
+  }
+});
+
+const handlePopState = (e: PopStateEvent) => {
+  if (window.innerWidth < 768 && menuHistoryPushed.value) {
+    ui.isLeftSidebarOpen = false;
+    ui.isRightSidebarOpen = false;
+    menuHistoryPushed.value = false;
+  }
+};
+
 onMounted(async () => {
   await sessionStore.initDB();
   if (auth.apiKey) config.refreshModels();
   window.addEventListener('keydown', handleShortcuts);
   window.addEventListener('copy', handleGlobalCopy);
+  window.addEventListener('popstate', handlePopState);
 
   window.addEventListener('afterprint', () => {
     ui.isPrinting = false;
@@ -213,6 +239,7 @@ const handleImport = async () => {
 onUnmounted(() => {
   window.removeEventListener('keydown', handleShortcuts);
   window.removeEventListener('copy', handleGlobalCopy);
+  window.removeEventListener('popstate', handlePopState);
   window.removeEventListener('afterprint', () => ui.isPrinting = false);
 });
 </script>
@@ -231,6 +258,7 @@ onUnmounted(() => {
       '--main-margin-left': ($route.name !== 'chat' && ui.isLeftSidebarOpen && !ui.isReadMode) ? `${ui.leftSidebarWidth}px` : '0px'
     }">
     <ApiKeyModal />
+    <RenameSessionModal />
 
     <BaseModal 
         :is-open="!!ui.errorMessage" 
@@ -285,16 +313,16 @@ onUnmounted(() => {
         @click="ui.closeAll"
     ></div>
 
-    <div
-        class="sidebar-left-wrapper"
-        :inert="!ui.isLeftSidebarOpen || ui.isReadMode"
-        :class="{
-          'collapsed': !ui.isLeftSidebarOpen || ui.isReadMode,
-          'no-transition': isDraggingLeft
-        }"
-    >
-      <SidebarLeft />
-    </div>
+    <Transition name="slide-left-panel">
+      <div
+          class="sidebar-left-wrapper"
+          v-if="!ui.isReadMode && ui.isLeftSidebarOpen"
+          :inert="!ui.isLeftSidebarOpen"
+          :class="{ 'no-transition': isDraggingLeft }"
+      >
+        <SidebarLeft />
+      </div>
+    </Transition>
 
     <div 
         v-if="ui.isLeftSidebarOpen && !ui.isReadMode"
@@ -370,12 +398,10 @@ onUnmounted(() => {
 }
 
 .sidebar-left-wrapper {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
+  position: relative; /* Изменено на относительное позиционирование для идеального флекс-выравнивания на ПК */
   width: var(--left-width);
   height: 100%;
+  flex-shrink: 0; /* Предотвращаем сжатие сайдбара */
   border-right: 0.0625rem solid var(--color-border);
   background: color-mix(in srgb, var(--color-sidebar) 80%, transparent);
   backdrop-filter: blur(20px);
@@ -401,6 +427,7 @@ onUnmounted(() => {
   }
 
   @media (max-width: 48rem) {
+    position: absolute !important; /* На мобильных возвращаем абсолютное наложение */
     width: 17.5rem !important;
     transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
     transform: translateX(0);

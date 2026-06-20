@@ -1,10 +1,11 @@
 <!-- src/components/layout/sidebar-left/SidebarSessions.vue -->
 <script setup lang="ts">
-import { ref, computed, nextTick } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useChatStore } from '../../../stores/chat';
 import { useSessionStore } from '../../../stores/sessions';
 import { useUIStore } from '../../../stores/ui';
+import { useAuthStore } from '../../../stores/auth';
 import { useStorageStats } from '../../../composables/useStorageStats';
 import { getMessagesBySession } from '../../../utils/db';
 
@@ -19,11 +20,26 @@ const props = defineProps<{ activeTab: 'all' | 'favorites' }>();
 const chat = useChatStore();
 const sessionStore = useSessionStore();
 const ui = useUIStore();
+const auth = useAuthStore();
 const router = useRouter();
 const route = useRoute();
 const { formatBytes } = useStorageStats();
 
+const isMobile = ref(false);
 const isTouchMode = ref(false);
+
+const checkMobile = () => {
+  isMobile.value = window.innerWidth < 768;
+};
+
+onMounted(() => {
+  checkMobile();
+  window.addEventListener('resize', checkMobile);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('resize', checkMobile);
+});
 
 const filteredSessions = computed(() => {
   if (props.activeTab === 'favorites') {
@@ -105,31 +121,10 @@ const onContextMenu = (e: MouseEvent, session: any) => {
 };
 
 // --- ПЕРЕИМЕНОВАНИЕ ВНУТРИ САЙДБАРА ---
-const editingSessionId = ref<string | null>(null);
-const editTitleText = ref('');
 
-const startEdit = async (session: any) => {
+const startEdit = (session: any) => {
   activeMenuSession.value = null;
-  editingSessionId.value = session.id;
-  editTitleText.value = session.title;
-  await nextTick();
-  const input = document.getElementById(`edit-input-${session.id}`) as HTMLInputElement;
-  if (input) {
-    input.focus();
-    input.select();
-  }
-};
-
-const saveTitle = (session: any) => {
-  if (editingSessionId.value === session.id) {
-    const newTitle = editTitleText.value.trim();
-    if (newTitle) {
-      session.title = newTitle.substring(0, 50);
-      sessionStore.triggerSave(session.id);
-      sessionStore.triggerCloudSync(session.id);
-    }
-    editingSessionId.value = null;
-  }
+  ui.renamingSessionId = session.id;
 };
 
 const triggerGenerate = async (session: any) => {
@@ -243,20 +238,50 @@ const handleScroll = () => {
             </button>
           </div>
           
-          <Cloud v-if="session.isCloudSynced" :size="12" class="cloud-synced-icon-bottom" title="Saved to Drive" />
+          <!-- Умная композитная тучка синхронизации сессии -->
+          <div v-if="auth.googleToken && session.driveFileId" class="sidebar-cloud-indicator">
+            <BaseSpinner
+                v-if="sessionStore.isSessionSaving(session.id)"
+                size="sm"
+                class="cloud-sync-spinner-sidebar"
+                style="transform: scale(0.6);"
+            />
+            <div v-else class="cloud-icon-composite-sidebar">
+              <Cloud
+                  :size="13"
+                  :class="{ 
+                    'synced-cloud-sidebar': session.driveFileId && session.isCloudSynced,
+                    'pending-cloud-sidebar': session.driveFileId && !session.isCloudSynced,
+                    'not-uploaded-cloud-sidebar': !session.driveFileId
+                  }"
+              />
+              
+              <!-- Тучка с галочкой (сохранено) -->
+              <div v-if="session.driveFileId && session.isCloudSynced" class="cloud-badge-sidebar success-badge-sidebar">
+                <svg width="4" height="4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="5">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </div>
+
+              <!-- Тучка с дискетой (изменено) -->
+              <div v-else-if="session.driveFileId && !session.isCloudSynced" class="cloud-badge-sidebar save-badge-sidebar">
+                <svg width="4" height="4" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+                  <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm5 10v-6H7v6h10z"/>
+                </svg>
+              </div>
+
+              <!-- Тучка с плюсиком (не в облаке) -->
+              <div v-else class="cloud-badge-sidebar not-uploaded-badge-sidebar">
+                <svg width="4" height="4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4">
+                  <path d="M12 5v14M5 12h14"/>
+                </svg>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="session-info">
-          <input
-              v-if="editingSessionId === session.id"
-              :id="'edit-input-' + session.id"
-              v-model="editTitleText"
-              class="session-title-input"
-              @blur="saveTitle(session)"
-              @keydown.enter="saveTitle(session)"
-              @click.stop
-          />
-          <span v-else class="session-title">{{ session.title }}</span>
+          <span class="session-title">{{ session.title }}</span>
           <span class="session-meta">{{ session.messageCount || 0 }} msgs • {{ formatBytes(session.sizeBytes || 0, 1) }}</span>
         </div>
 
@@ -295,9 +320,14 @@ const handleScroll = () => {
               Auto-generate Name
             </button>
 
-            <button class="menu-btn" @click="chat.toggleFavorite(activeMenuSession.id); activeMenuSession = null">
+            <button v-if="isMobile" class="menu-btn" @click="chat.toggleFavorite(activeMenuSession.id); activeMenuSession = null">
               <Star :size="18" :fill="activeMenuSession.isFavorite ? 'currentColor' : 'none'" />
               {{ activeMenuSession.isFavorite ? 'Remove from Favorites' : 'Add to Favorites' }}
+            </button>
+
+            <!-- Привязать к диску для несинхронизированных сессий (если Google Drive подключен) -->
+            <button v-if="auth.googleToken && !activeMenuSession.driveFileId" class="menu-btn" @click="sessionStore.forceSyncToDrive(activeMenuSession.id); activeMenuSession = null">
+              <Cloud :size="18" /> Link to Drive
             </button>
 
             <button v-if="activeMenuSession.driveFileId || activeMenuSession.isCloudSynced || activeMenuSession.cloudSync" class="menu-btn" @click="sessionStore.unlinkFromDrive(activeMenuSession.id); activeMenuSession = null">
@@ -382,10 +412,74 @@ const handleScroll = () => {
         display: flex; flex-direction: column; align-items: center; justify-content: flex-start; flex-shrink: 0; width: 1.5rem; gap: 0.25rem;
       }
 
-      .cloud-synced-icon-bottom {
-        color: var(--color-success);
-        transition: opacity var(--transition-normal);
+      .sidebar-cloud-indicator {
+        display: flex;
+        align-items: center;
+        justify-content: center;
         margin-top: 0.125rem;
+      }
+
+      .cloud-sync-spinner-sidebar {
+        color: var(--accent-color);
+      }
+
+      .cloud-icon-composite-sidebar {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 13px;
+        height: 13px;
+      }
+
+      .cloud-badge-sidebar {
+        position: absolute;
+        bottom: -3px;
+        right: -3px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        border: 1px solid var(--color-card);
+        color: #fff !important;
+
+        svg {
+          color: #fff !important;
+          stroke-width: 4px;
+        }
+
+        &.success-badge-sidebar {
+          background: var(--color-success, #2ecc71);
+        }
+
+        &.save-badge-sidebar {
+          background: #e67e22; /* Дискета (оранжевый) */
+        }
+
+        &.not-uploaded-badge-sidebar {
+          background: var(--color-text-muted, #7f8c8d);
+          
+          svg {
+            stroke-width: 3px;
+          }
+        }
+      }
+
+      svg {
+        &.synced-cloud-sidebar {
+          color: var(--color-success, #2ecc71);
+        }
+
+        &.pending-cloud-sidebar {
+          color: #e67e22;
+        }
+
+        &.not-uploaded-cloud-sidebar {
+          opacity: 0.3;
+          color: var(--color-text-muted);
+        }
       }
 
       .session-icon-wrapper {

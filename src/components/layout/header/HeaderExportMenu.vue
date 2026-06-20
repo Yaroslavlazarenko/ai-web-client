@@ -1,71 +1,316 @@
+<!-- src/components/layout/header/HeaderExportMenu.vue -->
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, onMounted, onUnmounted, computed } from 'vue';
 import { useChatStore } from '../../../stores/chat';
+import { useSessionStore } from '../../../stores/sessions';
+import { useUIStore } from '../../../stores/ui';
+import { useAuthStore } from '../../../stores/auth';
 import { useChatExport } from '../../../composables/chat/useChatExport';
 import { useChatShare } from '../../../composables/chat/useChatShare';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { FileText, Printer, Cloud, CheckCircle2 } from 'lucide-vue-next';
+import BaseSwitch from '../../ui/BaseSwitch.vue';
+import { 
+  MoreVertical, Plus, Edit2, Sparkles, Star, Trash2, 
+  RotateCcw, FileText, Printer, Cloud, CheckCircle2, X, RefreshCw, Link, CloudOff, BookOpen 
+} from 'lucide-vue-next';
 
 const chat = useChatStore();
+const sessionStore = useSessionStore();
+const ui = useUIStore();
+const auth = useAuthStore();
 const { handleExport } = useChatExport();
 const { isSharing, sharingRole, successRole, handleGetShareLink } = useChatShare();
 
 const showMenu = ref(false);
 const menuRef = ref<HTMLElement | null>(null);
+const isMobile = ref(false);
+
+const checkMobile = () => {
+  isMobile.value = window.innerWidth < 768;
+};
 
 const handleClickOutside = (e: MouseEvent) => {
   if (menuRef.value && !menuRef.value.contains(e.target as Node)) showMenu.value = false;
 };
 
-onMounted(() => document.addEventListener('click', handleClickOutside));
-onUnmounted(() => document.removeEventListener('click', handleClickOutside));
+onMounted(() => {
+  document.addEventListener('click', handleClickOutside);
+  checkMobile();
+  window.addEventListener('resize', checkMobile);
+});
+
+onUnmounted(() => {
+  document.removeEventListener('click', handleClickOutside);
+  window.removeEventListener('resize', checkMobile);
+});
 
 const runExport = (type: 'md' | 'txt' | 'pdf') => {
   handleExport(type);
   showMenu.value = false;
 };
+
+// --- ДЕЙСТВИЯ С СЕССИЯМИ ---
+
+const handleNewChat = () => {
+  chat.createNewChat();
+  showMenu.value = false;
+  if (window.innerWidth < 768) {
+    ui.closeAll();
+  }
+};
+
+const handleRename = () => {
+  if (chat.currentSessionId) {
+    ui.renamingSessionId = chat.currentSessionId;
+  }
+  showMenu.value = false;
+};
+
+const handleAutoGenerate = async () => {
+  if (chat.currentSessionId) {
+    await chat.generateChatTitle(chat.currentSessionId);
+  }
+  showMenu.value = false;
+};
+
+const handleToggleFavorite = () => {
+  if (chat.currentSessionId) {
+    chat.toggleFavorite(chat.currentSessionId);
+  }
+  showMenu.value = false;
+};
+
+const handleClearHistory = () => {
+  if (chat.currentSessionId && confirm("Are you sure you want to clear all messages in this chat? This cannot be undone.")) {
+    chat.clearChat(chat.currentSessionId);
+  }
+  showMenu.value = false;
+};
+
+const handleDeleteChat = () => {
+  if (chat.currentSessionId && confirm("Are you sure you want to completely delete this chat session? This cannot be undone.")) {
+    chat.deleteSession(chat.currentSessionId);
+  }
+  showMenu.value = false;
+};
+
+// --- ОБЛАЧНЫЕ ДЕЙСТВИЯ (GOOGLE DRIVE) ---
+
+const handleToggleCloudSync = (val: boolean) => {
+  if (chat.currentSessionId) {
+    sessionStore.setCloudSync(chat.currentSessionId, val);
+  }
+};
+
+const handlePullFromDrive = async () => {
+  if (chat.currentSessionId) {
+    await sessionStore.pullSessionFromDrive(chat.currentSessionId);
+  }
+  showMenu.value = false;
+};
+
+const handleForceSync = async () => {
+  if (chat.currentSessionId) {
+    await sessionStore.forceSyncToDrive(chat.currentSessionId);
+  }
+  showMenu.value = false;
+};
+
+const handleUnlinkFromDrive = () => {
+  if (chat.currentSessionId) {
+    sessionStore.unlinkFromDrive(chat.currentSessionId);
+  }
+  showMenu.value = false;
+};
+
+const handleEnterReadMode = () => {
+  ui.isReadMode = true;
+  showMenu.value = false;
+};
+
+const isFavorite = computed(() => {
+  return chat.currentSession?.isFavorite || false;
+});
 </script>
 
 <template>
   <div class="export-dropdown-wrapper" ref="menuRef">
-    <BaseButton class="toggle-sidebar-btn" :class="{ 'active': showMenu }" @click="showMenu = !showMenu" title="Share / Export" :disabled="chat.messages.length === 0">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+    <BaseButton 
+      class="toggle-sidebar-btn" 
+      :class="{ 'active': showMenu }" 
+      @click="showMenu = !showMenu" 
+      title="Menu"
+    >
+      <MoreVertical :size="20" />
     </BaseButton>
 
     <div v-if="showMenu" class="dropdown-backdrop" @click.stop="showMenu = false" @touchstart.stop.prevent="showMenu = false"></div>
 
     <Transition name="fade-scale">
       <div v-if="showMenu" class="export-menu">
-        <div class="menu-header">Export Chat</div>
+        
+        <!-- СЕКЦИЯ: УПРАВЛЕНИЕ ТЕКУЩИМ ЧАТОМ -->
+        <template v-if="chat.currentSession">
+          <div class="menu-header">Active Chat</div>
 
-        <button class="menu-item" @click="runExport('md')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-          <div class="item-text"><span>Markdown</span><small>.md file</small></div>
-        </button>
+          <!-- Опции переименования и автогенерации имени показываем ТОЛЬКО на мобильных -->
+          <template v-if="isMobile">
+            <button class="menu-item" @click="handleRename">
+              <Edit2 :size="16" />
+              <div class="item-text"><span>Rename Chat</span><small>Set custom name</small></div>
+            </button>
 
-        <button class="menu-item" @click="runExport('txt')">
-          <FileText :size="16" />
-          <div class="item-text"><span>Plain Text</span><small>.txt file</small></div>
-        </button>
+            <button class="menu-item" @click="handleAutoGenerate" :disabled="chat.isGeneratingTitle">
+              <BaseSpinner v-if="chat.isGeneratingTitle" size="sm" />
+              <Sparkles v-else :size="16" />
+              <div class="item-text"><span>Auto-generate Name</span><small>By first message</small></div>
+            </button>
+          </template>
 
-        <button class="menu-item" @click.stop="() => handleGetShareLink('reader')" :disabled="isSharing">
-          <BaseSpinner v-if="sharingRole === 'reader'" size="sm" style="color: var(--accent-color)" />
-          <CheckCircle2 v-else-if="successRole === 'reader'" :size="16" style="color: var(--color-success);" />
-          <Cloud v-else :size="16" />
-          <div class="item-text" :style="successRole === 'reader' ? 'color: var(--color-success);' : ''">
-            <span v-if="successRole === 'reader'" style="font-weight: bold;">Copied!</span>
-            <span v-else-if="sharingRole === 'reader'">Generating...</span>
-            <span v-else>Share Link</span>
-            <small v-if="!sharingRole && !successRole">View only</small>
-          </div>
-        </button>
+          <button class="menu-item" @click="handleToggleFavorite">
+            <Star :size="16" :fill="isFavorite ? 'currentColor' : 'none'" />
+            <div class="item-text">
+              <span>{{ isFavorite ? 'Remove Pin' : 'Add to Favorites' }}</span>
+              <small>{{ isFavorite ? 'Unpin chat' : 'Pin to top' }}</small>
+            </div>
+          </button>
 
-        <div class="menu-divider"></div>
-        <button class="menu-item" @click="runExport('pdf')">
-          <Printer :size="16" />
-          <div class="item-text"><span>Print / PDF</span><small>Save as PDF</small></div>
-        </button>
+          <!-- Режим чтения (ТОЛЬКО на мобильных устройствах в выпадающем меню) -->
+          <button v-if="isMobile" class="menu-item" @click="handleEnterReadMode">
+            <BookOpen :size="16" />
+            <div class="item-text">
+              <span>Read Mode</span>
+              <small>Focus on reading</small>
+            </div>
+          </button>
+
+          <!-- СЕКЦИЯ: НАСТРОЙКИ СИНХРОНИЗАЦИИ GOOGLE DRIVE -->
+          <template v-if="auth.googleToken">
+            <!-- Включение/выключение автосинхронизации -->
+            <button class="menu-item" @click.stop="handleToggleCloudSync(!chat.currentSession.cloudSync)">
+              <BaseSwitch 
+                :model-value="chat.currentSession.cloudSync || false" 
+                @update:model-value="handleToggleCloudSync"
+                size="sm"
+                style="pointer-events: none;"
+              />
+              <div class="item-text">
+                <span>Auto-sync to Cloud</span>
+                <small>Backup chat to Drive</small>
+              </div>
+            </button>
+
+            <!-- Подтягивание изменений (если сессия уже есть в облаке) -->
+            <button 
+              v-if="chat.currentSession.driveFileId"
+              class="menu-item" 
+              @click="handlePullFromDrive"
+              :disabled="sessionStore.pullingSessions[chat.currentSessionId!]"
+            >
+              <BaseSpinner v-if="sessionStore.pullingSessions[chat.currentSessionId!]" size="sm" />
+              <RefreshCw v-else :size="16" />
+              <div class="item-text">
+                <span>Pull from Cloud</span>
+                <small>Load latest from Drive</small>
+              </div>
+            </button>
+
+            <!-- Ссылка на диск для чатов без driveFileId -->
+            <button 
+              v-if="!chat.currentSession.driveFileId"
+              class="menu-item" 
+              @click="handleForceSync"
+              :disabled="sessionStore.isSessionSaving(chat.currentSessionId)"
+            >
+              <BaseSpinner v-slot:default v-if="sessionStore.isSessionSaving(chat.currentSessionId)" size="sm" />
+              <Cloud v-else :size="16" />
+              <div class="item-text">
+                <span>Link to Drive</span>
+                <small>Upload chat to Google Drive</small>
+              </div>
+            </button>
+
+            <!-- Ручное сохранение в облако для чатов с driveFileId -->
+            <button 
+              v-else
+              class="menu-item" 
+              @click="handleForceSync"
+              :disabled="sessionStore.isSessionSaving(chat.currentSessionId)"
+            >
+              <BaseSpinner v-slot:default v-if="sessionStore.isSessionSaving(chat.currentSessionId)" size="sm" />
+              <Cloud v-else :size="16" />
+              <div class="item-text">
+                <span>Backup to Cloud</span>
+                <small>Save to Drive now</small>
+              </div>
+            </button>
+
+            <!-- Отвязать от диска -->
+            <button 
+              v-if="chat.currentSession.driveFileId || chat.currentSession.isCloudSynced || chat.currentSession.cloudSync"
+              class="menu-item" 
+              @click="handleUnlinkFromDrive"
+            >
+              <CloudOff :size="16" />
+              <div class="item-text">
+                <span>Unlink from Drive</span>
+                <small>Remove cloud copy</small>
+              </div>
+            </button>
+          </template>
+
+          <button class="menu-item" @click="handleClearHistory" :disabled="chat.messages.length === 0">
+            <RotateCcw :size="16" />
+            <div class="item-text"><span>Clear History</span><small>Erase messages</small></div>
+          </button>
+
+          <button class="menu-item danger-item" @click="handleDeleteChat">
+            <Trash2 :size="16" />
+            <div class="item-text"><span>Delete Chat</span><small>Wipe session</small></div>
+          </button>
+
+          <div class="menu-divider"></div>
+        </template>
+
+        <!-- СЕКЦИЯ: ПОДЕЛИТЬСЯ И ЭКСПОРТ -->
+        <template v-if="chat.messages.length > 0">
+          <div class="menu-header">Share & Export</div>
+
+          <button class="menu-item" @click.stop="() => handleGetShareLink('reader')" :disabled="isSharing">
+            <BaseSpinner v-if="sharingRole === 'reader'" size="sm" style="color: var(--accent-color)" />
+            <CheckCircle2 v-else-if="successRole === 'reader'" :size="16" style="color: var(--color-success);" />
+            <Link v-else :size="16" />
+            <div class="item-text" :style="successRole === 'reader' ? 'color: var(--color-success);' : ''">
+              <span v-if="successRole === 'reader'" style="font-weight: bold;">Copied!</span>
+              <span v-else-if="sharingRole === 'reader'">Generating...</span>
+              <span v-else>Share Link</span>
+              <small v-if="!sharingRole && !successRole">View only</small>
+            </div>
+          </button>
+
+          <button class="menu-item" @click="runExport('md')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+            <div class="item-text"><span>Export Markdown</span><small>.md file</small></div>
+          </button>
+
+          <button class="menu-item" @click="runExport('txt')">
+            <FileText :size="16" />
+            <div class="item-text"><span>Export Text</span><small>.txt file</small></div>
+          </button>
+
+          <button class="menu-item" @click="runExport('pdf')">
+            <Printer :size="16" />
+            <div class="item-text"><span>Print / PDF</span><small>Save as PDF</small></div>
+          </button>
+        </template>
+        <template v-else-if="!chat.currentSession">
+          <div class="menu-header" style="text-align: center; padding: 0.5rem 0;">No active chat</div>
+        </template>
+        <template v-else>
+          <div class="menu-header" style="text-align: center; padding: 0.5rem 0; font-size: 0.65rem;">Chat is empty</div>
+        </template>
+
       </div>
     </Transition>
   </div>
@@ -77,10 +322,101 @@ const runExport = (type: 'md' | 'txt' | 'pdf') => {
 .dropdown-backdrop { position: fixed; inset: 0; z-index: 99; background: transparent; cursor: default; }
 .fade-scale-enter-active, .fade-scale-leave-active { transition: all var(--transition-normal) ease; }
 .fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: scale(0.95) translateY(-0.3125rem); }
+
 .export-menu {
-  position: absolute; top: calc(100% + 0.5rem); right: 0; width: 11.25rem; background: var(--color-card); border: 0.0625rem solid var(--color-border); border-radius: var(--radius-xl); box-shadow: 0 0.625rem 1.5625rem rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; padding: 0.375rem; z-index: var(--z-dropdown);
-  .menu-header { font-size: 0.7rem; text-transform: uppercase; color: var(--color-text-muted); font-weight: 700; padding: 0.375rem 0.625rem; letter-spacing: 0.0313rem; }
-  .menu-item { display: flex; align-items: center; gap: 0.625rem; background: transparent; border: none; width: 100%; padding: 0.5rem 0.625rem; border-radius: 0.5rem; cursor: pointer; color: var(--color-text-secondary); text-align: left; transition: all var(--transition-normal); &:hover { background: var(--color-border); color: var(--color-text-primary); } &:disabled { opacity: 0.5; cursor: not-allowed; } .item-text { display: flex; flex-direction: column; span { font-size: 0.85rem; font-weight: 500; } small { font-size: 0.7rem; color: var(--color-text-muted); } } }
-  .menu-divider { height: 0.0625rem; background: var(--color-border); margin: 0.25rem 0; }
+  position: absolute; 
+  top: calc(100% + 0.5rem); 
+  right: 0; 
+  width: 13.5rem; /* Слегка увеличили ширину для длинных строк на русском/английском */
+  background: var(--color-card); 
+  border: 0.0625rem solid var(--color-border); 
+  border-radius: var(--radius-xl); 
+  box-shadow: 0 0.625rem 1.875rem rgba(0, 0, 0, 0.4); 
+  display: flex; 
+  flex-direction: column; 
+  padding: 0.375rem; 
+  z-index: var(--z-dropdown);
+
+  .menu-header { 
+    font-size: 0.65rem; 
+    text-transform: uppercase; 
+    color: var(--color-text-muted); 
+    font-weight: 700; 
+    padding: 0.375rem 0.625rem 0.125rem 0.625rem; 
+    letter-spacing: 0.05rem; 
+  }
+
+  .menu-item { 
+    display: flex; 
+    align-items: center; 
+    gap: 0.625rem; 
+    background: transparent; 
+    border: none; 
+    width: 100%; 
+    padding: 0.5rem 0.625rem; 
+    border-radius: 0.5rem; 
+    cursor: pointer; 
+    color: var(--color-text-secondary); 
+    text-align: left; 
+    transition: all var(--transition-normal); 
+
+    &:hover:not(:disabled) { 
+      background: var(--color-border); 
+      color: var(--color-text-primary); 
+    } 
+
+    &:disabled { 
+      opacity: 0.5; 
+      cursor: not-allowed; 
+    } 
+
+    .item-text { 
+      display: flex; 
+      flex-direction: column; 
+      min-width: 0;
+      flex: 1;
+
+      span { 
+        font-size: 0.825rem; 
+        font-weight: 500; 
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      } 
+
+      small { 
+        font-size: 0.65rem; 
+        color: var(--color-text-muted); 
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      } 
+    } 
+
+    &.highlight-item {
+      color: var(--accent-color);
+      background: rgba(var(--accent-rgb), 0.03);
+      &:hover {
+        background: rgba(var(--accent-rgb), 0.1);
+        color: var(--accent-color);
+      }
+    }
+
+    &.danger-item {
+      &:hover {
+        background: rgba(var(--color-error-rgb, 217, 48, 37), 0.1);
+        color: var(--color-error, #d93025);
+        small {
+          color: var(--color-error, #d93025);
+        }
+      }
+    }
+  }
+
+  .menu-divider { 
+    height: 0.0625rem; 
+    background: var(--color-border); 
+    margin: 0.25rem 0; 
+  }
 }
 </style>

@@ -69,12 +69,24 @@ export const useConfigStore = defineStore('config', () => {
     watch(cloudSyncMode, (val) =>
         localStorage.setItem(LS_CLOUD_SYNC_MODE, val));
 
-    const titleModelId = ref(localStorage.getItem(LS_TITLE_MODEL) || 'models/gemini-2.5-flash');
+    const getDynamicFlashFallback = () => {
+        const cached = localStorage.getItem('gemini_cached_models');
+        if (cached) {
+            try {
+                const list = JSON.parse(cached);
+                const found = list.find((m: any) => m.name.toLowerCase().includes('flash'));
+                if (found) return found.name;
+            } catch {}
+        }
+        return 'models/gemini-2.5-flash';
+    };
+
+    const titleModelId = ref(localStorage.getItem(LS_TITLE_MODEL) || getDynamicFlashFallback());
     watch(titleModelId, (val) => localStorage.setItem(LS_TITLE_MODEL, val));
 
     // Alternative model settings
     const LS_ALT_MODEL = 'gemini_alt_model';
-    const altModelId = ref(localStorage.getItem(LS_ALT_MODEL) || 'models/gemini-3.1-flash-lite-preview');
+    const altModelId = ref(localStorage.getItem(LS_ALT_MODEL) || getDynamicFlashFallback());
     watch(altModelId, (val) => localStorage.setItem(LS_ALT_MODEL, val));
 
     const LS_ALT_THINKING_LEVEL = 'gemini_alt_thinking_level';

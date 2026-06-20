@@ -89,3 +89,32 @@ body {
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
 }
+
+/* --- СИНХРОНИЗИРОВАННЫЕ АНИМАЦИИ БОКОВЫХ ПАНЕЛЕЙ (VUE TRANSITIONS) --- */
+.slide-left-panel-enter-active, .slide-left-panel-leave-active {
+  transition: width 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
+}
+.slide-left-panel-enter-from, .slide-left-panel-leave-to {
+  width: 0 !important;
+  border-right-width: 0 !important;
+}
+@media (max-width: 48rem) {
+  .slide-left-panel-enter-from, .slide-left-panel-leave-to {
+    transform: translateX(-100%) !important;
+    width: 17.5rem !important;
+  }
+}
+
+.slide-right-panel-enter-active, .slide-right-panel-leave-active {
+  transition: width 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
+}
+.slide-right-panel-enter-from, .slide-right-panel-leave-to {
+  width: 0 !important;
+  border-left-width: 0 !important;
+}
+@media (max-width: 48rem) {
+  .slide-right-panel-enter-from, .slide-right-panel-leave-to {
+    transform: translateX(100%) !important;
+    width: 18.75rem !important;
+  }
+}

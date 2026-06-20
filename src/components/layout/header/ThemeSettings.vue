@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, reactive, nextTick } from 'vue';
 import { useUIStore } from '../../../stores/ui';
-import { Sun, Moon, Monitor, Palette, Check, RotateCcw, ChevronDown, ChevronUp, Pipette, X, Layout, Type, AlertCircle, Code, Save, Trash2, Image } from 'lucide-vue-next';
+import { Sun, Moon, Monitor, Palette, Check, RotateCcw, ChevronDown, ChevronUp, Pipette, X, Layout, Type, AlertCircle, Code, Save, Trash2, Image, Zap, ZapOff } from 'lucide-vue-next';
 import BaseButton from '../../ui/BaseButton.vue';
 import { useEscapeKey } from '../../../composables/useEscapeKey';
 
@@ -365,6 +365,21 @@ function hsvToHex(h: number, s: number, v: number) {
                 </button>
                 <button class="theme-btn" :class="{ 'active': !ui.isGlassmorphismEnabled }" @click="ui.isGlassmorphismEnabled = false">
                   <Layout :size="16" style="opacity: 0.5" /> <span>Opaque</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="settings-divider"></div>
+
+            <!-- System / Haptic Settings -->
+            <div class="settings-section">
+              <div class="section-label">System / Haptics</div>
+              <div class="theme-toggle-group">
+                <button class="theme-btn" :class="{ 'active': ui.isHapticFeedbackEnabled }" @click="ui.isHapticFeedbackEnabled = true">
+                  <Zap :size="16" /> <span>Haptic Feedback</span>
+                </button>
+                <button class="theme-btn" :class="{ 'active': !ui.isHapticFeedbackEnabled }" @click="ui.isHapticFeedbackEnabled = false">
+                  <ZapOff :size="16" style="opacity: 0.5" /> <span>Disabled</span>
                 </button>
               </div>
             </div>

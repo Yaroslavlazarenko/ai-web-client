@@ -17,21 +17,28 @@ const ui = useUIStore();
 
 <template>
   <section class="chat-interface">
-    <ChatHeader v-show="!ui.isReadMode" />
+    <div
+        v-if="ui.currentSettings?.backgroundImage"
+        class="custom-chat-background"
+        :style="{
+            backgroundImage: `url(${ui.currentSettings.backgroundImage})`,
+            opacity: ui.currentSettings.backgroundOpacity ?? 0.15,
+            filter: `blur(${ui.currentSettings.backgroundBlur ?? 0}px)`,
+            backgroundSize: ui.currentSettings.backgroundSize ?? 'cover'
+        }"
+    ></div>
 
-
+    <ChatHeader :class="{ 'read-mode-header': ui.isReadMode }" />
 
     <div class="messages-viewport">
       <ChatWindow />
     </div>
 
     <footer 
-        v-show="!ui.isReadMode" 
         class="input-area"
-        :class="{ 'no-transition': ui.isDraggingLeft || ui.isDraggingRight }"
-        :style="{
-            left: ui.isLeftSidebarOpen && !ui.isReadMode ? `${ui.leftSidebarWidth}px` : '0px',
-            right: ui.isRightSidebarOpen ? `${ui.rightSidebarWidth}px` : '0px'
+        :class="{ 
+          'no-transition': ui.isDraggingLeft || ui.isDraggingRight,
+          'read-mode-input': ui.isReadMode
         }"
     >
       <div class="input-wrapper">
@@ -57,6 +64,18 @@ const ui = useUIStore();
   background-color: var(--color-background);
   overflow: hidden;
   position: relative;
+
+  .custom-chat-background {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-position: center;
+    background-repeat: no-repeat;
+    pointer-events: none;
+    z-index: 0;
+  }
 
   @media print {
     display: block !important;
@@ -94,7 +113,18 @@ const ui = useUIStore();
   background: transparent;
   pointer-events: none;
   z-index: var(--z-input-area);
-  transition: left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), right 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  transition: 
+    left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), 
+    right 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
+    transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
+    opacity 0.3s ease;
+  will-change: left, right, transform, opacity;
+
+  &.read-mode-input {
+    transform: translateY(100%) !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
 
   &.no-transition {
     transition: none !important;

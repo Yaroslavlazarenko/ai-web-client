@@ -89,7 +89,7 @@ onUnmounted(() => {
     </template>
   </BaseModal>
 
-  <ImageLightbox :image="ui.fullScreenImage" @close="ui.fullScreenImage = null" style="z-index: 10010;" />
+  <ImageLightbox :image="ui.fullScreenImage" @close="ui.fullScreenImage = null" />
 </template>
 
 

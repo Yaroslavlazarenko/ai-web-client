@@ -33,85 +33,6 @@ export const useStatsStore = defineStore('stats', () => {
     });
     const dailyStats = ref<Record<string, DailyStat>>({});
 
-    // Временная миграция старой долларовой статистики в токены (запускается один раз при инициализации)
-    function migrateLegacyStats() {
-        const MIGRATED_KEY = 'gemini_stats_migrated_v3';
-        if (localStorage.getItem(MIGRATED_KEY) === 'true') return;
-
-        // Историческая сетка тарифов для точной обратной калькуляции токенов
-        const HISTORICAL_PRICING: Record<string, { input1M: number; output1M: number }> = {
-            'pro-preview': { input1M: 2.00, output1M: 12.00 },
-            'pro': { input1M: 1.25, output1M: 10.00 },
-            'flash-lite': { input1M: 0.25, output1M: 1.50 },
-            'flash': { input1M: 0.30, output1M: 2.50 } // fallback по умолчанию
-        };
-
-        let hasMigratedAny = false;
-
-        for (const today in dailyStats.value) {
-            const dayObj = dailyStats.value[today];
-            if (!dayObj.models) continue;
-
-            // Сбрасываем дневные суммы токенов перед накоплением из моделей
-            dayObj.inputTokens = 0;
-            dayObj.outputTokens = 0;
-            dayObj.cachedTokens = 0;
-
-            for (const cleanModelId in dayObj.models) {
-                const modelObj = dayObj.models[cleanModelId];
-
-                // Если стоимости есть, а токены пустые — это легаси-запись
-                const isLegacy = (modelObj.total > 0) && 
-                    (modelObj.inputTokens === undefined || modelObj.inputTokens === 0) && 
-                    (modelObj.outputTokens === undefined || modelObj.outputTokens === 0);
-
-                if (isLegacy) {
-                    const normalizedId = cleanModelId.toLowerCase();
-                    
-                    // Ищем подходящий исторический тариф для обратного пересчета токенов
-                    let pricing = HISTORICAL_PRICING['flash']; // Дефолтный fallback
-                    for (const key in HISTORICAL_PRICING) {
-                        if (normalizedId.includes(key)) {
-                            pricing = HISTORICAL_PRICING[key];
-                            break;
-                        }
-                    }
-
-                    // Восстанавливаем объемы токенов на основе формулы: Tokens = (Cost / Rate) * 1,000,000
-                    const inTokens = Math.round((modelObj.input / pricing.input1M) * 1_000_000);
-                    const outTokens = Math.round((modelObj.output / pricing.output1M) * 1_000_000);
-
-                    modelObj.inputTokens = inTokens;
-                    modelObj.cachedTokens = 0;
-                    modelObj.outputTokens = outTokens;
-                    modelObj.cache = 0;
-
-                    hasMigratedAny = true;
-                }
-
-                // Накапливаем токен-статистику в итоги дня
-                dayObj.inputTokens = (dayObj.inputTokens || 0) + (modelObj.inputTokens || 0);
-                dayObj.outputTokens = (dayObj.outputTokens || 0) + (modelObj.outputTokens || 0);
-                dayObj.cachedTokens = (dayObj.cachedTokens || 0) + (modelObj.cachedTokens || 0);
-            }
-        }
-
-        if (hasMigratedAny) {
-            console.log("Legacy cost statistics successfully migrated to token metrics!");
-            // Принудительно сохраняем мигрированные токены в localStorage
-            localStorage.setItem(LS_KEY, JSON.stringify({
-                totalSaved: totalSaved.value,
-                dailyStats: dailyStats.value
-            }));
-            
-            // Делаем полный пересчет сумм на основе новых тарифов
-            recalculateAllStats();
-        }
-
-        // Помечаем миграцию как завершенную
-        localStorage.setItem(MIGRATED_KEY, 'true');
-    }
-
     // Загружаем из LocalStorage
     const saved = localStorage.getItem(LS_KEY);
     if (saved) {
@@ -119,9 +40,6 @@ export const useStatsStore = defineStore('stats', () => {
             const parsed = JSON.parse(saved);
             if (parsed.totalSaved) totalSaved.value = parsed.totalSaved;
             if (parsed.dailyStats) dailyStats.value = parsed.dailyStats;
-            
-            // Запускаем миграцию легаси-данных перед началом работы
-            migrateLegacyStats();
         } catch (e) {
             console.error("Failed to parse stats", e);
         }
