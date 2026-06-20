@@ -128,9 +128,8 @@ const handleNewChat = () => {
         </button>
       </div>
 
-      <!-- Кнопка режима чтения (только на ПК) -->
+      <!-- Кнопка режима чтения -->
       <BaseButton 
-        v-if="!isMobile"
         class="toggle-sidebar-btn read-mode-header-btn" 
         @click="ui.isReadMode = true" 
         title="Enter Read Mode"
