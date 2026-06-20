@@ -206,7 +206,9 @@ const tryFormatAndUnescape = (text: string): string => {
     };
     
     const walked = walk(parsed);
-    return JSON.stringify(walked, null, 2);
+    const jsonStr = JSON.stringify(walked, null, 2);
+    // Декодируем экранированные новые строки и табы обратно для красивого отображения в теге <pre>
+    return jsonStr.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
   } catch (e) {
     // Если это не валидный JSON, просто красиво декодируем экранированные переносы и табы в тексте
     return trimmed
@@ -1007,8 +1009,8 @@ onUpdated(() => {
     font-family: 'Fira Code', 'Cascadia Code', monospace;
     font-size: 0.725rem;
     color: var(--color-text-primary);
-    white-space: pre;
-    word-break: normal;
+    white-space: pre-wrap;
+    word-break: break-word;
     background: transparent;
     padding: 0;
     border: none;

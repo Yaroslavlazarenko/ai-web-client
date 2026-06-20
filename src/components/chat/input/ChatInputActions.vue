@@ -115,14 +115,14 @@ const handleSendTouchStart = (e: TouchEvent) => {
   startY.value = e.touches[0].clientY;
   isAltHovered.value = false;
 
-  // Запускаем таймер долгого нажатия в 350мс для плавной и быстрой радиальной активации
+  // Запускаем таймер долгого нажатия в 200мс для плавной и быстрой радиальной активации
   longPressTimer = setTimeout(() => {
     if (navigator.vibrate) {
       navigator.vibrate(30);
     }
     isCircularMenuOpen.value = true;
     longPressTimer = null;
-  }, 350);
+  }, 200);
 };
 
 const handleSendTouchMove = (e: TouchEvent) => {
@@ -292,6 +292,7 @@ const triggerAltGen = () => {
             class="circular-alt-btn"
             :class="{ active: isAltHovered }"
             @click="triggerAltGen"
+            @contextmenu.prevent
           >
             <Sparkles :size="14" />
             <span class="btn-lbl">ALT</span>
@@ -307,6 +308,7 @@ const triggerAltGen = () => {
             @touchmove="handleSendTouchMove"
             @touchend="handleSendTouchEnd"
             @touchcancel="handleSendTouchCancel"
+            @contextmenu.prevent
         >
           <div v-if="chat.isGenerating" class="btn-content">
             <span class="run-text">Stop</span>
@@ -626,6 +628,11 @@ const triggerAltGen = () => {
   flex-shrink: 0;
   min-width: 5rem;
   justify-content: center;
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  -webkit-touch-callout: none;
 
   @media (max-width: 37.5rem) { padding: 0 0.75rem !important; }
 
@@ -693,6 +700,11 @@ const triggerAltGen = () => {
   justify-content: center;
   z-index: 1000;
   outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  -webkit-touch-callout: none;
   transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
 
   .btn-lbl {

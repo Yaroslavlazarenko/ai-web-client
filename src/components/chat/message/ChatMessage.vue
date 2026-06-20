@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { ref, provide, onMounted, onUnmounted, computed } from 'vue';
 import { useChatStore } from '../../../stores/chat';
+import { useUIStore } from '../../../stores/ui';
 import type { Attachment, Message } from '../../../types/chat';
 
 import { useAttachmentActions } from '../../../composables/input/useAttachmentActions';
@@ -18,6 +19,7 @@ import MobileMessageMenu from './MobileMessageMenu.vue';
 
 const props = defineProps<{ message: Message; dataMessageId: string }>();
 const chat = useChatStore();
+const ui = useUIStore();
 
 const isEditing = ref(false);
 const isTallEnough = ref(false);
@@ -119,6 +121,12 @@ const handleEditEvent = (e: Event) => {
 };
 
 const handleMessageClick = (e: Event) => {
+  if (ui.isReadMode) {
+    ui.isReadMode = false;
+    e.stopPropagation();
+    return;
+  }
+
   if (window.innerWidth <= 768 && window.matchMedia('(hover: none)').matches && !isEditing.value) {
     // Only open if the click is not on a link, button, input, or inside an attachment
     const target = e.target as HTMLElement;

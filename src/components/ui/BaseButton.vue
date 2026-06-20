@@ -38,6 +38,11 @@ withDefaults(defineProps<{
   transition: all var(--transition-normal) ease;
   border: 0.0625rem solid transparent;
   position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  -webkit-touch-callout: none;
 
   &:disabled {
     opacity: 0.5;
