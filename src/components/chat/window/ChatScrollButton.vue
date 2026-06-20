@@ -4,6 +4,7 @@ import { ref, onMounted, onUnmounted } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import BaseButton from '../../ui/BaseButton.vue';
 import { ArrowDown } from 'lucide-vue-next';
+import { useUIStore } from '../../../stores/ui';
 
 const props = defineProps<{
   show: boolean;
@@ -13,11 +14,57 @@ const props = defineProps<{
 
 const emit = defineEmits(['click']);
 
+const ui = useUIStore();
+
 const buttonRef = ref<ComponentPublicInstance | null>(null);
 const dynamicRightPosition = ref('1.5rem');
 const dynamicBottomPosition = ref('7.5rem'); // Новая переменная для высоты
 let resizeObserver: ResizeObserver | null = null;
 let mutationObserver: MutationObserver | null = null;
+
+// --- ФИЗИКА РЕЗИНОВОГО ТАЩЕНИЯ (TOUCH DRAG) ---
+const touchStartX = ref(0);
+const touchStartY = ref(0);
+const dragX = ref(0);
+const dragY = ref(0);
+const isDragging = ref(false);
+
+const handleTouchStart = (e: TouchEvent) => {
+  touchStartX.value = e.touches[0].clientX;
+  touchStartY.value = e.touches[0].clientY;
+  isDragging.value = true;
+};
+
+const handleTouchMove = (e: TouchEvent) => {
+  if (!isDragging.value) return;
+  const deltaX = e.touches[0].clientX - touchStartX.value;
+  const deltaY = e.touches[0].clientY - touchStartY.value;
+  // Формула резинового сопротивления по обеим осям (затухающая степенная кривая)
+  const dampedX = Math.sign(deltaX) * Math.min(60, Math.pow(Math.abs(deltaX), 0.75) * 1.5);
+  const dampedY = Math.sign(deltaY) * Math.min(60, Math.pow(Math.abs(deltaY), 0.75) * 1.5);
+  dragX.value = dampedX;
+  dragY.value = dampedY;
+};
+
+const handleTouchEnd = (e: TouchEvent) => {
+  isDragging.value = false;
+  // Сбрасываем в 0, пружина отработает через CSS transition
+  setTimeout(() => {
+    dragX.value = 0;
+    dragY.value = 0;
+  }, 0);
+};
+
+const handleBtnClick = (e: Event) => {
+  // Если смещение пальца (гипотенуза смещения) было больше 8px, значит это жест тащения, а не клик
+  const dist = Math.hypot(dragX.value, dragY.value);
+  if (dist > 8) {
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
+  emit('click');
+};
 
 const updatePositions = () => {
   const container = document.querySelector('.chat-container-wrapper');
@@ -36,12 +83,17 @@ const updatePositions = () => {
   }
 
   let baseBottom = 24;
-  if (inputArea) {
-    baseBottom = inputArea.clientHeight + 16;
-  }
   
-  if (editToolbar) {
-    baseBottom += 46;
+  if (ui.isReadMode) {
+    // В режиме чтения кнопки ввода нет, прижимаем кнопку строго к низу экрана (24px)
+    baseBottom = 24;
+  } else {
+    if (inputArea) {
+      baseBottom = inputArea.clientHeight + 16;
+    }
+    if (editToolbar) {
+      baseBottom += 46;
+    }
   }
 
   dynamicBottomPosition.value = `${baseBottom}px`;
@@ -69,13 +121,26 @@ onUnmounted(() => {
 
 <template>
     <BaseButton
-        v-if="show"
+        v-if="show || isDragging"
         ref="buttonRef"
         variant="secondary"
         class="scroll-down-btn"
-        :class="{ 'has-unread': unreadCount > 0, 'hidden-by-panels': isHiddenByPanels }"
-        :style="{ right: dynamicRightPosition, bottom: dynamicBottomPosition }"
-        @click="emit('click')"
+        :class="{ 
+          'has-unread': unreadCount > 0, 
+          'hidden-by-panels': isHiddenByPanels,
+          'is-dragging': isDragging 
+        }"
+        :style="{ 
+          right: dynamicRightPosition, 
+          bottom: dynamicBottomPosition,
+          transform: `translateX(${dragX * 0.12}px) translateY(${dragY * 0.12}px) scaleX(${1 + Math.abs(dragX) * 0.009 - Math.abs(dragY) * 0.004}) scaleY(${1 + Math.abs(dragY) * 0.009 - Math.abs(dragX) * 0.004})`
+        }"
+        @click="handleBtnClick"
+        @touchstart="handleTouchStart"
+        @touchmove="handleTouchMove"
+        @touchend="handleTouchEnd"
+        @touchcancel="handleTouchEnd"
+        @contextmenu.prevent
         title="Scroll to bottom"
     >
     <div class="icon-wrapper">
@@ -102,16 +167,41 @@ onUnmounted(() => {
   padding: 0 !important;
   border-radius: var(--radius-round) !important;
   z-index: 50;
-  background: var(--color-background-soft) !important;
-  backdrop-filter: blur(0.75rem);
-  border: 0.0625rem solid var(--color-border) !important;
+  
+  /* Эффект матового стекла (glassmorphism) */
+  background: color-mix(in srgb, var(--color-card) 60%, transparent) !important;
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.2) !important;
+  
   color: var(--color-text-secondary) !important;
   box-shadow: 0 0.25rem 0.9375rem rgba(0, 0, 0, 0.2);
-  transition: transform var(--transition-normal) ease, background-color var(--transition-normal) ease, opacity var(--transition-normal) ease, color var(--transition-normal) ease, border-color var(--transition-normal) ease !important;
+  
+  /* Пружинный откат на резиновом возвращении */
+  transition: transform 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color var(--transition-normal) ease, opacity var(--transition-normal) ease, border-color var(--transition-normal) ease !important;
+  
+  /* Защита от выделения */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+
+  &.is-dragging {
+    /* Мгновенная слежка за пальцем без задержек при тащении */
+    transition: none !important;
+  }
+
+  /* Идеальное центрирование содержимого базовой кнопки */
+  :deep(.content) {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
 
   .icon-wrapper { display: flex; align-items: center; justify-content: center; transition: transform var(--transition-normal) ease; }
 
-  &:hover {
+  &:hover:not(.is-dragging) {
     background: var(--color-background-mute) !important;
     color: var(--color-text-primary) !important;
     border-color: var(--color-border-hover) !important;
