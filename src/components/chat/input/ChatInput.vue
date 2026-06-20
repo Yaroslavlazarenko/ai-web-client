@@ -184,6 +184,12 @@ const handleSend = (useAltModel: boolean = false) => {
   if (!canSend.value || chat.isGenerating) return;
   chat.sendMessage(text.value.trim(), [...attachments.value], useAltModel);
   clearDraft();
+
+  // На мобильных устройствах убираем фокус с поля ввода, чтобы виртуальная клавиатура автоматически скрывалась после отправки
+  if (window.innerWidth <= 768) {
+    textareaRef.value?.blur();
+  }
+
   nextTick(adjustHeight);
 };
 
