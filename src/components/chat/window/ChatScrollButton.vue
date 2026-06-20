@@ -1,6 +1,6 @@
 <!-- src/components/chat/window/ChatScrollButton.vue -->
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import BaseButton from '../../ui/BaseButton.vue';
 import { ArrowDown } from 'lucide-vue-next';
@@ -134,6 +134,12 @@ const updatePositions = () => {
 
   dynamicBottomPosition.value = `${baseBottom}px`;
 };
+
+watch(() => ui.isReadMode, () => {
+  nextTick(() => {
+    updatePositions();
+  });
+});
 
 onMounted(() => {
   const container = document.querySelector('.chat-container-wrapper');
