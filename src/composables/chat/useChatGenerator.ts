@@ -28,6 +28,14 @@ interface GenerationState {
     abortController: AbortController;
 }
 
+export interface QueuedItem {
+    id: string;
+    text: string;
+    attachments?: Attachment[];
+    useAltModel: boolean;
+    isEditing?: boolean;
+}
+
 export function useChatGenerator(
     callbacks: {
         onTokensUpdate: (
@@ -49,6 +57,7 @@ export function useChatGenerator(
     const ui = useUIStore();
 
     const activeGenerations = ref<Record<string, GenerationState>>({});
+    const pendingQueue = ref<Array<QueuedItem>>([]);
 
     watch(() => sessionStore.currentMessages, (newMsgs) => {
         const currentId = sessionStore.currentSessionId;
@@ -101,6 +110,62 @@ export function useChatGenerator(
 
             delete activeGenerations.value[targetId];
         }
+
+        // Очищаем очередь отложенных сообщений при ручной остановке генерации
+        pendingQueue.value = [];
+    }
+
+    function checkAndProcessQueue() {
+        if (isGenerating.value) return; // ИИ все еще генерирует, ждем окончания
+        if (pendingQueue.value.length === 0) return; // Очередь пуста
+        if (pendingQueue.value.some(item => item.isEditing)) return; // Кто-то редактирует, ждем
+
+        // Запускаем слияние и отправку очереди!
+        const queuedItems = [...pendingQueue.value];
+        pendingQueue.value = [];
+
+        const mergedText = queuedItems
+            .map(item => item.text)
+            .filter(t => t && t.trim().length > 0)
+            .join('\n\n---\n\n');
+
+        const mergedAttachments = queuedItems.flatMap(item => item.attachments || []);
+        const useAltModel = queuedItems.some(item => item.useAltModel);
+
+        nextTick(() => {
+            sendMessage(mergedText, mergedAttachments, useAltModel);
+        });
+    }
+
+    function startEditQueuedItem(id: string) {
+        const item = pendingQueue.value.find(i => i.id === id);
+        if (item) item.isEditing = true;
+    }
+
+    function cancelEditQueuedItem(id: string) {
+        const item = pendingQueue.value.find(i => i.id === id);
+        if (item) item.isEditing = false;
+        
+        // После отмены проверяем, можно ли запустить очередь
+        checkAndProcessQueue();
+    }
+
+    function saveEditQueuedItem(id: string, newText: string) {
+        const item = pendingQueue.value.find(i => i.id === id);
+        if (item) {
+            item.text = newText;
+            item.isEditing = false;
+        }
+        
+        // После сохранения проверяем, можно ли запустить очередь
+        checkAndProcessQueue();
+    }
+
+    function deleteQueuedItem(id: string) {
+        pendingQueue.value = pendingQueue.value.filter(i => i.id !== id);
+        
+        // После удаления проверяем, можно ли запустить очередь
+        checkAndProcessQueue();
     }
 
     async function _executeAI(targetSessionId: string, newUserTokens: number = 0, useAltModel: boolean = false) {
@@ -518,13 +583,54 @@ export function useChatGenerator(
             if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
                 delete activeGenerations.value[targetSessionId];
             }
+
+            // После завершения генерации проверяем, есть ли сообщения в очереди
+            if (pendingQueue.value.length > 0) {
+                // Если хоть одно сообщение в очереди сейчас редактируется пользователем, приостанавливаем отправку
+                const isAnyEditing = pendingQueue.value.some(item => item.isEditing);
+                if (isAnyEditing) {
+                    console.log("Queue execution paused because an item is currently being edited.");
+                    return;
+                }
+
+                // Забираем ВСЕ сообщения из очереди для объединения в один пакетный запрос!
+                const queuedItems = [...pendingQueue.value];
+                pendingQueue.value = []; // Очищаем очередь
+
+                // Объединяем текстовые промпты через аккуратный читаемый разделитель
+                const mergedText = queuedItems
+                    .map(item => item.text)
+                    .filter(t => t && t.trim().length > 0)
+                    .join('\n\n---\n\n');
+
+                // Объединяем вложения из всех запросов в один плоский массив
+                const mergedAttachments = queuedItems.flatMap(item => item.attachments || []);
+
+                // Если хотя бы для одного запроса был выбран ALT-модель, отправляем объединенный запрос на ALT-модель
+                const useAltModel = queuedItems.some(item => item.useAltModel);
+
+                nextTick(() => {
+                    sendMessage(mergedText, mergedAttachments, useAltModel);
+                });
+            }
         }
     }
 
     async function sendMessage(text: string, attachments?: Attachment[], useAltModel: boolean = false) {
         let targetSessionId = sessionStore.currentSessionId;
 
-        if (targetSessionId && activeGenerations.value[targetSessionId]) return;
+        if (targetSessionId && activeGenerations.value[targetSessionId]) {
+            // Если ИИ занят генерацией, добавляем запрос в очередь!
+            pendingQueue.value.push({ 
+                id: crypto.randomUUID(),
+                text, 
+                attachments, 
+                useAltModel,
+                isEditing: false
+            });
+            callbacks.onPromptReset(); // Очищаем инпут в UI, чтобы пользователь мог писать дальше
+            return;
+        }
         if ((!text.trim() && (!attachments || attachments.length === 0))) return;
 
         if (!targetSessionId) {
@@ -671,6 +777,12 @@ export function useChatGenerator(
         sendMessage,
         retry,
         retryLastMessage,
-        stopGeneration
+        stopGeneration,
+        pendingQueue,
+        startEditQueuedItem,
+        cancelEditQueuedItem,
+        saveEditQueuedItem,
+        deleteQueuedItem,
+        checkAndProcessQueue
     };
 }
