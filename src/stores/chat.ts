@@ -291,6 +291,11 @@ export const useChatStore = defineStore('chat', () => {
         stopGeneration: chatGenerator.stopGeneration,
         retry: chatGenerator.retry,
         retryLastMessage: chatGenerator.retryLastMessage,
+        pendingQueue: chatGenerator.pendingQueue,
+        startEditQueuedItem: chatGenerator.startEditQueuedItem,
+        cancelEditQueuedItem: chatGenerator.cancelEditQueuedItem,
+        saveEditQueuedItem: chatGenerator.saveEditQueuedItem,
+        deleteQueuedItem: chatGenerator.deleteQueuedItem,
 
         targetScrollMessageId,
         searchPreviewMessageId,

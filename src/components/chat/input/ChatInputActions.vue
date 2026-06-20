@@ -164,7 +164,15 @@ const handleSendTouchEnd = (e: TouchEvent) => {
     
     // Обычный клик (отпустили до активации радиального меню)
     if (!isCircularMenuOpen.value) {
-      handleSend(false);
+      if (chat.isGenerating) {
+        if (canSend.value) {
+          handleSend(false); // Очередь
+        } else {
+          stopGeneration(); // Стоп
+        }
+      } else {
+        handleSend(false);
+      }
     }
   } else if (isCircularMenuOpen.value) {
     // Если радиальное меню открыто:
@@ -303,18 +311,28 @@ const triggerAltGen = () => {
             class="send-btn"
             :class="{ 'generating': chat.isGenerating }"
             :disabled="(!canSend && !chat.isGenerating && !isRecording)"
-            @click="chat.isGenerating ? stopGeneration() : (isMobile ? undefined : handleSend())"
+            @click="chat.isGenerating ? (canSend ? handleSend() : stopGeneration()) : (isMobile ? undefined : handleSend())"
             @touchstart="handleSendTouchStart"
             @touchmove="handleSendTouchMove"
             @touchend="handleSendTouchEnd"
             @touchcancel="handleSendTouchCancel"
             @contextmenu.prevent
         >
-          <div v-if="chat.isGenerating" class="btn-content">
-            <span class="run-text">Stop</span>
+          <div v-if="chat.isGenerating && !canSend" class="btn-content">
+            <span class="run-text">Stop{{ chat.pendingQueue?.length ? ` (${chat.pendingQueue.length})` : '' }}</span>
             <div class="loader-wrapper">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
                 <rect x="6" y="6" width="12" height="12" rx="2"/>
+              </svg>
+            </div>
+          </div>
+
+          <div v-else-if="chat.isGenerating && canSend" class="btn-content">
+            <span class="run-text">Queue{{ chat.pendingQueue?.length ? ` (+${chat.pendingQueue.length})` : '' }}</span>
+            <div class="loader-wrapper">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
               </svg>
             </div>
           </div>

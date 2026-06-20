@@ -1,5 +1,6 @@
 <!-- src/components/layout/ChatInterface.vue -->
 <script setup lang="ts">
+import { ref, reactive } from 'vue';
 import ChatHeader from './header/ChatHeader.vue';
 import ChatWindow from '../chat/ChatWindow.vue';
 import ChatInput from '../chat/input/ChatInput.vue';
@@ -11,8 +12,31 @@ import AttachLinkModal from '../modals/AttachLinkModal.vue';
 import ChatFilesModal from '../modals/ChatFilesModal.vue';
 import SubwaySurfersOverlay from './SubwaySurfersOverlay.vue';
 import { useUIStore } from '../../stores/ui';
+import { useChatStore } from '../../stores/chat';
 
 const ui = useUIStore();
+const chat = useChatStore();
+
+// --- УПРАВЛЕНИЕ РЕДАКТИРОВАНИЕМ СООБЩЕНИЙ В ОЧЕРЕДИ ---
+const editTexts = reactive<Record<string, string>>({});
+
+const startEdit = (id: string, initialText: string) => {
+  editTexts[id] = initialText;
+  chat.startEditQueuedItem(id);
+};
+
+const saveEdit = (id: string) => {
+  const text = editTexts[id];
+  if (text !== undefined) {
+    chat.saveEditQueuedItem(id, text);
+    delete editTexts[id];
+  }
+};
+
+const cancelEdit = (id: string) => {
+  chat.cancelEditQueuedItem(id);
+  delete editTexts[id];
+};
 </script>
 
 <template>
@@ -42,6 +66,69 @@ const ui = useUIStore();
         }"
     >
       <div class="input-wrapper">
+        <!-- ОЧЕРЕДЬ ОТПРАВКИ СООБЩЕНИЙ -->
+        <div v-if="chat.pendingQueue && chat.pendingQueue.length > 0" class="pending-queue-container">
+          <div class="queue-header">
+            <div class="queue-title">
+              <span class="pulse-dot"></span>
+              ⏳ Сообщения в очереди: {{ chat.pendingQueue.length }}
+            </div>
+            <button class="clear-queue-btn" @click="chat.stopGeneration()" title="Очистить очередь">
+              Очистить все
+            </button>
+          </div>
+          <div class="queue-items-list">
+            <div 
+              v-for="(item, index) in chat.pendingQueue" 
+              :key="item.id" 
+              class="queue-item"
+              :class="{ 'is-editing': item.isEditing }"
+            >
+              <div v-if="!item.isEditing" class="queue-item-content">
+                <span class="queue-badge">#{{ index + 1 }}</span>
+                <div class="queue-text">
+                  {{ item.text || '(Только вложения)' }}
+                  <span v-if="item.attachments && item.attachments.length > 0" class="queue-files-badge">
+                    📎 {{ item.attachments.length }} файл(ов)
+                  </span>
+                </div>
+                <div class="queue-item-actions">
+                  <button class="queue-action-btn edit" @click="startEdit(item.id, item.text)" title="Редактировать">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                      <path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                    </svg>
+                  </button>
+                  <button class="queue-action-btn delete" @click="chat.deleteQueuedItem(item.id)" title="Удалить">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                      <polyline points="3 6 5 3 21 3 21 6"></polyline>
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              
+              <div v-else class="queue-item-edit-form">
+                <textarea 
+                  v-model="editTexts[item.id]" 
+                  class="queue-edit-textarea" 
+                  rows="2"
+                  @keydown.enter.exact.prevent="saveEdit(item.id)"
+                  @keydown.esc.prevent="cancelEdit(item.id)"
+                ></textarea>
+                <div class="queue-edit-actions">
+                  <button class="queue-edit-btn cancel" @click="cancelEdit(item.id)">
+                    Отмена (Esc)
+                  </button>
+                  <button class="queue-edit-btn save" @click="saveEdit(item.id)">
+                    Сохранить (Enter)
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <ChatInput />
       </div>
     </footer>
@@ -149,5 +236,234 @@ const ui = useUIStore();
 
     /* ФОН СТРОГО ПОД ИНПУТОМ И ВЛОЖЕНИЯМИ - Убрано, чтобы стекло инпута работало прозрачно */
   }
+}
+
+/* --- СТИЛИ КРАСИВОЙ ИНТЕРАКТИВНОЙ ОЧЕРЕДИ ПРЕДПРОСМОТРА --- */
+.pending-queue-container {
+  background: color-mix(in srgb, var(--color-card) 60%, transparent);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.25);
+  border-radius: var(--radius-xl);
+  padding: 0.75rem;
+  box-shadow: 0 0.5rem 1.875rem rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  animation: slide-up-queue 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  overflow: hidden;
+
+  .queue-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.15);
+    padding-bottom: 0.375rem;
+
+    .queue-title {
+      font-size: 0.75rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05rem;
+      color: var(--accent-color);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+
+      .pulse-dot {
+        width: 0.375rem;
+        height: 0.375rem;
+        background-color: var(--accent-color);
+        border-radius: 50%;
+        animation: queue-dot-ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+      }
+    }
+
+    .clear-queue-btn {
+      background: transparent;
+      border: none;
+      color: var(--color-error, #d93025);
+      font-size: 0.7rem;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0.25rem 0.5rem;
+      border-radius: var(--radius-md);
+      transition: background-color 0.2s ease;
+
+      &:hover {
+        background-color: rgba(var(--color-error-rgb, 217, 48, 37), 0.1);
+      }
+    }
+  }
+
+  .queue-items-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-height: 12rem;
+    overflow-y: auto;
+    padding-right: 0.25rem;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) transparent;
+
+    &::-webkit-scrollbar {
+      width: 0.25rem;
+    }
+    &::-webkit-scrollbar-thumb {
+      background: rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3);
+      border-radius: var(--radius-md);
+    }
+  }
+
+  .queue-item {
+    background: rgba(var(--color-background-soft-rgb, 30, 30, 30), 0.4);
+    border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.15);
+    border-radius: var(--radius-lg);
+    padding: 0.5rem 0.625rem;
+    transition: all 0.2s ease;
+
+    &:hover {
+      border-color: rgba(var(--accent-rgb), 0.3);
+      background: rgba(var(--color-background-soft-rgb, 30, 30, 30), 0.6);
+    }
+
+    &.is-editing {
+      border-color: var(--accent-color);
+      background: rgba(var(--color-card-rgb, 255, 255, 255), 0.2);
+    }
+
+    .queue-item-content {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+
+      .queue-badge {
+        font-family: 'Fira Code', monospace;
+        font-size: 0.65rem;
+        font-weight: 800;
+        background: rgba(var(--accent-rgb), 0.15);
+        color: var(--accent-color);
+        padding: 0.125rem 0.375rem;
+        border-radius: var(--radius-sm);
+        flex-shrink: 0;
+      }
+
+      .queue-text {
+        font-size: 0.8rem;
+        color: var(--color-text-primary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        flex-grow: 1;
+        text-align: left;
+
+        .queue-files-badge {
+          font-size: 0.7rem;
+          color: var(--accent-color);
+          background: rgba(var(--accent-rgb), 0.1);
+          padding: 0.05rem 0.25rem;
+          border-radius: var(--radius-sm);
+          margin-left: 0.375rem;
+          font-weight: 700;
+        }
+      }
+
+      .queue-item-actions {
+        display: flex;
+        gap: 0.375rem;
+        flex-shrink: 0;
+
+        .queue-action-btn {
+          background: transparent;
+          border: none;
+          color: var(--color-text-muted);
+          width: 1.5rem;
+          height: 1.5rem;
+          border-radius: var(--radius-md);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          transition: all 0.2s ease;
+
+          &:hover {
+            color: var(--color-text-primary);
+            background: rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.15);
+          }
+
+          &.delete:hover {
+            color: var(--color-error, #d93025);
+            background: rgba(var(--color-error-rgb, 217, 48, 37), 0.15);
+          }
+          &.edit:hover {
+            color: var(--accent-color);
+            background: rgba(var(--accent-rgb), 0.15);
+          }
+        }
+      }
+    }
+
+    .queue-item-edit-form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+
+      .queue-edit-textarea {
+        width: 100%;
+        background: rgba(0, 0, 0, 0.2);
+        border: 0.0625rem solid var(--color-border-hover);
+        border-radius: var(--radius-md);
+        color: var(--color-text-primary);
+        font-size: 0.8rem;
+        padding: 0.375rem;
+        resize: vertical;
+        outline: none;
+        font-family: inherit;
+
+        &:focus {
+          border-color: var(--accent-color);
+        }
+      }
+
+      .queue-edit-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 0.5rem;
+
+        .queue-edit-btn {
+          border: none;
+          font-size: 0.7rem;
+          font-weight: 700;
+          padding: 0.25rem 0.625rem;
+          border-radius: var(--radius-md);
+          cursor: pointer;
+          transition: background-color 0.2s ease;
+
+          &.cancel {
+            background: rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.15);
+            color: var(--color-text-secondary);
+            &:hover { background: rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.25); }
+          }
+
+          &.save {
+            background: var(--accent-color);
+            color: var(--color-on-accent, #fff);
+            &:hover { background: color-mix(in srgb, var(--accent-color) 85%, #000); }
+          }
+        }
+      }
+    }
+  }
+}
+
+@keyframes slide-up-queue {
+  from { opacity: 0; transform: translateY(0.75rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes queue-dot-ping {
+  0% { transform: scale(1); opacity: 1; }
+  75%, 100% { transform: scale(2.2); opacity: 0; }
 }
 </style>
