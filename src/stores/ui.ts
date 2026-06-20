@@ -90,10 +90,10 @@ export const useUIStore = defineStore('ui', () => {
     }, { immediate: true });
 
     // --- ТАКТИЛЬНЫЙ ОТКЛИК (ВИБРАЦИЯ) ---
-    const isHapticFeedbackEnabled = ref(localStorage.getItem('gemini_ui_haptic_feedback') !== 'false');
+    const isHapticFeedbackEnabled = ref(localStorage.getItem('ai_client_haptic_feedback') !== 'false');
 
     watch(isHapticFeedbackEnabled, (val) => {
-        localStorage.setItem('gemini_ui_haptic_feedback', String(val));
+        localStorage.setItem('ai_client_haptic_feedback', String(val));
     });
 
     // --- ТЕМЫ (ОСНОВНОЕ) ---

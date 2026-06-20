@@ -371,15 +371,15 @@ function hsvToHex(h: number, s: number, v: number) {
 
             <div class="settings-divider"></div>
 
-            <!-- Tactile Feedback (AI Typing) -->
+            <!-- System / Haptic Settings -->
             <div class="settings-section">
-              <div class="section-label">Tactile Feedback (AI Typing)</div>
+              <div class="section-label">System / Haptics</div>
               <div class="theme-toggle-group">
                 <button class="theme-btn" :class="{ 'active': ui.isHapticFeedbackEnabled }" @click="ui.isHapticFeedbackEnabled = true">
-                  <Zap :size="16" /> <span>On</span>
+                  <Zap :size="16" /> <span>Haptic Feedback</span>
                 </button>
                 <button class="theme-btn" :class="{ 'active': !ui.isHapticFeedbackEnabled }" @click="ui.isHapticFeedbackEnabled = false">
-                  <ZapOff :size="16" style="opacity: 0.5" /> <span>Off</span>
+                  <ZapOff :size="16" style="opacity: 0.5" /> <span>Disabled</span>
                 </button>
               </div>
             </div>
