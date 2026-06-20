@@ -210,6 +210,27 @@ const handleExitMouseLeave = () => {
   lastExitY.value = -1;
 };
 
+const handleReadModeClick = (e: MouseEvent) => {
+  if (!ui.isReadMode) return;
+
+  const target = e.target as HTMLElement;
+  if (
+    target.closest('button') || 
+    target.closest('a') || 
+    target.closest('.action-btn') || 
+    target.closest('.sub-btn') ||
+    target.closest('.message-edit-form') ||
+    target.closest('input') ||
+    target.closest('textarea') ||
+    target.closest('.file-card') ||
+    target.closest('.thought-block')
+  ) {
+    return; // Игнорируем клики по кнопкам, ссылкам и полям ввода
+  }
+
+  ui.isReadMode = false;
+};
+
 import { nextTick } from 'vue';
 
 onMounted(() => {
@@ -254,6 +275,7 @@ useEscapeKey(() => {
       :class="{ 'no-transition': ui.isDraggingLeft || ui.isDraggingRight }"
       @mousemove="handleExitMouseMove"
       @mouseleave="handleExitMouseLeave"
+      @click="handleReadModeClick"
   >
     <SearchPreviewOverlay />
 
@@ -357,36 +379,6 @@ useEscapeKey(() => {
         :is-hidden-by-panels="ui.isLeftSidebarOpen || ui.isRightSidebarOpen"
         @click="scrollToBottom"
     />
-
-    <!-- Панель управления выходом из режима чтения (только в режиме чтения) -->
-    <div v-if="ui.isReadMode" class="read-mode-exit-controls" :class="{ visible: showExitButton || isTabletTouch }">
-      <!-- На телефоне: кнопка внизу "Вернуться назад" -->
-      <button 
-        v-if="isMobile" 
-        class="read-mode-exit-btn-mobile" 
-        @click="ui.isReadMode = false"
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-          <path d="M19 12H5M12 19l-7-7 7-7"/>
-        </svg>
-        <span>Вернуться назад</span>
-      </button>
-
-      <!-- На ПК: кнопка справа вверху с текстовой подписью -->
-      <button 
-        v-else 
-        class="read-mode-exit-btn-pc" 
-        @click="ui.isReadMode = false"
-        title="Exit Read Mode (Esc)"
-      >
-        <span>Exit Read Mode</span>
-        <kbd class="esc-kbd">Esc</kbd>
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-          <line x1="18" y1="6" x2="6" y2="18"></line>
-          <line x1="6" y1="6" x2="18" y2="18"></line>
-        </svg>
-      </button>
-    </div>
 
     <ChatLocalSearch @jump-to="handleSearchJump" />
 

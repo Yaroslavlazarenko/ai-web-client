@@ -186,10 +186,13 @@ export function useChatGenerator(
                     return;
                 }
 
+                let addedChars = false;
+
                 if (newMsg.text.length < targetText.length) {
                     const diff = targetText.length - newMsg.text.length;
                     const charsToAdd = Math.max(1, Math.ceil(diff / 4));
                     newMsg.text += targetText.substring(newMsg.text.length, newMsg.text.length + charsToAdd);
+                    addedChars = true;
 
                     try {
                         const fenceMatches = newMsg.text.match(/^[ \t]*`{3,}/gm);
@@ -203,12 +206,18 @@ export function useChatGenerator(
                     const diff = targetThought.length - currentThoughtLen;
                     const charsToAdd = Math.max(1, Math.ceil(diff / 4));
                     newMsg.thought = (newMsg.thought || '') + targetThought.substring(currentThoughtLen, currentThoughtLen + charsToAdd);
+                    addedChars = true;
 
                     try {
                         const thoughtFenceMatches = newMsg.thought.match(/^[ \t]*`{3,}/gm);
                         const isThoughtCodeBlockOpen = thoughtFenceMatches ? thoughtFenceMatches.length % 2 !== 0 : false;
                         newMsg.thoughtHtml = renderMarkdown(newMsg.thought, { isCodeBlockOpen: isThoughtCodeBlockOpen });
                     } catch (e) {}
+                }
+
+                // --- СВЕРХТОЧНЫЙ ТАКТИЛЬНЫЙ КЛИК НА КАЖДЫЙ ПЕЧАТАЕМЫЙ СИМВОЛ (КАК НА ПЕЧАТНОЙ МАШИНКЕ) ---
+                if (addedChars && ui.isHapticFeedbackEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
+                    navigator.vibrate(2); // Кристально чистый короткий клик клавиатуры на 2 миллисекунды
                 }
 
                 if (newMsg.text.length < targetText.length || currentThoughtLen < targetThought.length) {
@@ -317,7 +326,6 @@ export function useChatGenerator(
                 );
             }
 
-            let lastVibrateTime = 0;
             for await (const chunk of (stream as any)) {
                 if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
                     break;
@@ -327,15 +335,6 @@ export function useChatGenerator(
                 if (chunk.thought) targetThought += chunk.thought;
                 if (chunk.thoughtSignature) newMsg.thoughtSignature = chunk.thoughtSignature;
                 if (chunk.usage) finalUsage = chunk.usage;
-
-                // --- СЛАБЕНЬКИЙ ТАКТИЛЬНЫЙ ОТКЛИК ПРИ ГЕНЕРАЦИИ (БЕГУЩИЕ СИМВОЛЫ) ---
-                if (ui.isHapticFeedbackEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
-                    const now = Date.now();
-                    if (now - lastVibrateTime > 150 && (chunk.text || chunk.thought)) {
-                        navigator.vibrate(8); // Слабенькое жужжание на 8 миллисекунд
-                        lastVibrateTime = now;
-                    }
-                }
 
                 if (chunk.sources && chunk.sources.length > 0) {
                     newMsg.sources = chunk.sources;

@@ -468,4 +468,12 @@ provide('chatInputContext', {
     &::-webkit-scrollbar-thumb { background: var(--color-border-hover); border-radius: var(--radius-lg); }
   }
 }
+
+@media (max-width: 48rem) {
+  .chat-input-wrapper {
+    background: rgba(var(--color-background-rgb), 0.95) !important; /* Увеличена плотность до 95% для лучшей читаемости на мобилках */
+    backdrop-filter: blur(24px) !important;
+    -webkit-backdrop-filter: blur(24px) !important;
+  }
+}
 </style>
