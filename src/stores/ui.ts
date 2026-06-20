@@ -89,6 +89,13 @@ export const useUIStore = defineStore('ui', () => {
         }
     }, { immediate: true });
 
+    // --- ТАКТИЛЬНЫЙ ОТКЛИК (ВИБРАЦИЯ) ---
+    const isHapticFeedbackEnabled = ref(localStorage.getItem('gemini_ui_haptic_feedback') !== 'false');
+
+    watch(isHapticFeedbackEnabled, (val) => {
+        localStorage.setItem('gemini_ui_haptic_feedback', String(val));
+    });
+
     // --- ТЕМЫ (ОСНОВНОЕ) ---
     const savedMode = localStorage.getItem('gemini_ui_theme_mode');
     const legacyDark = localStorage.getItem('gemini_ui_theme');
@@ -391,6 +398,6 @@ export const useUIStore = defineStore('ui', () => {
         toggleLeft, toggleRight, closeAll, updateCustomColor, resetToDefaults,
         saveCurrentAsTheme, applyCustomTheme, deleteTheme,
         currentSettings, lightSettings, darkSettings,
-        isReadMode, isBackgroundLight, isGlassmorphismEnabled
+        isReadMode, isBackgroundLight, isGlassmorphismEnabled, isHapticFeedbackEnabled
     };
 });

@@ -4,6 +4,7 @@ import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
+import { useUIStore } from '../../stores/ui';
 import { generateResponseStream } from '../../api/gemini';
 import { generateOpenAIResponseStream } from '../../api/openai';
 import { renderMarkdown } from '../../utils/markdown';
@@ -45,6 +46,7 @@ export function useChatGenerator(
     const auth = useAuthStore();
     const config = useConfigStore();
     const sessionStore = useSessionStore();
+    const ui = useUIStore();
 
     const activeGenerations = ref<Record<string, GenerationState>>({});
 
@@ -315,6 +317,7 @@ export function useChatGenerator(
                 );
             }
 
+            let lastVibrateTime = 0;
             for await (const chunk of (stream as any)) {
                 if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
                     break;
@@ -324,6 +327,15 @@ export function useChatGenerator(
                 if (chunk.thought) targetThought += chunk.thought;
                 if (chunk.thoughtSignature) newMsg.thoughtSignature = chunk.thoughtSignature;
                 if (chunk.usage) finalUsage = chunk.usage;
+
+                // --- СЛАБЕНЬКИЙ ТАКТИЛЬНЫЙ ОТКЛИК ПРИ ГЕНЕРАЦИИ (БЕГУЩИЕ СИМВОЛЫ) ---
+                if (ui.isHapticFeedbackEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
+                    const now = Date.now();
+                    if (now - lastVibrateTime > 150 && (chunk.text || chunk.thought)) {
+                        navigator.vibrate(8); // Слабенькое жужжание на 8 миллисекунд
+                        lastVibrateTime = now;
+                    }
+                }
 
                 if (chunk.sources && chunk.sources.length > 0) {
                     newMsg.sources = chunk.sources;
@@ -466,6 +478,11 @@ export function useChatGenerator(
                 sessionStore.touchSession(targetSessionId, false);
 
                 if (!isAborted && !hasError) {
+                    // --- СОЧНЫЙ ТАКТИЛЬНЫЙ КЛИК В КОНЦЕ УСПЕШНОЙ ГЕНЕРАЦИИ (КАК ТОЧКА В КОНЦЕ ПЕСНИ) ---
+                    if (ui.isHapticFeedbackEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
+                        navigator.vibrate(40); // Сочная завершающая вибрация на 40 миллисекунд
+                    }
+
                     if (finalUsage) {
                         const historyTokens = finalUsage.historyPrompt + finalUsage.historyResponse;
                         const billedInput = finalUsage.historyPrompt + finalUsage.toolTokens;
