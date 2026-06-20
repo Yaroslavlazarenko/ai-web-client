@@ -231,6 +231,24 @@ const handleReadModeClick = (e: MouseEvent) => {
   ui.isReadMode = false;
 };
 
+const handleReadModePopState = () => {
+  if (ui.isReadMode) {
+    ui.isReadMode = false;
+  }
+};
+
+watch(() => ui.isReadMode, (newVal) => {
+  if (newVal) {
+    window.history.pushState({ readModeActive: true }, '');
+    window.addEventListener('popstate', handleReadModePopState);
+  } else {
+    window.removeEventListener('popstate', handleReadModePopState);
+    if (window.history.state && window.history.state.readModeActive) {
+      window.history.back();
+    }
+  }
+});
+
 import { nextTick } from 'vue';
 
 onMounted(() => {
@@ -258,6 +276,12 @@ onUnmounted(() => {
   window.removeEventListener('resize', checkMobile);
   document.removeEventListener('selectionchange', handleSelectionChange);
   window.removeEventListener('scroll', hideQuoteBtn, true);
+  window.removeEventListener('popstate', handleReadModePopState);
+  if (ui.isReadMode) {
+    if (window.history.state && window.history.state.readModeActive) {
+      window.history.back();
+    }
+  }
   if (resizeObserver) resizeObserver.disconnect();
   if (exitStillnessTimer) clearTimeout(exitStillnessTimer);
 });
@@ -429,6 +453,9 @@ useEscapeKey(() => {
 
   &.is-read-mode {
     padding-top: 1.25rem;
+    :deep(.desktop-only-actions) {
+      display: none !important;
+    }
   }
 
   &.has-custom-bg {

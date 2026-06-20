@@ -128,6 +128,8 @@ watch(isDraggingRight, (val) => {
   // Мобильный вид сайдбара
   @media (max-width: 48rem) {
     position: absolute !important; /* На мобильных возвращаем абсолютное наложение */
+    right: 0 !important;
+    top: 0 !important;
     width: 18.75rem !important; /* Жестко на мобилках */
     transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
     transform: translateX(0);
