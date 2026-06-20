@@ -309,7 +309,7 @@ const triggerAltGen = () => {
 
         <BaseButton
             class="send-btn"
-            :class="{ 'generating': chat.isGenerating }"
+            :class="{ 'generating': chat.isGenerating && !canSend }"
             :disabled="(!canSend && !chat.isGenerating && !isRecording)"
             @click="chat.isGenerating ? (canSend ? handleSend() : stopGeneration()) : (isMobile ? undefined : handleSend())"
             @touchstart="handleSendTouchStart"

@@ -71,10 +71,10 @@ const cancelEdit = (id: string) => {
           <div class="queue-header">
             <div class="queue-title">
               <span class="pulse-dot"></span>
-              ⏳ Сообщения в очереди: {{ chat.pendingQueue.length }}
+              ⏳ Messages in Queue: {{ chat.pendingQueue.length }}
             </div>
-            <button class="clear-queue-btn" @click="chat.stopGeneration()" title="Очистить очередь">
-              Очистить все
+            <button class="clear-queue-btn" @click="chat.stopGeneration()" title="Clear queue">
+              Clear All
             </button>
           </div>
           <div class="queue-items-list">
@@ -87,19 +87,19 @@ const cancelEdit = (id: string) => {
               <div v-if="!item.isEditing" class="queue-item-content">
                 <span class="queue-badge">#{{ index + 1 }}</span>
                 <div class="queue-text">
-                  {{ item.text || '(Только вложения)' }}
+                  {{ item.text || '(Attachments only)' }}
                   <span v-if="item.attachments && item.attachments.length > 0" class="queue-files-badge">
-                    📎 {{ item.attachments.length }} файл(ов)
+                    📎 {{ item.attachments.length }} file(s)
                   </span>
                 </div>
                 <div class="queue-item-actions">
-                  <button class="queue-action-btn edit" @click="startEdit(item.id, item.text)" title="Редактировать">
+                  <button class="queue-action-btn edit" @click="startEdit(item.id, item.text)" title="Edit">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
                       <path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                     </svg>
                   </button>
-                  <button class="queue-action-btn delete" @click="chat.deleteQueuedItem(item.id)" title="Удалить">
+                  <button class="queue-action-btn delete" @click="chat.deleteQueuedItem(item.id)" title="Delete">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                       <polyline points="3 6 5 3 21 3 21 6"></polyline>
                       <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -118,10 +118,10 @@ const cancelEdit = (id: string) => {
                 ></textarea>
                 <div class="queue-edit-actions">
                   <button class="queue-edit-btn cancel" @click="cancelEdit(item.id)">
-                    Отмена (Esc)
+                    Cancel (Esc)
                   </button>
                   <button class="queue-edit-btn save" @click="saveEdit(item.id)">
-                    Сохранить (Enter)
+                    Save (Enter)
                   </button>
                 </div>
               </div>
