@@ -328,6 +328,8 @@ const isFavorite = computed(() => {
   top: calc(100% + 0.5rem); 
   right: 0; 
   width: 13.5rem; /* Слегка увеличили ширину для длинных строк на русском/английском */
+  max-height: 24rem; /* Ограничиваем высоту меню */
+  overflow-y: auto; /* Включаем вертикальный скролл */
   background: var(--color-card); 
   border: 0.0625rem solid var(--color-border); 
   border-radius: var(--radius-xl); 
@@ -336,6 +338,16 @@ const isFavorite = computed(() => {
   flex-direction: column; 
   padding: 0.375rem; 
   z-index: var(--z-dropdown);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+
+  &::-webkit-scrollbar {
+    width: 0.25rem;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: var(--color-border);
+    border-radius: var(--radius-md);
+  }
 
   .menu-header { 
     font-size: 0.65rem; 
