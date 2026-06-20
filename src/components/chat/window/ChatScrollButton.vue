@@ -22,13 +22,14 @@ const dynamicBottomPosition = ref('7.5rem'); // Новая переменная 
 let resizeObserver: ResizeObserver | null = null;
 let mutationObserver: MutationObserver | null = null;
 
-// --- ФИЗИКА РЕЗИНОВОГО ТАЩЕНИЯ (TOUCH DRAG) ---
+// --- ФИЗИКА РЕЗИНОВОГО ТАЩЕНИЯ (TOUCH & MOUSE DRAG) ---
 const touchStartX = ref(0);
 const touchStartY = ref(0);
 const dragX = ref(0);
 const dragY = ref(0);
 const isDragging = ref(false);
 
+// Мобильное тащение (Touch)
 const handleTouchStart = (e: TouchEvent) => {
   touchStartX.value = e.touches[0].clientX;
   touchStartY.value = e.touches[0].clientY;
@@ -55,8 +56,43 @@ const handleTouchEnd = (e: TouchEvent) => {
   }, 0);
 };
 
+// Десктопное тащение (Mouse)
+const handleMouseDown = (e: MouseEvent) => {
+  // Реагируем только на левую кнопку мыши
+  if (e.button !== 0) return;
+  
+  touchStartX.value = e.clientX;
+  touchStartY.value = e.clientY;
+  isDragging.value = true;
+  
+  window.addEventListener('mousemove', handleMouseMove);
+  window.addEventListener('mouseup', handleMouseUp);
+};
+
+const handleMouseMove = (e: MouseEvent) => {
+  if (!isDragging.value) return;
+  const deltaX = e.clientX - touchStartX.value;
+  const deltaY = e.clientY - touchStartY.value;
+  // Та же формула резинового сопротивления
+  const dampedX = Math.sign(deltaX) * Math.min(60, Math.pow(Math.abs(deltaX), 0.75) * 1.5);
+  const dampedY = Math.sign(deltaY) * Math.min(60, Math.pow(Math.abs(deltaY), 0.75) * 1.5);
+  dragX.value = dampedX;
+  dragY.value = dampedY;
+};
+
+const handleMouseUp = () => {
+  isDragging.value = false;
+  window.removeEventListener('mousemove', handleMouseMove);
+  window.removeEventListener('mouseup', handleMouseUp);
+  
+  setTimeout(() => {
+    dragX.value = 0;
+    dragY.value = 0;
+  }, 0);
+};
+
 const handleBtnClick = (e: Event) => {
-  // Если смещение пальца (гипотенуза смещения) было больше 8px, значит это жест тащения, а не клик
+  // Если смещение пальца/мыши (гипотенуза смещения) было больше 8px, значит это жест тащения, а не клик
   const dist = Math.hypot(dragX.value, dragY.value);
   if (dist > 8) {
     e.preventDefault();
@@ -116,6 +152,8 @@ onMounted(() => {
 onUnmounted(() => {
   if (resizeObserver) resizeObserver.disconnect();
   if (mutationObserver) mutationObserver.disconnect();
+  window.removeEventListener('mousemove', handleMouseMove);
+  window.removeEventListener('mouseup', handleMouseUp);
 });
 </script>
 
@@ -136,6 +174,7 @@ onUnmounted(() => {
           transform: `translateX(${dragX * 0.12}px) translateY(${dragY * 0.12}px) scaleX(${1 + Math.abs(dragX) * 0.009 - Math.abs(dragY) * 0.004}) scaleY(${1 + Math.abs(dragY) * 0.009 - Math.abs(dragX) * 0.004})`
         }"
         @click="handleBtnClick"
+        @mousedown="handleMouseDown"
         @touchstart="handleTouchStart"
         @touchmove="handleTouchMove"
         @touchend="handleTouchEnd"
