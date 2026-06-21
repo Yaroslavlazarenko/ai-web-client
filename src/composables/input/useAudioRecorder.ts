@@ -105,12 +105,31 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
                         sampleRate: audioContext.sampleRate
                     }
                 });
+                let accumulatedBuffers: ArrayBuffer[] = [];
+                let accumulatedLength = 0;
+
                 workletNode.port.onmessage = (event) => {
+                    const { buffer, volume: vol } = event.data;
+                    volume.value = vol; // update reactive volume in real-time
+
                     if (ws && ws.readyState === WebSocket.OPEN) {
-                        const { buffer, volume: vol } = event.data;
-                        volume.value = vol; // update reactive volume
-                        ws.send(buffer);
-                        totalBytesSent += buffer.byteLength;
+                        accumulatedBuffers.push(buffer);
+                        accumulatedLength += buffer.byteLength;
+
+                        // Send consolidated audio every ~50ms (at 16kHz 16-bit mono PCM: 16000 samples/sec * 2 bytes/sample * 0.05 sec = 1600 bytes)
+                        if (accumulatedLength >= 1600) {
+                            const combined = new Uint8Array(accumulatedLength);
+                            let offset = 0;
+                            for (const b of accumulatedBuffers) {
+                                combined.set(new Uint8Array(b), offset);
+                                offset += b.byteLength;
+                            }
+                            ws.send(combined.buffer);
+                            totalBytesSent += accumulatedLength;
+
+                            accumulatedBuffers = [];
+                            accumulatedLength = 0;
+                        }
                     }
                 };
 
