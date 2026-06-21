@@ -382,6 +382,7 @@ onUnmounted(() => {
         class="mobile-backdrop"
         :class="{ 'is-visible': ui.isLeftSidebarOpen }"
         @click="ui.closeAll"
+        @touchstart.passive="ui.closeAll"
     ></div>
 
     <Transition name="slide-left-panel">
