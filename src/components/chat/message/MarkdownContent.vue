@@ -51,6 +51,7 @@ const handleContentClick = (event: MouseEvent) => {
 
   const btn = target.closest('.copy-btn') as HTMLElement;
   if (btn) {
+    event.stopPropagation();
     window.dispatchEvent(new CustomEvent('pause-typewriter', { detail: 1500 }));
 
     if (btn.classList.contains('copy-table-btn')) {
@@ -69,6 +70,7 @@ const handleContentClick = (event: MouseEvent) => {
 
   const math = target.closest('.copyable-math') as HTMLElement;
   if (math) {
+    event.stopPropagation();
     window.dispatchEvent(new CustomEvent('pause-typewriter', { detail: 1000 }));
     const code = math.getAttribute('data-clipboard-code');
     if (code) copyToClipboard(decodeURIComponent(code), math, true);
