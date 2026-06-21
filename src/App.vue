@@ -172,29 +172,8 @@ const handleShortcuts = (e: KeyboardEvent) => {
   }
 };
 
-// --- ПЕРЕХВАТ КНОПКИ "НАЗАД" НА МОБИЛЬНЫХ ДЛЯ ЗАКРЫТИЯ МЕНЮ ---
-const menuHistoryPushed = ref(false);
-
-watch([() => ui.isLeftSidebarOpen, () => ui.isRightSidebarOpen], ([left, right]) => {
-  if (window.innerWidth >= 768) return;
-
-  const isOpen = left || right;
-  if (isOpen && !menuHistoryPushed.value) {
-    window.history.pushState({ menuOpen: true }, '');
-    menuHistoryPushed.value = true;
-  } else if (!isOpen && menuHistoryPushed.value) {
-    window.history.back();
-    menuHistoryPushed.value = false;
-  }
-});
-
-const handlePopState = (e: PopStateEvent) => {
-  if (window.innerWidth < 768 && menuHistoryPushed.value) {
-    ui.isLeftSidebarOpen = false;
-    ui.isRightSidebarOpen = false;
-    menuHistoryPushed.value = false;
-  }
-};
+// Sidebars close is handled via backdrop clicks, close buttons, and swipe-to-close gestures.
+// No dummy history pushState is used to avoid native back-swipe page-dragging on mobile.
 
 // --- СВАЙП ДЛЯ ЗАКРЫТИЯ БОКОВЫХ ПАНЕЛЕЙ НА МОБИЛЬНЫХ ---
 let sidebarTouchStartX = 0;
@@ -208,6 +187,15 @@ const handleSidebarTouchStart = (e: TouchEvent) => {
   const touch = e.touches[0];
   sidebarTouchStartX = touch.clientX;
   sidebarTouchStartY = touch.clientY;
+  
+  // Если касание произошло близко к краям (зона системного жеста "Назад" или "Вперед")
+  // при открытых боковых панелях, мы полностью предотвращаем стандартное поведение touchstart.
+  // Это надежно отключает нативную анимацию перетаскивания всей страницы браузером на iOS Safari и Android Chrome.
+  if (touch.clientX < 40 || touch.clientX > window.innerWidth - 40) {
+    if (e.cancelable) {
+      e.preventDefault();
+    }
+  }
   
   const target = e.target as HTMLElement;
   if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
@@ -235,7 +223,7 @@ const handleSidebarTouchMove = (e: TouchEvent) => {
   }
 
   // 1. Перехват системного жеста "Назад" (свайп от левого края) для предотвращения уродливого перетаскивания всей страницы браузером
-  if (sidebarTouchStartX < 35 && deltaX > 10) {
+  if (sidebarTouchStartX < 40 && deltaX > 10) {
     if (e.cancelable) e.preventDefault();
     
     if (deltaX > 40) {
@@ -276,10 +264,9 @@ onMounted(async () => {
   if (auth.apiKey) config.refreshModels();
   window.addEventListener('keydown', handleShortcuts);
   window.addEventListener('copy', handleGlobalCopy);
-  window.addEventListener('popstate', handlePopState);
   
   // Регистрация жестов свайпа на мобильных
-  window.addEventListener('touchstart', handleSidebarTouchStart, { passive: true });
+  window.addEventListener('touchstart', handleSidebarTouchStart, { passive: false });
   window.addEventListener('touchmove', handleSidebarTouchMove, { passive: false });
   window.addEventListener('touchend', handleSidebarTouchEnd, { passive: true });
 
@@ -319,7 +306,6 @@ const handleImport = async () => {
 onUnmounted(() => {
   window.removeEventListener('keydown', handleShortcuts);
   window.removeEventListener('copy', handleGlobalCopy);
-  window.removeEventListener('popstate', handlePopState);
   window.removeEventListener('afterprint', () => ui.isPrinting = false);
   
   // Очистка жестов свайпа на мобильных

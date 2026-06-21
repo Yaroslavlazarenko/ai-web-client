@@ -7,8 +7,8 @@ html, body {
     height: 100%;
     /* Полностью отключаем скролл самого браузера */
     overflow: hidden;
-    /* Убираем эффект "резинки" при свайпе за пределы экрана на iOS и Android */
-    overscroll-behavior-y: none;
+    /* Убираем эффект "резинки" при свайпе за пределы экрана на iOS и Android (по вертикали и горизонтали) */
+    overscroll-behavior: none;
     -webkit-text-size-adjust: 100%;
 }
 

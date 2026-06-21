@@ -145,10 +145,6 @@ onMounted(() => {
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside);
   window.removeEventListener('resize', checkScroll);
-  window.removeEventListener('popstate', handlePopState);
-  if (hasHistoryState && !isClosedByNavigation) {
-    history.back();
-  }
 });
 
 // --- Свайп для закрытия на мобильных ---
@@ -190,30 +186,8 @@ const onTouchEnd = () => {
   touchCurrentY.value = 0;
 };
 
-// Back button navigation interception (popstate)
-let isClosedByNavigation = false;
-let hasHistoryState = false;
-
-const handlePopState = (event: PopStateEvent) => {
-  isClosedByNavigation = true;
-  isOpen.value = false;
-};
-
-watch(() => isOpen.value, (newVal) => {
-  if (window.innerWidth > 600) return; // Only apply on mobile screens
-  if (newVal) {
-    isClosedByNavigation = false;
-    history.pushState({ modelSelectorOpen: true }, '');
-    hasHistoryState = true;
-    window.addEventListener('popstate', handlePopState);
-  } else {
-    window.removeEventListener('popstate', handlePopState);
-    if (hasHistoryState && !isClosedByNavigation) {
-      hasHistoryState = false;
-      history.back();
-    }
-  }
-});
+// ModelSelector dropdown close is handled via clicks outside, close buttons, and swipe-to-close gestures.
+// No dummy history pushState is used to avoid native back-swipe page-dragging on mobile.
 </script>
 
 <template>
