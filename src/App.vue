@@ -326,7 +326,7 @@ onUnmounted(() => {
   <div v-else class="app-container" :style="{ 
       '--left-width': ui.leftSidebarWidth + 'px', 
       '--sidebar-right-width': ui.isRightSidebarOpen ? ui.rightSidebarWidth + 'px' : '0px',
-      '--main-margin-left': ($route.name !== 'chat' && ui.isLeftSidebarOpen && !ui.isReadMode) ? `${ui.leftSidebarWidth}px` : '0px'
+      '--main-margin-left': '0px'
     }">
     <ApiKeyModal />
     <RenameSessionModal />
@@ -387,7 +387,7 @@ onUnmounted(() => {
     <Transition name="slide-left-panel">
       <div
           class="sidebar-left-wrapper"
-          v-if="!ui.isReadMode && ui.isLeftSidebarOpen"
+          v-if="$route.name === 'chat' && !ui.isReadMode && ui.isLeftSidebarOpen"
           :inert="!ui.isLeftSidebarOpen"
           :class="{ 'no-transition': isDraggingLeft }"
       >
@@ -396,7 +396,7 @@ onUnmounted(() => {
     </Transition>
 
     <div 
-        v-if="ui.isLeftSidebarOpen && !ui.isReadMode"
+        v-if="$route.name === 'chat' && ui.isLeftSidebarOpen && !ui.isReadMode"
         class="sidebar-resizer" 
         @mousedown="startDragLeft"
         :style="{ left: `calc(${ui.leftSidebarWidth}px - var(--sidebar-resizer-width) / 2)` }"
