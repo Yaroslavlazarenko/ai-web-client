@@ -1,12 +1,12 @@
 <!-- src/components/chat/input/ChatInputActions.vue -->
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, inject } from 'vue';
+import { ref, computed, onMounted, onUnmounted, inject, watch, nextTick } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { useConfigStore } from '../../../stores/config';
 import ModelSelector from '../../shared/ModelSelector.vue';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Mic, X, Sparkles } from 'lucide-vue-next';
+import { Mic, X, Sparkles, Square } from 'lucide-vue-next';
 
 const chat = useChatStore();
 const config = useConfigStore();
@@ -21,6 +21,139 @@ const isMac = ref(false);
 const isMobile = ref(false);
 const isAttachmentMenuOpen = ref(false);
 const attachmentMenuRef = ref<HTMLElement | null>(null);
+
+// Audio Waveform Visualization
+const waveformCanvas = ref<HTMLCanvasElement | null>(null);
+let animationFrameId: number | null = null;
+let volumeHistory: number[] = [];
+let scrollOffset = 0;
+
+const barWidth = 4;
+const barGap = 3;
+const stepDistance = barWidth + barGap;
+const scrollSpeed = 1.6; // Slightly faster scroll for responsive columns
+
+const startVisualizer = () => {
+  nextTick(() => {
+    const canvas = waveformCanvas.value;
+    if (!canvas) return;
+    
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Handle high-DPI scaling
+    const rect = canvas.getBoundingClientRect();
+    const width = rect.width || 300;
+    const height = rect.height || 38;
+    
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.scale(dpr, dpr);
+
+    // Populate history with standard base value (flat quiet line)
+    const numBars = Math.ceil(width / stepDistance) + 1;
+    volumeHistory = Array(numBars).fill(0.005);
+    scrollOffset = 0;
+
+    const draw = () => {
+      if (!isRecording.value) return;
+
+      const currentRect = canvas.getBoundingClientRect();
+      const currentWidth = currentRect.width || 300;
+      const currentHeight = currentRect.height || 38;
+      
+      // Dynamic resize of canvas in case of window/layout change
+      if (canvas.width !== currentWidth * dpr || canvas.height !== currentHeight * dpr) {
+        canvas.width = currentWidth * dpr;
+        canvas.height = currentHeight * dpr;
+        ctx.scale(dpr, dpr);
+        
+        const newNumBars = Math.ceil(currentWidth / stepDistance) + 1;
+        while (volumeHistory.length < newNumBars) {
+          volumeHistory.unshift(0.005);
+        }
+        if (volumeHistory.length > newNumBars) {
+          volumeHistory = volumeHistory.slice(volumeHistory.length - newNumBars);
+        }
+      }
+
+      ctx.clearRect(0, 0, currentWidth, currentHeight);
+
+      // Increment horizontal offset
+      scrollOffset += scrollSpeed;
+      if (scrollOffset >= stepDistance) {
+        scrollOffset -= stepDistance;
+        volumeHistory.shift();
+        
+        // Push the latest normalized volume level (0 to 1)
+        volumeHistory.push(volume.value);
+      }
+
+      // Query real-time active CSS theme variables to look integrated
+      const style = getComputedStyle(canvas);
+      const accent = style.getPropertyValue('--accent-color').trim() || '#b3204d';
+      const errorColor = style.getPropertyValue('--color-error').trim() || '#ff6b6b';
+      const secondaryColor = style.getPropertyValue('--color-secondary').trim() || '#ab47bc';
+
+      // Beautiful vertical linear gradient mirroring premium voice note designs
+      const grad = ctx.createLinearGradient(0, 0, 0, currentHeight);
+      grad.addColorStop(0, errorColor);
+      grad.addColorStop(0.5, accent);
+      grad.addColorStop(1, secondaryColor);
+
+      ctx.fillStyle = grad;
+
+      const time = Date.now();
+      const numBarsToDraw = volumeHistory.length;
+      
+      for (let i = 0; i < numBarsToDraw; i++) {
+        const x = i * stepDistance - scrollOffset;
+        if (x + barWidth < 0 || x > currentWidth) continue;
+
+        const volVal = volumeHistory[i];
+        const maxH = currentHeight * 0.95;
+        
+        // Non-linear sqrt scaling is perfect for human loudness perception
+        // which makes peaks look very sharp, prominent, and proportional to loudness
+        const baseH = Math.sqrt(volVal) * maxH;
+        
+        // Very subtle baseline (3px ± 0.5px ripple) when silent, so the flat line is clear
+        const idleH = 3 + Math.sin(time * 0.005 + i * 0.3) * 0.5;
+        
+        const h = Math.max(baseH, idleH);
+        const y = (currentHeight - h) / 2;
+
+        ctx.beginPath();
+        if (ctx.roundRect) {
+          ctx.roundRect(x, y, barWidth, h, barWidth / 2);
+        } else {
+          ctx.rect(x, y, barWidth, h);
+        }
+        ctx.fill();
+      }
+
+      animationFrameId = requestAnimationFrame(draw);
+    };
+
+    animationFrameId = requestAnimationFrame(draw);
+  });
+};
+
+const stopVisualizer = () => {
+  if (animationFrameId) {
+    cancelAnimationFrame(animationFrameId);
+    animationFrameId = null;
+  }
+};
+
+watch(isRecording, (recording) => {
+  if (recording) {
+    startVisualizer();
+  } else {
+    stopVisualizer();
+  }
+});
 
 const toggleAttachmentMenu = () => {
   if (config.isBanana) return;
@@ -270,7 +403,11 @@ const triggerAltGen = () => {
 
     <!-- ПРАВАЯ ЧАСТЬ -->
     <div class="actions-right" @touchmove="handleSendTouchMove" @touchend="handleSendTouchEnd" @touchcancel="handleSendTouchCancel">
-      <div class="model-select-wrapper input-model-selector" v-if="!chat.isNotesSession">
+      <div v-if="isRecording" class="waveform-wrapper">
+        <canvas ref="waveformCanvas" class="waveform-canvas"></canvas>
+      </div>
+
+      <div class="model-select-wrapper input-model-selector" v-if="!chat.isNotesSession && !isRecording">
         <ModelSelector
             v-model="config.selectedModelId"
             :models="config.sortedModels"
@@ -282,13 +419,31 @@ const triggerAltGen = () => {
       <BaseButton
           class="action-icon-btn mic-btn"
           :class="{ 'is-recording': isRecording, 'is-transcribing': isTranscribing }"
-          :style="isRecording ? { transform: `scale(${1 + Math.min(volume * 8, 0.5)})` } : {}"
           @mousedown.prevent
           @click="handleToggleMic"
           :disabled="isTranscribing || config.isBanana"
           :title="config.isBanana ? 'Voice disabled for Nano Banana' : (isRecording ? 'Stop recording' : 'Voice input (Whisper)')"
       >
         <BaseSpinner v-if="isTranscribing" size="sm" />
+        <svg 
+            v-else-if="isRecording" 
+            width="20" 
+            height="20" 
+            viewBox="0 0 24 24" 
+            fill="currentColor" 
+            stroke="none"
+            style="transition: all 0.05s ease-out;"
+        >
+          <rect 
+              x="5" 
+              y="5" 
+              width="14" 
+              height="14" 
+              rx="2" 
+              :transform="`scale(${1 + Math.min(volume * 0.5, 0.35)})`"
+              transform-origin="center"
+          />
+        </svg>
         <Mic v-else :size="20" />
       </BaseButton>
 
@@ -774,5 +929,32 @@ const triggerAltGen = () => {
     transform: scale(1) rotate(0);
     opacity: 1;
   }
+}
+
+/* --- WAVEFORM STYLING --- */
+.waveform-wrapper {
+  flex: 1;
+  min-width: 0;
+  height: 2.375rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(var(--color-background-rgb), 0.35);
+  border-radius: var(--radius-lg);
+  padding: 0 0.75rem;
+  overflow: hidden;
+  border: 0.0625rem dashed rgba(var(--color-error-rgb), 0.25);
+  transition: all var(--transition-normal) ease;
+
+  &:hover {
+    border-color: rgba(var(--color-error-rgb), 0.45);
+    background: rgba(var(--color-background-rgb), 0.55);
+  }
+}
+
+.waveform-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 </style>
