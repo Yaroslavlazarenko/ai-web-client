@@ -196,12 +196,92 @@ const handlePopState = (e: PopStateEvent) => {
   }
 };
 
+// --- СВАЙП ДЛЯ ЗАКРЫТИЯ БОКОВЫХ ПАНЕЛЕЙ НА МОБИЛЬНЫХ ---
+let sidebarTouchStartX = 0;
+let sidebarTouchStartY = 0;
+let isSidebarSwipeCandidate = false;
+
+const handleSidebarTouchStart = (e: TouchEvent) => {
+  if (window.innerWidth >= 768) return;
+  if (!ui.isLeftSidebarOpen && !ui.isRightSidebarOpen) return;
+
+  const touch = e.touches[0];
+  sidebarTouchStartX = touch.clientX;
+  sidebarTouchStartY = touch.clientY;
+  
+  const target = e.target as HTMLElement;
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+    // Если свайп от самого левого края, всё равно разрешаем закрытие (зона системного жеста "Назад")
+    if (touch.clientX >= 35) {
+      isSidebarSwipeCandidate = false;
+      return;
+    }
+  }
+
+  isSidebarSwipeCandidate = true;
+};
+
+const handleSidebarTouchMove = (e: TouchEvent) => {
+  if (window.innerWidth >= 768 || !isSidebarSwipeCandidate) return;
+  if (!ui.isLeftSidebarOpen && !ui.isRightSidebarOpen) return;
+
+  const touch = e.touches[0];
+  const deltaX = touch.clientX - sidebarTouchStartX;
+  const deltaY = touch.clientY - sidebarTouchStartY;
+
+  // Если свайп преимущественно вертикальный, игнорируем его
+  if (Math.abs(deltaY) > Math.abs(deltaX)) {
+    return;
+  }
+
+  // 1. Перехват системного жеста "Назад" (свайп от левого края) для предотвращения уродливого перетаскивания всей страницы браузером
+  if (sidebarTouchStartX < 35 && deltaX > 10) {
+    if (e.cancelable) e.preventDefault();
+    
+    if (deltaX > 40) {
+      ui.isLeftSidebarOpen = false;
+      ui.isRightSidebarOpen = false;
+      isSidebarSwipeCandidate = false;
+    }
+    return;
+  }
+
+  // 2. Левое меню открыто: свайп влево для закрытия
+  if (ui.isLeftSidebarOpen && deltaX < -15) {
+    if (e.cancelable) e.preventDefault();
+    if (deltaX < -50) {
+      ui.isLeftSidebarOpen = false;
+      isSidebarSwipeCandidate = false;
+    }
+    return;
+  }
+
+  // 3. Правое меню открыто: свайп вправо для закрытия
+  if (ui.isRightSidebarOpen && deltaX > 15) {
+    if (e.cancelable) e.preventDefault();
+    if (deltaX > 50) {
+      ui.isRightSidebarOpen = false;
+      isSidebarSwipeCandidate = false;
+    }
+    return;
+  }
+};
+
+const handleSidebarTouchEnd = () => {
+  isSidebarSwipeCandidate = false;
+};
+
 onMounted(async () => {
   await sessionStore.initDB();
   if (auth.apiKey) config.refreshModels();
   window.addEventListener('keydown', handleShortcuts);
   window.addEventListener('copy', handleGlobalCopy);
   window.addEventListener('popstate', handlePopState);
+  
+  // Регистрация жестов свайпа на мобильных
+  window.addEventListener('touchstart', handleSidebarTouchStart, { passive: true });
+  window.addEventListener('touchmove', handleSidebarTouchMove, { passive: false });
+  window.addEventListener('touchend', handleSidebarTouchEnd, { passive: true });
 
   window.addEventListener('afterprint', () => {
     ui.isPrinting = false;
@@ -241,6 +321,11 @@ onUnmounted(() => {
   window.removeEventListener('copy', handleGlobalCopy);
   window.removeEventListener('popstate', handlePopState);
   window.removeEventListener('afterprint', () => ui.isPrinting = false);
+  
+  // Очистка жестов свайпа на мобильных
+  window.removeEventListener('touchstart', handleSidebarTouchStart);
+  window.removeEventListener('touchmove', handleSidebarTouchMove);
+  window.removeEventListener('touchend', handleSidebarTouchEnd);
 });
 </script>
 
