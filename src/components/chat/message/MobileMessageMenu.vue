@@ -66,37 +66,8 @@ const handleTouchEnd = () => {
   dragY.value = 0;
 };
 
-// Back button navigation interception (popstate)
-let isClosedByNavigation = false;
-let hasHistoryState = false;
-
-const handlePopState = (event: PopStateEvent) => {
-  isClosedByNavigation = true;
-  handleClose();
-};
-
-watch(() => props.isOpen, (newVal) => {
-  if (newVal) {
-    isClosedByNavigation = false;
-    // Push dummy history entry to capture back button
-    history.pushState({ mobileMenuOpen: true }, '');
-    hasHistoryState = true;
-    window.addEventListener('popstate', handlePopState);
-  } else {
-    window.removeEventListener('popstate', handlePopState);
-    if (hasHistoryState && !isClosedByNavigation) {
-      hasHistoryState = false;
-      history.back();
-    }
-  }
-});
-
-onBeforeUnmount(() => {
-  window.removeEventListener('popstate', handlePopState);
-  if (hasHistoryState && !isClosedByNavigation) {
-    history.back();
-  }
-});
+// MobileMessageMenu close is handled via backdrop clicks, close buttons, and swipe-to-close gestures.
+// No dummy history pushState is used to avoid native back-swipe page-dragging on mobile.
 
 const handleCopyText = async () => {
   if (!message.value) return;
