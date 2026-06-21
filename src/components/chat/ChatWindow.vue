@@ -453,9 +453,6 @@ useEscapeKey(() => {
 
   &.is-read-mode {
     padding-top: 1.25rem;
-    :deep(.desktop-only-actions) {
-      display: none !important;
-    }
   }
 
   &.has-custom-bg {

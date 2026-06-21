@@ -41,6 +41,9 @@ provide('attachmentContext', {
 });
 
 const handleStartEdit = () => {
+  if (ui.isReadMode) {
+    ui.isReadMode = false;
+  }
   currentEditText.value = props.message.text || '';
   currentEditAttachments.value = props.message.attachments ? JSON.parse(JSON.stringify(props.message.attachments)) : [];
   isEditing.value = true;
@@ -167,7 +170,7 @@ onUnmounted(() => {
       <div class="text-block">
         <div class="mobile-top-row">
           <MessageHeader :role="message.role" :generation-time="message.generationTime" />
-          <div class="sticky-actions-container desktop-only-actions">
+          <div class="sticky-actions-container desktop-only-actions" @click.stop>
             <MessageActions />
           </div>
         </div>
