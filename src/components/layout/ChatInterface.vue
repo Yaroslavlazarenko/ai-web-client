@@ -205,7 +205,6 @@ const cancelEdit = (id: string) => {
     right 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
     transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
     opacity 0.3s ease;
-  will-change: left, right, transform, opacity;
 
   &.read-mode-input {
     transform: translateY(100%) !important;
