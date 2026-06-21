@@ -120,21 +120,13 @@ export function useChatGenerator(
         if (pendingQueue.value.length === 0) return; // Очередь пуста
         if (pendingQueue.value.some(item => item.isEditing)) return; // Кто-то редактирует, ждем
 
-        // Запускаем слияние и отправку очереди!
-        const queuedItems = [...pendingQueue.value];
-        pendingQueue.value = [];
-
-        const mergedText = queuedItems
-            .map(item => item.text)
-            .filter(t => t && t.trim().length > 0)
-            .join('\n\n---\n\n');
-
-        const mergedAttachments = queuedItems.flatMap(item => item.attachments || []);
-        const useAltModel = queuedItems.some(item => item.useAltModel);
-
-        nextTick(() => {
-            sendMessage(mergedText, mergedAttachments, useAltModel);
-        });
+        // Запускаем отправку первого сообщения из очереди!
+        const item = pendingQueue.value.shift();
+        if (item) {
+            nextTick(() => {
+                sendMessage(item.text, item.attachments, item.useAltModel);
+            });
+        }
     }
 
     function startEditQueuedItem(id: string) {
@@ -585,34 +577,7 @@ export function useChatGenerator(
             }
 
             // После завершения генерации проверяем, есть ли сообщения в очереди
-            if (pendingQueue.value.length > 0) {
-                // Если хоть одно сообщение в очереди сейчас редактируется пользователем, приостанавливаем отправку
-                const isAnyEditing = pendingQueue.value.some(item => item.isEditing);
-                if (isAnyEditing) {
-                    console.log("Queue execution paused because an item is currently being edited.");
-                    return;
-                }
-
-                // Забираем ВСЕ сообщения из очереди для объединения в один пакетный запрос!
-                const queuedItems = [...pendingQueue.value];
-                pendingQueue.value = []; // Очищаем очередь
-
-                // Объединяем текстовые промпты через аккуратный читаемый разделитель
-                const mergedText = queuedItems
-                    .map(item => item.text)
-                    .filter(t => t && t.trim().length > 0)
-                    .join('\n\n---\n\n');
-
-                // Объединяем вложения из всех запросов в один плоский массив
-                const mergedAttachments = queuedItems.flatMap(item => item.attachments || []);
-
-                // Если хотя бы для одного запроса был выбран ALT-модель, отправляем объединенный запрос на ALT-модель
-                const useAltModel = queuedItems.some(item => item.useAltModel);
-
-                nextTick(() => {
-                    sendMessage(mergedText, mergedAttachments, useAltModel);
-                });
-            }
+            checkAndProcessQueue();
         }
     }
 
