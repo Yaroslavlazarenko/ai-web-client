@@ -1,6 +1,6 @@
 <!-- src/components/shared/ModelSelector.vue -->
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import type { GeminiModel } from '../../types/chat';
 import { useClipboard } from '../../composables/useClipboard';
 import { useConfigStore } from '../../stores/config';
@@ -145,6 +145,10 @@ onMounted(() => {
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside);
   window.removeEventListener('resize', checkScroll);
+  window.removeEventListener('popstate', handlePopState);
+  if (hasHistoryState && !isClosedByNavigation) {
+    history.back();
+  }
 });
 
 // --- Свайп для закрытия на мобильных ---
@@ -179,12 +183,37 @@ const onTouchMove = (e: TouchEvent) => {
 const onTouchEnd = () => {
   if (!touchStartY.value) return;
   const delta = touchCurrentY.value - touchStartY.value;
-  if (delta > 60) {
+  if (delta > 80) {
     isOpen.value = false;
   }
   touchStartY.value = 0;
   touchCurrentY.value = 0;
 };
+
+// Back button navigation interception (popstate)
+let isClosedByNavigation = false;
+let hasHistoryState = false;
+
+const handlePopState = (event: PopStateEvent) => {
+  isClosedByNavigation = true;
+  isOpen.value = false;
+};
+
+watch(() => isOpen.value, (newVal) => {
+  if (window.innerWidth > 600) return; // Only apply on mobile screens
+  if (newVal) {
+    isClosedByNavigation = false;
+    history.pushState({ modelSelectorOpen: true }, '');
+    hasHistoryState = true;
+    window.addEventListener('popstate', handlePopState);
+  } else {
+    window.removeEventListener('popstate', handlePopState);
+    if (hasHistoryState && !isClosedByNavigation) {
+      hasHistoryState = false;
+      history.back();
+    }
+  }
+});
 </script>
 
 <template>
@@ -225,10 +254,10 @@ const onTouchEnd = () => {
 
     <!-- Выпадающее меню -->
     <!-- Transparent/dimmed backdrop to prevent clicks from passing through -->
-    <div v-if="isOpen" class="dropdown-backdrop" @click.stop="isOpen = false" @touchstart.stop.prevent="isOpen = false"></div>
+    <div v-if="isOpen" class="dropdown-backdrop" @click.stop="isOpen = false" @touchstart.stop="isOpen = false"></div>
 
     <Transition name="slide-fade" @after-leave="touchStartY = 0">
-      <div v-if="isOpen" class="dropdown-menu" :style="dropdownTransform">
+      <div v-if="isOpen" class="dropdown-menu" :class="{ 'dragging': touchStartY !== 0 }" :style="dropdownTransform">
 
         <!-- Ползунок для свайпа на мобильных -->
         <div class="drag-handle-container"
@@ -379,6 +408,7 @@ const onTouchEnd = () => {
   inset: 0;
   z-index: 99;
   background: transparent;
+  cursor: pointer; /* Элемент кликабелен для iOS/Safari */
   
   @media (max-width: 37.5rem) {
     z-index: 9998;
@@ -406,6 +436,11 @@ const onTouchEnd = () => {
     border-top: 0.0625rem solid var(--color-border);
     box-shadow: 0 -0.5rem 1.5rem rgba(0, 0, 0, 0.2);
     z-index: var(--z-overlay);
+    transition: transform 0.2s ease-out; /* Плавный возврат при отпускании свайпа */
+  }
+
+  &.dragging {
+    transition: none !important; /* Отключаем transition при свайпе для отзывчивости */
   }
 }
 

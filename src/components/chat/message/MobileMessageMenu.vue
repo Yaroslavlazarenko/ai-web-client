@@ -1,6 +1,6 @@
 <!-- src/components/chat/message/MobileMessageMenu.vue -->
 <script setup lang="ts">
-import { inject, computed, ref } from 'vue';
+import { inject, computed, ref, watch, onBeforeUnmount } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { stripMarkdown } from '../../../utils/textUtils';
 import { printSingleMessageAsPdf } from '../../../utils/printService';
@@ -28,6 +28,76 @@ const copyState = ref<0 | 1 | 2 | 3>(0); // 0 = default, 1 = TXT, 2 = MD, 3 = PD
 const notesState = ref(false);
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
+// Swipe-to-close touch gesture state
+const dragY = ref(0);
+const isDragging = ref(false);
+let startY = 0;
+let currentY = 0;
+
+const handleTouchStart = (e: TouchEvent) => {
+  startY = e.touches[0].clientY;
+  isDragging.value = true;
+  dragY.value = 0;
+};
+
+const handleTouchMove = (e: TouchEvent) => {
+  if (!isDragging.value) return;
+  currentY = e.touches[0].clientY;
+  const deltaY = currentY - startY;
+  
+  if (deltaY > 0) {
+    dragY.value = deltaY;
+    if (e.cancelable) {
+      e.preventDefault();
+    }
+  } else {
+    dragY.value = 0;
+  }
+};
+
+const handleTouchEnd = () => {
+  if (!isDragging.value) return;
+  isDragging.value = false;
+  
+  // If swiped down more than 100px, trigger close
+  if (dragY.value > 100) {
+    handleClose();
+  }
+  dragY.value = 0;
+};
+
+// Back button navigation interception (popstate)
+let isClosedByNavigation = false;
+let hasHistoryState = false;
+
+const handlePopState = (event: PopStateEvent) => {
+  isClosedByNavigation = true;
+  handleClose();
+};
+
+watch(() => props.isOpen, (newVal) => {
+  if (newVal) {
+    isClosedByNavigation = false;
+    // Push dummy history entry to capture back button
+    history.pushState({ mobileMenuOpen: true }, '');
+    hasHistoryState = true;
+    window.addEventListener('popstate', handlePopState);
+  } else {
+    window.removeEventListener('popstate', handlePopState);
+    if (hasHistoryState && !isClosedByNavigation) {
+      hasHistoryState = false;
+      history.back();
+    }
+  }
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('popstate', handlePopState);
+  if (hasHistoryState && !isClosedByNavigation) {
+    history.back();
+  }
+});
+
 const handleCopyText = async () => {
   if (!message.value) return;
   if (copyResetTimer) clearTimeout(copyResetTimer);
@@ -35,7 +105,10 @@ const handleCopyText = async () => {
     const textToCopy = stripMarkdown(message.value.text || '');
     await navigator.clipboard.writeText(textToCopy);
     copyState.value = 1; // TXT Copied
-    copyResetTimer = setTimeout(() => { copyState.value = 0; }, 2000);
+    copyResetTimer = setTimeout(() => { 
+      copyState.value = 0; 
+      handleClose();
+    }, 1000);
   } catch (err) {
     copyState.value = 0;
   }
@@ -47,7 +120,10 @@ const handleCopyMarkdown = async () => {
   try {
     await navigator.clipboard.writeText(message.value.text || '');
     copyState.value = 2; // MD Copied
-    copyResetTimer = setTimeout(() => { copyState.value = 0; }, 2000);
+    copyResetTimer = setTimeout(() => { 
+      copyState.value = 0; 
+      handleClose();
+    }, 1000);
   } catch (err) {
     copyState.value = 0;
   }
@@ -59,7 +135,10 @@ const handleExportPdf = () => {
   try {
     printSingleMessageAsPdf(message.value.html || `<p>${message.value.text}</p>`);
     copyState.value = 3; // PDF Exported
-    copyResetTimer = setTimeout(() => { copyState.value = 0; }, 2000);
+    copyResetTimer = setTimeout(() => { 
+      copyState.value = 0; 
+      handleClose();
+    }, 1000);
   } catch (err) {
     copyState.value = 0;
   }
@@ -103,7 +182,14 @@ const handleDelete = () => {
   <Teleport to="body">
     <Transition name="bottom-sheet">
       <div v-if="isOpen" class="mobile-menu-overlay" @click.self="handleClose">
-        <div class="mobile-menu-content">
+        <div 
+          class="mobile-menu-content"
+          :class="{ 'dragging': isDragging }"
+          :style="isDragging ? { transform: `translateY(${dragY}px)` } : {}"
+          @touchstart="handleTouchStart"
+          @touchmove="handleTouchMove"
+          @touchend="handleTouchEnd"
+        >
           <div class="menu-handle"></div>
           
           <div class="menu-list">
@@ -114,17 +200,20 @@ const handleDelete = () => {
             </button>
             
             <button class="menu-item" @click="handleCopyText">
-              <Copy :size="20" />
+              <Check v-if="copyState === 1" :size="20" style="color: var(--color-success);" />
+              <Copy v-else :size="20" />
               <span>Copy Text</span>
             </button>
             
             <button class="menu-item" @click="handleCopyMarkdown">
-              <FileCode2 :size="20" />
+              <Check v-if="copyState === 2" :size="20" style="color: var(--color-success);" />
+              <FileCode2 v-else :size="20" />
               <span>Copy Markdown</span>
             </button>
             
-            <button class="menu-item" @click="handleSavePdf">
-              <FileText :size="20" />
+            <button class="menu-item" @click="handleExportPdf">
+              <Check v-if="copyState === 3" :size="20" style="color: var(--color-success);" />
+              <FileText v-else :size="20" />
               <span>Save as PDF</span>
             </button>
             
@@ -190,6 +279,7 @@ const handleDelete = () => {
   z-index: 10000;
   display: flex;
   align-items: flex-end;
+  cursor: pointer; /* Элемент кликабелен для iOS/Safari */
 }
 
 .mobile-menu-content {
@@ -199,6 +289,12 @@ const handleDelete = () => {
   border-top-right-radius: 1.25rem;
   padding: 0.75rem 1rem 2rem;
   box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.2);
+  cursor: default;
+  transition: transform 0.2s ease-out; /* Плавный возврат при отпускании свайпа */
+  
+  &.dragging {
+    transition: none !important; /* Убираем transition при перетаскивании для отзывчивости */
+  }
 }
 
 .menu-handle {
