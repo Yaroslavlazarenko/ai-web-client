@@ -57,12 +57,9 @@ body {
 }
 
 /* 2. Оптимизация тяжелых элементов с эффектом стекла (backdrop-filter) и страниц */
-[style*="backdrop-filter"],
-[class*="glass"],
 .sidebar-left-wrapper,
 .sidebar-right-wrapper,
-.modal-overlay,
-.page-layout {
+.modal-overlay {
   -webkit-transform: translate3d(0, 0, 0);
   transform: translate3d(0, 0, 0);
   -webkit-backface-visibility: hidden;
