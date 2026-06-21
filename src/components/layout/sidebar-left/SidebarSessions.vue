@@ -1,6 +1,7 @@
 <!-- src/components/layout/sidebar-left/SidebarSessions.vue -->
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
+import { useVirtualizer } from '@tanstack/vue-virtual';
 import { useRouter, useRoute } from 'vue-router';
 import { useChatStore } from '../../../stores/chat';
 import { useSessionStore } from '../../../stores/sessions';
@@ -185,118 +186,150 @@ const handleMouseLeave = () => {
 const handleScroll = () => {
   if (hoveredSession.value || hoverTimer) handleMouseLeave();
 };
+
+// --- ВИРТУАЛИЗАЦИЯ СПИСКА СЕССИЙ ---
+const containerRef = ref<HTMLDivElement | null>(null);
+
+const virtualizerOptions = computed(() => ({
+  count: filteredSessions.value.length,
+  getScrollElement: () => containerRef.value,
+  estimateSize: () => 48,
+  overscan: 10,
+}));
+
+const virtualizer = useVirtualizer(virtualizerOptions);
+const virtualItems = computed(() => virtualizer.value.getVirtualItems());
+const totalSize = computed(() => virtualizer.value.getTotalSize());
+
+const measureElement = (el: Element | unknown | null) => {
+  virtualizer.value.measureElement(el as Element | null);
+};
 </script>
 
 <template>
   <nav class="sessions-nav">
-    <div class="sessions-scroll-area" @scroll.passive="handleScroll">
+    <div ref="containerRef" class="sessions-scroll-area" @scroll.passive="handleScroll">
       <div v-if="filteredSessions.length === 0" class="empty-nav">
         {{ activeTab === 'favorites' ? 'No favorite chats yet' : 'No chats yet' }}
       </div>
 
-      <div
-          v-for="session in filteredSessions"
-          :key="session.id"
-          class="session-item"
-          :class="{ 'is-active': chat.currentSessionId === session.id }"
-          :title="(!hoveredSession && !isTouchMode) ? session.title : ''"
-          @touchstart="onTouchStart($event, session)"
-          @touchmove="onTouchMove"
-          @touchend="onTouchEnd"
-          @contextmenu.prevent="onContextMenu($event, session)"
-          @click="handleSessionClickWrapper($event, session)"
-          @mouseenter="handleMouseEnter($event, session)"
-          @mouseleave="handleMouseLeave"
-      >
-        <div class="session-icon-column">
-          <div class="session-icon-wrapper">
-            <svg v-if="chat.isSessionGenerating(session.id)" class="spinner-mini" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
-            </svg>
-            <button
-                v-else
-                class="favorite-toggle-btn"
-                :class="{ 'is-favorite': session.isFavorite }"
-                @click.stop="chat.toggleFavorite(session.id)"
-                title="Toggle Favorite"
-            >
-              <Star class="star-icon" :size="16" :fill="session.isFavorite ? 'currentColor' : 'none'" />
+      <div v-else class="virtual-list-inner" :style="{ height: `${totalSize}px`, position: 'relative', width: '100%' }">
+        <div
+            v-for="virtualRow in virtualItems"
+            :key="filteredSessions[virtualRow.index].id"
+            :data-index="virtualRow.index"
+            :ref="measureElement"
+            class="virtual-row-item"
+            :style="{
+              position: 'absolute',
+              top: `${virtualRow.start}px`,
+              left: 0,
+              width: '100%'
+            }"
+        >
+          <div
+              class="session-item"
+              :class="{ 'is-active': chat.currentSessionId === filteredSessions[virtualRow.index].id }"
+              :title="(!hoveredSession && !isTouchMode) ? filteredSessions[virtualRow.index].title : ''"
+              @touchstart="onTouchStart($event, filteredSessions[virtualRow.index])"
+              @touchmove="onTouchMove"
+              @touchend="onTouchEnd"
+              @contextmenu.prevent="onContextMenu($event, filteredSessions[virtualRow.index])"
+              @click="handleSessionClickWrapper($event, filteredSessions[virtualRow.index])"
+              @mouseenter="handleMouseEnter($event, filteredSessions[virtualRow.index])"
+              @mouseleave="handleMouseLeave"
+          >
+            <div class="session-icon-column">
+              <div class="session-icon-wrapper">
+                <svg v-if="chat.isSessionGenerating(filteredSessions[virtualRow.index].id)" class="spinner-mini" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+                </svg>
+                <button
+                    v-else
+                    class="favorite-toggle-btn"
+                    :class="{ 'is-favorite': filteredSessions[virtualRow.index].isFavorite }"
+                    @click.stop="chat.toggleFavorite(filteredSessions[virtualRow.index].id)"
+                    title="Toggle Favorite"
+                >
+                  <Star class="star-icon" :size="16" :fill="filteredSessions[virtualRow.index].isFavorite ? 'currentColor' : 'none'" />
 
-              <NotebookPen
-                  v-if="session.isNotes"
-                  class="chat-icon default-icon"
-                  :size="16"
-              />
+                  <NotebookPen
+                      v-if="filteredSessions[virtualRow.index].isNotes"
+                      class="chat-icon default-icon"
+                      :size="16"
+                  />
 
-              <svg
-                  v-else
-                  class="chat-icon default-icon"
-                  width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              >
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-              </svg>
-            </button>
-          </div>
-          
-          <!-- Умная композитная тучка синхронизации сессии -->
-          <div v-if="auth.googleToken && session.driveFileId" class="sidebar-cloud-indicator">
-            <BaseSpinner
-                v-if="sessionStore.isSessionSaving(session.id)"
-                size="sm"
-                class="cloud-sync-spinner-sidebar"
-                style="transform: scale(0.6);"
-            />
-            <div v-else class="cloud-icon-composite-sidebar">
-              <Cloud
-                  :size="13"
-                  :class="{ 
-                    'synced-cloud-sidebar': session.driveFileId && session.isCloudSynced,
-                    'pending-cloud-sidebar': session.driveFileId && !session.isCloudSynced,
-                    'not-uploaded-cloud-sidebar': !session.driveFileId
-                  }"
-              />
+                  <svg
+                      v-else
+                      class="chat-icon default-icon"
+                      width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  >
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                  </svg>
+                </button>
+              </div>
               
-              <!-- Тучка с галочкой (сохранено) -->
-              <div v-if="session.driveFileId && session.isCloudSynced" class="cloud-badge-sidebar success-badge-sidebar">
-                <svg width="4" height="4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="5">
-                  <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
-              </div>
+              <!-- Умная композитная тучка синхронизации сессии -->
+              <div v-if="auth.googleToken && filteredSessions[virtualRow.index].driveFileId" class="sidebar-cloud-indicator">
+                <BaseSpinner
+                    v-if="sessionStore.isSessionSaving(filteredSessions[virtualRow.index].id)"
+                    size="sm"
+                    class="cloud-sync-spinner-sidebar"
+                    style="transform: scale(0.6);"
+                />
+                <div v-else class="cloud-icon-composite-sidebar">
+                  <Cloud
+                      :size="13"
+                      :class="{ 
+                        'synced-cloud-sidebar': filteredSessions[virtualRow.index].driveFileId && filteredSessions[virtualRow.index].isCloudSynced,
+                        'pending-cloud-sidebar': filteredSessions[virtualRow.index].driveFileId && !filteredSessions[virtualRow.index].isCloudSynced,
+                        'not-uploaded-cloud-sidebar': !filteredSessions[virtualRow.index].driveFileId
+                      }"
+                  />
+                  
+                  <!-- Тучка с галочкой (сохранено) -->
+                  <div v-if="filteredSessions[virtualRow.index].driveFileId && filteredSessions[virtualRow.index].isCloudSynced" class="cloud-badge-sidebar success-badge-sidebar">
+                    <svg width="4" height="4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="5">
+                      <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                  </div>
 
-              <!-- Тучка с дискетой (изменено) -->
-              <div v-else-if="session.driveFileId && !session.isCloudSynced" class="cloud-badge-sidebar save-badge-sidebar">
-                <svg width="4" height="4" viewBox="0 0 24 24" fill="currentColor" stroke="none">
-                  <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm5 10v-6H7v6h10z"/>
-                </svg>
-              </div>
+                  <!-- Тучка с дискетой (изменено) -->
+                  <div v-else-if="filteredSessions[virtualRow.index].driveFileId && !filteredSessions[virtualRow.index].isCloudSynced" class="cloud-badge-sidebar save-badge-sidebar">
+                    <svg width="4" height="4" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+                      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm5 10v-6H7v6h10z"/>
+                    </svg>
+                  </div>
 
-              <!-- Тучка с плюсиком (не в облаке) -->
-              <div v-else class="cloud-badge-sidebar not-uploaded-badge-sidebar">
-                <svg width="4" height="4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4">
-                  <path d="M12 5v14M5 12h14"/>
-                </svg>
+                  <!-- Тучка с плюсиком (не в облаке) -->
+                  <div v-else class="cloud-badge-sidebar not-uploaded-badge-sidebar">
+                    <svg width="4" height="4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4">
+                      <path d="M12 5v14M5 12h14"/>
+                    </svg>
+                  </div>
+                </div>
               </div>
             </div>
+
+            <div class="session-info">
+              <span class="session-title">{{ filteredSessions[virtualRow.index].title }}</span>
+              <span class="session-meta">{{ filteredSessions[virtualRow.index].messageCount || 0 }} msgs • {{ formatBytes(filteredSessions[virtualRow.index].sizeBytes || 0, 1) }}</span>
+            </div>
+
+            <div class="action-zone">
+              <div v-if="filteredSessions[virtualRow.index].unreadCount" class="unread-badge">
+                {{ filteredSessions[virtualRow.index].unreadCount > 99 ? '99+' : filteredSessions[virtualRow.index].unreadCount }}
+              </div>
+
+              <ConfirmButton
+                  class="delete-session-btn"
+                  :id="filteredSessions[virtualRow.index].id"
+                  @click.stop="handleMouseLeave"
+                  @confirm="chat.deleteSession(filteredSessions[virtualRow.index].id)"
+                  title="Delete chat"
+              />
+            </div>
           </div>
-        </div>
-
-        <div class="session-info">
-          <span class="session-title">{{ session.title }}</span>
-          <span class="session-meta">{{ session.messageCount || 0 }} msgs • {{ formatBytes(session.sizeBytes || 0, 1) }}</span>
-        </div>
-
-        <div class="action-zone">
-          <div v-if="session.unreadCount" class="unread-badge">
-            {{ session.unreadCount > 99 ? '99+' : session.unreadCount }}
-          </div>
-
-          <ConfirmButton
-              class="delete-session-btn"
-              :id="session.id"
-              @click.stop="handleMouseLeave"
-              @confirm="chat.deleteSession(session.id)"
-              title="Delete chat"
-          />
         </div>
       </div>
     </div>

@@ -421,11 +421,15 @@ provide('chatInputContext', {
   transition: border-color var(--transition-normal) ease, background 0.2s ease, box-shadow 0.2s ease;
 
   box-shadow: 0 0.5rem 1.5rem -0.375rem rgba(0, 0, 0, 0.3);
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
 
   &:focus-within {
     border-color: var(--color-text-muted);
     background: rgba(var(--color-background-rgb), 0.8);
     box-shadow: 0 0.75rem 2rem -0.5rem rgba(0, 0, 0, 0.4);
+    transform: translateZ(0);
+    -webkit-transform: translateZ(0);
   }
 
   .input-box {
