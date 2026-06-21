@@ -477,7 +477,7 @@ provide('chatInputContext', {
 
 @media (max-width: 48rem) {
   .chat-input-wrapper {
-    background: rgba(var(--color-background-rgb), 0.95) !important; /* Увеличена плотность до 95% для лучшей читаемости на мобилках */
+    background: rgba(var(--color-background-rgb), 0.85) !important; /* Увеличена плотность до 85% для лучшей читаемости на мобилках и сохранения размытия */
     backdrop-filter: blur(24px) !important;
     -webkit-backdrop-filter: blur(24px) !important;
   }
