@@ -50,17 +50,57 @@ export function useTokenCounter() {
             }
             sessionAbortController = new AbortController();
             
-            const activeBaseUrl = auth.baseUrl;
+            let finalApiKey = auth.apiKey;
+            let finalBaseUrl = auth.baseUrl;
+            let finalModelId = config.selectedModelId;
+            let providerType = 'gemini';
+            const customHeaders: Record<string, string> = {};
+
+            if (config.selectedModelId && config.selectedModelId.includes('::')) {
+                const [providerId, rawModelName] = config.selectedModelId.split('::');
+                const provider = config.customProviders.find(p => p.id === providerId);
+                if (provider) {
+                    finalApiKey = provider.apiKey;
+                    finalBaseUrl = provider.baseUrl;
+                    finalModelId = rawModelName;
+                    providerType = provider.type;
+                    
+                    if (provider.customHeaders) {
+                        try {
+                            const parsed = JSON.parse(provider.customHeaders);
+                            Object.assign(customHeaders, parsed);
+                        } catch (e) {
+                            console.error("Failed to parse provider custom headers:", e);
+                        }
+                    }
+                }
+            }
+
+            // Для OpenAI-совместимых моделей используем исключительно локальный подсчет без запросов к API
+            if (providerType === 'openai') {
+                let localTotal = 0;
+                if (sysPrompt) {
+                    localTotal += estimateTextTokensFast(sysPrompt);
+                }
+                sessionStore.currentMessages.forEach(msg => {
+                    localTotal += estimateTokensForMessage(msg.text, msg.attachments);
+                });
+                totalSessionTokens.value = localTotal;
+                sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, localTotal);
+                isCountingTokens.value = false;
+                return;
+            }
 
             try {
                 const tokens = await countTokens(
-                    auth.apiKey,
-                    activeBaseUrl,
-                    config.selectedModelId,
+                    finalApiKey,
+                    finalBaseUrl,
+                    finalModelId,
                     sessionStore.currentMessages,
                     sysPrompt || undefined,
                     undefined,
-                    sessionAbortController.signal
+                    sessionAbortController.signal,
+                    Object.keys(customHeaders).length > 0 ? customHeaders : undefined
                 );
                 if (tokens > 0) {
                     totalSessionTokens.value = tokens;

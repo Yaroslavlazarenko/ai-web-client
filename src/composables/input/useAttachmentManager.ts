@@ -534,7 +534,31 @@ export function useAttachmentManager() {
                         
                         // Подсчитываем точные токены для нового файла через API в фоне (один раз на загрузку)
                         if (auth.apiKey && config.selectedModelId) {
-                            const activeBaseUrl = auth.baseUrl;
+                            let finalApiKey = auth.apiKey;
+                            let finalBaseUrl = auth.baseUrl;
+                            let finalModelId = config.selectedModelId;
+                            let providerType = 'gemini';
+                            const customHeaders: Record<string, string> = {};
+
+                            if (config.selectedModelId && config.selectedModelId.includes('::')) {
+                                const [providerId, rawModelName] = config.selectedModelId.split('::');
+                                const provider = config.customProviders.find(p => p.id === providerId);
+                                if (provider) {
+                                    finalApiKey = provider.apiKey;
+                                    finalBaseUrl = provider.baseUrl;
+                                    finalModelId = rawModelName;
+                                    providerType = provider.type;
+                                    
+                                    if (provider.customHeaders) {
+                                        try {
+                                            const parsed = JSON.parse(provider.customHeaders);
+                                            Object.assign(customHeaders, parsed);
+                                        } catch (e) {
+                                            console.error("Failed to parse provider custom headers:", e);
+                                        }
+                                    }
+                                }
+                            }
 
                             // Для маленьких текстовых файлов доверяем локальной быстрой эвристике без запросов к сети
                             if (attachment.type === 'text-file') {
@@ -555,8 +579,23 @@ export function useAttachmentManager() {
                                 }
                             }
 
+                            // Для OpenAI-совместимых моделей используем исключительно локальный подсчет без запросов к API
+                            if (providerType === 'openai') {
+                                if (attachment.type === 'text-file') {
+                                    reactiveItem.tokenCount = Math.ceil((attachment.content?.length || 0) / 4.0);
+                                } else {
+                                    reactiveItem.tokenCount = 0; // Для картинок, видео, аудио на OpenAI используем 0 по дефолту
+                                }
+                                // Принудительно вызываем обновление токенов инпута, чтобы обновился счетчик на экране
+                                import('../../stores/chat').then(m => {
+                                    const chat = m.useChatStore();
+                                    chat.updatePromptTokens(chat.promptText || '', attachments.value);
+                                });
+                                return;
+                            }
+
                             // Для картинок, PDF, видео, аудио и больших текстов делаем один точный запрос к API в фоне
-                            countTokens(auth.apiKey, activeBaseUrl, config.selectedModelId, [], undefined, [reactiveItem], undefined, undefined)
+                            countTokens(finalApiKey, finalBaseUrl, finalModelId, [], undefined, [reactiveItem], undefined, Object.keys(customHeaders).length > 0 ? customHeaders : undefined)
                                 .then(tokens => {
                                     if (tokens > 0) {
                                         reactiveItem.tokenCount = tokens;
