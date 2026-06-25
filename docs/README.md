@@ -19,4 +19,5 @@ Architecture and developer documentation for `ai-web-client`.
 
 See also:
 
-- [`../CLAUDE.md`](../CLAUDE.md) — conventions & gotchas for AI agents / new contributors.
+- [`../AGENTS.md`](../AGENTS.md) — conventions & gotchas for AI agents / new contributors
+  (`CLAUDE.md` is a thin alias importing it for Claude Code).

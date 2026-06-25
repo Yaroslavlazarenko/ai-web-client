@@ -164,7 +164,8 @@ The codebase is documented at two levels: the [`docs/`](./docs/README.md) set is
   [Composables](./docs/COMPOSABLES.md) · [Components](./docs/COMPONENTS.md) ·
   [Data model](./docs/DATA-MODEL.md) · [Configuration](./docs/CONFIGURATION.md)
 
-Contributing with an AI agent? See [CLAUDE.md](./CLAUDE.md) for conventions & gotchas.
+Contributing with an AI agent? See [AGENTS.md](./AGENTS.md) for conventions & gotchas
+(the cross-tool standard; `CLAUDE.md` is a thin alias that imports it for Claude Code).
 
 ---
 

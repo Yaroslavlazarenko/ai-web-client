@@ -1,0 +1,35 @@
+# AGENTS.md — `src/components/` (UI layer)
+
+Vue 3 SFCs (`<script setup lang="ts">`). Full reference:
+[`../../docs/COMPONENTS.md`](../../docs/COMPONENTS.md). Each component has an in-code
+header docstring describing its purpose, props, and emits.
+
+## Layout
+
+- `chat/` — timeline, window, message rendering, composer input.
+- `layout/` — header, left sidebar (sessions), right sidebar (`Panel*` settings),
+  `ChatInterface`, Subway Surfers overlay.
+- `modals/`, `settings/`, `shared/`, `ui/` (design-system primitives).
+
+## Conventions
+
+- **Reuse the `ui/` primitives** (`BaseButton`, `BaseModal`, `BaseInput`, `BaseDropdown`,
+  `BaseSwitch`, …) instead of ad-hoc markup. Note: `ui/BaseIcon.vue` is an **empty,
+  unused** file.
+- **Modals are opened through the `ui` store**, not ad-hoc local state — use
+  `openFileEditor` / `openImageEditor` / `viewMedia` / `openLinkModal` and their
+  `on*Save` / `onLinkAttach` callbacks.
+- **Big lists are virtualized** with `@tanstack/vue-virtual` (`ChatWindow`,
+  `SidebarSessions`). Preserve virtualization; don't render full lists.
+- Use the `@` alias (`@/stores/...`), scoped SCSS, and theme **CSS variables**
+  (`assets/themes/{light,dark}.css`) — don't hard-code colors.
+- The app UI is **English**. But two bits of Cyrillic in code are **functional and
+  must stay**: the `e.key === 'а'` Ctrl+F check in `ChatWindow.vue` (RU keyboard
+  layout) and `/[а-яА-Я]/` content checks in `ChatFilesModal.vue`.
+
+## Gotchas
+
+- `ChatMessage` provides `messageContext` + `attachmentContext` to its descendant
+  parts via `provide` — read those before adding props through the tree.
+- Scroll behavior lives in `composables/chat/useChatScroll.ts`; the timeline in
+  `useTimeline.ts`. Don't reimplement scrolling inside components.
