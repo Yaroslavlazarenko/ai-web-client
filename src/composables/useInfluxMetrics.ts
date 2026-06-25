@@ -1,3 +1,8 @@
+// useInfluxMetrics — query proxy telemetry from the metrics backend: aggregate
+// success/error rates and status codes, per-account error logs, and bucketed time series.
+// Parses CSV responses (handling quoted fields with embedded commas), zero-pads missing
+// time buckets so graphs stay continuous, and supports a special 'reset' range (the last
+// 24h measured from Pacific midnight, i.e. the rate-limit reset).
 // src/composables/useInfluxMetrics.ts
 import { ref } from 'vue';
 import { useAuthStore } from '../stores/auth';
@@ -31,16 +36,16 @@ export interface TimeSeriesPoint {
 export function useInfluxMetrics() {
     const auth = useAuthStore();
 
-    // State для главной таблицы
+    // State for the main table
     const metrics = ref<AccountMetric[]>([]);
     const isLoading = ref(false);
     const errorMsg = ref('');
 
-    // State для модалки с логами ошибок
+    // State for the error-logs modal
     const errorLogs = ref<ErrorLog[]>([]);
     const isLogsLoading = ref(false);
 
-    // State для графика
+    // State for the chart
     const timeSeries = ref<TimeSeriesPoint[]>([]);
     const isTimeSeriesLoading = ref(false);
 
@@ -72,7 +77,7 @@ export function useInfluxMetrics() {
         });
     };
 
-    // Вспомогательная функция для получения времени последнего сброса лимитов (полночь по Тихоокеанскому времени)
+    // Helper that returns the timestamp of the last rate-limit reset (midnight Pacific Time)
     const getLastLimitResetTimestamp = () => {
         const now = new Date();
         const str = now.toLocaleString("en-US", { timeZone: "America/Los_Angeles", timeZoneName: "shortOffset", hour12: false });
@@ -90,7 +95,7 @@ export function useInfluxMetrics() {
         return resetTime.toISOString();
     };
 
-    // --- ОСНОВНОЙ ЗАПРОС (АГРЕГАЦИЯ + ВРЕМЯ) ---
+    // --- MAIN QUERY (AGGREGATION + TIME) ---
     const fetchMetrics = async (timeRangeSql: string = "interval '24 hours'", targetAccountId?: string) => {
         if (!auth.apiKey) {
             errorMsg.value = "Missing API Key. Please configure it in settings.";
@@ -108,7 +113,7 @@ export function useInfluxMetrics() {
                 timeCondition = `'${getLastLimitResetTimestamp()}'`;
             }
 
-            // ДОБАВЛЕНО: MAX(time) as last_request
+            // ADDED: MAX(time) as last_request
             const sqlQuery = `
                 SELECT 
                     account_id, 
@@ -181,7 +186,7 @@ export function useInfluxMetrics() {
                     }
                 }
 
-                // ДОБАВЛЕНО: Ищем самую свежую дату из всех сгруппированных строк для этого аккаунта
+                // ADDED: track the most recent date across all grouped rows for this account
                 if (row.last_request) {
                     if (!accMap[accId].lastRequestTime || new Date(row.last_request) > new Date(accMap[accId].lastRequestTime)) {
                         accMap[accId].lastRequestTime = row.last_request;
@@ -199,7 +204,7 @@ export function useInfluxMetrics() {
         }
     };
 
-    // --- НОВЫЙ ЗАПРОС (ДЕТАЛИЗАЦИЯ ОШИБОК ПО ВРЕМЕНИ) ---
+    // --- NEW QUERY (ERROR DETAILS BROKEN DOWN BY TIME) ---
     const fetchErrorDetails = async (accountId: string, timeRangeSql: string = "interval '24 hours'") => {
         isLogsLoading.value = true;
         errorLogs.value = [];
@@ -246,7 +251,7 @@ export function useInfluxMetrics() {
         }
     };
 
-    // --- ЗАПРОС ДАННЫХ ДЛЯ ГРАФИКА ВРЕМЕНИ ---
+    // --- QUERY FOR TIME-SERIES CHART DATA ---
     const fetchTimeSeries = async (timeRangeSql: string = "interval '24 hours'", targetAccountId?: string) => {
         isTimeSeriesLoading.value = true;
         try {
@@ -288,7 +293,7 @@ export function useInfluxMetrics() {
             const csvData = await res.text();
             const rows = parseCsv(csvData);
             
-            // Генерируем пустые бакеты (zero-padding), чтобы график был равномерным и доходил до текущего времени
+            // Generate empty buckets (zero-padding) so the chart is evenly spaced and reaches the current time
             const map: Record<string, TimeSeriesPoint> = {};
             const now = new Date();
             let startTime = new Date();

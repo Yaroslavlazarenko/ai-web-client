@@ -1,6 +1,12 @@
 === ./components/layout/sidebar-right/PanelCloudSync.vue ===
 <!-- src/components/layout/sidebar-right/PanelCloudSync.vue -->
 <script setup lang="ts">
+/**
+ * PanelCloudSync — right-sidebar panel for Google Drive integration. Shows a connect CTA
+ * when signed out, or the connected account (with maskable email), a pull-all-from-Drive
+ * button, and the default sync-mode selector when signed in. Uses the auth/config/sessions
+ * stores; email visibility is persisted in localStorage.
+ */
 import { ref, computed, watch } from 'vue';
 import { useAuthStore } from '../../../stores/auth';
 import { useConfigStore } from '../../../stores/config';
@@ -11,7 +17,7 @@ import BaseBadge from '../../ui/BaseBadge.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
 import BaseDropdown from '../../ui/BaseDropdown.vue';
 
-// Добавили Unplug для кнопки отключения
+// Added Unplug for the disconnect button
 import { Cloud, CheckCircle2, MonitorDown, RefreshCw, Eye, EyeOff, Unplug } from 'lucide-vue-next';
 
 const auth = useAuthStore();
@@ -23,13 +29,14 @@ const syncModeOptions =[
   { value: 'manual', label: 'Manual', description: 'Save manually via toggle' }
 ];
 
-// Скрытие/Отображение Email (По умолчанию скрыто для трансляций)
+// Hide/Show Email (Hidden by default for streaming)
 const isEmailVisible = ref(localStorage.getItem('gemini_email_visible') === 'true');
 
 watch(isEmailVisible, (val) => {
   localStorage.setItem('gemini_email_visible', String(val));
 });
 
+// The account email, fully shown or partially masked depending on the visibility toggle.
 const displayedEmail = computed(() => {
   const email = auth.googleEmail;
   if (!email) return 'Loading...';
@@ -37,7 +44,7 @@ const displayedEmail = computed(() => {
 
   const parts = email.split('@');
   if (parts.length === 2) {
-    // Оставляем только первую букву, остальное скрываем
+    // Keep only the first letter, hide the rest
     return `${parts[0][0]}••••••@${parts[1]}`;
   }
   return '••••••••••••';
@@ -49,7 +56,7 @@ const displayedEmail = computed(() => {
     <label class="group-label">Cloud Sync & Share</label>
 
     <div class="card-box">
-      <!-- СОСТОЯНИЕ: НЕ ПОДКЛЮЧЕН (Google Drive) -->
+      <!-- STATE: NOT CONNECTED (Google Drive) -->
       <template v-if="!auth.googleToken">
         <div class="empty-drive-state">
           <div class="icon-stack">
@@ -82,11 +89,11 @@ const displayedEmail = computed(() => {
         </div>
       </template>
 
-      <!-- СОСТОЯНИЕ: ПОДКЛЮЧЕН (Google Drive) -->
+      <!-- STATE: CONNECTED (Google Drive) -->
       <template v-else>
         <div class="row-between mb-2">
 
-          <!-- Статичный бейдж (всегда зеленый) -->
+          <!-- Static badge (always green) -->
           <BaseBadge variant="success" size="sm" class="drive-badge">
             <template #icon>
               <CheckCircle2 :size="14" />
@@ -117,7 +124,7 @@ const displayedEmail = computed(() => {
             </button>
           </div>
 
-          <!-- Единственная крутилка: крутится при скачивании чатов или при фоновом обновлении токена -->
+          <!-- The only spinner: spins while downloading chats or during a background token refresh -->
           <button
               class="sync-now-btn"
               title="Pull latest chats from Google Drive"
@@ -164,7 +171,7 @@ const displayedEmail = computed(() => {
   border-radius: var(--radius-xl);
 }
 
-/* --- СОСТОЯНИЕ: НЕ ПОДКЛЮЧЕН --- */
+/* --- STATE: NOT CONNECTED --- */
 .empty-drive-state {
   display: flex;
   flex-direction: column;
@@ -244,13 +251,13 @@ const displayedEmail = computed(() => {
   }
 }
 
-/* --- СОСТОЯНИЕ: ПОДКЛЮЧЕН --- */
+/* --- STATE: CONNECTED --- */
 .row-between {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap; /* Разрешаем перенос элементов */
-  gap: 0.5rem; /* Добавляем отступ при переносе */
+  flex-wrap: wrap; /* Allow items to wrap */
+  gap: 0.5rem; /* Add spacing when wrapping */
 }
 
 .mb-2 {
@@ -261,10 +268,10 @@ const displayedEmail = computed(() => {
   background: rgba(var(--color-success-rgb), 0.15) !important;
   color: var(--color-success) !important;
   border-color: rgba(var(--color-success-rgb), 0.3) !important;
-  white-space: nowrap; /* Запрещаем перенос текста внутри бейджа */
+  white-space: nowrap; /* Prevent text wrapping inside the badge */
 }
 
-/* Обновленная кнопка отключения с рамкой и фоном */
+/* Updated disconnect button with a border and background */
 .disconnect-btn {
   display: flex;
   align-items: center;

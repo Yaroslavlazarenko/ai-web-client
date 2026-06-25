@@ -1,3 +1,8 @@
+// useAudioRecorder — real-time speech-to-text over a WebSocket. Captures microphone
+// audio, resamples any browser sample rate down to 16kHz mono via an AudioWorklet PCM
+// processor (linear interpolation), streams ~50ms buffers to the transcription backend,
+// exposes an RMS `volume` for the live waveform, surfaces partial/committed transcripts,
+// and auto-commits the partial text on disconnect. Handles webkit-prefixed APIs.
 import { ref } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 

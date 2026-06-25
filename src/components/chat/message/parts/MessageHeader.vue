@@ -1,9 +1,13 @@
 <script setup lang="ts">
+/**
+ * MessageHeader — the row above a message body: the (mobile) avatar, the role name
+ * ("You" / "Gemini"), and, for model replies, how long generation took.
+ */
 import MessageAvatar from '../MessageAvatar.vue';
 
 defineProps<{
-  role: 'user' | 'model' | 'error';
-  generationTime?: number;
+  role: 'user' | 'model' | 'error'; // Message role, selects the displayed name and avatar
+  generationTime?: number;          // Model reply generation time in ms (shown as seconds)
 }>();
 </script>
 
@@ -35,9 +39,9 @@ defineProps<{
   color: var(--color-text-muted);
 }
 
-/* --- МОБИЛЬНАЯ ВЕРСТКА --- */
+/* --- MOBILE LAYOUT --- */
 @media (max-width: 48rem) {
-  /* Полностью скрываем аватар и имя */
+  /* Completely hide the avatar and name */
   .mobile-avatar {
     display: none !important;
   }
@@ -52,7 +56,7 @@ defineProps<{
     flex-shrink: 0;
   }
 
-  /* Убираем точку перед временем генерации, так как имени больше нет */
+  /* Remove the dot before the generation time, since the name is gone */
   .generation-time::before {
     display: none;
   }

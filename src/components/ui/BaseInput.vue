@@ -1,28 +1,34 @@
 <!-- src/components/ui/BaseInput.vue -->
 <script setup lang="ts">
+/**
+ * BaseInput — single-line text field with optional label, hint and error text.
+ * Supports text/password/email/number types and `prefix`/`suffix` slots for
+ * inline icons or addons. Use with `v-model`.
+ */
 withDefaults(defineProps<{
-  modelValue: string | number;
-  type?: 'text' | 'password' | 'email' | 'number';
-  placeholder?: string;
-  label?: string;
-  error?: string;
-  hint?: string;
-  disabled?: boolean;
+  modelValue: string | number; // Field value (v-model)
+  type?: 'text' | 'password' | 'email' | 'number'; // Native input type
+  placeholder?: string; // Placeholder shown when empty
+  label?: string; // Optional label above the field
+  error?: string; // Error message; presence switches the field to the error style
+  hint?: string; // Helper text shown below (hidden when `error` is set)
+  disabled?: boolean; // Disables and dims the field
 }>(), {
   type: 'text',
   placeholder: '',
   disabled: false
 });
 
+// Emitted with the new string value on every input event
 const emit = defineEmits(['update:modelValue']);
 </script>
 
 <template>
   <div class="base-input-group" :class="{ 'has-error': !!error, 'is-disabled': disabled }">
-    <!-- Лэйбл -->
+    <!-- Label -->
     <label v-if="label" class="base-label">{{ label }}</label>
 
-    <!-- Обёртка для инпута (позволяет легко добавлять иконки слева/справа через слоты) -->
+    <!-- Input wrapper (makes it easy to add icons on the left/right via slots) -->
     <div class="input-wrapper">
       <slot name="prefix"></slot>
 
@@ -38,7 +44,7 @@ const emit = defineEmits(['update:modelValue']);
       <slot name="suffix"></slot>
     </div>
 
-    <!-- Подсказка или ошибка -->
+    <!-- Hint or error -->
     <span v-if="error" class="error-text">{{ error }}</span>
     <span v-else-if="hint" class="hint-text">{{ hint }}</span>
   </div>
@@ -74,14 +80,14 @@ const emit = defineEmits(['update:modelValue']);
   transition: all var(--transition-normal) ease;
   overflow: hidden;
 
-  /* Эффект фокуса на обёртке */
+  /* Focus effect on the wrapper */
   &:focus-within {
     border-color: var(--accent-color);
     background: var(--color-background-soft);
     box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.15);
   }
 
-  /* Красная рамка при ошибке */
+  /* Red border on error */
   .has-error & {
     border-color: var(--color-error);
     box-shadow: 0 0 0 0.1875rem rgba(255, 107, 107, 0.15);

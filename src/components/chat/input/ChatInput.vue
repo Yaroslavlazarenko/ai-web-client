@@ -1,5 +1,12 @@
 <!-- src/components/chat/input/ChatInput.vue -->
 <script setup lang="ts">
+/**
+ * ChatInput — the composer at the bottom of the chat. Owns the textarea (with
+ * auto-grow), draft persistence, file/image/camera/link attachments, drag-and-drop,
+ * paste handling, voice dictation, and quote insertion. Composes the
+ * useAttachmentManager / useDraftSystem / useFileHandlers / useAudioRecorder
+ * composables and provides a `chatInputContext` to its child ChatInputActions.
+ */
 import { ref, computed, nextTick, onMounted, onUnmounted, provide, watch } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { useUIStore } from '../../../stores/ui';
@@ -35,13 +42,13 @@ const inputPlaceholder = computed(() => {
   return `Message ${currentModel?.displayName || 'Gemini'}...`;
 });
 
-// 1. Инициализируем менеджер вложений
+// 1. Initialize the attachment manager
 const { attachments, addFiles, addTextAsFile, addLinkAsAttachment, clearAttachments, registerContext } = useAttachmentManager();
 
-// 2. Инициализируем систему черновиков
+// 2. Initialize the draft system
 const { text, clearDraft } = useDraftSystem(attachments, () => nextTick(adjustHeight));
 
-// 3. Регистрируем контекст вложений (заменяет provide)
+// 3. Register the attachment context (replaces provide)
 registerContext(text, textareaRef);
 
 const handleOpenLinkModal = () => {
@@ -55,6 +62,8 @@ const handleOpenLinkModal = () => {
 let scrollLockId: number | null = null;
 let scrollUnlockTimer: ReturnType<typeof setTimeout> | null = null;
 
+// Auto-resize the textarea to fit its content (clamped 36–200px), measuring via a hidden
+// mirror textarea and animating the height while locking scrollTop to avoid jitter.
 const adjustHeight = () => {
   const el = textareaRef.value;
   const measurer = measurerRef.value;
@@ -89,6 +98,8 @@ const { isDragging, handlePaste } = useFileHandlers({
   pasteThreshold: 1000
 });
 
+// Tracks the last interim transcription chunk so it can be removed/replaced as new
+// recognition results stream in (interim text is provisional until finalized).
 let lastPartialText = '';
 
 const { isRecording, isTranscribing, partialText, volume, startRecording, stopRecording } = useAudioRecorder((deltaText) => {
@@ -133,6 +144,7 @@ watch(partialText, (newVal) => {
   });
 });
 
+// Start/stop voice dictation, inserting a leading space if needed so dictation doesn't glue onto existing text
 const handleToggleMic = async () => {
   if (isRecording.value) stopRecording();
   else {
@@ -177,6 +189,7 @@ const handleFileUpload = async (e: Event) => {
   if (cameraInputRef.value) cameraInputRef.value.value = '';
 };
 
+// Send the trimmed text + a copy of the current attachments through the chat store, then clear the draft
 const handleSend = (useAltModel: boolean = false) => {
   if (isRecording.value) {
     stopRecording();
@@ -185,7 +198,7 @@ const handleSend = (useAltModel: boolean = false) => {
   chat.sendMessage(text.value.trim(), [...attachments.value], useAltModel);
   clearDraft();
 
-  // На мобильных устройствах убираем фокус с поля ввода, чтобы виртуальная клавиатура автоматически скрывалась после отправки
+  // On mobile devices, blur the input field so the virtual keyboard hides automatically after sending
   if (window.innerWidth <= 768) {
     textareaRef.value?.blur();
   }
@@ -193,6 +206,7 @@ const handleSend = (useAltModel: boolean = false) => {
   nextTick(adjustHeight);
 };
 
+// True when focus is in some other input/editable element (so global key/paste handlers should stay out of the way)
 const isFocusInOtherInput = () => {
   const active = document.activeElement as HTMLElement;
   if (!active) return false;
@@ -201,6 +215,8 @@ const isFocusInOtherInput = () => {
   return false;
 };
 
+// Global keyboard shortcuts: Ctrl/Cmd+Enter to send, ArrowUp on an empty input to edit the
+// last message, and auto-focusing the textarea when the user starts typing anywhere.
 const handleGlobalKeydown = (e: KeyboardEvent) => {
   if (isFocusInOtherInput()) return;
   if (e.key === 'Enter') {
@@ -233,11 +249,13 @@ const handleGlobalPaste = (e: ClipboardEvent) => {
   nextTick(() => textareaRef.value?.focus());
 };
 
-// --- НОВОЕ: Обработчик добавления цитаты ---
+// --- NEW: Handler for adding a quote ---
+// Receives the `add-quote` event (from ChatWindow's selection button) and appends the
+// selected text as a special "quote" attachment with a truncated name for the preview.
 const handleAddQuote = (e: Event) => {
   const detail = (e as CustomEvent).detail;
   if (detail && detail.text) {
-    // Делаем красивое имя файла для предпросмотра
+    // Build a nice file name for the preview
     let previewText = detail.text.replace(/\n/g, ' ').trim();
     previewText = previewText.length > 30 ? previewText.substring(0, 30) + '...' : previewText;
 
@@ -245,7 +263,7 @@ const handleAddQuote = (e: Event) => {
       id: crypto.randomUUID(),
       name: `"${previewText}"`,
       content: detail.text,
-      type: 'quote' // Новый тип вложения
+      type: 'quote' // New attachment type
     });
 
     nextTick(() => textareaRef.value?.focus());
@@ -340,7 +358,7 @@ provide('chatInputContext', {
 </template>
 
 <style lang="scss" scoped>
-/* --- АНИМАЦИИ --- */
+/* --- ANIMATIONS --- */
 .hidden-input {
   position: absolute;
   width: 0;
@@ -365,7 +383,7 @@ provide('chatInputContext', {
   opacity: 0;
 }
 
-/* --- КОНТЕЙНЕРЫ --- */
+/* --- CONTAINERS --- */
 .input-container {
   width: 100%;
   max-width: 50rem;
@@ -407,7 +425,7 @@ provide('chatInputContext', {
   }
 }
 
-/* --- ПОЛЕ ВВОДА (Обертка) --- */
+/* --- INPUT FIELD (Wrapper) --- */
 .chat-input-wrapper {
   display: flex;
   flex-direction: column;
@@ -481,7 +499,7 @@ provide('chatInputContext', {
 
 @media (max-width: 48rem) {
   .chat-input-wrapper {
-    background: rgba(var(--color-background-rgb), 0.85) !important; /* Увеличена плотность до 85% для лучшей читаемости на мобилках и сохранения размытия */
+    background: rgba(var(--color-background-rgb), 0.85) !important; /* Density bumped to 85% for better readability on mobile while keeping the blur */
     backdrop-filter: blur(24px) !important;
     -webkit-backdrop-filter: blur(24px) !important;
   }

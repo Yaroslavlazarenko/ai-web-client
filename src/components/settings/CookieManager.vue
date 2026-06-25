@@ -1,5 +1,11 @@
 <!-- src/components/settings/CookieManager.vue -->
 <script setup lang="ts">
+/**
+ * CookieManager — top-level settings view for the cookie/metrics proxy accounts.
+ * Thin container: pulls all account state and CRUD actions from the
+ * `useCookieManager` composable and wires them to the add form, the accounts
+ * list, and an error banner. No business logic lives here.
+ */
 import { useCookieManager } from '../../composables/useCookieManager';
 import CookieAddForm from './cookie-manager/CookieAddForm.vue';
 import CookieList from './cookie-manager/CookieList.vue';
@@ -20,18 +26,18 @@ const {
 <template>
   <div class="manager-container">
 
-    <!-- Баннер с ошибкой -->
+    <!-- Error banner -->
     <div v-if="errorMsg" class="error-banner">
       {{ errorMsg }}
     </div>
 
-    <!-- Форма добавления -->
+    <!-- Add form -->
     <CookieAddForm
         :is-submitting="isSubmitting"
         @submit="addAccount"
     />
 
-    <!-- Список аккаунтов -->
+    <!-- Accounts list -->
     <CookieList
         :accounts="accounts"
         :is-loading="isLoading"

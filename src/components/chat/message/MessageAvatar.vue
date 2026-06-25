@@ -1,8 +1,12 @@
 <!-- src/components/chat/message/MessageAvatar.vue -->
 <script setup lang="ts">
+/**
+ * MessageAvatar — small role badge shown next to a message: user, model (Gemini),
+ * or error, each with its own icon and color styling.
+ */
 import { User, Sparkles, TriangleAlert } from 'lucide-vue-next';
 
-defineProps<{ role: 'user' | 'model' | 'error' }>();
+defineProps<{ role: 'user' | 'model' | 'error' }>(); // Message role, selects the icon and color variant
 </script>
 
 <template>

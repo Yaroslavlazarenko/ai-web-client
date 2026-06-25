@@ -1,5 +1,11 @@
 <!-- src/components/chat/message/MobileMessageMenu.vue -->
 <script setup lang="ts">
+/**
+ * MobileMessageMenu — the bottom-sheet action menu opened by tapping a message on touch
+ * phones. Offers the same actions as the desktop MessageActions toolbar (notes, copy
+ * text/markdown, save PDF, edit, branch, retry/retry-alt, delete) plus swipe-to-close.
+ * Teleported to <body>; reads its target message from the injected `messageContext`.
+ */
 import { inject, computed, ref, watch, onBeforeUnmount } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { stripMarkdown } from '../../../utils/textUtils';
@@ -8,10 +14,10 @@ import { printSingleMessageAsPdf } from '../../../utils/printService';
 import { NotebookPen, Copy, Edit2, GitBranch, RefreshCw, Trash2, Check, FileText, FileCode2, X, Sparkles } from 'lucide-vue-next';
 
 const props = defineProps<{
-  isOpen: boolean;
+  isOpen: boolean; // Controls bottom-sheet visibility (the transition mounts/unmounts it)
 }>();
 
-const emit = defineEmits(['close']);
+const emit = defineEmits(['close']); // Fired when the sheet should close (backdrop tap, swipe-down, or action completion)
 
 const handleClose = () => {
   emit('close');
@@ -34,6 +40,7 @@ const isDragging = ref(false);
 let startY = 0;
 let currentY = 0;
 
+// Swipe-to-close: track downward drag of the sheet and dismiss it past a 100px threshold
 const handleTouchStart = (e: TouchEvent) => {
   startY = e.touches[0].clientY;
   isDragging.value = true;
@@ -124,6 +131,7 @@ const handleToNotes = () => {
   }, 1000);
 };
 
+// Each action runs the corresponding chat-store operation and then closes the sheet
 const handleEdit = () => {
   if (isThisMessageGenerating.value) return;
   startEdit();
@@ -250,7 +258,7 @@ const handleDelete = () => {
   z-index: 10000;
   display: flex;
   align-items: flex-end;
-  cursor: pointer; /* Элемент кликабелен для iOS/Safari */
+  cursor: pointer; /* Makes the element clickable for iOS/Safari */
 }
 
 .mobile-menu-content {
@@ -261,10 +269,10 @@ const handleDelete = () => {
   padding: 0.75rem 1rem 2rem;
   box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.2);
   cursor: default;
-  transition: transform 0.2s ease-out; /* Плавный возврат при отпускании свайпа */
+  transition: transform 0.2s ease-out; /* Smooth return when the swipe is released */
   
   &.dragging {
-    transition: none !important; /* Убираем transition при перетаскивании для отзывчивости */
+    transition: none !important; /* Drop the transition while dragging for responsiveness */
   }
 }
 

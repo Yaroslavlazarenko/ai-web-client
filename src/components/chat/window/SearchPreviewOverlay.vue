@@ -1,5 +1,11 @@
 <!-- src/components/chat/window/SearchPreviewOverlay.vue -->
 <script setup lang="ts">
+/**
+ * SearchPreviewOverlay — modal preview shown when hovering/selecting a global-search hit
+ * that lives in another session. Loads that session's messages from IndexedDB and renders
+ * the matched message with one message of context on each side, highlighting the target.
+ * Driven by `searchPreviewSessionId` / `searchPreviewMessageId` on the chat store.
+ */
 import { ref, watch } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { getMessagesBySession } from '../../../utils/db';
@@ -10,6 +16,7 @@ const chat = useChatStore();
 const contextMessages = ref<Message[]>([]);
 const isLoading = ref(false);
 
+// When a preview target is set, load its session and slice out the target ±1 messages for context
 watch([() => chat.searchPreviewSessionId, () => chat.searchPreviewMessageId], async ([sId, mId]) => {
   if (!sId || !mId) {
     contextMessages.value =[];
@@ -17,12 +24,12 @@ watch([() => chat.searchPreviewSessionId, () => chat.searchPreviewMessageId], as
   }
 
   isLoading.value = true;
-  // Загружаем сессию из БД
+  // Load the session from the DB
   const allMsgs = await getMessagesBySession(sId);
   const targetIdx = allMsgs.findIndex(m => m.id === mId);
 
   if (targetIdx !== -1) {
-    // Берем 1 сообщение до, само сообщение, и 1 после для контекста
+    // Take one message before, the message itself, and one after for context
     const start = Math.max(0, targetIdx - 1);
     const end = Math.min(allMsgs.length, targetIdx + 2);
     contextMessages.value = allMsgs.slice(start, end);
@@ -107,7 +114,7 @@ watch([() => chat.searchPreviewSessionId, () => chat.searchPreviewMessageId], as
   &::-webkit-scrollbar { width: 0.375rem; }
   &::-webkit-scrollbar-thumb { background-color: var(--color-text-muted); border-radius: var(--radius-lg); }
 
-  // Подсвечиваем искомое сообщение
+  // Highlight the matched message
   .is-target {
     position: relative;
     &::before {
@@ -120,7 +127,7 @@ watch([() => chat.searchPreviewSessionId, () => chat.searchPreviewMessageId], as
     }
   }
 
-  // Отключаем действия в превью
+  // Disable actions in the preview
   :deep(.action-buttons) { display: none !important; }
 }
 </style>

@@ -1,3 +1,7 @@
+// useCookieManager — CRUD for the proxy's Google accounts / auth cookies via the backend
+// (`/api/GoogleAccounts`). Uses optimistic UI updates with rollback on failure and resolves
+// the endpoint from VITE_PROXY_API_BASE_URL (falling back to the auth base URL), de-duping
+// any `/api` segment.
 // src/composables/useCookieManager.ts
 import { ref, onMounted } from 'vue';
 import { useAuthStore } from '../stores/auth';
@@ -37,7 +41,7 @@ export function useCookieManager() {
     const isSubmitting = ref(false);
     const errorMsg = ref('');
 
-    // Заголовки с ключом: apiv3_ + ключ
+    // Request headers carrying the API key as a Bearer token
     const getHeaders = () => {
         const token = auth.apiKey;
         return {
@@ -46,7 +50,7 @@ export function useCookieManager() {
         };
     };
 
-    // Надежная генерация Endpoint (гарантирует наличие /api перед путем)
+    // Reliable endpoint builder (guarantees a single /api prefix before the path)
     const getEndpoint = (path: string) => {
         let base = import.meta.env.VITE_PROXY_API_BASE_URL || '';
 
@@ -58,15 +62,15 @@ export function useCookieManager() {
             }
         }
 
-        // Убираем слеш на конце
+        // Strip a trailing slash
         base = base.replace(/\/$/, '');
 
-        // Если base уже содержит /api на конце, убираем его, чтобы не было дублей
+        // If base already ends with /api, strip it to avoid duplicating the prefix
         if (base.endsWith('/api')) {
             base = base.substring(0, base.length - 4);
         }
 
-        // Возвращаем base + path (path уже должен начинаться с /api)
+        // Return base + path (path is expected to already start with /api)
         return `${base}${path}`;
     };
 
@@ -75,7 +79,7 @@ export function useCookieManager() {
         errorMsg.value = '';
 
         try {
-            // Строго по Swagger: /api/GoogleAccounts
+            // Exactly per Swagger: /api/GoogleAccounts
             const res = await fetch(getEndpoint('/api/GoogleAccounts'), {
                 method: 'GET',
                 headers: getHeaders()

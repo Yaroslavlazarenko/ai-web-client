@@ -1,11 +1,22 @@
 <!-- src/components/chat/message/ThoughtBlock.vue -->
 <script setup lang="ts">
+/**
+ * ThoughtBlock — collapsible "reasoning" panel for a model message. Renders the model's
+ * thought HTML, merges paired tool-call/tool-result blocks, shows a live feed of which
+ * tools are running/completed, and (during generation) a live preview of the current
+ * tool's input/output. Also enhances long code blocks with expand/collapse. Reads
+ * generation state from the chat store.
+ */
 import { ref, computed, watch, onMounted, onUpdated, onBeforeUpdate } from 'vue';
 import { BrainCircuit, ChevronRight, Wrench, Loader2, Check } from 'lucide-vue-next';
 import { useChatStore } from '../../../stores/chat';
 import BaseButton from '../../ui/BaseButton.vue';
 
-const props = defineProps<{ thoughtHtml: string; thought?: string; messageId?: string }>();
+const props = defineProps<{
+  thoughtHtml: string;  // Pre-rendered reasoning HTML (post-processed before injection)
+  thought?: string;     // Raw reasoning text, parsed to derive the tool-usage feed
+  messageId?: string;   // Owning message id; used to detect if THIS message is currently generating
+}>();
 
 const chatStore = useChatStore();
 
@@ -39,6 +50,9 @@ const handleToggle = (event: Event) => {
 
 const processedHtmlText = ref('');
 
+// Post-process the raw thought HTML before injecting it: pair each tool-call with its
+// matching tool-completed block (hiding the call and folding its parameters into the
+// result), and restore the open/closed state of any inner <details> across re-renders.
 watch(() => props.thoughtHtml, (newHtml) => {
   if (!newHtml) {
     processedHtmlText.value = '';
@@ -109,6 +123,7 @@ const toggleDetails = () => {
   }
 };
 
+// Parse the raw thought text into an ordered list of tool invocations and their running/completed status
 const toolStates = computed(() => {
   if (!props.thought) return [];
   
@@ -134,6 +149,7 @@ const toolStates = computed(() => {
   return tools;
 });
 
+// Collapse repeated calls of the same tool into one feed entry (with a count), preserving recency order
 const groupedTools = computed(() => {
   const groups = new Map<string, { total: number; completed: number }>();
   let order: string[] = [];
@@ -171,25 +187,27 @@ const feedTools = computed(() => {
   return groupedTools.value.slice(-FEED_MAX);
 });
 
+// Pretty-print tool input/output for the live preview: parse JSON (recursively unwrapping
+// nested JSON strings) and decode escaped \n/\t/quotes; fall back to plain unescaping if not JSON.
 const tryFormatAndUnescape = (text: string): string => {
   if (!text) return '';
   const trimmed = text.trim();
   
-  // 1. Попытка десериализации как JSON
+  // 1. Try to deserialize as JSON
   try {
     const parsed = JSON.parse(trimmed);
     
-    // Рекурсивно обходим дерево и форматируем вложенные JSON-строки, а также декодируем экранированные символы
+    // Recursively walk the tree, format nested JSON strings, and decode escaped characters
     const walk = (obj: any): any => {
       if (typeof obj === 'string') {
         const strTrimmed = obj.trim();
-        // Если это вложенная JSON-строка, парсим её рекурсивно
+        // If it's a nested JSON string, parse it recursively
         if ((strTrimmed.startsWith('{') && strTrimmed.endsWith('}')) || (strTrimmed.startsWith('[') && strTrimmed.endsWith(']'))) {
           try {
             return walk(JSON.parse(strTrimmed));
           } catch (e) {}
         }
-        // Декодируем стандартные последовательности типа \n и \t для красивого вывода
+        // Decode standard sequences like \n and \t for nicer output
         return obj.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
       }
       if (Array.isArray(obj)) {
@@ -207,10 +225,10 @@ const tryFormatAndUnescape = (text: string): string => {
     
     const walked = walk(parsed);
     const jsonStr = JSON.stringify(walked, null, 2);
-    // Декодируем экранированные новые строки и табы обратно для красивого отображения в теге <pre>
+    // Decode escaped newlines and tabs back for nice display inside the <pre> tag
     return jsonStr.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
   } catch (e) {
-    // Если это не валидный JSON, просто красиво декодируем экранированные переносы и табы в тексте
+    // If it's not valid JSON, just nicely decode escaped line breaks and tabs in the text
     return trimmed
       .replace(/\\n/g, '\n')
       .replace(/\\t/g, '\t')
@@ -219,6 +237,8 @@ const tryFormatAndUnescape = (text: string): string => {
   }
 };
 
+// Extract the most recent tool block for the live preview box: its name, status, the
+// input parameters, and (if finished) the returned result.
 const activeToolPreview = computed(() => {
   if (!props.thoughtHtml) return null;
   
@@ -227,7 +247,7 @@ const activeToolPreview = computed(() => {
   const allToolBlocks = doc.querySelectorAll('.tool-call, .tool-completed');
   if (allToolBlocks.length === 0) return null;
   
-  // Находим самый последний блок инструмента
+  // Find the very last tool block
   const lastBlock = allToolBlocks[allToolBlocks.length - 1];
   const toolName = lastBlock.getAttribute('data-tool') || 'Unknown Tool';
   const isCompleted = lastBlock.classList.contains('tool-completed');
@@ -236,7 +256,7 @@ const activeToolPreview = computed(() => {
   let result = '';
   
   if (isCompleted) {
-    // Если выполнение завершено, ищем соответствующий блок tool-call, чтобы забрать параметры
+    // If execution finished, find the matching tool-call block to grab the parameters
     const callBlock = Array.from(allToolBlocks)
       .reverse()
       .find(el => el.classList.contains('tool-call') && el.getAttribute('data-tool') === toolName);
@@ -249,7 +269,7 @@ const activeToolPreview = computed(() => {
     const resCodeEl = lastBlock.querySelector('.tool-content pre code');
     result = resCodeEl ? resCodeEl.textContent || '' : '';
   } else {
-    // Инструмент еще выполняется
+    // The tool is still running
     const codeEl = lastBlock.querySelector('.tool-content pre code');
     parameters = codeEl ? codeEl.textContent || '' : '';
   }
@@ -264,6 +284,8 @@ const activeToolPreview = computed(() => {
 
 const contentRef = ref<HTMLElement | null>(null);
 
+// Post-render enhancement: wrap tall code blocks (>220px) in a collapsible container with
+// a fade overlay and an Expand/Collapse toggle button. Idempotent via a data-enhanced flag.
 const enhanceCodeBlocks = () => {
   if (!contentRef.value) return;
   
@@ -401,7 +423,7 @@ onUpdated(() => {
 </template>
 
 <style lang="scss" scoped>
-// --- Анимация появления контента ---
+// --- Content entrance animation ---
 @keyframes slideDownFade {
   from {
     opacity: 0;
@@ -413,7 +435,7 @@ onUpdated(() => {
   }
 }
 
-// --- Главный контейнер размышлений ---
+// --- Main thoughts container ---
 .thought-block {
   position: relative;
   margin-bottom: 1.25rem;
@@ -437,7 +459,7 @@ onUpdated(() => {
     border-radius: 0.5rem;
   }
 
-  // Стили для открытого состояния
+  // Styles for the open state
   details[open] > summary {
     background: rgba(var(--accent-rgb), 0.05);
     border-bottom: 0.0625rem solid var(--color-border);
@@ -452,7 +474,7 @@ onUpdated(() => {
     }
   }
 
-  // --- Заголовок (Summary) ---
+  // --- Header (Summary) ---
   summary {
     padding: 0.75rem 1rem;
     color: var(--color-text-secondary);
@@ -585,7 +607,7 @@ onUpdated(() => {
   z-index: 10;
 }
 
-// --- Внутренний контейнер с Markdown ---
+// --- Inner Markdown container ---
 .thought-content {
   padding: 1rem 1.25rem;
   color: var(--color-text-secondary);
@@ -598,13 +620,13 @@ onUpdated(() => {
   }
 }
 
-// --- СПЕЦИФИЧНЫЕ СТИЛИ ДЛЯ ИНЪЕКТИРОВАННОГО MARKDOWN ---
+// --- SPECIFIC STYLES FOR INJECTED MARKDOWN ---
 :deep(.thought-content.markdown-body) {
 
   p { margin-top: 0; margin-bottom: 0.625rem; }
   p:last-child { margin-bottom: 0; }
 
-  // --- СТИЛИ ДЛЯ ИНСТРУМЕНТОВ ---
+  // --- TOOL STYLES ---
   .tool-running {
     display: flex;
     align-items: center;
@@ -802,7 +824,7 @@ onUpdated(() => {
     }
   }
 
-  // 3. БЛОКИ КОДА И КНОПКА КОПИРОВАНИЯ
+  // 3. CODE BLOCKS AND COPY BUTTON
   .code-wrapper {
     background: var(--color-background-mute);
     border: 0.0625rem solid var(--color-border);
@@ -841,14 +863,14 @@ onUpdated(() => {
           color: var(--color-text-primary);
         }
 
-        // Выравнивание иконок и текста
+        // Aligning icons and text
         .copy-default, .copy-success {
           display: flex;
           align-items: center;
           gap: 0.375rem;
         }
 
-        // Логика переключения стейтов (копирование)
+        // State toggling logic (copy)
         .copy-success { display: none; color: var(--color-success); }
 
         &.copied .copy-default { display: none; }
@@ -869,7 +891,7 @@ onUpdated(() => {
     }
   }
 
-  // Если блок кода лежит прямо внутри спойлера (как отчет), убираем у него двойные рамки
+  // If the code block sits directly inside a spoiler (like a report), remove its double borders
   details > .code-wrapper {
     margin: 0 !important;
     border: none !important;
@@ -885,7 +907,7 @@ onUpdated(() => {
   }
 }
 
-// --- СТИЛИ ДЛЯ ЛАЙВ-ПРЕВЬЮ ИНСТРУМЕНТОВ ---
+// --- STYLES FOR THE LIVE TOOL PREVIEW ---
 .live-preview-box {
   margin-top: 0.75rem;
   padding: 0.75rem;
@@ -972,7 +994,7 @@ onUpdated(() => {
       max-height: 10rem;
     }
 
-    /* Плавные и тонкие скроллбары для колонок */
+    /* Smooth, thin scrollbars for the columns */
     &::-webkit-scrollbar {
       width: 0.25rem;
       height: 0.25rem;
@@ -1050,7 +1072,7 @@ onUpdated(() => {
   50% { opacity: 1; }
 }
 
-// --- СТИЛИ ОГРАНИЧЕНИЯ ВЫСОТЫ КОДА И КНОПОК РАСКРЫТИЯ ---
+// --- STYLES FOR CODE HEIGHT LIMITING AND EXPAND BUTTONS ---
 :deep(.code-scroll-container) {
   overflow: hidden;
   transition: max-height 0.3s ease;
@@ -1098,7 +1120,7 @@ onUpdated(() => {
   }
 }
 
-// Принудительно делаем обертку кода позиционируемой, чтобы центрировать градиент
+// Force the code wrapper to be positioned so the gradient can be centered
 :deep(.code-wrapper) {
   position: relative !important;
 }

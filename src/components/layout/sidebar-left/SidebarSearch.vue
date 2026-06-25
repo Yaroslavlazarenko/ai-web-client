@@ -1,5 +1,11 @@
 <!-- src/components/layout/sidebar-left/SidebarSearch.vue -->
 <script setup lang="ts">
+/**
+ * SidebarSearch — renders search results inside the left sidebar. Debounced search over
+ * chat titles (in-memory) and message bodies (IndexedDB via searchMessages), scoped to
+ * the active tab (all vs. favorites). Clicking a result switches/scrolls to it; hovering
+ * a message shows a transient context preview via the chat store.
+ */
 import { ref, watch } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { useUIStore } from '../../../stores/ui';
@@ -7,7 +13,10 @@ import { searchMessages } from '../../../utils/db';
 import type { Message, ChatSession } from '../../../types/chat';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
 
-const props = defineProps<{ query: string, activeTab: 'all' | 'favorites' }>();
+const props = defineProps<{
+  query: string,          // The current search text entered by the user.
+  activeTab: 'all' | 'favorites' // Which session set to search within.
+}>();
 const chat = useChatStore();
 const ui = useUIStore();
 
@@ -17,7 +26,7 @@ const isSearching = ref(false);
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
-// Ищем с дебаунсом по изменению текста ИЛИ вкладки
+// Search with debounce on text OR tab change
 watch([() => props.query, () => props.activeTab], ([newQ, tab]) => {
   if (debounceTimer) clearTimeout(debounceTimer);
   if (!newQ.trim()) {
@@ -30,17 +39,17 @@ watch([() => props.query, () => props.activeTab], ([newQ, tab]) => {
   debounceTimer = setTimeout(async () => {
     const q = newQ.trim().toLowerCase();
 
-    // 1. Фильтруем сессии по вкладке
+    // 1. Filter sessions by tab
     const allowedSessions = chat.sessions.filter(s => tab === 'all' || s.isFavorite);
     const allowedIds = new Set(allowedSessions.map(s => s.id));
 
-    // 2. Ищем совпадения в названиях чатов
+    // 2. Find matches in chat titles
     chatResults.value = allowedSessions.filter(s => s.title.toLowerCase().includes(q));
 
-    // 3. Ищем совпадения в сообщениях (IndexedDB)
+    // 3. Find matches in messages (IndexedDB)
     const rawMessages = await searchMessages(q);
 
-    // 4. Оставляем сообщения только из разрешенных чатов
+    // 4. Keep only messages from the allowed chats
     messageResults.value = rawMessages.filter(m => allowedIds.has(m.sessionId));
 
     isSearching.value = false;
@@ -52,9 +61,10 @@ const getSessionTitle = (sessionId: string) => {
   return session ? session.title : 'Unknown Chat';
 };
 
-// Таймер для задержки появления превью
+// Timer to delay showing the preview
 let hoverTimer: ReturnType<typeof setTimeout> | null = null;
 
+// Spawn a material-style ripple element at the click position on a result item.
 const createRipple = (e: MouseEvent) => {
   const target = e.currentTarget as HTMLElement;
   const circle = document.createElement('span');
@@ -70,6 +80,7 @@ const createRipple = (e: MouseEvent) => {
   setTimeout(() => circle.remove(), 600);
 };
 
+// After a short hover delay, ask the chat store to preview the message's context.
 const handleHoverEnter = (msg: Message) => {
   if (hoverTimer) clearTimeout(hoverTimer);
   hoverTimer = setTimeout(() => {
@@ -82,6 +93,7 @@ const handleHoverLeave = () => {
   chat.setPreviewContext(null, null);
 };
 
+// Switch to the message's session (if needed) and scroll the timeline to it.
 const handleMessageClick = async (e: MouseEvent, msg: Message) => {
   createRipple(e);
   if (hoverTimer) clearTimeout(hoverTimer);
@@ -95,6 +107,7 @@ const handleMessageClick = async (e: MouseEvent, msg: Message) => {
   if (window.innerWidth < 768) ui.closeAll();
 };
 
+// Open the clicked chat session result.
 const handleChatClick = async (e: MouseEvent, session: ChatSession) => {
   createRipple(e);
   if (hoverTimer) clearTimeout(hoverTimer);
@@ -119,7 +132,7 @@ const handleChatClick = async (e: MouseEvent, session: ChatSession) => {
 
     <div v-else class="results-list">
 
-      <!-- НАЙДЕННЫЕ ЧАТЫ -->
+      <!-- FOUND CHATS -->
       <template v-if="chatResults.length > 0">
         <div class="search-section-title">Chats</div>
         <div
@@ -135,7 +148,7 @@ const handleChatClick = async (e: MouseEvent, session: ChatSession) => {
         </div>
       </template>
 
-      <!-- НАЙДЕННЫЕ СООБЩЕНИЯ -->
+      <!-- FOUND MESSAGES -->
       <template v-if="messageResults.length > 0">
         <div class="search-section-title" :style="chatResults.length > 0 ? 'margin-top: 0.75rem;' : ''">Messages</div>
         <div

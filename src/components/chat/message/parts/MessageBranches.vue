@@ -1,19 +1,26 @@
 <!-- src/components/chat/message/parts/MessageBranches.vue -->
 <script setup lang="ts">
+/**
+ * MessageBranches — shows the conversation-branch links attached to a message: a "branched
+ * from" back-link to the parent session, and forward links to any child sessions branched
+ * here. Only renders links whose target session still exists; clicking switches sessions
+ * via the chat store.
+ */
 import { computed } from 'vue';
 import { useChatStore } from '../../../../stores/chat';
 import BaseButton from '../../../ui/BaseButton.vue';
 import { CornerUpLeft, GitBranch } from 'lucide-vue-next';
 
 const props = defineProps<{
-  messageId: string;
-  branchedTo?: string[];
+  messageId: string;     // This message's id (matched against the session's branchedFrom origin)
+  branchedTo?: string[]; // Ids of child sessions that were branched off from this message
 }>();
 
 const chat = useChatStore();
 
 const isBranchedFromHere = computed(() => chat.currentSession?.branchedFrom?.messageId === props.messageId);
 
+// The parent session id to return to, but only if that session still exists (else null)
 const validBranchBack = computed(() => {
   if (!isBranchedFromHere.value) return null;
   const parentId = chat.currentSession?.branchedFrom?.sessionId;
@@ -21,6 +28,7 @@ const validBranchBack = computed(() => {
   return chat.sessions.some(s => s.id === parentId) ? parentId : null;
 });
 
+// Forward child-branch ids filtered down to sessions that still exist
 const validBranchesForward = computed(() => {
   if (!props.branchedTo) return [];
   return props.branchedTo.filter(id => chat.sessions.some(s => s.id === id));

@@ -1,3 +1,8 @@
+// useZoomPan — wheel-zoom + drag-pan and touch pinch-zoom for the media viewers. Zooms
+// toward the cursor / pinch midpoint (not the element center), only pans once scaled above
+// 1×, snaps back to 1.0 when zooming out near the bottom, and exposes a ready-to-bind
+// `transformStyle` CSS string. A `getIsActive` callback gates whether zoom is currently
+// allowed (e.g. only while a modal is open).
 // src/composables/useZoomPan.ts
 import { ref, computed, watch, onUnmounted } from 'vue';
 

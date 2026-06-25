@@ -1,5 +1,11 @@
 <!-- src/components/settings/cookie-manager/CookieAddForm.vue -->
 <script setup lang="ts">
+/**
+ * CookieAddForm — form card for registering a new proxy account
+ * (email + PAPISID/PSID Google cookies + activate flag).
+ * Validates that all three fields are present, then emits `submit` with the
+ * payload and a success callback the parent invokes to reset the form.
+ */
 import { ref } from 'vue';
 import BaseInput from '../../ui/BaseInput.vue';
 import BaseCheckbox from '../../ui/BaseCheckbox.vue';
@@ -7,9 +13,10 @@ import BaseButton from '../../ui/BaseButton.vue';
 import { Plus } from 'lucide-vue-next';
 import type { AddAccountPayload } from '../../../composables/useCookieManager';
 
-defineProps<{ isSubmitting: boolean }>();
+defineProps<{ isSubmitting: boolean }>(); // Disables/loads the submit button while a request is in flight
 
 const emit = defineEmits<{
+  // Fired on valid submit; `onSuccess` is called by the parent to clear the form
   (e: 'submit', payload: AddAccountPayload, onSuccess: () => void): void
 }>();
 
@@ -18,6 +25,7 @@ const formPapisid = ref('');
 const formPsid = ref('');
 const formIsActivated = ref(true);
 
+// Validate required fields, build the payload, and emit with a reset callback
 const handleSubmit = () => {
   if (!formEmail.value || !formPapisid.value || !formPsid.value) return;
 
@@ -29,7 +37,7 @@ const handleSubmit = () => {
   };
 
   emit('submit', payload, () => {
-    // Этот коллбэк вызовется из родителя при успешном ответе от сервера
+    // This callback is invoked by the parent on a successful response from the server
     formEmail.value = '';
     formPapisid.value = '';
     formPsid.value = '';

@@ -1,10 +1,21 @@
 <!-- src/components/modals/file-editor/TextEditor.vue -->
 <script setup lang="ts">
+/**
+ * TextEditor — plain text/code editing surface used by FileEditorModal. A focused
+ * textarea bound to v-model, with keyboard shortcuts: Alt+Enter saves, Ctrl/Cmd+Enter
+ * saves & regenerates (blocked while the model is generating).
+ */
 import { ref, watch, onMounted, nextTick } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 
-const props = defineProps<{ modelValue: string }>();
-const emit = defineEmits(['update:modelValue', 'save', 'save-regenerate']);
+const props = defineProps<{
+  modelValue: string; // Current text content being edited.
+}>();
+const emit = defineEmits([
+  'update:modelValue', // Emits content on each keystroke.
+  'save',              // Request a plain save (Alt+Enter).
+  'save-regenerate',   // Request save + regenerate the response (Ctrl/Cmd+Enter).
+]);
 
 const chat = useChatStore();
 const localContent = ref(props.modelValue);
@@ -12,6 +23,7 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
 watch(() => props.modelValue, (newVal) => { localContent.value = newVal; });
 
+// Handle save shortcuts: Alt+Enter = save, Ctrl/Cmd+Enter = save & regenerate.
 const onKeydown = (e: KeyboardEvent) => {
   if (e.key === 'Enter') {
     if (e.altKey) {
@@ -20,7 +32,7 @@ const onKeydown = (e: KeyboardEvent) => {
       emit('save');
     } else if (e.ctrlKey || e.metaKey) {
       e.preventDefault(); e.stopPropagation();
-      // Блокируем регенерацию, если модель сейчас отвечает
+      // Block regeneration while the model is responding
       if (!chat.isGenerating) {
         emit('update:modelValue', localContent.value);
         emit('save-regenerate');
@@ -52,7 +64,7 @@ onMounted(async () => {
       <div class="footer-right">
         <p class="hint">
           <span class="key">Alt</span>+<span class="key">Enter</span> save |
-          <!-- Если идет генерация, показываем заблокированное состояние подсказки -->
+          <!-- During generation, show the disabled hint state -->
           <span :style="{ opacity: chat.isGenerating ? 0.3 : 1 }">
             <span class="key">Ctrl</span>+<span class="key">Enter</span> save & run
           </span>

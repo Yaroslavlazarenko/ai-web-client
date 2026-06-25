@@ -1,4 +1,5 @@
 <!-- src/components/chat/window/ChatEmptyState.vue -->
+<!-- Static placeholder shown in the chat window when the current session has no messages yet. -->
 <template>
   <div class="empty-state">
     <div class="empty-content">

@@ -1,14 +1,21 @@
 // src/stores/stats.ts
+//
+// Stats store — aggregates API spend and token usage into a running global total and
+// per-day, per-model breakdowns, persisted as one JSON blob in localStorage. The
+// `chat` store calls `addCost` after each generation. Because raw token counts are
+// stored alongside the computed USD, totals can be recomputed when the user edits
+// pricing (`recalculateAllStats`).
 import { defineStore } from 'pinia';
 import { ref, watch } from 'vue';
 import { calculateCost } from '../utils/pricing';
 
+/** USD cost + token counts for one bucket (global, a day, or a model within a day). */
 export interface CostBreakdown {
     total: number;
     input: number;
-    cache: number; // Отдельное поле для стоимости кэша
+    cache: number; // separate field for the cache cost
     output: number;
-    requests?: number; // <--- СЧЕТЧИК ЗАПРОСОВ
+    requests?: number; // request counter
     inputTokens?: number;
     outputTokens?: number;
     cachedTokens?: number;
@@ -33,7 +40,7 @@ export const useStatsStore = defineStore('stats', () => {
     });
     const dailyStats = ref<Record<string, DailyStat>>({});
 
-    // Загружаем из LocalStorage
+    // Load from localStorage
     const saved = localStorage.getItem(LS_KEY);
     if (saved) {
         try {
@@ -45,7 +52,7 @@ export const useStatsStore = defineStore('stats', () => {
         }
     }
 
-    // Автосохранение при любых изменениях
+    // Auto-save on any change
     watch([totalSaved, dailyStats], () => {
         localStorage.setItem(LS_KEY, JSON.stringify({
             totalSaved: totalSaved.value,
@@ -53,23 +60,26 @@ export const useStatsStore = defineStore('stats', () => {
         }));
     }, { deep: true });
 
+    /** Record the cost of one call into three buckets at once: the global total,
+     *  today's bucket (keyed by *local* YYYY-MM-DD), and that day's per-model entry.
+     *  Increments the request counter on each call. */
     function addCost(modelId: string, cost: CostBreakdown) {
-        // 1. Плюсуем в глобальный счетчик
+        // 1. Add to the global counters
         totalSaved.value.total += cost.total;
         totalSaved.value.input += cost.input;
         totalSaved.value.cache = (totalSaved.value.cache || 0) + (cost.cache || 0);
         totalSaved.value.output += cost.output;
-        totalSaved.value.requests = (totalSaved.value.requests || 0) + 1; // <--- СЧЕТЧИК ЗАПРОСОВ
+        totalSaved.value.requests = (totalSaved.value.requests || 0) + 1; // request counter
         totalSaved.value.inputTokens = (totalSaved.value.inputTokens || 0) + (cost.inputTokens || 0);
         totalSaved.value.outputTokens = (totalSaved.value.outputTokens || 0) + (cost.outputTokens || 0);
         totalSaved.value.cachedTokens = (totalSaved.value.cachedTokens || 0) + (cost.cachedTokens || 0);
 
-        // 2. Получаем локальную дату в формате YYYY-MM-DD
+        // 2. Get the local date as YYYY-MM-DD
         const date = new Date();
         const offset = date.getTimezoneOffset() * 60000;
         const today = (new Date(date.getTime() - offset)).toISOString().split('T')[0];
 
-        // 3. Инициализируем день, если его еще нет
+        // 3. Initialize today's bucket if it doesn't exist yet
         if (!dailyStats.value[today]) {
             dailyStats.value[today] = { 
                 total: 0, 
@@ -89,12 +99,12 @@ export const useStatsStore = defineStore('stats', () => {
         dayObj.input += cost.input;
         dayObj.cache = (dayObj.cache || 0) + (cost.cache || 0);
         dayObj.output += cost.output;
-        dayObj.requests = (dayObj.requests || 0) + 1; // <--- СЧЕТЧИК ЗАПРОСОВ ЗА ДЕНЬ
+        dayObj.requests = (dayObj.requests || 0) + 1; // per-day request counter
         dayObj.inputTokens = (dayObj.inputTokens || 0) + (cost.inputTokens || 0);
         dayObj.outputTokens = (dayObj.outputTokens || 0) + (cost.outputTokens || 0);
         dayObj.cachedTokens = (dayObj.cachedTokens || 0) + (cost.cachedTokens || 0);
 
-        // 4. Плюсуем в конкретную модель внутри этого дня
+        // 4. Add to the specific model's bucket within this day
         const cleanModelId = modelId.replace('models/', '');
         if (!dayObj.models[cleanModelId]) {
             dayObj.models[cleanModelId] = { 
@@ -120,9 +130,11 @@ export const useStatsStore = defineStore('stats', () => {
         modelObj.cachedTokens = (modelObj.cachedTokens || 0) + (cost.cachedTokens || 0);
     }
 
-    // Рекурсивный глобальный пересчет всей статистики на основе актуального прайс-листа
+    /** Recompute every day/model USD figure from the stored token counts using the
+     *  current pricing table (call after the user edits pricing). Legacy entries that
+     *  have a cost but no token counts keep their original hard-coded USD value. */
     function recalculateAllStats() {
-        // 1. Сбрасываем глобальные показатели стоимости до нуля
+        // 1. Reset the global cost totals to zero
         totalSaved.value = {
             total: 0,
             input: 0,
@@ -134,7 +146,7 @@ export const useStatsStore = defineStore('stats', () => {
             cachedTokens: 0
         };
 
-        // 2. Пересчитываем каждый день
+        // 2. Recompute every day
         for (const today in dailyStats.value) {
             const dayObj = dailyStats.value[today];
             
@@ -146,39 +158,39 @@ export const useStatsStore = defineStore('stats', () => {
             for (const cleanModelId in dayObj.models) {
                 const modelObj = dayObj.models[cleanModelId];
                 
-                // Проверяем, является ли эта запись легаси-записью (токены не были записаны, но стоимость была > 0)
+                // Detect a legacy entry: token counts were never stored but a cost > 0 was
                 const isLegacy = (modelObj.total > 0) && (modelObj.inputTokens === undefined || modelObj.inputTokens === 0) && (modelObj.outputTokens === undefined || modelObj.outputTokens === 0);
 
                 if (isLegacy) {
-                    // Для старых записей просто сохраняем их исходную захардкоженную стоимость в долларах
+                    // For legacy entries, keep their original hard-coded USD cost as-is
                     dayObj.total += modelObj.total;
                     dayObj.input += modelObj.input;
                     dayObj.cache = (dayObj.cache || 0) + (modelObj.cache || 0);
                     dayObj.output += modelObj.output;
-                    continue; // Пропускаем пересчет по токенам!
+                    continue; // skip the token-based recalculation!
                 }
 
-                // Восстанавливаем оригинальные объемы токенов
+                // Reconstruct the original token volumes
                 const cachedTokens = modelObj.cachedTokens || 0;
                 const billedInput = (modelObj.inputTokens || 0) + cachedTokens;
                 const outputTokens = modelObj.outputTokens || 0;
 
                 const cost = calculateCost(cleanModelId, billedInput, outputTokens, cachedTokens);
 
-                // Записываем новые пересчитанные стоимости
+                // Write back the newly recalculated costs
                 modelObj.total = cost.total;
                 modelObj.input = cost.input;
                 modelObj.cache = cost.cache;
                 modelObj.output = cost.output;
 
-                // Накапливаем сумму по дню
+                // Accumulate into the day's total
                 dayObj.total += cost.total;
                 dayObj.input += cost.input;
                 dayObj.cache = (dayObj.cache || 0) + cost.cache;
                 dayObj.output += cost.output;
             }
 
-            // Накапливаем общую сумму по проекту
+            // Accumulate into the global total
             totalSaved.value.total += dayObj.total;
             totalSaved.value.input += dayObj.input;
             totalSaved.value.cache = (totalSaved.value.cache || 0) + (dayObj.cache || 0);
@@ -190,11 +202,12 @@ export const useStatsStore = defineStore('stats', () => {
         }
     }
 
-    // Полное удаление модели и всех её записей из статистики
+    /** Remove a model entirely: drop its custom pricing, delete its entries from
+     *  every day (and empty days), then recompute totals. */
     function deleteModelStats(modelId: string) {
         const cleanId = modelId.replace('models/', '');
 
-        // 1. Удаляем из кастомных цен, если была
+        // 1. Remove from custom pricing, if present
         const saved = localStorage.getItem('gemini_custom_model_pricing');
         if (saved) {
             try {
@@ -206,19 +219,19 @@ export const useStatsStore = defineStore('stats', () => {
             } catch (e) {}
         }
 
-        // 2. Удаляем упоминания модели из всех дней в dailyStats
+        // 2. Remove the model from every day in dailyStats
         for (const today in dailyStats.value) {
             const dayObj = dailyStats.value[today];
             if (dayObj.models && dayObj.models[cleanId]) {
                 delete dayObj.models[cleanId];
             }
-            // Если в этот день больше не осталось моделей, удаляем весь день
+            // If no models remain for this day, drop the whole day
             if (Object.keys(dayObj.models).length === 0) {
                 delete dailyStats.value[today];
             }
         }
 
-        // 3. Полностью пересчитываем глобальные итоги
+        // 3. Fully recompute the global totals
         recalculateAllStats();
     }
 

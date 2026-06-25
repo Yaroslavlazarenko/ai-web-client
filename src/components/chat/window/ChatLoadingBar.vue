@@ -1,13 +1,18 @@
 <!-- src/components/chat/window/ChatLoadingBar.vue -->
 <script setup lang="ts">
+/**
+ * ChatLoadingBar — the floating "Gemini is typing…" indicator shown during generation.
+ * Runs a requestAnimationFrame loop to display a live elapsed-time counter.
+ */
 import { ref, watch, onUnmounted } from 'vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
 
-const props = defineProps<{ startTime: number }>();
+const props = defineProps<{ startTime: number }>(); // Generation start timestamp (ms); 0 means not generating
 
 const liveTimerMs = ref(0);
 let timerFrame: number;
 
+// rAF tick: update the elapsed time and re-schedule while a generation is active
 const loop = () => {
   if (props.startTime > 0) {
     liveTimerMs.value = Date.now() - props.startTime;

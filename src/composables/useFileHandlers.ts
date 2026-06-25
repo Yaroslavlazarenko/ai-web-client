@@ -1,3 +1,8 @@
+// useFileHandlers — unified drag-and-drop and paste handling for files and long text.
+// A drag counter prevents false "dragleave" events when hovering child elements; paste
+// prefers real files (clipboardData.files/items) and otherwise treats sufficiently long
+// pasted text (over a threshold) as a file. Listeners are registered globally and cleaned
+// up on unmount.
 import { ref, onMounted, onUnmounted } from 'vue';
 
 interface FileHandlersOptions {
@@ -48,17 +53,17 @@ export function useFileHandlers(options: FileHandlersOptions) {
         const clipboardData = e.clipboardData;
         if (!clipboardData) return;
 
-        // 1. Сначала проверяем коллекцию files (в ней лежат все скопированные файлы из проводника)
+        // 1. First check the files collection (it holds all files copied from the file explorer)
         if (clipboardData.files && clipboardData.files.length > 0) {
             e.preventDefault();
-            // Преобразуем FileList в массив, чтобы избежать проблем со ссылками
+            // Convert the FileList into an array to avoid reference issues
             const filesArray = Array.from(clipboardData.files);
             options.onFilesReceived(filesArray);
             return;
         }
 
-        // 2. Если в files ничего нет (например, картинка скопирована напрямую из браузера/редактора),
-        // проверяем коллекцию items.
+        // 2. If files is empty (e.g. an image copied directly from a browser/editor),
+        // check the items collection.
         const items = clipboardData.items;
         const filesFromItems: File[] = [];
         for (const item of Array.from(items || [])) {
@@ -74,7 +79,7 @@ export function useFileHandlers(options: FileHandlersOptions) {
             return;
         }
 
-        // 3. Если файлов нет вообще, проверяем длинный текст
+        // 3. If there are no files at all, check for long pasted text
         const pastedText = clipboardData.getData('text');
         if (pastedText && pastedText.length > THRESHOLD && options.onTextPasted) {
             e.preventDefault();
@@ -82,8 +87,8 @@ export function useFileHandlers(options: FileHandlersOptions) {
         }
     };
 
-    // Автоматическая регистрация глобальных событий Drag&Drop
-    // (Paste вешается локально на textarea, поэтому его возвращаем)
+    // Automatically register global Drag&Drop event listeners
+    // (Paste is attached locally to the textarea, so we return its handler)
     onMounted(() => {
         window.addEventListener('dragenter', onDragEnter);
         window.addEventListener('dragleave', onDragLeave);
@@ -100,6 +105,6 @@ export function useFileHandlers(options: FileHandlersOptions) {
 
     return {
         isDragging,
-        handlePaste // Возвращаем, чтобы повесить на textarea @paste
+        handlePaste // Returned so it can be bound to the textarea via @paste
     };
 }

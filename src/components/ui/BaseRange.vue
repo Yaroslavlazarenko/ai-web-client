@@ -1,13 +1,19 @@
 <!-- src/components/ui/BaseRange.vue -->
 <script setup lang="ts">
+/**
+ * BaseRange — styled numeric slider wrapping a native range input
+ * (custom track + thumb, cross-browser). Use with `v-model` for bounded
+ * numeric settings like temperature, opacity, etc.
+ */
 defineProps<{
-  modelValue: number;
-  min: number;
-  max: number;
-  step?: number;
-  disabled?: boolean;
+  modelValue: number; // Current numeric value (v-model)
+  min: number; // Minimum selectable value
+  max: number; // Maximum selectable value
+  step?: number; // Increment between values (defaults to 1)
+  disabled?: boolean; // Disables interaction and dims the slider
 }>();
 
+// Emitted with the new value (coerced to Number) as the slider moves
 const emit = defineEmits(['update:modelValue']);
 </script>
 
@@ -45,7 +51,7 @@ const emit = defineEmits(['update:modelValue']);
   background: transparent;
   outline: none;
 
-  /* Трек (линия) - Chrome/Safari */
+  /* Track (line) - Chrome/Safari */
   &::-webkit-slider-runnable-track {
     width: 100%;
     height: 0.375rem;
@@ -54,7 +60,7 @@ const emit = defineEmits(['update:modelValue']);
     transition: background var(--transition-normal) ease;
   }
 
-  /* Трек - Firefox */
+  /* Track - Firefox */
   &::-moz-range-track {
     width: 100%;
     height: 0.375rem;
@@ -64,7 +70,7 @@ const emit = defineEmits(['update:modelValue']);
 
   &:hover::-webkit-slider-runnable-track { background: var(--color-border-hover); }
 
-  /* Ползунок (шарик) - Chrome/Safari */
+  /* Thumb (handle) - Chrome/Safari */
   &::-webkit-slider-thumb {
     -webkit-appearance: none;
     height: 1rem;
@@ -72,7 +78,7 @@ const emit = defineEmits(['update:modelValue']);
     border-radius: var(--radius-round);
     background: var(--accent-color);
     cursor: pointer;
-    margin-top: -0.3125rem; /* Центрирование */
+    margin-top: -0.3125rem; /* Centering */
     box-shadow: 0 0.125rem 0.3125rem rgba(0, 0, 0, 0.5);
     transition: transform 0.15s ease, box-shadow 0.15s ease;
 
@@ -86,7 +92,7 @@ const emit = defineEmits(['update:modelValue']);
     }
   }
 
-  /* Ползунок - Firefox */
+  /* Thumb - Firefox */
   &::-moz-range-thumb {
     height: 1rem;
     width: 1rem;

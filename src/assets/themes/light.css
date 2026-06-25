@@ -32,7 +32,7 @@
   --color-secondary-rgb: 123, 31, 162;
 
   /* --- Accent for Light --- */
-  --accent-color: #d32f2f; /* Насыщенный красный для лучшей читаемости на светлом */
+  --accent-color: #d32f2f; /* Saturated red for better readability on light backgrounds */
   --accent-rgb: 211, 47, 47;
   --color-on-accent: #ffffff;
 

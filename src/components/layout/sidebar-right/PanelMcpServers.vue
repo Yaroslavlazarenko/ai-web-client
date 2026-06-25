@@ -1,5 +1,10 @@
 <!-- src/components/layout/sidebar-right/PanelMcpServers.vue -->
 <script setup lang="ts">
+/**
+ * PanelMcpServers — right-sidebar panel listing configured MCP servers. Each card toggles
+ * the server on/off and can expand to show/exclude individual tools. Opens the management
+ * modal for adding/editing servers. Server/tool state comes from the mcp store.
+ */
 import { computed, ref } from 'vue';
 import { useConfigStore } from '../../../stores/config';
 import { useMcpStore } from '../../../stores/mcp';
@@ -15,6 +20,7 @@ const mcpStore = useMcpStore();
 const expandedServers = ref<string[]>([]);
 const isMcpModalOpen = ref(false);
 
+// Spawn a material-style ripple into the card's ripple container at the pointer position.
 const createRipple = (e: MouseEvent | TouchEvent) => {
   const target = e.currentTarget as HTMLElement;
 
@@ -49,6 +55,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
   }, 600);
 };
 
+// Expand/collapse the per-server tools list.
 const toggleSettings = (e: MouseEvent | TouchEvent, serverId: string) => {
   e.stopPropagation();
   const index = expandedServers.value.indexOf(serverId);
@@ -59,6 +66,7 @@ const toggleSettings = (e: MouseEvent | TouchEvent, serverId: string) => {
   }
 };
 
+// Enable/disable a server on card click (ignoring clicks on the switch, tools, or settings button).
 const toggleServer = (e: MouseEvent | TouchEvent, serverId: string) => {
   if ((e.target as HTMLElement).closest('.base-switch')) return;
   if ((e.target as HTMLElement).closest('.tools-pill-container')) return;
@@ -68,6 +76,7 @@ const toggleServer = (e: MouseEvent | TouchEvent, serverId: string) => {
   mcpStore.toggleServer(serverId);
 };
 
+// All discovered tools belonging to a given server.
 const getServerTools = (serverName: string) => {
   return mcpStore.availableTools.filter(t => t.serverName === serverName);
 };
@@ -333,7 +342,7 @@ const getServerTools = (serverName: string) => {
   100% { opacity: 0.6; }
 }
 
-/* Плавное появление списка при включении тумблера */
+/* Smooth appearance of the list when the toggle is enabled */
 @keyframes slideDownFade {
   from {
     opacity: 0;
@@ -345,7 +354,7 @@ const getServerTools = (serverName: string) => {
   }
 }
 
-/* Интерактивная карточка */
+/* Interactive card */
 .interactive-card {
   cursor: pointer;
   position: relative;
@@ -358,7 +367,7 @@ const getServerTools = (serverName: string) => {
   }
 }
 
-/* Эффект волны */
+/* Ripple effect */
 @keyframes ripple-effect {
   to {
     transform: scale(4);
@@ -384,7 +393,7 @@ const getServerTools = (serverName: string) => {
   pointer-events: none;
 }
 
-/* Поднимаем контент над волной */
+/* Raise the content above the ripple */
 .row-between, .tools-pill-container {
   position: relative;
   z-index: 2;

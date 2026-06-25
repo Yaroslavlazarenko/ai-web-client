@@ -1,7 +1,17 @@
+// src/stores/ui.ts
+//
+// UI store — all presentation state that isn't chat data: sidebar open/width state,
+// the theme system (light/dark/system, accent + custom CSS variables, background
+// image, saved custom themes), read mode, glassmorphism and haptics toggles, the
+// Subway Surfers easter-egg settings, and the modal/dialog slots with their save
+// callbacks. Every field mirrors to localStorage via watchers. Theme is applied
+// synchronously at store creation (not onMounted) to avoid a flash of wrong colors.
 import { defineStore } from 'pinia';
 import { ref, watch, computed, onMounted } from 'vue';
 import type { Attachment } from '../types/chat';
 
+/** Per-theme appearance: accent color, custom CSS-variable overrides, and an
+ *  optional background image with opacity/blur/size. */
 interface ThemeSettings {
     accentColor: string;
     customColors: Record<string, string>;
@@ -36,7 +46,7 @@ const defaultDarkSettings: ThemeSettings = {
 };
 
 export const useUIStore = defineStore('ui', () => {
-    // --- ПАНЕЛИ ---
+    // --- PANELS ---
     const savedLeftOpen = localStorage.getItem('gemini_ui_left_open');
     const isLeftSidebarOpen = ref(savedLeftOpen !== null ? savedLeftOpen === 'true' : window.innerWidth >= 768);
     const isRightSidebarOpen = ref(localStorage.getItem('gemini_ui_right_open') === 'true');
@@ -55,7 +65,7 @@ export const useUIStore = defineStore('ui', () => {
     watch(subwaySurfersVisibility, (val) => localStorage.setItem('gemini_ui_subwaysurfers_vis', String(val)));
     watch(subwaySurfersSpeed, (val) => localStorage.setItem('gemini_ui_subwaysurfers_speed', String(val)));
 
-    // --- РЕЖИМ ЧТЕНИЯ ---
+    // --- READ MODE ---
     const isReadMode = ref(localStorage.getItem('gemini_ui_is_read_mode') === 'true');
     const preReadModeLeftOpen = ref(false);
     const preReadModeRightOpen = ref(false);
@@ -63,20 +73,20 @@ export const useUIStore = defineStore('ui', () => {
     watch(isReadMode, (val) => {
         localStorage.setItem('gemini_ui_is_read_mode', String(val));
         if (val) {
-            // Запоминаем состояние сайдбаров перед входом в режим чтения
+            // Remember the sidebar state before entering read mode
             preReadModeLeftOpen.value = isLeftSidebarOpen.value;
             preReadModeRightOpen.value = isRightSidebarOpen.value;
 
             isLeftSidebarOpen.value = false;
             isRightSidebarOpen.value = false;
         } else {
-            // Восстанавливаем состояние сайдбаров при выходе
+            // Restore the sidebar state on exit
             isLeftSidebarOpen.value = preReadModeLeftOpen.value;
             isRightSidebarOpen.value = preReadModeRightOpen.value;
         }
     });
 
-    // --- СТЕКЛО / ПРОЗРАЧНОСТЬ ИНТЕРФЕЙСА ---
+    // --- GLASS / INTERFACE TRANSPARENCY ---
     const isGlassEnabledSaved = localStorage.getItem('gemini_ui_glassmorphism');
     const isGlassmorphismEnabled = ref(isGlassEnabledSaved !== null ? isGlassEnabledSaved === 'true' : true);
 
@@ -89,14 +99,14 @@ export const useUIStore = defineStore('ui', () => {
         }
     }, { immediate: true });
 
-    // --- ТАКТИЛЬНЫЙ ОТКЛИК (ВИБРАЦИЯ) ---
+    // --- HAPTIC FEEDBACK (VIBRATION) ---
     const isHapticFeedbackEnabled = ref(localStorage.getItem('ai_client_haptic_feedback') !== 'false');
 
     watch(isHapticFeedbackEnabled, (val) => {
         localStorage.setItem('ai_client_haptic_feedback', String(val));
     });
 
-    // --- ТЕМЫ (ОСНОВНОЕ) ---
+    // --- THEMES (CORE) ---
     const savedMode = localStorage.getItem('gemini_ui_theme_mode');
     const legacyDark = localStorage.getItem('gemini_ui_theme');
     
@@ -114,26 +124,29 @@ export const useUIStore = defineStore('ui', () => {
         return themeMode.value === 'dark';
     });
 
-    // Настройки для светлой темы
+    // Settings for the light theme
     const lightSettings = ref<ThemeSettings>({
         ...defaultLightSettings,
         ...JSON.parse(localStorage.getItem('gemini_ui_light_settings') || '{}')
     });
 
-    // Настройки для темной темы
+    // Settings for the dark theme
     const darkSettings = ref<ThemeSettings>({
         ...defaultDarkSettings,
         ...JSON.parse(localStorage.getItem('gemini_ui_dark_settings') || '{}')
     });
 
-    // Список пользовательских тем
+    // List of user-defined themes
     const customThemes = ref<CustomTheme[]>(JSON.parse(localStorage.getItem('gemini_ui_custom_themes') || '[]'));
 
-    // Геттеры для текущих активных настроек
+    // Getters for the currently active settings
     const currentSettings = computed(() => isDark.value ? darkSettings.value : lightSettings.value);
 
     const currentBgAverageColor = ref<{r: number, g: number, b: number} | null>(null);
 
+    /** Sample the dominant color of a background image by drawing it onto a 1×1
+     *  canvas. Feeds `isBackgroundLight` so the UI can pick readable text contrast.
+     *  Resets to null on CORS/load failure. */
     function updateBgAverageColor(src?: string) {
         if (!src) {
             currentBgAverageColor.value = null;
@@ -166,6 +179,9 @@ export const useUIStore = defineStore('ui', () => {
         updateBgAverageColor(newVal);
     }, { immediate: true });
 
+    /** Whether the *effective* background (image blended with the theme base color at
+     *  its opacity) is light, via a luminance threshold — used to flip text contrast.
+     *  Null when there's no background image. */
     const isBackgroundLight = computed(() => {
         const bgImg = currentSettings.value?.backgroundImage;
         if (!bgImg) return null; // No background image
@@ -190,7 +206,7 @@ export const useUIStore = defineStore('ui', () => {
         return luminance > 140;
     });
     
-    // Вспомогательные сокращения для реактивности в компонентах
+    // Convenience writable computeds for reactive use in components
     const accentColor = computed({
         get: () => currentSettings.value.accentColor,
         set: (val) => {
@@ -229,10 +245,14 @@ export const useUIStore = defineStore('ui', () => {
         localStorage.setItem('gemini_ui_custom_themes', JSON.stringify(val));
     }, { deep: true });
 
-    // --- ПРИМЕНЕНИЕ СТИЛЕЙ ---
+    // --- applying styles to the document ---
+
+    /** Apply the active theme to `<html>`: toggle the theme class, clear stale inline
+     *  styles, then set the accent color and every custom CSS variable (each also as
+     *  an `-rgb` triple for rgba() usage). */
     function applyFullTheme() {
         const dark = isDark.value;
-        // 1. Класс темы
+        // 1. Theme class
         if (dark) {
             document.documentElement.classList.add('dark-theme');
             document.documentElement.classList.remove('light-theme');
@@ -241,13 +261,13 @@ export const useUIStore = defineStore('ui', () => {
             document.documentElement.classList.remove('dark-theme');
         }
 
-        // 2. Очистка старых инлайновых стилей перед применением новых
+        // 2. Clear stale inline styles before applying the new ones
         document.documentElement.removeAttribute('style');
 
-        // 3. Акцент
+        // 3. Accent color
         applyAccentColor(accentColor.value);
 
-        // 4. Кастомные переменные
+        // 4. Custom variables
         Object.entries(customColors.value).forEach(([key, value]) => {
             document.documentElement.style.setProperty(key, value);
             const rgb = hexToRgb(value);
@@ -270,7 +290,7 @@ export const useUIStore = defineStore('ui', () => {
         } : null;
     }
 
-    // Инициализация при загрузке (сразу, без onMounted, чтобы гарантированно работало)
+    // Initialize on load (immediately, not in onMounted, to guarantee it runs)
     applyFullTheme();
 
     // --- ACTIONS ---
@@ -317,7 +337,7 @@ export const useUIStore = defineStore('ui', () => {
         customThemes.value = customThemes.value.filter(t => t.id !== id);
     };
 
-    // --- МОДАЛКИ (ОСТАВЛЯЕМ БЕЗ ИЗМЕНЕНИЙ) ---
+    // --- MODALS ---
     const viewingFile = ref<Attachment | null>(null);
     const fullScreenImage = ref<Attachment | null>(null);
     const editingFile = ref<Attachment | null>(null);
@@ -333,18 +353,22 @@ export const useUIStore = defineStore('ui', () => {
 
     const showError = (msg: string) => { errorMessage.value = msg; };
 
+    /** Open an attachment in the appropriate viewer, routing by type: Word docs →
+     *  Google Docs Viewer (if a public URL exists), PDFs → a browser tab (URL or a
+     *  blob built from base64), images → the fullscreen lightbox, everything else →
+     *  the in-app text/file viewer. */
     const viewMedia = (file: Attachment) => {
         const nameLower = file.name?.toLowerCase() || '';
         const isWordDoc = nameLower.endsWith('.docx') || nameLower.endsWith('.doc');
 
         if (isWordDoc) {
-            // Если есть публичный URL (загруженный в GCS или прикрепленный вручную), открываем в Google Docs Viewer
+            // If there's a public URL (uploaded to GCS or attached manually), open it in Google Docs Viewer
             const publicUrl = file.gcsUri || file.url;
             if (publicUrl) {
                 window.open(`https://docs.google.com/viewer?url=${encodeURIComponent(publicUrl)}`, '_blank', 'noopener,noreferrer');
                 return;
             }
-            // Иначе — открываем локально в стандартном модальном окне просмотра текста (просто падаем ниже)
+            // Otherwise, fall through to open it locally in the standard text viewer modal
         }
 
         if (file.type === 'pdf' || nameLower.endsWith('.pdf')) {

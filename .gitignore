@@ -40,3 +40,14 @@ __screenshots__/
 
 # Environments
 .env
+.aider*
+
+# AI / experiment tooling artifacts (not part of the project)
+.vexp/
+vexp.toml
+run_goose.sh
+.goose/
+
+# Python artifacts
+__pycache__/
+*.py[cod]

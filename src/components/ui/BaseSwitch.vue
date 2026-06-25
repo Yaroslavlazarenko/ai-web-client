@@ -1,10 +1,16 @@
 <!-- src/components/ui/BaseSwitch.vue -->
 <script setup lang="ts">
+/**
+ * BaseSwitch — iOS-style toggle for boolean on/off state.
+ * Sizes: sm | md. Use with `v-model`; for labelled controls pair it with
+ * your own label markup.
+ */
 defineProps<{
-  modelValue: boolean;
-  size?: 'sm' | 'md';
+  modelValue: boolean; // On/off state (v-model)
+  size?: 'sm' | 'md'; // Visual size of the toggle (defaults to md)
 }>();
 
+// Emitted with the new boolean state whenever the toggle changes
 const emit = defineEmits(['update:modelValue']);
 </script>
 

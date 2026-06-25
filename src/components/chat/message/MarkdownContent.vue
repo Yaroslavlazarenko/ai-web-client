@@ -1,22 +1,29 @@
 <script setup lang="ts">
+/**
+ * MarkdownContent — renders a message body. For model messages it injects pre-rendered
+ * markdown HTML (with syntax highlighting via useHighlight) plus the reasoning ThoughtBlock;
+ * for user messages it shows plain text. Also handles in-content interactions: copy buttons
+ * for code blocks and tables, copyable inline math, and full-screen image preview.
+ */
 import { ref } from 'vue';
 import ThoughtBlock from './ThoughtBlock.vue';
 import { useHighlight } from '../../../composables/chat/useHighlight';
 import { useUIStore } from '../../../stores/ui';
 
 const props = defineProps<{
-  messageId: string;
-  role: string;
-  text: string;
-  html?: string;
-  thought?: string;
-  thoughtHtml?: string;
+  messageId: string;     // ID of the owning message (used by useHighlight to scope highlighting)
+  role: string;          // 'model' renders HTML markdown; anything else renders plain user text
+  text: string;          // Raw text body (shown verbatim for user messages)
+  html?: string;         // Pre-rendered markdown HTML for model messages
+  thought?: string;      // Raw reasoning/thought text (passed to ThoughtBlock)
+  thoughtHtml?: string;  // Pre-rendered reasoning HTML (presence toggles the ThoughtBlock)
 }>();
 
 const uiStore = useUIStore();
 const rootRef = ref<HTMLElement | null>(null);
 useHighlight(rootRef, props.messageId);
 
+// Serialize a rendered HTML table to TSV (tab/newline-separated, with CSV-style quoting) for the copy button
 const extractTableToTSV = (table: HTMLTableElement): string => {
   const rows = Array.from(table.querySelectorAll('tr'));
   return rows.map(row => {
@@ -31,6 +38,9 @@ const extractTableToTSV = (table: HTMLTableElement): string => {
   }).join('\n');
 };
 
+// Delegated click handler for the injected markdown: opens images full-screen and
+// services the various copy buttons (code, table, inline math). Pauses the typewriter
+// effect briefly so the copied node isn't re-rendered mid-interaction.
 const handleContentClick = (event: MouseEvent) => {
   const target = event.target as HTMLElement;
 
@@ -104,7 +114,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
   </div>
 </template>
 
-<!-- ВАЖНО: Глобальные стили для анимации точек, чтобы v-html их не ломал -->
+<!-- IMPORTANT: Global styles for the dot animation so v-html doesn't strip them -->
 <style lang="scss">
 @keyframes code-dot-jump {
   0%, 100% { transform: translateY(0); }
@@ -312,7 +322,7 @@ mark.search-highlight {
       white-space: nowrap;
     }
 
-    /* --- КНОПКА КОПИРОВАНИЯ КОДА --- */
+    /* --- CODE COPY BUTTON --- */
     .copy-btn {
       margin-left: auto;
       background: transparent;
@@ -354,7 +364,7 @@ mark.search-highlight {
 
     .copy-success { display: none; }
 
-    /* --- АНИМАЦИЯ ГЕНЕРАЦИИ БЛОКА КОДА --- */
+    /* --- CODE BLOCK GENERATION ANIMATION --- */
     .copy-default {
       .typing-dots {
         display: none;
@@ -381,7 +391,7 @@ mark.search-highlight {
       }
     }
 
-    /* --- LATEX (МАТЕМАТИКА) --- */
+    /* --- LATEX (MATH) --- */
     .math-content {
       padding: 1.5rem;
       background: var(--color-background-soft);
