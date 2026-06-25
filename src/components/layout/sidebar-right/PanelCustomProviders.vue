@@ -1,4 +1,10 @@
 <script setup lang="ts">
+/**
+ * PanelCustomProviders — right-sidebar panel to add/edit/delete custom OpenAI- or
+ * Gemini-compatible API providers. On save it fetches the provider's model list (to
+ * validate the key/URL and populate models) and persists to `config.customProviders`.
+ * Supports per-provider custom headers (JSON) and refreshing models.
+ */
 import { ref } from 'vue';
 import { useConfigStore, type CustomProvider } from '../../../stores/config';
 import BaseButton from '../../ui/BaseButton.vue';
@@ -30,6 +36,7 @@ const providerTypeOptions = [
   { value: 'gemini', label: 'Gemini Compatible' }
 ];
 
+// Open a blank add form.
 const startAdding = () => {
   newProvider.value = { name: '', type: 'openai', baseUrl: '', apiKey: '', models: '', customHeaders: '' };
   isAdding.value = true;
@@ -43,6 +50,7 @@ const cancelEditing = () => {
   saveError.value = '';
 };
 
+// Parse the custom-headers JSON string into an object, throwing on invalid/non-object input.
 const parseCustomHeaders = (headersStr?: string): Record<string, string> | undefined => {
   if (!headersStr || !headersStr.trim()) return undefined;
   try {
@@ -56,6 +64,7 @@ const parseCustomHeaders = (headersStr?: string): Record<string, string> | undef
   }
 };
 
+// Fetch the available model names for a provider, dispatching to the OpenAI or Gemini API.
 const fetchModelsForProvider = async (providerType: string, apiKey: string, baseUrl: string, customHeaders?: string) => {
   const headersObj = parseCustomHeaders(customHeaders);
   if (providerType === 'openai') {
@@ -66,6 +75,7 @@ const fetchModelsForProvider = async (providerType: string, apiKey: string, base
   }
 };
 
+// Validate, fetch the model list, then add or update the provider in the config store.
 const saveProvider = async () => {
   if (!newProvider.value.name || !newProvider.value.baseUrl || !newProvider.value.apiKey) {
     return;
@@ -109,6 +119,7 @@ const saveProvider = async () => {
   }
 };
 
+// Re-fetch and update the model list for an existing provider.
 const refreshModels = async (provider: CustomProvider) => {
   isSaving.value = true;
   try {
@@ -123,6 +134,7 @@ const refreshModels = async (provider: CustomProvider) => {
   }
 };
 
+// Load an existing provider into the form for editing.
 const editProvider = (provider: CustomProvider) => {
   newProvider.value = { ...provider };
   editingId.value = provider.id;

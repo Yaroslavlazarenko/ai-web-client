@@ -1,4 +1,11 @@
 <script setup lang="ts">
+/**
+ * ThemeSettings — a draggable theme-customization modal (teleported to body). Lets the
+ * user pick theme mode (light/dark/system), glassmorphism vs. opaque, haptics, a custom
+ * HSV accent/CSS-variable color picker, per-mode chat background image, and save/apply/
+ * delete custom themes. All theme state lives in the `ui` store; colors are converted
+ * between hex and HSV locally for the picker.
+ */
 import { ref, onMounted, onUnmounted, reactive, nextTick } from 'vue';
 import { useUIStore } from '../../../stores/ui';
 import { Sun, Moon, Monitor, Palette, Check, RotateCcw, ChevronDown, ChevronUp, Pipette, X, Layout, Type, AlertCircle, Code, Save, Trash2, Image, Zap, ZapOff } from 'lucide-vue-next';
@@ -27,6 +34,7 @@ const toggleDropdown = async () => {
   }
 };
 
+// Begin dragging the modal by its header (ignored when clicking a button inside it).
 const startModalDrag = (e: MouseEvent) => {
   if ((e.target as HTMLElement).closest('button')) return;
   isDraggingModal.value = true;
@@ -36,6 +44,8 @@ const startModalDrag = (e: MouseEvent) => {
   initialModalY = modalPos.y;
 };
 
+// Close the modal/picker on Escape or an outside click (but not while dragging, and not
+// when the click originates from inside the modal or its trigger button).
 const closeDropdown = (e?: MouseEvent | KeyboardEvent) => {
   if (isDraggingModal.value) return;
   
@@ -55,7 +65,7 @@ useEscapeKey(() => closeDropdown(), () => isOpen.value);
 
 const hsv = reactive({ h: 0, s: 100, v: 100 });
 
-// Состояние для сохранения темы
+// State for saving the theme
 const newThemeName = ref('');
 const showSaveInput = ref(false);
 
@@ -126,11 +136,13 @@ const toggleGroup = (name: string) => {
   expandedGroups.value[name] = !expandedGroups.value[name];
 };
 
+// Resolve a CSS variable's current value: prefer the user's override, else the computed style.
 const getVarValue = (variable: string) => {
   if (ui.customColors[variable]) return ui.customColors[variable];
   return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || '#000000';
 };
 
+// Open the color picker for a given variable (or 'accent'), seeding HSV from its hex.
 const openPicker = (variable: string) => {
   activeVar.value = variable;
   const val = variable === 'accent' ? ui.accentColor : getVarValue(variable);
@@ -142,6 +154,7 @@ const openPicker = (variable: string) => {
 const isDraggingSV = ref(false);
 const isDraggingH = ref(false);
 
+// Global mouse-move handler: drives modal dragging and the SV-square / hue-slider pickers.
 const handleMouseMove = (e: MouseEvent) => {
   if (isDraggingModal.value) {
     modalPos.x = initialModalX + (e.clientX - dragStartX);
@@ -179,6 +192,7 @@ onUnmounted(() => {
   window.removeEventListener('mousedown', closeDropdown);
 });
 
+// Read a chosen background image as a base64 data URL and store it on the active mode's settings.
 const handleBgImageUpload = (e: Event) => {
   const file = (e.target as HTMLInputElement).files?.[0];
   if (!file) return;
@@ -229,12 +243,14 @@ const updateBgSize = (val: 'cover' | 'contain' | 'auto') => {
   }
 };
 
+// Push the current HSV picker value back into the accent color or the active CSS variable.
 const updateColor = () => {
   const hex = hsvToHex(hsv.h, hsv.s, hsv.v);
   if (activeVar.value === 'accent') ui.accentColor = hex;
   else if (activeVar.value) ui.updateCustomColor(activeVar.value, hex);
 };
 
+// Apply a manually typed hex value (when valid), syncing both the HSV picker and the store.
 const handleManualHexInput = (e: Event) => {
   let val = (e.target as HTMLInputElement).value.trim();
   if (!val.startsWith('#')) val = '#' + val;
@@ -253,6 +269,7 @@ const saveTheme = () => {
   showSaveInput.value = false;
 };
 
+// Convert a #rrggbb hex string to HSV (h: 0-360, s/v: 0-100) for the picker.
 function hexToHsv(hex: string) {
   let r = parseInt(hex.slice(1, 3), 16) / 255;
   let g = parseInt(hex.slice(3, 5), 16) / 255;
@@ -273,6 +290,7 @@ function hexToHsv(hex: string) {
   return { h: h * 360, s: s * 100, v: v * 100 };
 }
 
+// Convert HSV (h: 0-360, s/v: 0-100) back to a #rrggbb hex string.
 function hsvToHex(h: number, s: number, v: number) {
   s /= 100; v /= 100;
   let i = Math.floor(h / 60) % 6;

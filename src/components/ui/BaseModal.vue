@@ -1,5 +1,11 @@
 <!-- src/components/ui/BaseModal.vue -->
 <script setup lang="ts">
+/**
+ * BaseModal — teleported, animated modal dialog.
+ * Renders header (title or `header` slot), default body slot and optional
+ * `footer` slot. Closes on overlay click, the × button, or the Escape key.
+ * `inheritAttrs` is off so extra attrs land on the overlay element.
+ */
 import { useEscapeKey } from '../../composables/useEscapeKey';
 
 defineOptions({
@@ -7,14 +13,15 @@ defineOptions({
 });
 
 const props = defineProps<{
-  isOpen: boolean;
-  title?: string;
-  maxWidth?: string;
+  isOpen: boolean; // Controls visibility (v-model-style external state)
+  title?: string; // Default header title (ignored if a `header` slot is provided)
+  maxWidth?: string; // CSS max-width for the dialog (defaults to 31.25rem)
 }>();
 
+// Emitted when the user requests to close (overlay click, × button, or Escape)
 const emit = defineEmits(['close']);
 
-// ВАЖНО: второй аргумент - функция, возвращающая реактивное значение
+// IMPORTANT: the second argument is a function that returns a reactive value
 useEscapeKey(() => emit('close'), () => props.isOpen);
 </script>
 
@@ -24,7 +31,7 @@ useEscapeKey(() => emit('close'), () => props.isOpen);
       <div v-if="isOpen" class="modal-overlay" v-bind="$attrs" @click.self="emit('close')">
         <div class="modal-content" :style="{ maxWidth: maxWidth || '31.25rem' }">
 
-          <!-- Шапка -->
+          <!-- Header -->
           <header v-if="title || $slots.header" class="modal-header">
             <slot name="header">
               <h3>{{ title }}</h3>
@@ -32,12 +39,12 @@ useEscapeKey(() => emit('close'), () => props.isOpen);
             </slot>
           </header>
 
-          <!-- Тело -->
+          <!-- Body -->
           <div class="modal-body">
             <slot></slot>
           </div>
 
-          <!-- Подвал -->
+          <!-- Footer -->
           <footer v-if="$slots.footer" class="modal-footer">
             <slot name="footer"></slot>
           </footer>

@@ -1,4 +1,11 @@
 <script setup lang="ts">
+/**
+ * SubwaySurfersOverlay — a draggable, minimizable floating window that embeds the
+ * "Subway Surfers" game iframe (the novelty "watch gameplay while the AI thinks" mode).
+ * Visibility is driven by the `ui` store (mode + visibility setting) and the `chat`
+ * store's generating state; postMessage is used to pause/resume/set-speed the iframe.
+ * Implements its own mouse/touch drag for both the overlay and the minimized FAB.
+ */
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import { useChatStore } from '../../stores/chat';
@@ -17,6 +24,7 @@ watch(() => ui.isSubwaySurfersMode, (val) => {
   if (val) hasActivatedGame.value = true;
 }, { immediate: true });
 
+// Whether the game should be actively visible: always-on, or only while the AI generates.
 const showGame = computed(() => {
   if (!ui.isSubwaySurfersMode) return false;
   if (ui.subwaySurfersVisibility === 'always') return true;
@@ -31,6 +39,8 @@ const updateMobileStatus = () => {
 
 window.addEventListener('resize', updateMobileStatus);
 
+// Pause/resume the embedded game to match visibility, and move keyboard focus to the
+// game (when shown) or back to the chat input (when hidden/minimized).
 const syncGameState = (isShowing: boolean) => {
   if (gameIframe.value && gameIframe.value.contentWindow) {
     // If we're logically "showing" but minimized, we probably still want to pause it to save battery?
@@ -62,6 +72,7 @@ watch(() => ui.subwaySurfersSpeed, (speed) => {
   }
 });
 
+// Once the iframe loads, sync its play/pause state and push the configured speed.
 const onIframeLoad = () => {
   syncGameState(showGame.value);
   if (gameIframe.value && gameIframe.value.contentWindow) {
@@ -81,6 +92,7 @@ const getClientPos = (e: MouseEvent | TouchEvent) => {
   return { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY };
 };
 
+// Inline position styles for the overlay (ignored on mobile, where CSS makes it fullscreen).
 const dynamicStyle = computed(() => {
   // If we are on mobile (<= 768px), we don't apply the drag positions
   // because the CSS media query makes it fullscreen.
@@ -211,12 +223,14 @@ const stopFabDrag = () => {
   document.removeEventListener('touchend', stopFabDrag);
 };
 
+// Tapping the FAB restores the overlay — but only if it was a click, not a drag.
 const handleFabClick = () => {
   if (!hasMovedFab.value) {
     isMinimized.value = false;
   }
 };
 
+// Header close button: on mobile it minimizes to the FAB; on desktop it exits game mode.
 const handleHeaderAction = () => {
   if (isMobile.value) {
     isMinimized.value = true;

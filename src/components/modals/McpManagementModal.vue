@@ -1,5 +1,11 @@
 <!-- src/components/modals/McpManagementModal.vue -->
 <script setup lang="ts">
+/**
+ * McpManagementModal — manage MCP (Model Context Protocol) servers: configure the proxy
+ * URL, add/edit/remove HTTP/SSE servers (with custom auth headers), refresh and inspect
+ * their exposed tools and JSON schemas. Open/close is controlled by the parent via the
+ * `isOpen` prop + `close` event; all server state lives in the mcp store.
+ */
 import { ref } from 'vue';
 import { useMcpStore } from '../../stores/mcp';
 import BaseModal from '../ui/BaseModal.vue';
@@ -7,13 +13,18 @@ import BaseButton from '../ui/BaseButton.vue';
 import BaseDropdown from '../ui/BaseDropdown.vue';
 import { Edit2, ChevronDown, ChevronRight, Trash2, Settings2, Plus, X } from 'lucide-vue-next';
 
-const props = defineProps<{ isOpen: boolean }>();
-const emit = defineEmits(['close']);
+const props = defineProps<{
+  isOpen: boolean; // Whether the management modal is visible.
+}>();
+const emit = defineEmits([
+  'close', // Request the parent to close the modal.
+]);
 
 const mcpStore = useMcpStore();
 
 // Collapse/Expand state
 const expandedServers = ref<Set<string>>(new Set());
+// Toggle the expanded/collapsed state of a server's tool list.
 function toggleServerTools(serverId: string) {
     const newSet = new Set(expandedServers.value);
     if (newSet.has(serverId)) {
@@ -25,6 +36,7 @@ function toggleServerTools(serverId: string) {
 }
 
 const expandedTools = ref<Set<string>>(new Set());
+// Toggle the JSON-schema details panel for a single tool.
 function toggleToolDetails(toolName: string) {
     const newSet = new Set(expandedTools.value);
     if (newSet.has(toolName)) {
@@ -46,6 +58,7 @@ const serverFormUrl = ref('');
 const serverFormHeaders = ref<{ key: string; value: string }[]>([]);
 const serverFormError = ref('');
 
+// Reset the server form to blank "add" state and open the nested form modal.
 function openAddModal() {
     serverFormMode.value = 'add';
     editingServerId.value = null;
@@ -57,6 +70,7 @@ function openAddModal() {
     isServerModalOpen.value = true;
 }
 
+// Populate the server form from an existing server and open it in "edit" mode.
 function openEditModal(server: any) {
     serverFormMode.value = 'edit';
     editingServerId.value = server.id;
@@ -74,14 +88,18 @@ function openEditModal(server: any) {
     isServerModalOpen.value = true;
 }
 
+// Append an empty custom-header row to the form.
 function addHeader() {
     serverFormHeaders.value.push({ key: '', value: '' });
 }
 
+// Remove the custom-header row at the given index.
 function removeHeader(index: number) {
     serverFormHeaders.value.splice(index, 1);
 }
 
+// Validate the form, build the headers map, and add or update the server (rejecting
+// missing fields and duplicate names) before closing the form modal.
 function saveServer() {
     serverFormError.value = '';
     

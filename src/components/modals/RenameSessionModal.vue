@@ -1,5 +1,10 @@
 <!-- src/components/modals/RenameSessionModal.vue -->
 <script setup lang="ts">
+/**
+ * RenameSessionModal — rename a chat session. Driven by the ui store's `renamingSessionId`
+ * slot; pre-fills with the current title and on save updates the session (capped at 50
+ * chars) then triggers a debounced local save and cloud sync.
+ */
 import { ref, watch } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import { useSessionStore } from '../../stores/sessions';
@@ -18,6 +23,7 @@ watch(() => ui.renamingSessionId, (newId) => {
   }
 }, { immediate: true });
 
+// Apply the new title (truncated to 50 chars), persist locally and to the cloud, then close.
 const handleSave = () => {
   const title = inputTitle.value.trim();
   if (title && ui.renamingSessionId) {

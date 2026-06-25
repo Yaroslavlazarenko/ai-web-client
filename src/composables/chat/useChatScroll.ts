@@ -1,6 +1,41 @@
 // src/composables/chat/useChatScroll.ts
+//
+// useChatScroll — smart scrolling for the virtualized message list.
+//
+// ── The central state ──────────────────────────────────────────────────────────
+// `stickToBottom` is the heart of this composable: while true, the view is glued to
+// the bottom and new content keeps it pinned there; while false, the view is free and
+// a "scroll to bottom" button appears. The whole file is essentially the state machine
+// that flips this flag correctly across four interacting forces:
+//   1. the user physically scrolling (wheel / touch / scrollbar),
+//   2. streaming generation continuously growing the content height,
+//   3. programmatic jumps (teleport / restore), which must NOT be read as user intent,
+//   4. browser quirks (macOS/iOS overscroll bounce, virtualizer re-measure).
+//
+// ── Two scroll authorities ─────────────────────────────────────────────────────
+// Position is driven through BOTH the @tanstack virtualizer (scrollToIndex/Offset) and
+// the raw DOM `scrollTop`, often together and re-applied across animation frames,
+// because the virtualizer re-measures item heights asynchronously and a single set can
+// be undone. `isTeleporting`/`isRestoring` gate the scroll handler so these
+// programmatic moves don't get misread as the user scrolling away.
+//
+// ── Behavioural highlights ─────────────────────────────────────────────────────
+// • 30px stick threshold (detach is instant, re-stick needs the very bottom);
+// • during generation, auto-scroll stops once the response's top edge reaches the
+//   screen top, so the user can read from the start while the rest streams;
+// • scrolling inside nested scrollables (code/tables/thoughts/textarea) is ignored;
+// • scroll position is saved per session (debounced ~200ms) and restored on reopen;
+// • unread tracking + a scroll-down button that hides after ~2.5s idle.
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, type Ref } from 'vue';
 
+/**
+ * @param containerRef            The scrollable chat viewport element.
+ * @param virtualizer             The @tanstack/vue-virtual instance for the list.
+ * @param chatStore               The chat store (messages, session, generating flag, unread).
+ * @param updateActiveMessageIndex Callback to recompute the in-view message (timeline sync).
+ * @param isTeleporting           Shared flag (also read by the timeline) marking a
+ *                                programmatic scroll in progress, so scroll events are ignored.
+ */
 export function useChatScroll(
     containerRef: Ref<HTMLDivElement | null>,
     virtualizer: Ref<any>,
@@ -8,9 +43,10 @@ export function useChatScroll(
     updateActiveMessageIndex: () => void,
     isTeleporting: Ref<boolean>
 ) {
+    // True = view is pinned to the bottom and follows new content; false = view is free.
     const stickToBottom = ref(true);
 
-    // === ТАЙМЕР БЕЗДЕЙСТВИЯ ДЛЯ КНОПКИ СКРОЛЛА ===
+    // === IDLE TIMER FOR THE SCROLL-DOWN BUTTON ===
     const showScrollDownBtnInternal = ref(false);
     const isUserIdle = ref(false);
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -18,13 +54,13 @@ export function useChatScroll(
     const resetIdleTimer = () => {
         isUserIdle.value = false;
         if (idleTimer) clearTimeout(idleTimer);
-        // Через 2.5 секунды бездействия скрываем кнопку
+        // After 2.5 seconds of inactivity, hide the button
         idleTimer = setTimeout(() => {
             isUserIdle.value = true;
         }, 2500);
     };
 
-    // Итоговое состояние: кнопка видна, если мы не в самом низу и (есть непрочитанные или юзер активен)
+    // Final state: the button is visible when not at the bottom and (there are unread messages or the user is active)
     const showScrollDownBtn = computed(() => {
         if (stickToBottom.value) return false;
         
@@ -35,21 +71,26 @@ export function useChatScroll(
     const isAutoScrolling = computed(() => stickToBottom.value);
     const isPinningAvatar = ref(false);
 
+    // Per-session index of the first unread message, so "scroll to bottom" can jump to
+    // the first unread rather than the very end when there are unread messages.
     const firstUnreadIndices = ref<Record<string, number>>({});
-    const isRestoring = ref(false);
-    let scrollSaveTimer: ReturnType<typeof setTimeout> | null = null;
-    let ignoreScrollTimer: ReturnType<typeof setTimeout> | null = null;
-    let scrollTicking = false;
-    let timerFrame: number;
-    let hasAutoStoppedThisGeneration = false;
-    let justAutoStopped = false;
+    const isRestoring = ref(false);       // true while a saved position is being re-applied
+    let scrollSaveTimer: ReturnType<typeof setTimeout> | null = null;  // debounces position save
+    let ignoreScrollTimer: ReturnType<typeof setTimeout> | null = null; // clears isRestoring
+    let scrollTicking = false;            // rAF throttle guard for handleScroll
+    let timerFrame: number;               // rAF id for the during-generation follow loop
+    let hasAutoStoppedThisGeneration = false; // ensures the "stop at top" trigger fires once per response
+    let justAutoStopped = false;          // brief guard so the auto-stop doesn't immediately re-stick
 
-    let isPointerDown = false;
-    let lastTouchY = 0;
+    let isPointerDown = false;            // don't force-scroll while the user holds the pointer
+    let lastTouchY = 0;                   // last touch Y, to detect downward swipes
 
     const handlePointerDown = () => { isPointerDown = true; };
     const handlePointerUp = () => { isPointerDown = false; };
 
+    /** Walk up from `el` to the container: return true if the scroll happened inside a
+     *  nested scrollable region (code block, table, thought box, <pre>/<code>/<textarea>,
+     *  or any element with its own overflow), so it shouldn't detach the chat from bottom. */
     const isInsideScrollableSubElement = (el: HTMLElement | null): boolean => {
         while (el && el !== containerRef.value) {
             if (
@@ -77,6 +118,9 @@ export function useChatScroll(
         return false;
     };
 
+    /** Detect genuine user intent to leave the bottom from raw input events: a wheel-up
+     *  or a downward touch-swipe (outside nested scrollables) clears `stickToBottom`.
+     *  Synthetic events (`!isTrusted`) are ignored. */
     const handleInteraction = (e: Event) => {
         if (!e.isTrusted) return;
 
@@ -92,7 +136,7 @@ export function useChatScroll(
             lastTouchY = (e as TouchEvent).touches[0].clientY;
         } else if (e.type === 'touchmove') {
             const currentY = (e as TouchEvent).touches[0].clientY;
-            // Если свайп вниз (палец идет вниз, экран прокручивается вверх)
+            // If swiping down (finger moves down, content scrolls up)
             if (currentY - lastTouchY > 2) {
                 stickToBottom.value = false;
             }
@@ -100,18 +144,25 @@ export function useChatScroll(
         }
     };
 
+    /** Suppress position-saving (and scroll-handling) for ~600ms while we move the view
+     *  programmatically, so a teleport/restore isn't persisted as the user's position. */
     const lockScrollSaving = () => {
         isRestoring.value = true;
         if (ignoreScrollTimer) clearTimeout(ignoreScrollTimer);
         ignoreScrollTimer = setTimeout(() => { isRestoring.value = false; }, 600);
     };
 
+    /** Persist the current scrollTop to the session (skipped during restore/teleport). */
     const saveCurrentScroll = (sessionId: string) => {
         if (containerRef.value && !isRestoring.value && !isTeleporting.value) {
             chatStore.saveSessionScroll(sessionId, containerRef.value.scrollTop);
         }
     };
 
+    /** Jump to a message by index. The scroll is issued twice across animation frames
+     *  (and, for `align: 'end'`, force-set to scrollHeight) because the virtualizer
+     *  re-measures item heights asynchronously and a single call can be undone. After
+     *  ~150ms it releases `isTeleporting` and re-derives `stickToBottom` from position. */
     const teleportToIndex = (index: number, align: 'start' | 'end' = 'start') => {
         isTeleporting.value = true;
         virtualizer.value.scrollToIndex(index, { align, behavior: 'auto' });
@@ -132,6 +183,7 @@ export function useChatScroll(
         });
     };
 
+    /** Re-stick to the bottom and jump to the last message. */
     const teleportToBottom = () => {
         if (!containerRef.value) return;
         stickToBottom.value = true;
@@ -140,6 +192,9 @@ export function useChatScroll(
         if (count > 0) teleportToIndex(count - 1, 'end');
     };
 
+    /** Restore a saved scroll offset when a session is reopened. Re-applies the target
+     *  offset every 20ms for ~15 attempts to win against the virtualizer's async
+     *  re-measuring, then settles `isTeleporting`/`stickToBottom`. */
     const restoreScrollPosition = (targetPos: number) => {
         lockScrollSaving();
         isTeleporting.value = true;
@@ -161,11 +216,15 @@ export function useChatScroll(
         }, 20);
     };
 
+    /** Per-frame follow loop active during generation: keeps the view pinned to the
+     *  growing content, and — once the new response actually has content — disables
+     *  auto-scroll the moment the response's top edge reaches the screen top (see the
+     *  20px check), so the user reads from the start while the rest is written. */
     const loopDuringGeneration = () => {
         if (chatStore.isGenerating && containerRef.value) {
-            // Проверяем, не заняло ли начало нового ответа весь экран.
-            // Делаем это только когда в сообщении действительно появился контент (текст или мысли),
-            // чтобы избежать ложных срабатываний на пустом сообщении во время фазы ожидания (loading).
+            // Check whether the start of the new response has reached the top of the screen.
+            // We only do this once the message actually has content (text or thoughts),
+            // to avoid false triggers on an empty message during the loading/waiting phase.
             const activeItem = containerRef.value.querySelector('.active-generation-item');
             const lastMsg = chatStore.messages[chatStore.messages.length - 1];
             const hasContent = lastMsg && 
@@ -177,9 +236,9 @@ export function useChatScroll(
                 const itemRect = activeItem.getBoundingClientRect();
                 const relativeTop = itemRect.top - containerRect.top;
 
-                // 20px соответствует padding-top: 1.25rem у .chat-window.
-                // Если верхняя граница ответа поднялась до верха экрана, отключаем автоскролл,
-                // чтобы пользователь мог спокойно читать с начала, пока пишется продолжение.
+                // 20px corresponds to padding-top: 1.25rem on .chat-window.
+                // Once the top edge of the response reaches the top of the screen, disable auto-scroll
+                // so the user can read from the beginning while the rest is still being written.
                 if (relativeTop <= 20) {
                     stickToBottom.value = false;
                     hasAutoStoppedThisGeneration = true;
@@ -188,7 +247,7 @@ export function useChatScroll(
                 }
             }
 
-            // Если пользователь зажал мышку/палец, не мешаем ему (не форсируем скролл)
+            // If the user is holding down the mouse/finger, don't interfere (don't force a scroll)
             if (stickToBottom.value && !isTeleporting.value && !isPointerDown) {
                 containerRef.value.scrollTop = containerRef.value.scrollHeight;
             }
@@ -196,14 +255,17 @@ export function useChatScroll(
         }
     };
 
+    /** Whether the view is within 30px of the bottom (the stick/unstick threshold). */
     const isNearBottom = () => {
         if (!containerRef.value) return true;
         const { scrollTop, scrollHeight, clientHeight } = containerRef.value;
         const distanceToBottom = scrollHeight - scrollTop - clientHeight;
-        // Строгий порог в 30px позволяет моментально оторваться ото дна
+        // A strict 30px threshold lets the view detach from the bottom instantly
         return distanceToBottom <= 30;
     };
 
+    /** Bound to user-driven scroll affordances: if the user ends up away from the
+     *  bottom, detach and show the scroll-down button. */
     const handleUserInteraction = () => {
         if (isTeleporting.value || isRestoring.value) return;
         const nearBottom = isNearBottom();
@@ -215,6 +277,14 @@ export function useChatScroll(
 
     let previousScrollTop = 0;
 
+    /**
+     * The main scroll-event handler (rAF-throttled). It updates the in-view message,
+     * flips `stickToBottom` based on scroll DIRECTION rather than position (so that
+     * content growth during generation — which only increases scrollTop — never causes
+     * a false detach), re-sticks only at the very bottom, ignores the macOS/iOS
+     * overscroll bounce, clears unread once back at the bottom, and schedules a
+     * debounced (~200ms) position save. No-ops during teleport/restore.
+     */
     const handleScroll = () => {
         if (!scrollTicking) {
             scrollTicking = true;
@@ -232,7 +302,7 @@ export function useChatScroll(
                     return;
                 }
 
-                // Игнорируем события скролла, если мы сами телепортируем юзера
+                // Ignore scroll events while we are programmatically teleporting the user
                 if (isTeleporting.value || isRestoring.value) {
                     previousScrollTop = scrollTop;
                     return;
@@ -245,20 +315,20 @@ export function useChatScroll(
                 const hasUnread = chatStore.currentSession?.unreadCount > 0;
 
                 const isScrollingUp = scrollTop < previousScrollTop;
-                // Защита от системного "отскока" (overscroll bounce) на macOS/iOS
+                // Guard against the system overscroll bounce on macOS/iOS
                 const isSystemBounce = previousScrollTop >= maxScroll - 1;
 
                 if (stickToBottom.value) {
-                    // Отключаем прилипание только если пользователь ФИЗИЧЕСКИ прокрутил вверх.
-                    // Во время генерации текста scrollTop не уменьшается (а только растет), 
-                    // поэтому генерация не вызовет ложного отключения.
+                    // Detach from the bottom only if the user PHYSICALLY scrolled up.
+                    // During text generation scrollTop never decreases (it only grows),
+                    // so generation alone won't cause a false detach.
                     if (isScrollingUp && !isSystemBounce) {
                         stickToBottom.value = false;
                     }
                 } else {
-                    // Если мы оторваны от дна, прилипаем обратно только если докрутили в самый-самый низ
-                    // (2px - поправка на дробные пиксели при масштабировании в браузере).
-                    // Не прилипаем обратно, если мы только что автоматически остановили скролл на верху экрана.
+                    // If detached from the bottom, re-stick only when scrolled all the way down
+                    // (2px accounts for fractional pixels at non-100% browser zoom).
+                    // Don't re-stick if we just auto-stopped scrolling at the top of the screen.
                     if (distanceToBottom <= 2 && !justAutoStopped) {
                         stickToBottom.value = true;
                     }
@@ -284,6 +354,12 @@ export function useChatScroll(
         }
     };
 
+    /**
+     * Public "scroll to bottom" action. Behaviour depends on state: while generating
+     * it jumps to the end and re-sticks; with unread messages it jumps to the FIRST
+     * unread (not the very end); otherwise it sticks and teleports to the bottom.
+     * Clears the unread count when appropriate.
+     */
     const scrollToBottom = async () => {
         if (!containerRef.value || chatStore.messages.length === 0) return;
         lockScrollSaving();
@@ -322,10 +398,14 @@ export function useChatScroll(
         }, 200);
     };
 
+    // Trackers used by the messages watcher to tell apart "switched session",
+    // "a new message was appended", and "the last message was merely updated (streaming)".
     const lastRenderedSessionId = ref<string | null>(null);
     const lastMessageId = ref<string | null>(null);
     const lastMessageCount = ref(0);
 
+    // On session switch: save the outgoing session's position, reset to stick-bottom,
+    // and re-run the scroll handler once the new list has rendered.
     watch(() => chatStore.currentSessionId, async (newId, oldId) => {
         if (oldId && oldId !== newId && !isRestoring.value && !isTeleporting.value) {
             saveCurrentScroll(oldId);
@@ -338,6 +418,11 @@ export function useChatScroll(
         setTimeout(() => handleScroll(), 50);
     });
 
+    // React to message-list changes. Three cases: (a) first render of a session →
+    // restore saved position or go to bottom; (b) a genuinely new message appended →
+    // either follow it (if stuck) or bump the unread count + show the button; (c) the
+    // last message merely updated (streaming token) → do nothing here (the follow loop
+    // handles it).
     watch(() => chatStore.messages, async (newMsgs) => {
         const currentId = chatStore.currentSessionId;
 
@@ -392,12 +477,16 @@ export function useChatScroll(
         }
     }, { flush: 'post', immediate: true });
 
+    // Start/stop the during-generation follow loop. On start: if the user is within
+    // 150px of the bottom, snap to bottom and follow. On finish: re-anchor the view —
+    // teleport to bottom if we were stuck, otherwise pin back to the exact offset
+    // (re-applied a few frames to survive the virtualizer's final re-measure).
     watch(() => chatStore.isGenerating, (isGen, oldIsGen) => {
         if (isGen) {
              hasAutoStoppedThisGeneration = false;
              
-             // Если при начале генерации пользователь находится близко к низу (в пределах 150px),
-             // принудительно фиксируем скролл внизу и прокручиваем
+             // If the user is near the bottom (within 150px) when generation starts,
+             // force-stick to the bottom and scroll down
              if (containerRef.value) {
                  const { scrollTop, scrollHeight, clientHeight } = containerRef.value;
                  const distanceToBottom = scrollHeight - scrollTop - clientHeight;
@@ -441,6 +530,9 @@ export function useChatScroll(
         }
     }, { immediate: true });
 
+    // Wire up listeners: intent-detection on the container (wheel/touch), pointer
+    // up/down globally (to avoid fighting a held pointer), and any input resets the
+    // idle timer that controls the scroll-down button's auto-hide.
     onMounted(() => {
         if (containerRef.value) {
             containerRef.value.addEventListener('wheel', handleInteraction, { passive: true });
@@ -458,6 +550,7 @@ export function useChatScroll(
         resetIdleTimer();
     });
 
+    // Tear down all timers/listeners and persist the final scroll position.
     onBeforeUnmount(() => {
         if (timerFrame) cancelAnimationFrame(timerFrame);
         if (scrollSaveTimer) clearTimeout(scrollSaveTimer);

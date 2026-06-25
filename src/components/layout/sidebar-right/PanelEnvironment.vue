@@ -1,5 +1,10 @@
 <!-- src/components/layout/sidebar-right/PanelEnvironment.vue -->
 <script setup lang="ts">
+/**
+ * PanelEnvironment — right-sidebar panel showing the current API configuration: base URL
+ * and whether an API key is set. Provides buttons to open the auth modal (edit/configure)
+ * or clear credentials (logout). Reads/writes the auth store.
+ */
 import { useAuthStore } from '../../../stores/auth';
 import BaseBadge from '../../ui/BaseBadge.vue';
 import BaseButton from '../../ui/BaseButton.vue';

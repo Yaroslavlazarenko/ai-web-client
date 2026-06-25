@@ -1,5 +1,8 @@
 <!-- src/components/layout/sidebar-right/PanelTitleModel.vue -->
 <script setup lang="ts">
+// PanelTitleModel — right-sidebar panel for the ALTERNATE model and its thinking
+// settings (used for one-off "send with alt model"). Wraps ModelSelector and keeps the
+// alt thinking level valid for the chosen model; the "dynamic budget" toggle maps to -1.
 import { computed, watch } from 'vue';
 import { useConfigStore } from '../../../stores/config';
 import { getModelCapabilities, getAllowedThinkingLevels } from '../../../utils/modelUtils';

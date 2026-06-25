@@ -1,5 +1,12 @@
 <!-- src/components/chat/message/ChatMessage.vue -->
 <script setup lang="ts">
+/**
+ * ChatMessage — renders a single chat message (user/model/error): avatar, header,
+ * markdown/thought content, sources, attachments, and branch links. Switches into an
+ * inline edit form, drives hover-reveal of the action buttons (desktop focus mode),
+ * and opens the mobile long-press menu. Provides `messageContext` + `attachmentContext`
+ * to its descendant parts. Edits/retries/deletes go through the chat store.
+ */
 import { ref, provide, onMounted, onUnmounted, computed } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { useUIStore } from '../../../stores/ui';
@@ -17,7 +24,10 @@ import MessageBranches from './parts/MessageBranches.vue';
 import MessageAttachments from './parts/MessageAttachments.vue';
 import MobileMessageMenu from './MobileMessageMenu.vue';
 
-const props = defineProps<{ message: Message; dataMessageId: string }>();
+const props = defineProps<{
+  message: Message;       // The message to render (role, text/html, thought, attachments, sources, branches…)
+  dataMessageId: string;  // Value for the `data-message-id` attribute used by scroll/search targeting
+}>();
 const chat = useChatStore();
 const ui = useUIStore();
 
@@ -27,7 +37,7 @@ const isMobileMenuOpen = ref(false);
 const currentEditText = ref('');
 const currentEditAttachments = ref<Attachment[]>([]);
 
-// ИСПОЛЬЗУЕМ НАШ НОВЫЙ COMPOSABLE ДЛЯ РЕДАКТИРОВАНИЯ И ПРОСМОТРА
+// USE OUR NEW COMPOSABLE FOR EDITING AND VIEWING
 const { handleEdit, handleView } = useAttachmentActions();
 
 provide('attachmentContext', {
@@ -40,6 +50,7 @@ provide('attachmentContext', {
   })
 });
 
+// Enter inline edit mode: snapshot the current text + a deep copy of attachments
 const handleStartEdit = () => {
   if (ui.isReadMode) {
     ui.isReadMode = false;
@@ -49,14 +60,14 @@ const handleStartEdit = () => {
   isEditing.value = true;
 };
 
-// --- КОНТРОЛЬ ПОКАЗА КНОПКИ ДЕЙСТВИЙ С ЗАДЕРЖКОЙ (FOCUS MODE) НА ПК ---
+// --- DELAYED ACTION BUTTON VISIBILITY CONTROL (FOCUS MODE) ON DESKTOP ---
 const showActions = ref(false);
 const lastClientX = ref(-1);
 const lastClientY = ref(-1);
 let stillnessTimer: ReturnType<typeof setTimeout> | null = null;
 
 const isTouchOrTablet = computed(() => {
-  // На тач-устройствах (планшеты, мобильные) или экранах менее 1024px ховер не работает — показываем кнопки всегда
+  // On touch devices (tablets, phones) or screens under 1024px hover doesn't work, so always show the buttons
   return window.innerWidth < 1024 || window.matchMedia('(hover: none)').matches;
 });
 
@@ -67,7 +78,7 @@ const handleMouseMove = (e: MouseEvent) => {
   }
 
   if (e.clientX === lastClientX.value && e.clientY === lastClientY.value) {
-    return; // Игнорируем авто-движение мышки при скролле (листании страницы)
+    return; // Ignore automatic mouse movement caused by scrolling (page scroll)
   }
 
   lastClientX.value = e.clientX;
@@ -76,7 +87,7 @@ const handleMouseMove = (e: MouseEvent) => {
 
   if (stillnessTimer) clearTimeout(stillnessTimer);
   stillnessTimer = setTimeout(() => {
-    showActions.value = false; // Плавный фейд-аут при покое мыши в 2 секунды
+    showActions.value = false; // Smooth fade-out after the mouse is still for 2 seconds
   }, 2000);
 };
 
@@ -100,16 +111,19 @@ provide('messageContext', {
   showActions
 });
 
+// Tall messages switch the action buttons to a vertical layout (tracked via isTallEnough)
 const handleResize = () => {
   const el = document.querySelector(`[data-message-id="${props.message.id}"]`);
   if (el) isTallEnough.value = (el as HTMLElement).offsetHeight > 200;
 };
 
+// Save edits without regenerating the model's reply
 const handleSaveMessage = (newText: string, newAttachments: Attachment[]) => {
   chat.editMessage(props.message.id, newText, newAttachments);
   isEditing.value = false;
 };
 
+// Save edits and re-run generation from this message
 const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) => {
   chat.editMessage(props.message.id, newText, newAttachments);
   chat.retry(props.message.id);
@@ -123,6 +137,7 @@ const handleEditEvent = (e: Event) => {
   }
 };
 
+// On touch phones, tapping the message bubble (not a link/control) opens the mobile action menu
 const handleMessageClick = (e: Event) => {
   if (ui.isReadMode) {
     ui.isReadMode = false;
@@ -238,14 +253,14 @@ onUnmounted(() => {
 
   &.user { background: var(--color-background-soft); }
 
-  /* Кнопки теперь показываются динамически через класс .visible в MessageActions */
+  /* Buttons are now shown dynamically via the .visible class in MessageActions */
   :deep(.action-buttons.visible) {
     opacity: 1 !important;
     pointer-events: auto !important;
     transform: translateX(0) translateY(-0.375rem) !important;
   }
 
-  /* Мигающий курсор (Typewriter effect) для генерируемого сообщения */
+  /* Blinking cursor (typewriter effect) for the message being generated */
   &:last-child:not(:has(.generation-time)) :deep(.markdown-body > *:last-child::after) {
     content: '▋';
     display: inline-block;
@@ -268,7 +283,7 @@ onUnmounted(() => {
     flex: 1;
     min-width: 0;
     position: relative;
-    padding-right: 2.75rem; /* Место под фиксированные кнопки (на десктопе) */
+    padding-right: 2.75rem; /* Space for the fixed buttons (on desktop) */
   }
 
   .sticky-actions-container {
@@ -280,7 +295,7 @@ onUnmounted(() => {
     z-index: 5;
   }
 
-  /* --- АДАПТИВ (МОБИЛКА) --- */
+  /* --- RESPONSIVE (MOBILE) --- */
   @media (max-width: 48rem) {
     padding: 0.5rem 0;
     background: transparent !important;
@@ -324,7 +339,7 @@ onUnmounted(() => {
       display: flex;
     }
 
-    /* Базовый стиль пузыря (используется только для юзера) */
+    /* Base bubble style (used only for the user) */
     .bubble-content {
       padding: 0.75rem 1rem;
       border-radius: 1.125rem;
@@ -333,11 +348,11 @@ onUnmounted(() => {
       overflow-x: auto;
     }
 
-    /* --- СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ --- */
+    /* --- USER MESSAGE --- */
     &.user {
       .message-content, .text-block { align-items: flex-end; }
 
-      /* Оставляем розовый пузырь */
+      /* Keep the pink bubble */
       .bubble-content {
         background: rgba(var(--accent-rgb), 0.15);
         border: 0.0625rem solid rgba(var(--accent-rgb), 0.3);
@@ -348,19 +363,19 @@ onUnmounted(() => {
       .sticky-actions-container { justify-content: flex-end; }
     }
 
-    /* --- СООБЩЕНИЕ МОДЕЛИ (GEMINI) --- */
+    /* --- MODEL MESSAGE (GEMINI) --- */
     &.model {
       .message-content, .text-block { align-items: flex-start; }
 
-      /* Убираем пузырь, делаем на всю ширину */
+      /* Remove the bubble, make it full width */
       .bubble-content {
         padding: 0.75rem 1rem;
         border-radius: 1.125rem;
         width: fit-content;
         max-width: 100%;
-        min-width: 0; /* ДОБАВИТЬ: Критически важно, чтобы контейнер мог сжиматься */
-        overflow-wrap: break-word; /* ДОБАВИТЬ: чтобы длинные ссылки переносились */
-        overflow-x: clip; /* ИЗМЕНИТЬ: скроллиться должна только таблица или код, а не весь пузырь */
+        min-width: 0; /* ADD: critical so the container can shrink */
+        overflow-wrap: break-word; /* ADD: so long links wrap */
+        overflow-x: clip; /* CHANGE: only the table or code should scroll, not the whole bubble */
       }
 
       .mobile-top-row { flex-direction: row; }
@@ -368,7 +383,7 @@ onUnmounted(() => {
     }
   }
 
-  /* --- СТИЛИ ДЛЯ ПЕЧАТИ (ПДФ) --- */
+  /* --- PRINT STYLES (PDF) --- */
   @media print {
     page-break-inside: auto !important;
     break-inside: auto !important;

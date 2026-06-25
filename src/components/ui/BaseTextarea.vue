@@ -1,32 +1,41 @@
 <!-- src/components/ui/BaseTextarea.vue -->
 <script setup lang="ts">
+/**
+ * BaseTextarea — multi-line text field with optional label and hint.
+ * When `autoResize` is enabled, the field grows to fit its content (capped via
+ * CSS max-height). Use with `v-model`.
+ */
 import { ref, watch, nextTick, onMounted } from 'vue';
 
 const props = withDefaults(defineProps<{
-  modelValue: string;
-  placeholder?: string;
-  label?: string;
-  hint?: string;
-  rows?: number;
-  autoResize?: boolean; // Фича: автоматически растягиваться по контенту
+  modelValue: string; // Field value (v-model)
+  placeholder?: string; // Placeholder shown when empty
+  label?: string; // Optional label above the field
+  hint?: string; // Helper text shown below the field
+  rows?: number; // Initial visible rows (defaults to 3)
+  autoResize?: boolean; // Feature: automatically grow to fit the content
 }>(), {
   rows: 3,
   autoResize: false
 });
 
+// Emitted with the new string value on every input event
 const emit = defineEmits(['update:modelValue']);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
+// Recompute the element height from its scroll height (only when auto-resizing)
 const adjustHeight = () => {
   if (!props.autoResize || !textareaRef.value) return;
   textareaRef.value.style.height = 'auto';
   textareaRef.value.style.height = `${textareaRef.value.scrollHeight}px`;
 };
 
+// Re-fit on value changes (after DOM update) when auto-resize is on
 watch(() => props.modelValue, () => {
   if (props.autoResize) nextTick(adjustHeight);
 });
 
+// Fit to initial content on mount when auto-resize is on
 onMounted(() => {
   if (props.autoResize) adjustHeight();
 });
@@ -71,7 +80,7 @@ onMounted(() => {
   border-radius: var(--radius-lg);
   transition: all var(--transition-normal) ease;
 
-  /* ИЗМЕНЕНО: Убрали display: flex, чтобы не ломать resize и вычисление высоты */
+  /* CHANGED: Removed display: flex so it doesn't break resize and height calculation */
   display: block;
   position: relative;
   box-sizing: border-box;
@@ -84,7 +93,7 @@ onMounted(() => {
 }
 
 .base-textarea {
-  /* ИЗМЕНЕНО: Убрали flex: 1, добавили блочное отображение */
+  /* CHANGED: Removed flex: 1, added block display */
   display: block;
   width: 100%;
   box-sizing: border-box;
@@ -98,8 +107,8 @@ onMounted(() => {
   resize: vertical;
   outline: none;
 
-  /* ИЗМЕНЕНО: Ставим лимит высоты (максимум 40% от высоты экрана),
-     чтобы поле никогда не перекрывало всё меню на телефоне */
+  /* CHANGED: Cap the height (max 40% of the screen height),
+     so the field never covers the whole menu on a phone */
   max-height: 40vh;
 
   &::-webkit-scrollbar {

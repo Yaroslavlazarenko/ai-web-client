@@ -1,15 +1,15 @@
 /// <reference types="vite/client" />
 
 /**
- * Описание типов для переменных окружения (.env файлы).
- * Все переменные, начинающиеся с VITE_, должны быть описаны здесь
- * для обеспечения автодополнения и проверки типов в TypeScript.
+ * Type declarations for environment variables (.env files).
+ * Every variable prefixed with VITE_ must be declared here
+ * to enable autocompletion and type checking in TypeScript.
  */
 interface ImportMetaEnv {
     readonly VITE_GEMINI_API_BASE_URL: string
     readonly VITE_PROXY_API_BASE_URL: string
     readonly VITE_GOOGLE_CLIENT_ID: string
-    readonly VITE_GOOGLE_API_KEY: string // <--- Добавили
+    readonly VITE_GOOGLE_API_KEY: string // added
     readonly VITE_GROQ_API_KEY: string
     readonly VITE_YT_API_BASE_URL: string
     readonly VITE_METRICS_API_BASE_URL: string
@@ -21,7 +21,7 @@ interface ImportMeta {
 }
 
 /**
- * Позволяет TypeScript понимать импорты .vue файлов в .ts файлах.
+ * Lets TypeScript understand imports of .vue files from .ts files.
  */
 declare module '*.vue' {
     import type { DefineComponent } from 'vue'
@@ -30,7 +30,7 @@ declare module '*.vue' {
 }
 
 /**
- * Опционально: Типизация для CSS модулей (если используете)
+ * Optional: typing for CSS modules (if used)
  */
 declare module '*.module.css' {
     const classes: { [key: string]: string }

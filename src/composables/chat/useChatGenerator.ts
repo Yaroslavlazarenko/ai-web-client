@@ -1,4 +1,30 @@
+// useChatGenerator — the core message-generation engine and the heaviest of the three
+// chat composables (façaded by the chat store). Responsibilities:
+//  • a SEQUENTIAL pending queue — sends while the model is busy are queued (not merged)
+//    and can be edited/deleted before they run;
+//  • provider resolution — Gemini vs OpenAI, custom `providerId::modelName` providers,
+//    and MCP proxy headers when MCP servers are enabled;
+//  • streaming with a requestAnimationFrame "typewriter" that reveals ~1/4 of the
+//    not-yet-shown buffer per frame, renders Markdown live, and fires haptics;
+//  • attachments — awaits uploads, recovers missing GCS files, compresses & re-uploads
+//    model-generated images;
+//  • robust error/abort handling (empty aborted messages are removed); and
+//  • post-generation token calibration + cost accounting via injected callbacks.
 // src/composables/chat/useChatGenerator.ts
+//
+// ── Concurrency model ──────────────────────────────────────────────────────────
+// Generation is tracked PER SESSION in `activeGenerations` (keyed by sessionId), so a
+// background session can finish generating while the user views another chat. Each run
+// gets a fresh `runId`; every async step re-checks that the session's current run is
+// still `currentRunId` and bails otherwise — this is how stop/retry/new-send abort an
+// in-flight stream without race conditions (there is no per-promise cancellation beyond
+// the AbortController + this guard).
+//
+// ── The typewriter buffer split ────────────────────────────────────────────────
+// Streamed text accumulates into `targetText`/`targetThought` (everything received so
+// far), while `newMsg.text`/`newMsg.thought` is what's actually DISPLAYED. A rAF loop
+// (`typewriterLoop`) closes the gap a quarter at a time, so the UI animates smoothly
+// regardless of how bursty the network chunks are.
 import { ref, computed, reactive, watch, nextTick } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
@@ -13,6 +39,9 @@ import type { Message, Attachment } from '../../types/chat';
 import { ensureGcsFilesExist, base64ToBlob, compressImageBase64 } from '../../utils/gcsUtils';
 import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
 
+// The typewriter pauses until this timestamp. Other components dispatch a
+// `pause-typewriter` CustomEvent (e.g. while the user interacts) to briefly hold the
+// animation so it doesn't fight with them; the detail is the pause duration in ms.
 let pauseUntil = 0;
 if (typeof window !== 'undefined') {
     window.addEventListener('pause-typewriter', (e: Event) => {
@@ -21,6 +50,8 @@ if (typeof window !== 'undefined') {
     });
 }
 
+/** One in-flight generation. `runId` is the abort token: if a session's active run no
+ *  longer matches the one a loop captured, that loop stops. */
 interface GenerationState {
     runId: string;
     startTime: number;
@@ -28,6 +59,8 @@ interface GenerationState {
     abortController: AbortController;
 }
 
+/** A user message waiting in the sequential queue (submitted while busy). `isEditing`
+ *  pauses queue processing while the user edits it inline. */
 export interface QueuedItem {
     id: string;
     text: string;
@@ -36,6 +69,14 @@ export interface QueuedItem {
     isEditing?: boolean;
 }
 
+/**
+ * @param callbacks Injected by the chat store to keep this composable store-agnostic:
+ *   - `onTokensUpdate` — after a successful generation, deliver exact usage so the store
+ *     records cost (stats + session) and the live token total.
+ *   - `onPromptReset` — clear the composer input (called the instant a send is accepted).
+ *   - `onTokensRefresh` — recount tokens when the API returned no usage metadata.
+ *   - `estimateMessageTokens` — local estimate for the outgoing user message.
+ */
 export function useChatGenerator(
     callbacks: {
         onTokensUpdate: (
@@ -56,9 +97,13 @@ export function useChatGenerator(
     const sessionStore = useSessionStore();
     const ui = useUIStore();
 
+    // sessionId → in-flight generation. Presence of a key means that session is busy.
     const activeGenerations = ref<Record<string, GenerationState>>({});
+    // Messages submitted while busy, sent one at a time (see checkAndProcessQueue).
     const pendingQueue = ref<Array<QueuedItem>>([]);
 
+    // Safety net: if the generating message gets dropped from the list (e.g. a list
+    // re-assign during an async gap), re-append it so the loader/streaming stays visible.
     watch(() => sessionStore.currentMessages, (newMsgs) => {
         const currentId = sessionStore.currentSessionId;
         if (!currentId) return;
@@ -67,7 +112,7 @@ export function useChatGenerator(
         if (genState) {
             const hasMsg = newMsgs.some(m => m.id === genState.generatingMessage.id);
             if (!hasMsg) {
-                // Восстанавливаем сообщение в UI безусловно, даже если оно пустое (чтобы было видно лоадер)
+                // Restore the message in the UI unconditionally, even if empty (so the loader stays visible)
                 sessionStore.currentMessages = [...newMsgs, genState.generatingMessage];
             }
         }
@@ -88,10 +133,13 @@ export function useChatGenerator(
         return activeGenerations.value[sessionStore.currentSessionId]?.startTime || 0;
     });
 
+    /** Whether a specific session (not necessarily the current one) is generating. */
     function isSessionGenerating(sessionId: string): boolean {
         return !!activeGenerations.value[sessionId];
     }
 
+    /** Abort the current session's generation: signal the AbortController, delete the
+     *  in-progress model message if it's still empty, and clear the pending queue. */
     function stopGeneration() {
         const targetId = sessionStore.currentSessionId;
         if (!targetId) return;
@@ -111,16 +159,18 @@ export function useChatGenerator(
             delete activeGenerations.value[targetId];
         }
 
-        // Очищаем очередь отложенных сообщений при ручной остановке генерации
+        // Clear the queue of pending messages on manual stop of generation
         pendingQueue.value = [];
     }
 
+    /** Drain one item from the queue, if it's safe to: nothing generating and nothing
+     *  being edited. Called after each generation finishes and after queue edits. */
     function checkAndProcessQueue() {
-        if (isGenerating.value) return; // ИИ все еще генерирует, ждем окончания
-        if (pendingQueue.value.length === 0) return; // Очередь пуста
-        if (pendingQueue.value.some(item => item.isEditing)) return; // Кто-то редактирует, ждем
+        if (isGenerating.value) return; // The AI is still generating, wait for it to finish
+        if (pendingQueue.value.length === 0) return; // Queue is empty
+        if (pendingQueue.value.some(item => item.isEditing)) return; // Something is being edited, wait
 
-        // Запускаем отправку первого сообщения из очереди!
+        // Send the first message from the queue!
         const item = pendingQueue.value.shift();
         if (item) {
             nextTick(() => {
@@ -129,19 +179,24 @@ export function useChatGenerator(
         }
     }
 
+    // --- Inline editing of queued items (blocks queue processing while open) ---
+
+    /** Put a queued item into edit mode (pauses queue draining). */
     function startEditQueuedItem(id: string) {
         const item = pendingQueue.value.find(i => i.id === id);
         if (item) item.isEditing = true;
     }
 
+    /** Discard the edit and resume queue processing. */
     function cancelEditQueuedItem(id: string) {
         const item = pendingQueue.value.find(i => i.id === id);
         if (item) item.isEditing = false;
-        
-        // После отмены проверяем, можно ли запустить очередь
+
+        // After canceling, check whether the queue can be processed
         checkAndProcessQueue();
     }
 
+    /** Save the edited text and resume queue processing. */
     function saveEditQueuedItem(id: string, newText: string) {
         const item = pendingQueue.value.find(i => i.id === id);
         if (item) {
@@ -149,17 +204,41 @@ export function useChatGenerator(
             item.isEditing = false;
         }
         
-        // После сохранения проверяем, можно ли запустить очередь
+        // After saving, check whether the queue can be processed
         checkAndProcessQueue();
     }
 
+    /** Remove a queued item and resume queue processing. */
     function deleteQueuedItem(id: string) {
         pendingQueue.value = pendingQueue.value.filter(i => i.id !== id);
-        
-        // После удаления проверяем, можно ли запустить очередь
+
+        // After deleting, check whether the queue can be processed
         checkAndProcessQueue();
     }
 
+    /**
+     * The generation core. Creates the model message, streams the response, animates it,
+     * and finalizes — all guarded by `currentRunId` so a superseded run aborts cleanly.
+     *
+     * Phases:
+     *  1. **Setup** — create the reactive model message, register the run in
+     *     `activeGenerations`, snapshot the history (current list or DB for a background
+     *     session), and add the placeholder message to the UI.
+     *  2. **Pre-flight** — verify/recover GCS files (abort the message if unrecoverable);
+     *     inject current time and per-message timestamps if configured.
+     *  3. **Provider resolution** — pick MCP proxy + headers, the (alt) model and thinking
+     *     settings, and a custom `providerId::model` provider; choose Gemini vs OpenAI.
+     *  4. **Stream** — accumulate text/thought/usage/sources/rawParts; for model-generated
+     *     images, keep the original, compress, and (if enabled) upload to GCS; the rAF
+     *     typewriter animates the buffered text into the message.
+     *  5. **Finalize** (`finally`) — drop empty aborted/errored messages; otherwise persist,
+     *     emit cost via `onTokensUpdate`, trigger calibration, swap the reactive message for
+     *     a plain object (avoids races), clear the run, and drain the queue.
+     *
+     * @param targetSessionId Session to generate into (may not be the visible one).
+     * @param newUserTokens   Local token estimate of the triggering user message (for stats).
+     * @param useAltModel     Use the configured alternate model + thinking settings.
+     */
     async function _executeAI(targetSessionId: string, newUserTokens: number = 0, useAltModel: boolean = false) {
         const session = sessionStore.sessions.find(s => s.id === targetSessionId);
         if (!session) return;
@@ -214,12 +293,12 @@ export function useChatGenerator(
 
             sessionStore.touchSession(targetSessionId, true);
 
-            // Проверяем существование файлов в GCS и пытаемся восстановить, если нужно (если бакет включен)
+            // Verify that the files exist in GCS and try to restore them if needed (when the bucket is enabled)
             if (config.useGcsBucket) {
                 const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
                 const allFilesExist = await ensureGcsFilesExist(messagesForGeneration, auth.apiKey, API_BASE);
                 if (!allFilesExist) {
-                    // Удаляем созданное сообщение, если файлы потеряны навсегда
+                    // Remove the created message if the files are lost permanently
                     delete activeGenerations.value[targetSessionId];
                     if (sessionStore.currentSessionId === targetSessionId) {
                         sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== newMsg.id);
@@ -229,6 +308,11 @@ export function useChatGenerator(
                 }
             }
 
+            // rAF loop that closes the gap between the received buffer (targetText/
+            // targetThought) and what's displayed (newMsg.text/thought), a quarter at a
+            // time. Pauses while the user has a text selection or a `pause-typewriter` is
+            // active; re-renders Markdown each step (tracking unbalanced code fences so the
+            // open block shows the "typing" indicator); stops when fully caught up.
             const typewriterLoop = () => {
                 if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
                     return;
@@ -272,9 +356,9 @@ export function useChatGenerator(
                     } catch (e) {}
                 }
 
-                // --- СВЕРХТОЧНЫЙ ТАКТИЛЬНЫЙ КЛИК НА КАЖДЫЙ ПЕЧАТАЕМЫЙ СИМВОЛ (КАК НА ПЕЧАТНОЙ МАШИНКЕ) ---
+                // --- PRECISE HAPTIC CLICK ON EVERY TYPED CHARACTER (LIKE A TYPEWRITER) ---
                 if (addedChars && ui.isHapticFeedbackEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
-                    navigator.vibrate(2); // Кристально чистый короткий клик клавиатуры на 2 миллисекунды
+                    navigator.vibrate(2); // A crisp, short keyboard-like click of 2 milliseconds
                 }
 
                 if (newMsg.text.length < targetText.length || currentThoughtLen < targetThought.length) {
@@ -286,7 +370,7 @@ export function useChatGenerator(
             let effectiveSystemInstruction = session.systemInstruction || '';
             
             const getCountryInfo = () => {
-                let timeZoneName = 'Неизвестно';
+                let timeZoneName = 'Unknown';
                 try {
                     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
                     timeZoneName = tz;
@@ -410,15 +494,15 @@ export function useChatGenerator(
                                 const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
                                 
                                 if (att.type === 'image') {
-                                    // 1. Сохраняем оригинал локально для просмотра/скачивания
-                                    att.originalContent = att.content; 
-                                    
-                                    // 2. Сжимаем изображение для локальной БД (content) и для отправки модели
+                                    // 1. Keep the original locally for viewing/downloading
+                                    att.originalContent = att.content;
+
+                                    // 2. Compress the image for the local DB (content) and for sending to the model
                                     att.content = await compressImageBase64(att.content, att.mimeType || 'image/jpeg');
                                     att.mimeType = 'image/jpeg';
                                     att.name = att.name.replace(/\.[^/.]+$/, "") + ".jpg";
 
-                                    // 3. Если бакет включен, загружаем только сжатую версию
+                                    // 3. If the bucket is enabled, upload only the compressed version
                                     if (config.useGcsBucket) {
                                         const compressedBlob = base64ToBlob(att.content, att.mimeType);
                                         const compressedFile = new File([compressedBlob], att.name, { type: att.mimeType });
@@ -436,7 +520,7 @@ export function useChatGenerator(
                                         console.log(`Model generated OPTIMIZED file uploaded to GCS: ${att.gcsUri}`);
                                     }
                                 } else if (config.useGcsBucket) {
-                                    // Для не-картинок (pdf, аудио и т.д.) загружаем как есть
+                                    // For non-images (pdf, audio, etc.) upload as-is
                                     const blob = base64ToBlob(att.content, att.mimeType || 'application/octet-stream');
                                     const fileToUpload = new File([blob], att.name, { type: att.mimeType || 'application/octet-stream' });
                                     const uniqueFilename = `${Date.now()}_model_gen_${att.name}`;
@@ -465,6 +549,8 @@ export function useChatGenerator(
                 }
             }
 
+            // The stream is done, but the typewriter may still be catching up — wait for
+            // it to drain (capped at 3s so a stuck animation can't hang finalization).
             let safetyTimeout = 0;
             while (isAnimating && activeGenerations.value[targetSessionId]?.runId === currentRunId) {
                 await new Promise(resolve => setTimeout(resolve, 50));
@@ -534,20 +620,23 @@ export function useChatGenerator(
                 sessionStore.touchSession(targetSessionId, false);
 
                 if (!isAborted && !hasError) {
-                    // --- СОЧНЫЙ ТАКТИЛЬНЫЙ КЛИК В КОНЦЕ УСПЕШНОЙ ГЕНЕРАЦИИ (КАК ТОЧКА В КОНЦЕ ПЕСНИ) ---
+                    // --- RICH HAPTIC CLICK AT THE END OF A SUCCESSFUL GENERATION (LIKE A FINAL FULL STOP) ---
                     if (ui.isHapticFeedbackEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
-                        navigator.vibrate(40); // Сочная завершающая вибрация на 40 миллисекунд
+                        navigator.vibrate(40); // A rich closing vibration of 40 milliseconds
                     }
 
                     if (finalUsage) {
+                        // historyTokens = full conversation size after this turn (prompt +
+                        // response). billedInput/billedOutput split it for cost (tool tokens
+                        // count as input, thought tokens as output).
                         const historyTokens = finalUsage.historyPrompt + finalUsage.historyResponse;
                         const billedInput = finalUsage.historyPrompt + finalUsage.toolTokens;
-                        const billedOutput = finalUsage.historyResponse + finalUsage.thoughtTokens; // В Gemini токены ответа уже содержат токены мыслей, так что нам не нужно их еще раз суммировать в historyTokens!
+                        const billedOutput = finalUsage.historyResponse + finalUsage.thoughtTokens; // In Gemini the response tokens already include the thought tokens, so we don't add them into historyTokens again!
                         const cachedTokens = (finalUsage as any).cachedPromptTokens || 0;
 
                         callbacks.onTokensUpdate(targetSessionId, historyTokens, billedInput, billedOutput, newUserTokens, cachedTokens);
                         
-                        // Ретроспективная калибровка текстовых вложений
+                        // Retroactively calibrate text-attachment token estimates
                         if (sessionStore.currentSessionId === targetSessionId) {
                             const { useChatStore } = await import('../../stores/chat');
                             useChatStore().calibrateSessionTokens(finalUsage.historyPrompt);
@@ -561,9 +650,9 @@ export function useChatGenerator(
             }
 
             if (sessionStore.currentSessionId === targetSessionId) {
-                // Заменяем реактивный объект сообщения на обычный (plain object).
-                // Это предотвращает состояние гонки, возникающее при асинхронном
-                // db.getMessagesBySession(), если пользователь успел отправить новое сообщение.
+                // Replace the reactive message object with a plain object.
+                // This prevents a race condition with the asynchronous
+                // db.getMessagesBySession() if the user managed to send a new message in the meantime.
                 const idx = sessionStore.currentMessages.findIndex(m => m.id === newMsg.id);
                 if (idx !== -1) {
                     const newMsgs = [...sessionStore.currentMessages];
@@ -576,16 +665,26 @@ export function useChatGenerator(
                 delete activeGenerations.value[targetSessionId];
             }
 
-            // После завершения генерации проверяем, есть ли сообщения в очереди
+            // Once generation finishes, check whether there are queued messages
             checkAndProcessQueue();
         }
     }
 
+    /**
+     * Public entry point for sending a user message. If the session is busy it enqueues
+     * the request (sequential queue) and returns. Otherwise it: creates a session if
+     * needed, auto-titles the first message, adds the user message to the UI optimistically,
+     * marks the session busy (placeholder run), awaits any attachment uploads (dropping
+     * failed ones), recomputes the token estimate, and kicks off `_executeAI`. The Notes
+     * session is a special case — messages are stored but never generated against.
+     *
+     * @param useAltModel Send with the configured alternate model (e.g. long-press-send).
+     */
     async function sendMessage(text: string, attachments?: Attachment[], useAltModel: boolean = false) {
         let targetSessionId = sessionStore.currentSessionId;
 
         if (targetSessionId && activeGenerations.value[targetSessionId]) {
-            // Если ИИ занят генерацией, добавляем запрос в очередь!
+            // If the AI is busy generating, add the request to the queue!
             pendingQueue.value.push({ 
                 id: crypto.randomUUID(),
                 text, 
@@ -593,7 +692,7 @@ export function useChatGenerator(
                 useAltModel,
                 isEditing: false
             });
-            callbacks.onPromptReset(); // Очищаем инпут в UI, чтобы пользователь мог писать дальше
+            callbacks.onPromptReset(); // Clear the input in the UI so the user can keep typing
             return;
         }
         if ((!text.trim() && (!attachments || attachments.length === 0))) return;
@@ -617,7 +716,7 @@ export function useChatGenerator(
             session.title = titleText.length > 30 ? titleText.substring(0, 30) + '...' : titleText;
         }
 
-        // Клонируем вложения. Мы сохраняем статус 'uploading', чтобы UI (FilePreview) крутил спиннер
+        // Clone the attachments. We keep the 'uploading' status so the UI (FilePreview) keeps spinning
         const cleanAttachments = attachments ? JSON.parse(JSON.stringify(attachments)) : undefined;
         let newUserInputTokens = callbacks.estimateMessageTokens(text, cleanAttachments);
 
@@ -630,7 +729,7 @@ export function useChatGenerator(
             timestamp: Date.now()
         };
 
-        // Добавляем сообщение в UI мгновенно (даже если файлы еще грузятся)
+        // Add the message to the UI instantly (even if the files are still uploading)
         sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg];
         await db.putMessage(newMsg);
 
@@ -644,7 +743,7 @@ export function useChatGenerator(
 
         sessionStore.touchSession(session.id, true);
         
-        // Помечаем генерацию начатой, чтобы заблокировать инпут (создаем пустой стейт)
+        // Mark generation as started to lock the input (create an empty placeholder state)
         activeGenerations.value[session.id] = {
             runId: '0',
             startTime: Date.now(),
@@ -652,7 +751,7 @@ export function useChatGenerator(
             abortController: new AbortController()
         };
 
-        // Ждем завершения загрузки всех вложений, если они еще загружаются, перед вызовом AI
+        // Wait for all attachments to finish uploading, if any are still in progress, before calling the AI
         if (attachments && attachments.length > 0) {
             const promises = attachments.map(a => a.uploadPromise).filter(Boolean);
             if (promises.length > 0) {
@@ -660,35 +759,35 @@ export function useChatGenerator(
                 await Promise.allSettled(promises);
             }
             
-            // Если генерация была отменена (или удалена) во время загрузки, прерываем процесс
+            // If generation was canceled (or removed) during upload, abort the process
             if (!activeGenerations.value[session.id]) {
                 return;
             }
             
-            // Обновляем newMsg.attachments из оригинальных объектов (так как они были мутированы)
+            // Update newMsg.attachments from the original objects (since they were mutated)
             const resolvedAttachments = JSON.parse(JSON.stringify(attachments.filter(a => a.uploadStatus !== 'error')));
             resolvedAttachments.forEach((a: any) => {
                 delete a.uploadStatus;
                 delete a.uploadPromise;
             });
             
-            // Напрямую обновляем оригинальный объект, чтобы гарантировать синхронность изменений
+            // Update the original object directly to ensure the changes stay in sync
             newMsg.attachments = resolvedAttachments;
             
-            // Обновляем сообщение в БД с актуальными ссылками и удаленными статусами загрузки
+            // Persist the message in the DB with the final URLs and the upload statuses removed
             await db.putMessage(newMsg);
             
             const msgIndex = sessionStore.currentMessages.findIndex(m => m.id === newMsg.id);
             if (msgIndex !== -1) {
                 const updatedMsgs = [...sessionStore.currentMessages];
-                // Создаем новый объект сообщения, чтобы Vue отследил изменение пропса
+                // Create a new message object so Vue detects the prop change
                 updatedMsgs[msgIndex] = {
                     ...updatedMsgs[msgIndex],
                     attachments: resolvedAttachments
                 };
                 sessionStore.currentMessages = updatedMsgs;
             } else {
-                // Фолбек на случай непредвиденных изменений массива во время асинхронного ожидания
+                // Fallback in case the array changed unexpectedly during the async wait
                 sessionStore.currentMessages = [...sessionStore.currentMessages];
             }
             
@@ -697,14 +796,19 @@ export function useChatGenerator(
                 return;
             }
             
-            // Нужно также обновить newUserInputTokens с актуальными данными файлов
+            // Also recompute newUserInputTokens with the up-to-date file data
             newUserInputTokens = callbacks.estimateMessageTokens(text, newMsg.attachments);
         }
 
-        // Вызываем ИИ
+        // Call the AI
         _executeAI(session.id, newUserInputTokens, useAltModel);
     }
 
+    /**
+     * Regenerate from a message: delete everything after it (for a user message) or from
+     * it onward (for a model/error message), then re-run generation. `useAltModel` retries
+     * with the alternate model.
+     */
     async function retry(messageId: string, useAltModel: boolean = false) {
         if (!sessionStore.currentSession || activeGenerations.value[sessionStore.currentSession.id]) return;
         if (sessionStore.currentSession.isNotes) return;
@@ -728,6 +832,7 @@ export function useChatGenerator(
         _executeAI(sessionStore.currentSession.id, undefined, useAltModel);
     }
 
+    /** Convenience: retry from the last message in the current session. */
     function retryLastMessage() {
         if (!sessionStore.currentSession || isGenerating.value || sessionStore.currentMessages.length === 0) return;
         const lastMsg = sessionStore.currentMessages[sessionStore.currentMessages.length - 1];

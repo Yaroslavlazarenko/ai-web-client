@@ -1,5 +1,12 @@
 <!-- src/components/modals/MessageMediaViewer.vue -->
 <script setup lang="ts">
+/**
+ * MessageMediaViewer — read-only preview for an attachment opened from a message.
+ * Driven by the ui store's `viewingFile` slot, it routes content to the right renderer
+ * (PDF iframe, TableViewer, or TextViewer) and offers a raw-text copy action. Also hosts
+ * the standalone ImageLightbox bound to `ui.fullScreenImage`. Toggles body classes that
+ * adjust modal layout while a viewer is active.
+ */
 import { watch, onUnmounted, computed } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import { useClipboard } from '../../composables/useClipboard';
@@ -12,9 +19,10 @@ import ImageLightbox from './media-viewer/ImageLightbox.vue';
 import TextViewer from './media-viewer/TextViewer.vue';
 
 const ui = useUIStore();
-// Подключаем наш новый composable
+// Wire up our new composable
 const { isCopied: fileCopied, copy: copyFileContent } = useClipboard();
 
+// True when the file being viewed is a spreadsheet/CSV so the table viewer is used.
 const isTableFile = computed(() => {
   if (!ui.viewingFile) return false;
   const name = ui.viewingFile.name.toLowerCase();
@@ -24,7 +32,7 @@ const isTableFile = computed(() => {
 watch(() => ui.viewingFile, (newVal) => {
   if (newVal) {
     document.body.classList.add('media-viewer-active');
-    // Теперь flush класс применяется всегда (и для таблиц, и для текста, и для PDF если они остались)
+    // The flush class is now always applied (for tables, text, and PDFs if any remain)
     document.body.classList.add('media-viewer-flush');
   } else {
     document.body.classList.remove('media-viewer-active');
@@ -93,7 +101,7 @@ onUnmounted(() => {
 </template>
 
 
-<!-- 1. ГЛОБАЛЬНЫЕ СТИЛИ (ПРОБИВАЮТ TELEPORT) -->
+<!-- 1. GLOBAL STYLES (PIERCE THROUGH TELEPORT) -->
 <style lang="scss">
 .media-viewer-overlay {
   .modal-content { max-height: 85vh !important; display: flex !important; flex-direction: column !important; border-radius: 1rem !important; padding: 0 !important; overflow: hidden !important; }
@@ -133,11 +141,11 @@ onUnmounted(() => {
 }
 </style>
 
-<!-- 2. ЛОКАЛЬНЫЕ СТИЛИ -->
+<!-- 2. LOCAL STYLES -->
 <style scoped lang="scss">
 .title-group {
   display: flex; align-items: center; gap: 0.75rem;
-  min-width: 0; flex: 1; /* Позволяем контейнеру сжиматься */
+  min-width: 0; flex: 1; /* Allow the container to shrink */
   .icon-accent { color: var(--accent-color); flex-shrink: 0; }
   h3 { margin: 0; font-size: 1rem; color: var(--color-text-primary); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: none; }
 }
@@ -156,7 +164,7 @@ onUnmounted(() => {
 
   @media (max-width: 48rem) {
     gap: 0.5rem;
-    .base-button.copy-file-btn span { display: none; } /* Скрываем текст на мобильных для компактности */
+    .base-button.copy-file-btn span { display: none; } /* Hide the label on mobile to save space */
     .base-button.copy-file-btn { padding: 0.375rem !important; }
   }
 }

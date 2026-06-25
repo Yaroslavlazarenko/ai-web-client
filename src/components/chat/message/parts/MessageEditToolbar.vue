@@ -1,14 +1,24 @@
 <!-- src/components/chat/message/parts/MessageEditToolbar.vue -->
 <script setup lang="ts">
+/**
+ * MessageEditToolbar — the sticky bottom toolbar of the inline MessageEditForm: an attach
+ * button plus Cancel / Save / Save & Run actions. Purely presentational; emits events up
+ * to MessageEditForm which performs the actual save/regenerate.
+ */
 import BaseButton from '../../../ui/BaseButton.vue';
 import { Paperclip } from 'lucide-vue-next';
 
 defineProps<{
-  isGenerating?: boolean;
-  isNotes?: boolean; // <--- ДОБАВЛЕНО
+  isGenerating?: boolean; // Disables "Save & Run" while a generation is in progress
+  isNotes?: boolean;      // In Notes sessions there is no regeneration, so "Save & Run" is hidden
 }>();
 
-const emit = defineEmits(['attach', 'cancel', 'save', 'saveRegenerate']);
+const emit = defineEmits([
+  'attach',         // Attach button: open the file picker
+  'cancel',         // Discard edits
+  'save',           // Save edits
+  'saveRegenerate'  // Save edits and re-run generation
+]);
 </script>
 
 <template>

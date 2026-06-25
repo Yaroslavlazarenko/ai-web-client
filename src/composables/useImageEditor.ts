@@ -1,3 +1,7 @@
+// useImageEditor — canvas-based image editor (freehand draw, crop, undo) with mouse and
+// touch support. Maps screen coordinates to canvas coordinates accounting for DPI/zoom,
+// draws Bresenham-style brush strokes with rounded caps, offers 8 crop handles plus a move
+// region, keeps an undo history of data-URL snapshots, and exports via getBase64Data().
 import { ref, watch, type Ref } from 'vue';
 import type { Attachment } from '../types/chat';
 
@@ -58,11 +62,11 @@ export function useImageEditor(canvasRef: Ref<HTMLCanvasElement | null>) {
 
     watch(mode, (newMode) => {
         if (newMode === 'crop' && canvasRef.value) {
-            // Инициализируем рамку обрезки по размеру холста, если она еще не создана
+            // Initialize the crop box to the canvas size if it has not been created yet
             if (cropStart.value.x === cropEnd.value.x) {
                 const w = canvasRef.value.width;
                 const h = canvasRef.value.height;
-                const margin = Math.min(w, h) * 0.1; // 10% отступ
+                const margin = Math.min(w, h) * 0.1; // 10% margin
                 cropStart.value = { x: margin, y: margin };
                 cropEnd.value = { x: w - margin, y: h - margin };
             }
@@ -73,11 +77,11 @@ export function useImageEditor(canvasRef: Ref<HTMLCanvasElement | null>) {
 
     const getHandleAtPosition = (x: number, y: number) => {
         if (!canvasRef.value) return null;
-        // Расчет радиуса захвата ручек в координатах канваса
-        // Так как канвас может быть большим, берем абсолютное значение (например, 20px экранных)
+        // Compute the grab radius of the handles in canvas coordinates.
+        // Since the canvas may be large, we scale a fixed on-screen size into canvas units.
         const rect = canvasRef.value.getBoundingClientRect();
         const scale = canvasRef.value.width / rect.width;
-        const handleRadius = 25 * scale; // 25px на экране
+        const handleRadius = 25 * scale; // 25px on screen
 
         const minX = Math.min(cropStart.value.x, cropEnd.value.x);
         const maxX = Math.max(cropStart.value.x, cropEnd.value.x);
@@ -93,7 +97,7 @@ export function useImageEditor(canvasRef: Ref<HTMLCanvasElement | null>) {
             { id: 'b', x: (minX + maxX) / 2, y: maxY },
             { id: 'l', x: minX, y: (minY + maxY) / 2 },
             { id: 'r', x: maxX, y: (minY + maxY) / 2 },
-            { id: 'center', x: (minX + maxX) / 2, y: (minY + maxY) / 2 } // Для перемещения всей рамки
+            { id: 'center', x: (minX + maxX) / 2, y: (minY + maxY) / 2 } // For moving the whole box
         ];
 
         for (const handle of handles) {
@@ -124,7 +128,7 @@ export function useImageEditor(canvasRef: Ref<HTMLCanvasElement | null>) {
                 lastX = x;
                 lastY = y;
             } else {
-                // Начинаем рисовать новую рамку
+                // Start drawing a new crop box
                 isCropping.value = true;
                 activeHandle.value = 'new';
                 cropStart.value = { x, y };
@@ -177,7 +181,7 @@ export function useImageEditor(canvasRef: Ref<HTMLCanvasElement | null>) {
                 let newSx = sX + dx;
                 let newSy = sY + dy;
                 
-                // Ограничиваем движение рамки границами канваса
+                // Constrain the box movement to the canvas bounds
                 if (newSx < 0) newSx = 0;
                 if (newSy < 0) newSy = 0;
                 if (newSx + rectW > w) newSx = w - rectW;

@@ -1,5 +1,12 @@
 <!-- src/components/modals/ChatFilesModal.vue -->
 <script setup lang="ts">
+/**
+ * ChatFilesModal — browse, filter, sort and manage every attachment in the current chat.
+ * Opened via the ui store's `isChatFilesModalOpen` flag. Aggregates attachments from all
+ * chat messages, lets the user jump to a message, preview it (ui.viewMedia), or remove it
+ * (rewriting the owning message via chat.editMessage). Size/token figures are estimated
+ * locally when no API-provided value exists.
+ */
 import { ref, computed } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import { useChatStore } from '../../stores/chat';
@@ -31,6 +38,7 @@ const tabs = [
   { id: 'quote', label: 'Quotes' },
 ];
 
+// Human-readable type label derived from the attachment's type, MIME and filename extension.
 const getFileLabel = (att: Attachment) => {
   if (att.type === 'quote') return 'Quoted Text';
   if (att.type === 'link') return 'Cloud Link';
@@ -49,6 +57,7 @@ const getFileLabel = (att: Attachment) => {
   return 'Text File';
 };
 
+// Pick a lucide icon component matching the attachment kind.
 const getFileIcon = (att: Attachment) => {
   if (att.type === 'quote') return Quote;
   if (att.type === 'link') return Link;
@@ -65,6 +74,8 @@ const getFileIcon = (att: Attachment) => {
   return FileText;
 };
 
+// Best-effort byte size: prefer stored sizeBytes, else estimate from content length
+// (base64 payloads are ~0.75 of their string length).
 const getAttachmentBytes = (att: Attachment) => {
   if (att.sizeBytes) return att.sizeBytes;
   const len = att.content?.length || 0;
@@ -72,12 +83,14 @@ const getAttachmentBytes = (att: Attachment) => {
   return (att.type === 'image' || att.type === 'pdf') ? len * 0.75 : len;
 };
 
+// Estimate token cost for text files when no API token count is known, using a
+// chars-per-token ratio tuned for tables/code vs prose and Cyrillic vs Latin text.
 const getAttachmentTokens = (att: Attachment) => {
   if (att.tokenCount !== undefined) {
       return att.tokenCount;
   }
 
-  // Для не-текстовых файлов не пытаемся угадать токены без ответа API
+  // For non-text files, don't try to guess tokens without an API response
   if (att.type !== 'text-file' || !att.content) return 0;
   
   const customSessionMultiplier = chat.currentSession?.charsPerToken;
@@ -102,6 +115,8 @@ const getAttachmentTokens = (att: Attachment) => {
   return Math.ceil(att.content.length / charsPerToken);
 };
 
+// Flatten all non-deleted attachments across every message, enriched with size/token/time
+// metadata, then sort by the active criterion/direction.
 const allAttachments = computed(() => {
   const result: { messageId: string; attachment: Attachment; bytes: number; tokens: number; timestamp: number }[] = [];
   chat.messages.forEach((msg: Message) => {
@@ -134,6 +149,7 @@ const filteredAttachments = computed(() => {
   return allAttachments.value.filter(item => item.attachment.type === activeTab.value);
 });
 
+// Format a byte count as a human-readable size string (or "Remote"/empty when unknown).
 const formatSize = (bytes: number, att: Attachment) => {
   if (bytes === 0 && !att.sizeBytes && !att.content) return 'Remote';
   if (bytes === 0) return '';
@@ -144,6 +160,7 @@ const formatSize = (bytes: number, att: Attachment) => {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 };
 
+// Switch the sort column, or flip direction when the same column is clicked again.
 const toggleSort = (type: 'date' | 'size' | 'tokens') => {
   if (sortBy.value === type) sortDesc.value = !sortDesc.value;
   else {
@@ -152,6 +169,7 @@ const toggleSort = (type: 'date' | 'size' | 'tokens') => {
   }
 };
 
+// Close the modal and scroll the timeline to the message owning the attachment.
 const handleJump = (messageId: string) => {
   ui.isChatFilesModalOpen = false;
   setTimeout(() => {
@@ -159,12 +177,14 @@ const handleJump = (messageId: string) => {
   }, 100);
 };
 
+// Open the attachment in the media viewer / lightbox.
 const handleView = (att: Attachment) => {
   ui.viewMedia(att);
 };
 
+// Remove an attachment from its message and append a system note recording the removal.
 const handleDelete = async (messageId: string, attachmentId: string, attName: string) => {
-  // Находим сообщение в БД и удаляем вложение, добавляем заглушку
+  // Find the message in the DB and remove the attachment, adding a placeholder
   const msgIndex = chat.messages.findIndex(m => m.id === messageId);
   if (msgIndex !== -1) {
     const msg = chat.messages[msgIndex];
@@ -346,7 +366,7 @@ const handleDelete = async (messageId: string, attachmentId: string, attName: st
   max-height: 60vh;
   overflow-y: auto;
   
-  /* Кастомный скроллбар */
+  /* Custom scrollbar */
   &::-webkit-scrollbar { width: 0.375rem; }
   &::-webkit-scrollbar-track { background: transparent; }
   &::-webkit-scrollbar-thumb { background: var(--color-border-hover); border-radius: var(--radius-sm); }

@@ -1,5 +1,8 @@
 <!-- src/views/ChatView.vue -->
 <script setup lang="ts">
+// ChatView — the main chat route. Hosts the chat column (ChatInterface) and the
+// right-hand settings sidebar (SidebarRight), and owns the right sidebar's
+// drag-resize (250-600px) plus the mobile dismiss backdrop.
 import { watch } from 'vue';
 import { useUIStore } from '../stores/ui';
 import ChatInterface from '../components/layout/ChatInterface.vue';
@@ -8,12 +11,12 @@ import { useResizable } from '../composables/useResizable';
 
 const ui = useUIStore();
 
-// --- ЛОГИКА РЕСАЙЗА ПРАВОЙ ПАНЕЛИ ---
+// --- RIGHT PANEL RESIZE LOGIC ---
 const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(
     'right',
     (newWidth) => { ui.rightSidebarWidth = newWidth; },
-    250, // Минимальная ширина
-    600  // Максимальная ширина
+    250, // Minimum width
+    600  // Maximum width
 );
 
 watch(isDraggingRight, (val) => {
@@ -44,7 +47,7 @@ watch(isDraggingRight, (val) => {
       </div>
     </Transition>
 
-    <!-- ПОЛЗУНОК РЕСАЙЗА ВНЕ САЙДБАРА -->
+    <!-- RESIZE HANDLE OUTSIDE THE SIDEBAR -->
     <div 
         v-if="!ui.isReadMode && ui.isRightSidebarOpen"
         class="sidebar-resizer" 
@@ -57,7 +60,7 @@ watch(isDraggingRight, (val) => {
 </template>
 
 <style lang="scss" scoped>
-// --- ГЛАВНЫЙ КОНТЕЙНЕР МАКЕТА ---
+// --- MAIN LAYOUT CONTAINER ---
 .chat-layout {
   display: flex;
   flex-direction: row;
@@ -74,7 +77,7 @@ watch(isDraggingRight, (val) => {
   }
 }
 
-// --- ЦЕНТРАЛЬНАЯ ЗОНА ЧАТА ---
+// --- CENTRAL CHAT AREA ---
 .chat-main-area {
   flex: 1;
   min-width: 0;
@@ -85,12 +88,12 @@ watch(isDraggingRight, (val) => {
   }
 }
 
-// --- ПРАВЫЙ САЙДБАР ---
+// --- RIGHT SIDEBAR ---
 .sidebar-right-wrapper {
-  position: relative; /* Изменено на относительное позиционирование для идеального флекс-выравнивания на ПК */
+  position: relative; /* Changed to relative positioning for perfect flex alignment on desktop */
   width: var(--right-width);
   height: 100%;
-  flex-shrink: 0; /* Предотвращаем сжатие сайдбара */
+  flex-shrink: 0; /* Prevent the sidebar from shrinking */
   border-left: 0.0625rem solid var(--color-border);
   background: color-mix(in srgb, var(--color-sidebar) 80%, transparent);
   backdrop-filter: blur(20px);
@@ -103,35 +106,35 @@ watch(isDraggingRight, (val) => {
   backface-visibility: hidden;
   z-index: var(--z-sidebar);
   box-shadow: -0.25rem 0 1.5rem rgba(0, 0, 0, 0.15);
-  overflow: hidden; /* Идеальное клипирование содержимого на каждом кадре */
+  overflow: hidden; /* Perfect clipping of the content on every frame */
 
-  // Отключаем плавность при перетаскивании
+  // Disable smooth transition while dragging
   &.no-transition {
     transition: none !important;
   }
 
-  // Состояние: Свернут
+  // State: Collapsed
   &.collapsed {
     width: 0 !important;
     border-left: none;
     box-shadow: none;
   }
 
-  // Скрываем контент при сжатии до нуля, чтобы не вылезал
+  // Hide the content when collapsed to zero so it doesn't spill out
   :deep(.sidebar-right) {
     width: var(--right-width);
 
     @media (max-width: 48rem) {
-      width: 100% !important; // Исправление скроллбара
+      width: 100% !important; // Scrollbar fix
     }
   }
 
-  // Мобильный вид сайдбара
+  // Mobile sidebar view
   @media (max-width: 48rem) {
-    position: absolute !important; /* На мобильных возвращаем абсолютное наложение */
+    position: absolute !important; /* On mobile restore absolute overlay positioning */
     right: 0 !important;
     top: 0 !important;
-    width: 18.75rem !important; /* Жестко на мобилках */
+    width: 18.75rem !important; /* Fixed width on mobile */
     transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
     transform: translateX(0);
     box-shadow: -0.3125rem 0 0.9375rem rgba(0, 0, 0, 0.5);
@@ -144,7 +147,7 @@ watch(isDraggingRight, (val) => {
   }
 }
 
-// --- ПОЛЗУНОК РЕСАЙЗА ---
+// --- RESIZE HANDLE ---
 .sidebar-resizer {
   position: absolute;
   top: 0;
@@ -170,7 +173,7 @@ watch(isDraggingRight, (val) => {
   }
 }
 
-// --- МОБИЛЬНЫЙ ФОН (OVERLAY) ---
+// --- MOBILE BACKDROP (OVERLAY) ---
 .mobile-backdrop-right {
   display: none;
   position: fixed;

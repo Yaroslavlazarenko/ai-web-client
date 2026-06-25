@@ -1,3 +1,10 @@
+// src/stores/config.ts
+//
+// Config store — model selection, system prompt, extended-thinking settings, the
+// alternate ("alt") model, custom providers, and assorted global toggles (time
+// injection, GCS bucket, raw-document mode, cloud-sync mode). Every field auto-saves
+// to localStorage via watchers. The model list is cached for 24h. The `chat` store
+// watches several of these and mirrors them onto the active session.
 import { defineStore } from 'pinia';
 import { ref, watch, computed } from 'vue';
 import { useAuthStore } from './auth';
@@ -5,7 +12,7 @@ import { useMcpStore } from './mcp';
 import { fetchAvailableModels } from '../api/gemini';
 import type { GeminiModel } from '../types/chat';
 
-// Ключи для localStorage
+// localStorage keys
 const LS_MODELS = 'gemini_cached_models';
 const LS_SELECTED_MODEL = 'gemini_selected_model';
 const LS_LAST_FETCH = 'gemini_models_last_fetch';
@@ -18,6 +25,9 @@ const LS_THINKING_BUDGET = 'gemini_thinking_budget';
 const LS_CLOUD_SYNC_MODE = 'gemini_cloud_sync_mode';
 const LS_TITLE_MODEL = 'gemini_title_model';
 
+/** A user-defined API provider. `models` is a comma-separated list and
+ *  `customHeaders` is a JSON string — both are parsed at use sites. Providers are
+ *  addressed in model ids as `${id}::${modelName}`. */
 export interface CustomProvider {
     id: string;
     name: string;
@@ -31,7 +41,7 @@ export interface CustomProvider {
 export const useConfigStore = defineStore('config', () => {
     const auth = useAuthStore();
 
-    // --- СОСТОЯНИЕ (STATE) ---
+    // --- STATE ---
     const customProviders = ref<CustomProvider[]>(
         JSON.parse(localStorage.getItem('gemini_custom_providers') || '[]')
     );
@@ -42,7 +52,7 @@ export const useConfigStore = defineStore('config', () => {
     const models = ref<GeminiModel[]>([]);
     const isLoading = ref(false);
 
-    // Загрузка базовых настроек из LS
+    // Load basic settings from localStorage
     const selectedModelId = ref(localStorage.getItem(LS_SELECTED_MODEL) || '');
     const systemPrompt = ref(localStorage.getItem(LS_SYSTEM_PROMPT) || '');
     const includeCurrentTime = ref(localStorage.getItem(LS_INCLUDE_CURRENT_TIME) !== 'false');
@@ -61,7 +71,7 @@ export const useConfigStore = defineStore('config', () => {
     const rawDocumentMode = ref((savedRawDoc === null ? false : savedRawDoc === 'true') && useGcsBucket.value);
     watch(rawDocumentMode, (val) => localStorage.setItem('gemini_raw_document_mode', String(val)));
 
-    // Статистика использования моделей: { 'models/gemini-1.5-flash': 12, ... }
+    // Model usage statistics: { 'models/gemini-1.5-flash': 12, ... }
     const modelUsageStats = ref<Record<string, number>>(
         JSON.parse(localStorage.getItem(LS_MODEL_USAGE) || '{}')
     );
@@ -69,6 +79,8 @@ export const useConfigStore = defineStore('config', () => {
     watch(cloudSyncMode, (val) =>
         localStorage.setItem(LS_CLOUD_SYNC_MODE, val));
 
+    // Pick a Flash model id from the cache for cheap defaults (title/alt model).
+    // Falls back to a hard-coded Flash id if the cache is empty/unparseable.
     const getDynamicFlashFallback = () => {
         const cached = localStorage.getItem('gemini_cached_models');
         if (cached) {
@@ -100,7 +112,7 @@ export const useConfigStore = defineStore('config', () => {
     const thinkingLevel = ref<'minimal'|'low'|'medium'|'high'>((localStorage.getItem(LS_THINKING_LEVEL) as any) || 'high');
     const thinkingBudget = ref<number>(Number(localStorage.getItem(LS_THINKING_BUDGET) || '-1'));
 
-    // 3. Добавьте watchers для автосохранения:
+    // Watchers for auto-saving thinking settings
     watch(thinkingLevel, (val) => {
         localStorage.setItem(LS_THINKING_LEVEL, val);
     });
@@ -109,7 +121,7 @@ export const useConfigStore = defineStore('config', () => {
         localStorage.setItem(LS_THINKING_BUDGET, String(val));
     });
 
-    // Инициализация списка моделей из кэша
+    // Initialize the models list from cache
     const cachedModels = localStorage.getItem(LS_MODELS);
     if (cachedModels) {
         try {
@@ -119,11 +131,11 @@ export const useConfigStore = defineStore('config', () => {
         }
     }
 
-    // --- ГЕТТЕРЫ (COMPUTED) ---
+    // --- GETTERS (COMPUTED) ---
 
     /**
-     * Возвращает список моделей, отсортированный по частоте использования.
-     * Модели, которые использовались чаще, будут вверху списка.
+     * Returns the list of models sorted by usage frequency.
+     * The more frequently used models appear at the top of the list.
      */
     const sortedModels = computed(() => {
         if (models.value.length === 0) return [];
@@ -133,9 +145,9 @@ export const useConfigStore = defineStore('config', () => {
             const usageB = modelUsageStats.value[b.name] || 0;
 
             if (usageB !== usageA) {
-                return usageB - usageA; // Сначала те, что чаще используются
+                return usageB - usageA; // More frequently used ones first
             }
-            // Если частота равна, сортируем по отображаемому имени (алфавит)
+            // If usage is equal, sort by display name (alphabetically)
             return a.displayName.localeCompare(b.displayName);
         });
     });
@@ -145,10 +157,10 @@ export const useConfigStore = defineStore('config', () => {
         selectedModelId.value = sortedModels.value[0].name;
     }
 
-    // --- МЕТОДЫ (ACTIONS) ---
+    // --- ACTIONS ---
 
     /**
-     * Засчитывает использование модели (вызывается при отправке сообщений)
+     * Records a usage of the model (called when sending messages)
      */
     function recordModelUsage(modelId: string) {
         if (!modelId) return;
@@ -156,8 +168,8 @@ export const useConfigStore = defineStore('config', () => {
     }
 
     /**
-     * Загрузка списка доступных моделей с сервера
-     * @param force если true, игнорирует суточный кэш и делает запрос
+     * Loads the list of available models from the server.
+     * @param force if true, ignores the daily cache and forces a request
      */
     async function refreshModels(force = false) {
         if (!auth.apiKey) return;
@@ -166,7 +178,7 @@ export const useConfigStore = defineStore('config', () => {
         const lastFetch = Number(localStorage.getItem(LS_LAST_FETCH)) || 0;
         const oneDay = 24 * 60 * 60 * 1000;
 
-        // Если не форсировано и прошло меньше суток - используем кэш
+        // If not forced and less than a day has passed, use the cache
         if (!force && models.value.length > 0 && (now - lastFetch < oneDay)) {
             return;
         }
@@ -199,7 +211,7 @@ export const useConfigStore = defineStore('config', () => {
         }
     }
 
-    // --- WATCHERS (Автосохранение) ---
+    // --- WATCHERS (Auto-save) ---
 
     watch(selectedModelId, (val) => {
         localStorage.setItem(LS_SELECTED_MODEL, val);
@@ -221,6 +233,8 @@ export const useConfigStore = defineStore('config', () => {
         localStorage.setItem(LS_MODEL_USAGE, JSON.stringify(val));
     }, { deep: true });
 
+    // True when the selected model is an image-generation model (id contains
+    // "-image"), which the UI uses to switch into image-output mode.
     const isBanana = computed(() => {
         const id = selectedModelId.value.toLowerCase();
         return id.includes('-image');
@@ -241,7 +255,7 @@ export const useConfigStore = defineStore('config', () => {
         altThinkingLevel,
         altThinkingBudget,
         modelUsageStats,
-        thinkingLevel,     // <--- ДОБАВИТЬ
+        thinkingLevel,
         thinkingBudget,
         useGcsBucket,
         rawDocumentMode,

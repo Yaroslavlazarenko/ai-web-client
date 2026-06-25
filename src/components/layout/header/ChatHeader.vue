@@ -1,5 +1,11 @@
 <!-- src/components/layout/header/ChatHeader.vue -->
 <script setup lang="ts">
+/**
+ * ChatHeader — the top bar of the chat pane. Hosts sidebar toggles, the chat title,
+ * token counter, new-chat / read-mode buttons, the Google Drive sync status indicator,
+ * and the export menu. Pulls state from the ui/chat/auth/sessions stores and composes
+ * HeaderTitle, HeaderTokenCounter, and HeaderExportMenu.
+ */
 import { ref, onMounted, onUnmounted } from 'vue';
 import { useUIStore } from '../../../stores/ui';
 import { useChatStore } from '../../../stores/chat';
@@ -34,6 +40,7 @@ onUnmounted(() => {
   window.removeEventListener('resize', checkMobile);
 });
 
+// Start a fresh chat session; on mobile also collapse the sidebars to show it.
 const handleNewChat = () => {
   chat.createNewChat();
   if (window.innerWidth < 768) {
@@ -66,7 +73,7 @@ const handleNewChat = () => {
     <div class="header-right">
       <div v-if="chat.isGenerating" class="typing-indicator mobile-hide">Thinking...</div>
 
-      <!-- Кнопка создания нового чата в хедере -->
+      <!-- Button to create a new chat in the header -->
       <BaseButton 
         class="toggle-sidebar-btn new-chat-header-btn" 
         @click="handleNewChat" 
@@ -75,7 +82,7 @@ const handleNewChat = () => {
         <MessageSquarePlus :size="18" />
       </BaseButton>
 
-      <!-- УМНЫЙ, СВЕРХЛЕГКИЙ ИНДИКАТОР И КНОПКА ОБЛАКА (GOOGLE DRIVE) -->
+      <!-- SMART, ULTRA-LIGHTWEIGHT INDICATOR AND CLOUD BUTTON (GOOGLE DRIVE) -->
       <div v-if="auth.googleToken && chat.currentSession && chat.currentSession.driveFileId" class="header-cloud-indicator">
         <button
             class="cloud-status-btn"
@@ -104,21 +111,21 @@ const handleNewChat = () => {
                 }"
             />
             
-            <!-- Тучка с галочкой (сохранено в Drive) -->
+            <!-- Cloud with a checkmark (saved in Drive) -->
             <div v-if="chat.currentSession.driveFileId && chat.currentSession.isCloudSynced" class="cloud-badge success-badge">
               <svg width="6" height="6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4">
                 <polyline points="20 6 9 17 4 12"></polyline>
               </svg>
             </div>
 
-            <!-- Тучка с дискетой (есть изменения, надо сохранить) -->
+            <!-- Cloud with a floppy disk (there are changes, needs saving) -->
             <div v-else-if="chat.currentSession.driveFileId && !chat.currentSession.isCloudSynced" class="cloud-badge save-badge">
               <svg width="6" height="6" viewBox="0 0 24 24" fill="currentColor" stroke="none">
                 <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm5 10v-6H7v6h10z"/>
               </svg>
             </div>
 
-            <!-- Тучка с плюсиком (еще не привязано к диску) -->
+            <!-- Cloud with a plus sign (not yet linked to Drive) -->
             <div v-else class="cloud-badge not-uploaded-badge">
               <svg width="5" height="5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
                 <path d="M12 5v14M5 12h14"/>
@@ -128,7 +135,7 @@ const handleNewChat = () => {
         </button>
       </div>
 
-      <!-- Кнопка режима чтения -->
+      <!-- Read mode button -->
       <BaseButton 
         class="toggle-sidebar-btn read-mode-header-btn" 
         @click="ui.isReadMode = true" 
@@ -186,7 +193,7 @@ const handleNewChat = () => {
 .toggle-sidebar-btn { background: transparent !important; border: none !important; color: var(--color-text-muted) !important; padding: 0.5rem !important; border-radius: 0.5rem !important; width: auto; height: auto; &:hover { background: var(--color-background-soft) !important; color: var(--color-text-primary) !important; } }
 .typing-indicator { font-size: 0.8rem; color: var(--color-text-muted); font-style: italic; white-space: nowrap; }
 
-/* --- СТИЛИ ДЛЯ ИНТЕРАКТИВНОЙ КНОПКИ ОБЛАКА --- */
+/* --- STYLES FOR THE INTERACTIVE CLOUD BUTTON --- */
 .header-cloud-indicator {
   display: flex;
   align-items: center;
@@ -219,7 +226,7 @@ const handleNewChat = () => {
     color: var(--accent-color);
   }
 
-  /* Композитный контейнер для индикации */
+  /* Composite container for the indicator */
   .cloud-icon-composite {
     position: relative;
     display: flex;
@@ -229,7 +236,7 @@ const handleNewChat = () => {
     height: 1.25rem;
   }
 
-  /* Круглые иконки-бейджы в углу тучки */
+  /* Round badge icons in the corner of the cloud */
   .cloud-badge {
     position: absolute;
     bottom: -0.1875rem;
@@ -255,7 +262,7 @@ const handleNewChat = () => {
     }
 
     &.save-badge {
-      background: #e67e22; /* Дискета (оранжевый) */
+      background: #e67e22; /* Floppy disk (orange) */
     }
 
     &.not-uploaded-badge {
@@ -276,7 +283,7 @@ const handleNewChat = () => {
     }
 
     &.pending-cloud {
-      color: #e67e22; /* Оранжевый мягкий цвет для несохраненных изменений */
+      color: #e67e22; /* Soft orange color for unsaved changes */
       animation: pulse-cloud 2s infinite ease-in-out;
     }
 
@@ -299,16 +306,16 @@ const handleNewChat = () => {
 
 .mobile-hide { @media (max-width: 37.5rem) { display: none !important; } }
 
-/* --- ЖЕСТКИЙ АДАПТИВ ДЛЯ МОБИЛОК --- */
+/* --- STRICT RESPONSIVE LAYOUT FOR MOBILE --- */
 @media (max-width: 37.5rem) {
-  /* Убираем лишние боковые отступы у самой шапки */
+  /* Remove extra side padding from the header itself */
   .chat-header { padding: 0 0.375rem; }
 
-  /* Прижимаем элементы левой и правой части друг к другу */
+  /* Pull the left and right side elements closer together */
   .header-left { gap: 0.25rem; padding-right: 0.25rem; }
   .header-right { gap: 0.25rem; }
 
-  /* Уменьшаем невидимые отступы у прозрачных кнопок (меню, настройки, экспорт) */
+  /* Reduce the invisible padding of the transparent buttons (menu, settings, export) */
   .toggle-sidebar-btn { padding: 0.25rem !important; }
 }
 </style>

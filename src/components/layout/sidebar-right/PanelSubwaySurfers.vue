@@ -1,5 +1,10 @@
 <!-- src/components/layout/sidebar-right/PanelSubwaySurfers.vue -->
 <script setup lang="ts">
+/**
+ * PanelSubwaySurfers — right-sidebar "Entertainment" panel toggling the Subway Surfers
+ * game overlay and its nested settings (visibility mode + game speed). Backed by the
+ * ui store (isSubwaySurfersMode / subwaySurfersVisibility / subwaySurfersSpeed).
+ */
 import { useUIStore } from '../../../stores/ui';
 import BaseSwitch from '../../ui/BaseSwitch.vue';
 import BaseDropdown from '../../ui/BaseDropdown.vue';
@@ -13,6 +18,7 @@ const visibilityOptions = [
   { value: 'always', label: 'Always show', description: 'Keep the game open permanently' }
 ];
 
+// Spawn a material-style ripple into the card's ripple container at the pointer position.
 const createRipple = (e: MouseEvent | TouchEvent) => {
   const target = e.currentTarget as HTMLElement;
 
@@ -47,6 +53,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
   }, 600);
 };
 
+// Toggle the game overlay on card click (ignoring clicks on the switch or nested settings).
 const toggleSubwaySurfers = (e: MouseEvent | TouchEvent) => {
   // Prevent toggling if clicking on the switch or inner controls
   if ((e.target as HTMLElement).closest('.base-switch')) return;
@@ -160,7 +167,7 @@ const toggleSubwaySurfers = (e: MouseEvent | TouchEvent) => {
   margin: 0;
 }
 
-/* Специфичные стили для вложенных настроек Subway Surfers */
+/* Specific styles for the nested Subway Surfers settings */
 .nested-settings {
   margin-top: 1rem;
   padding-top: 1rem;
@@ -189,7 +196,7 @@ const toggleSubwaySurfers = (e: MouseEvent | TouchEvent) => {
   color: var(--color-text-muted);
 }
 
-/* Плавное появление настроек при включении тумблера */
+/* Smooth appearance of the settings when the toggle is enabled */
 @keyframes slideDownFade {
   from {
     opacity: 0;
@@ -201,7 +208,7 @@ const toggleSubwaySurfers = (e: MouseEvent | TouchEvent) => {
   }
 }
 
-/* Интерактивная карточка */
+/* Interactive card */
 .interactive-card {
   cursor: pointer;
   position: relative;
@@ -214,7 +221,7 @@ const toggleSubwaySurfers = (e: MouseEvent | TouchEvent) => {
   }
 }
 
-/* Эффект волны */
+/* Ripple effect */
 @keyframes ripple-effect {
   to {
     transform: scale(4);
@@ -240,7 +247,7 @@ const toggleSubwaySurfers = (e: MouseEvent | TouchEvent) => {
   pointer-events: none;
 }
 
-/* Поднимаем контент над волной */
+/* Raise the content above the ripple */
 .row-between, .nested-settings {
   position: relative;
   z-index: 2;

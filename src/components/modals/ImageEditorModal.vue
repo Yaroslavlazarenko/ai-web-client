@@ -1,5 +1,11 @@
 <!-- src/components/modals/ImageEditorModal.vue -->
 <script setup lang="ts">
+/**
+ * ImageEditorModal — draw on / crop an image attachment. Driven by the ui store's
+ * `editingImageFile` slot; all canvas state and operations live in the useImageEditor
+ * composable, wired to the ImageEditorToolbar (controls) and ImageEditorCanvas (surface).
+ * Saving exports the canvas to base64 and invokes the `ui.onImageSave` callback.
+ */
 import { ref, watch, nextTick } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import BaseModal from '../ui/BaseModal.vue';
@@ -21,6 +27,7 @@ watch(() => ui.editingImageFile, async (open) => {
   }
 });
 
+// Export the edited canvas to base64, hand it back via ui.onImageSave, and close the modal.
 const handleSave = () => {
   if (!ui.editingImageFile) return;
   const content = editor.getBase64Data(ui.editingImageFile.mimeType || 'image/jpeg');
@@ -48,7 +55,7 @@ const handleSave = () => {
     </template>
 
     <template #default>
-      <!-- ДОБАВЛЕН v-if СЮДА -->
+      <!-- v-if ADDED HERE -->
       <ImageEditorCanvas
           v-if="ui.editingImageFile"
           ref="canvasComponentRef"

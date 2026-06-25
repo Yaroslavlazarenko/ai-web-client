@@ -1,10 +1,15 @@
 <script setup lang="ts">
+/**
+ * MessageAttachments — lists the attachments belonging to a sent message as FilePreview
+ * cards in "message" mode (view/remove). Remove/edit actions flow through the
+ * `attachmentContext` provided by the parent ChatMessage.
+ */
 import type { Attachment } from '../../../../types/chat';
 import FilePreview from '../../../shared/FilePreview.vue';
 
 defineProps<{
-  messageId: string;
-  attachments: Attachment[];
+  messageId: string;          // Owning message id (used by FilePreview's attachment context callbacks)
+  attachments: Attachment[];  // Attachments to display; the list hides itself when empty
 }>();
 </script>
 

@@ -1,5 +1,8 @@
 <!-- src/views/CookiesView.vue -->
 <script setup lang="ts">
+// CookiesView — the /cookies route: manage the proxy's Google accounts via
+// CookieManager. Gated behind an API key (shows a locked state otherwise), with a
+// back link to the chat.
 import { useAuthStore } from '../stores/auth';
 import { useRouter } from 'vue-router';
 import CookieManager from '../components/settings/CookieManager.vue';
@@ -76,7 +79,7 @@ const router = useRouter();
   display: flex;
   flex-direction: row;
   align-items: center;
-  justify-content: space-between; /* Разносит заголовок и кнопку по краям */
+  justify-content: space-between; /* Spreads the title and button to opposite edges */
   gap: 1.5rem;
 
   @media (max-width: 48rem) {

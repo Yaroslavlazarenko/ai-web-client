@@ -1,10 +1,16 @@
 <script setup lang="ts">
+/**
+ * PanelDocumentHandling — right-sidebar panel toggling "Sandbox Mode": uploading
+ * documents as raw links instead of inline content. Backed by `config.rawDocumentMode`
+ * and only enabled when GCS bucket upload (`config.useGcsBucket`) is on.
+ */
 import { useConfigStore } from '../../../stores/config';
 import BaseSwitch from '../../ui/BaseSwitch.vue';
 import { FileDown } from 'lucide-vue-next';
 
 const config = useConfigStore();
 
+// Spawn a material-style ripple into the card's ripple container at the pointer position.
 const createRipple = (e: MouseEvent | TouchEvent) => {
   const target = e.currentTarget as HTMLElement;
 
@@ -39,6 +45,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
   }, 600);
 };
 
+// Toggle raw-document/sandbox mode on card click (no-op when disabled or when hitting the switch).
 const toggleRawDocument = (e: MouseEvent | TouchEvent) => {
   if (!config.useGcsBucket) return;
   if ((e.target as HTMLElement).closest('.base-switch')) return;

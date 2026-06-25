@@ -4,7 +4,7 @@ import { vResize } from './directives/vResize';
 import App from './App.vue'
 import router from './router'
 
-// Убиваем любые старые Service Worker'ы (чтобы PWA не кэшировал старый код с batch запросами)
+// Kill any old Service Workers (so the PWA doesn't cache stale code with batch requests)
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then(function(registrations) {
     for(let registration of registrations) {
@@ -14,7 +14,7 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-// ПОДКЛЮЧАЕМ ВАШ CSS ТУТ:
+// Global CSS imports
 import './assets/main.css'
 import 'katex/dist/katex.min.css';
 import 'highlight.js/styles/atom-one-dark.css';

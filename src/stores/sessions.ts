@@ -1,4 +1,19 @@
 // src/stores/sessions.ts
+//
+// Sessions store — the persistence heart of the app. Owns the session list and the
+// current session's messages, handles all IndexedDB reads/writes, and implements
+// bidirectional Google Drive sync.
+//
+// Performance/reactivity note: `sessions` and `currentMessages` are `shallowRef`s.
+// They are updated by *re-assignment* (spread into a new array) and reactivity is
+// nudged with `triggerRef`. The repeated `sessions.value[i] = {...session}` +
+// `sessions.value = [...sessions.value]` + `triggerRef(sessions)` dance throughout
+// this file exists to make Vue re-render v-for lists after a shallow mutation — do
+// not "simplify" it into in-place nested mutation, which won't trigger updates.
+//
+// Writes are debounced: `triggerSave` (~1 s) to IndexedDB and `triggerCloudSync`
+// (~2 s) to Drive; `forceSaveCurrentSession` flushes immediately on `beforeunload`.
+// Drive conflicts are resolved by timestamp (`driveModifiedTime`). See docs/STATE.md.
 import { defineStore } from 'pinia';
 import { ref, shallowRef, watch, computed, toRaw, triggerRef } from 'vue';
 import type { ChatSession, Attachment, Message } from '../types/chat';
@@ -27,7 +42,7 @@ export const useSessionStore = defineStore('sessions', () => {
     const savingSessions = ref<Record<string, boolean>>({});
     const pendingSyncs = new Set<string>();
 
-    // --- Сортировка только по дате последнего сообщения ---
+    // --- Sort solely by the date of the last message ---
     function sortSessions() {
         sessions.value = [...sessions.value].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
         if (typeof triggerRef === 'function') triggerRef(sessions);
@@ -38,6 +53,8 @@ export const useSessionStore = defineStore('sessions', () => {
         return !!savingSessions.value[id];
     }
 
+    /** Debounced (~2 s) cloud sync for a session, if it has cloud-sync enabled.
+     *  Coalesces rapid edits into a single Drive upload. */
     function triggerCloudSync(sessionId: string) {
         if (!isLoaded.value) return;
 
@@ -53,6 +70,14 @@ export const useSessionStore = defineStore('sessions', () => {
         }, 2000));
     }
 
+    /**
+     * Upload a session + its messages to Drive now (create or update the file). If a
+     * save is already in flight for this session the request is queued via
+     * `pendingSyncs` and retried afterwards. `driveModifiedTime` is set slightly in
+     * the future so the next pull doesn't treat this just-written file as remote-newer.
+     * Errors map to: `401` → Google logout, `FILE_INACCESSIBLE` → unlink from Drive,
+     * otherwise roll back the optimistic `isCloudSynced` flag and surface the error.
+     */
     async function forceSyncToDrive(sessionId: string) {
         const auth = useAuthStore();
         if (!auth.googleToken) return;
@@ -77,7 +102,7 @@ export const useSessionStore = defineStore('sessions', () => {
             }
 
             session.driveModifiedTime = Date.now() + 60000;
-            session.isCloudSynced = true; // Устанавливаем до экспорта
+            session.isCloudSynced = true; // Set optimistically before exporting
 
             const messages = await db.getMessagesBySession(sessionId);
             const exportData = { session, messages };
@@ -95,7 +120,7 @@ export const useSessionStore = defineStore('sessions', () => {
                 session.driveOwnerEmail = auth.googleEmail;
             }
 
-            // ЗАМЕНЯЕМ ОБЪЕКТ СЕССИИ НА НОВЫЙ, ЧТОБЫ VUE ТОЧНО УВИДЕЛ ИЗМЕНЕНИЯ В V-FOR
+            // Replace the session object with a new one so Vue reliably detects the change in v-for
             const index = sessions.value.findIndex(s => s.id === sessionId);
             if (index !== -1) {
                 sessions.value[index] = { ...session };
@@ -131,7 +156,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
                 db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
             } else {
-                session.isCloudSynced = false; // Откат оптимистичного изменения
+                session.isCloudSynced = false; // Roll back the optimistic change
                 
                 const index = sessions.value.findIndex(s => s.id === sessionId);
                 if (index !== -1) {
@@ -156,6 +181,12 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
+    /**
+     * Full bidirectional pull from Drive: list remote files, adopt ownership of
+     * files this client created, remove **ghost** sessions (their Drive file was
+     * deleted elsewhere), then download any remote file that is new or newer than the
+     * local copy (timestamp compare) and merge it into IndexedDB + the in-memory list.
+     */
     async function syncAllFromDrive() {
         const auth = useAuthStore();
         if (!auth.googleToken || isCloudSyncing.value) return;
@@ -182,7 +213,7 @@ export const useSessionStore = defineStore('sessions', () => {
             });
 
             const ghostSessions = sessions.value.filter(s => {
-                // Если файл только что загружен (или изменен локально), не считаем его призраком сразу
+                // If the file was just uploaded (or modified locally), don't treat it as a ghost right away
                 const isRecentlyModified = s.driveModifiedTime && s.driveModifiedTime > Date.now();
                 return s.driveFileId && s.driveOwnerEmail === currentUserEmail && !remoteDriveIds.has(s.driveFileId) && !isRecentlyModified;
             });
@@ -271,6 +302,8 @@ export const useSessionStore = defineStore('sessions', () => {
         if (hasToken && dbLoaded) syncAllFromDrive();
     }, { immediate: true });
 
+    /** Flush the current session's pending debounced save immediately (used before
+     *  switching sessions and on page unload). */
     function forceSaveCurrentSession() {
         const id = currentSessionId.value;
         if (!id) return;
@@ -292,6 +325,8 @@ export const useSessionStore = defineStore('sessions', () => {
         });
     });
 
+    /** Detach a session from its Drive file locally (no remote delete): clears the
+     *  file id and turns off sync. Used for ghosts and inaccessible files. */
     function clearDriveFileId(sessionId: string) {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session) {
@@ -311,6 +346,7 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
+    /** Unlink a session from Drive AND delete the remote file (local copy kept). */
     async function unlinkFromDrive(sessionId: string) {
         const session = sessions.value.find(s => s.id === sessionId);
         if (!session) return;
@@ -330,6 +366,8 @@ export const useSessionStore = defineStore('sessions', () => {
     }
     const pullingSessions = ref<Record<string, boolean>>({});
 
+    /** Force-download a single session from Drive, overwriting the local copy and its
+     *  messages (keeping the local session id). */
     async function pullSessionFromDrive(sessionId: string) {
         const auth = useAuthStore();
         if (!auth.googleToken) return;
@@ -342,20 +380,20 @@ export const useSessionStore = defineStore('sessions', () => {
             const token = await auth.ensureValidToken();
             const { chatData } = await loadChatFromDrive(token, session.driveFileId);
             
-            // Если данные получены успешно
+            // If the data was fetched successfully
             if (chatData && chatData.session && chatData.messages) {
-                // Обновляем сессию (кроме локальных ID)
-                const updatedSession = { 
-                    ...session, 
-                    ...chatData.session, 
-                    id: session.id, // сохраняем локальный ID
-                    driveFileId: session.driveFileId // сохраняем ID файла
+                // Update the session (except for the local IDs)
+                const updatedSession = {
+                    ...session,
+                    ...chatData.session,
+                    id: session.id, // keep the local ID
+                    driveFileId: session.driveFileId // keep the file ID
                 };
                 
                 await db.set(`session_${session.id}`, updatedSession);
                 await db.deleteMessagesBySession(session.id);
                 
-                // Присваиваем сообщениям правильный локальный ID сессии
+                // Assign the messages the correct local session id
                 const updatedMessages = chatData.messages.map((m: any) => ({ ...m, sessionId: session.id }));
                 await db.putMessagesBulk(updatedMessages);
 
@@ -364,7 +402,7 @@ export const useSessionStore = defineStore('sessions', () => {
                     sessions.value[index] = updatedSession;
                 }
                 
-                // Если это текущая сессия, перезагружаем сообщения
+                // If this is the current session, reload its messages
                 if (currentSessionId.value === sessionId) {
                     await loadMessagesForSession(sessionId);
                 }
@@ -381,6 +419,12 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
+    /**
+     * Import a shared Drive chat by file id. If the session already exists locally,
+     * its messages are refreshed. Otherwise: if the user can edit the file, link to
+     * it; if not, copy it in as a new read-only session with fresh ids and a
+     * "(Shared)" title suffix.
+     */
     async function importSharedChat(fileId: string) {
         const auth = useAuthStore();
         if (!auth.googleToken) return;
@@ -428,6 +472,8 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
+    /** Load all sessions from IndexedDB into memory and open the last-active session.
+     *  Called once at app startup (from App.vue). */
     async function initDB() {
         await db.requestPersistentStorage();
         const allData = await db.getAll<any>();
@@ -465,6 +511,9 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
+    /** Load a session's messages into `currentMessages`. Also runs a one-time
+     *  migration that back-fills missing PDF `pageCount` by parsing the base64 with
+     *  pdf-lib — skipped for files > ~5 MB to avoid OOM on mobile (defaults to 1 page). */
     async function loadMessagesForSession(id: string) {
         currentMessages.value = [];
         const msgs = await db.getMessagesBySession(id);
@@ -476,9 +525,9 @@ export const useSessionStore = defineStore('sessions', () => {
                     for (const att of msg.attachments) {
                         if (att.type === 'pdf' && !att.pageCount && att.content) {
                             try {
-                                // Защита от OOM (Out of Memory) на мобильных:
-                                // Не пытаемся парсить слишком большие PDF из Base64 на лету.
-                                if (att.content.length < 5 * 1024 * 1024) { // Строгое ограничение ~5MB base64
+                                // Guard against OOM (out of memory) on mobile:
+                                // Don't parse very large PDFs from Base64 on the fly.
+                                if (att.content.length < 5 * 1024 * 1024) { // Hard limit of ~5MB base64
                                     console.log(`Migrating PDF page count for ${att.name}...`);
                                     const binaryString = window.atob(att.content);
                                     const len = binaryString.length;
@@ -507,7 +556,7 @@ export const useSessionStore = defineStore('sessions', () => {
                 for (const msg of msgs) {
                     await db.putMessage(msg);
                 }
-                // Также обновим общий размер в сессии (пересчет токенов)
+                // Also refresh the session's overall size (token recount)
                 setTimeout(() => updateSessionMeta(id), 0);
             }
         }
@@ -515,6 +564,8 @@ export const useSessionStore = defineStore('sessions', () => {
         currentMessages.value = msgs || [];
     }
 
+    /** Debounced (~1 s) persist of a session to IndexedDB. For the current session it
+     *  also recomputes message-count/size metadata. */
     function triggerSave(sessionId: string) {
         if (!isLoaded.value) return;
 
@@ -538,6 +589,8 @@ export const useSessionStore = defineStore('sessions', () => {
 
     const currentSession = computed(() => sessions.value.find(s => s.id === currentSessionId.value) || null);
 
+    /** Create a new session (or the Notes session when `isNotes`), make it current,
+     *  persist it, and return its id. Flushes the previous session first. */
     function createSession(
         initialModel: string,
         systemInstruction: string,
@@ -622,11 +675,13 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
+    /** Bump `lastMessageAt`, mark the session dirty, re-sort, and schedule save +
+     *  (optionally) cloud sync. Called whenever a session's content changes. */
     function touchSession(sessionId: string, skipCloudSync: boolean = false) {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session) {
             session.lastMessageAt = Date.now();
-            session.isCloudSynced = false; // Отмечаем, что есть несохраненные изменения
+            session.isCloudSynced = false; // Mark that there are unsaved changes
             
             const index = sessions.value.findIndex(s => s.id === sessionId);
             if (index !== -1) {
@@ -678,6 +733,8 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
+    /** Recompute and persist the current session's cached `messageCount`/`sizeBytes`
+     *  (size = message text lengths + attachment sizes). */
     function updateSessionMeta(sessionId: string) {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session && sessionId === currentSessionId.value) {
@@ -686,7 +743,7 @@ export const useSessionStore = defineStore('sessions', () => {
             currentMessages.value.forEach((m: Message) => {
                 size += (m.text?.length || 0);
                 m.attachments?.forEach((a: Attachment) => {
-                    // Используем сохраненный размер или длину контента (base64)
+                    // Use the stored size, or the content length (base64)
                     if (a.sizeBytes) {
                         size += a.sizeBytes;
                     } else if (a.content) {
@@ -759,6 +816,8 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
+    /** Accumulate a call's cost breakdown onto the session's running `savedCost*`
+     *  totals and record the last prompt-token count. */
     function addSessionCost(sessionId: string, cost: CostBreakdown, promptTokens: number) {
         const index = sessions.value.findIndex(s => s.id === sessionId);
         if (index !== -1) {
@@ -778,6 +837,8 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
+    /** Return the id of the singleton Notes session, creating it (model `'notes'`) if
+     *  it doesn't exist yet. */
     function getOrCreateNotesSession(): string {
         const existing = sessions.value.find(s => s.isNotes);
         if (existing) return existing.id;

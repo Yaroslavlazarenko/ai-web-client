@@ -1,44 +1,52 @@
+/**
+ * Strip Markdown formatting to plain text while preserving LaTeX math intact.
+ *
+ * Three steps: (1) protect `$$…$$` / `$…$` math by swapping it for underscore-free
+ * placeholders that the stripping regexes can't touch, (2) remove Markdown syntax
+ * (headings, emphasis, links, images, code fences/spans, blockquotes, list markers,
+ * rules), (3) restore the original math. Used for plain-text export and search.
+ */
 export function stripMarkdown(text: string): string {
     if (!text) return '';
 
     const placeholders: string[] = [];
 
-    // 1. ЗАЩИТА ФОРМУЛ (PROTECTION STEP)
-    // Используем сплошное слово без _, *, ` и других спецсимволов
+    // 1. PROTECTION STEP (shield formulas)
+    // Use a solid placeholder word free of _, *, ` and other special characters
     const protectedText = text.replace(/(\$\$[\s\S]*?\$\$)|(\$[^$\n]+\$)/g, (match) => {
         const id = placeholders.length;
         placeholders.push(match);
         return `@@@MATHSECRET${id}@@@`;
     });
 
-    // 2. ОЧИСТКА MARKDOWN (STRIPPING STEP)
+    // 2. STRIPPING STEP (remove Markdown)
     let clean = protectedText
-        // Удаляем заголовки (# H1, ## H2...)
+        // Remove headings (# H1, ## H2...)
         .replace(/^#+\s+/gm, '')
-        // Удаляем жирный текст (**txt** или __txt__) -> txt
+        // Remove bold (**txt** or __txt__) -> txt
         .replace(/(\*\*|__)(.*?)\1/g, '$2')
-        // Удаляем курсив (*txt* или _txt_) -> txt
+        // Remove italics (*txt* or _txt_) -> txt
         .replace(/(\*|_)(.*?)\1/g, '$2')
-        // Удаляем зачеркнутый текст (~~txt~~) -> txt
+        // Remove strikethrough (~~txt~~) -> txt
         .replace(/~~(.*?)~~/g, '$1')
-        // Удаляем ссылки [txt](url) -> txt
+        // Remove links [txt](url) -> txt
         .replace(/\[([^\]]+)\]\([^\)]+\)/g, '$1')
-        // Удаляем картинки ![alt](url) -> alt
+        // Remove images ![alt](url) -> alt
         .replace(/!\[([^\]]*)\]\([^\)]+\)/g, '$1')
-        // Удаляем блоки кода ``` ... ``` -> содержимое
+        // Remove code fences ``` ... ``` -> contents
         .replace(/```[\s\S]*?\n([\s\S]*?)\n```/g, '$1')
-        // Удаляем инлайн код `txt` -> txt
+        // Remove inline code `txt` -> txt
         .replace(/`([^`]+)`/g, '$1')
-        // Удаляем цитирование (> txt)
+        // Remove blockquotes (> txt)
         .replace(/^>\s+/gm, '')
-        // Удаляем маркеры списков (-, *, 1.)
+        // Remove list markers (-, *, 1.)
         .replace(/^[\s\t]*[-*+]\s+/gm, '')
         .replace(/^[\s\t]*\d+\.\s+/gm, '')
-        // Удаляем горизонтальные линии (---, ***)
+        // Remove horizontal rules (---, ***)
         .replace(/^[\s\t]*([*-])\1{2,}\s*$/gm, '');
 
-    // 3. ВОССТАНОВЛЕНИЕ ФОРМУЛ (RESTORATION STEP)
-    // Ищем наши идеальные маркеры без подчеркиваний
+    // 3. RESTORATION STEP (restore formulas)
+    // Match our clean underscore-free placeholders
     return clean.replace(/@@@MATHSECRET(\d+)@@@/g, (_, id) => {
         return placeholders[Number(id)] || '';
     }).trim();

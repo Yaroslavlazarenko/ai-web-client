@@ -1,25 +1,33 @@
 <!-- src/components/ui/BaseDropdown.vue -->
 <script setup lang="ts">
+/**
+ * BaseDropdown — single-select dropdown built from a list of `DropdownOption`s.
+ * Renders a trigger button showing the selected label, plus a popover menu with
+ * optional per-option descriptions and a check mark on the active item.
+ * Closes on outside click / backdrop tap. Use with `v-model` bound to the option value.
+ */
 import { ref, onMounted, onUnmounted, computed } from 'vue';
 
 export interface DropdownOption {
   value: string | number;
   label: string;
-  description?: string; // Опциональное описание под лэйблом
+  description?: string; // Optional description under the label
 }
 
 const props = defineProps<{
-  modelValue: string | number;
-  options: DropdownOption[];
-  placeholder?: string;
-  disabled?: boolean;
+  modelValue: string | number; // Currently selected option value (v-model)
+  options: DropdownOption[]; // Selectable options
+  placeholder?: string; // Trigger text shown when nothing is selected
+  disabled?: boolean; // Disables opening the menu
 }>();
 
+// Emitted with the chosen option's value when an item is selected
 const emit = defineEmits(['update:modelValue']);
 
 const isOpen = ref(false);
 const dropdownRef = ref<HTMLElement | null>(null);
 
+// Resolve the full option object matching the current modelValue (for the trigger label)
 const selectedOption = computed(() =>
     props.options.find(opt => opt.value === props.modelValue)
 );
@@ -33,6 +41,7 @@ const select = (value: string | number) => {
   isOpen.value = false;
 };
 
+// Close the menu when a click lands outside the component root
 const handleClickOutside = (e: MouseEvent) => {
   if (dropdownRef.value && !dropdownRef.value.contains(e.target as Node)) {
     isOpen.value = false;
@@ -45,7 +54,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
 
 <template>
   <div class="base-dropdown" ref="dropdownRef" :class="{ 'is-disabled': disabled }">
-    <!-- Триггер (Кнопка) -->
+    <!-- Trigger (button) -->
     <button
         type="button"
         class="dropdown-trigger"
@@ -62,7 +71,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
 
     <div v-if="isOpen" class="dropdown-backdrop" @click.stop="isOpen = false" @touchstart.stop.prevent="isOpen = false"></div>
 
-    <!-- Выпадающее меню -->
+    <!-- Dropdown menu -->
     <Transition name="dropdown-fade">
       <div v-if="isOpen" class="dropdown-menu">
         <div class="menu-scroll">

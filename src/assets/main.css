@@ -5,9 +5,9 @@ html, body {
     padding: 0;
     width: 100%;
     height: 100%;
-    /* Полностью отключаем скролл самого браузера */
+    /* Fully disable scrolling of the browser itself */
     overflow: hidden;
-    /* Убираем эффект "резинки" при свайпе за пределы экрана на iOS и Android (по вертикали и горизонтали) */
+    /* Remove the "rubber band" effect when swiping past the screen edge on iOS and Android (both vertically and horizontally) */
     overscroll-behavior: none;
     -webkit-text-size-adjust: 100%;
 }
@@ -19,10 +19,10 @@ html, body {
 }
 
 /* --- Background Contrast Overrides --- */
-/* Применяется ИСКЛЮЧИТЕЛЬНО к тексту сообщений и заголовкам (имя автора, время) в зависимости от яркости фона. */
-/* Вложения, мысли (ризонинг) и другие блоки используют оригинальные переменные активной темы. */
+/* Applies EXCLUSIVELY to message text and headers (author name, time) depending on background brightness. */
+/* Attachments, thoughts (reasoning) and other blocks use the original variables of the active theme. */
 
-/* Яркий фон - нужен темный текст для самого сообщения и автора */
+/* Bright background - dark text is needed for the message itself and the author */
 .chat-window.contrast-light .header-row,
 .chat-window.contrast-light .message-text-content {
   --color-text: #4a4a4a !important;
@@ -31,7 +31,7 @@ html, body {
   --color-text-muted: #7a7a7a !important;
 }
 
-/* Темный фон - нужен светлый текст для самого сообщения и автора */
+/* Dark background - light text is needed for the message itself and the author */
 .chat-window.contrast-dark .header-row,
 .chat-window.contrast-dark .message-text-content {
   --color-text: #cccccc !important;
@@ -40,15 +40,15 @@ html, body {
   --color-text-muted: #777777 !important;
 }
 
-/* Делаем метаданные файлов (тип, размер) заметно светлее в темной теме на темно-матовых плашках, но НЕ чисто белыми */
+/* Make file metadata (type, size) noticeably lighter in the dark theme on dark frosted tiles, but NOT pure white */
 .dark-theme .file-card.message .file-meta {
   color: #b5b5b5 !important;
 }
 
-/* --- УЛУЧШЕНИЕ КОНТРАСТА КНОПОК И ИКОНОК В ТЕМНОЙ ТЕМЕ НА ЯРКОМ ФОНЕ --- */
-/* Если включена темная тема, но фоновый рисунок очень светлый, иконки кнопок */
-/* в шапке (панели, поделиться, генерация имени) и в инпуте (скрепка, ссылки, микрофон) */
-/* делаем мягким светло-серым (НЕ ядовито-белым), чтобы они отлично считывались на матовом стекле */
+/* --- IMPROVING CONTRAST OF BUTTONS AND ICONS IN THE DARK THEME ON A BRIGHT BACKGROUND --- */
+/* If the dark theme is enabled but the background image is very light, the button icons */
+/* in the header (panels, share, name generation) and in the input (paperclip, links, microphone) */
+/* are made a soft light gray (NOT garish white) so they read well on the frosted glass */
 html.dark-theme .chat-header.contrast-light .toggle-sidebar-btn,
 html.dark-theme .chat-theme .chat-header.contrast-light .auto-gen-btn, /* safe backup */
 html.dark-theme .chat-header.contrast-light .auto-gen-btn,
@@ -58,7 +58,7 @@ html.dark-theme .chat-input-wrapper.contrast-light .action-icon-btn {
   opacity: 0.92 !important;
 }
 
-/* Эффект наведения для этих же кнопок в условиях яркого фона в темной теме */
+/* Hover effect for these same buttons in conditions of a bright background in the dark theme */
 html.dark-theme .chat-header.contrast-light .toggle-sidebar-btn:hover,
 html.dark-theme .chat-header.contrast-light .auto-gen-btn:hover,
 html.dark-theme .chat-header.contrast-light .sync-icon-btn:hover,
@@ -68,23 +68,23 @@ html.dark-theme .chat-input-wrapper.contrast-light .action-icon-btn:hover {
 }
 
 /* --- Opaque Interface Overrides --- */
-/* Если в настройках выбран непрозрачный интерфейс (Opaque), */
-/* полностью убираем полупрозрачность, смешивание и размытие (backdrop-filter) */
+/* If the opaque interface (Opaque) is selected in the settings, */
+/* fully remove translucency, blending and blur (backdrop-filter) */
 .opaque-interface {
-  /* Переопределяем базовые переменные подложек на 100% сплошные цвета тем */
+  /* Override the base backdrop variables to 100% solid theme colors */
   --color-file-card-bg: var(--color-input) !important;
   --color-thought-block-bg: var(--color-background-soft) !important;
   --color-thought-block-hover-bg: var(--color-background-mute) !important;
   --color-attachments-preview-bg: var(--color-background-soft) !important;
 
-  /* Шапка чата (используем 100% сплошной фоновый цвет темы во избежание полупрозрачности переменной --color-header) */
+  /* Chat header (use a 100% solid theme background color to avoid translucency of the --color-header variable) */
   .chat-header {
     background-color: var(--color-background-soft) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
 
-  /* Поле ввода */
+  /* Input field */
   .chat-input-wrapper {
     background: var(--color-input) !important;
     backdrop-filter: none !important;
@@ -95,39 +95,39 @@ html.dark-theme .chat-input-wrapper.contrast-light .action-icon-btn:hover {
     }
   }
 
-  /* Блоки мыслей (отключаем размытие) */
+  /* Thought blocks (disable blur) */
   .thought-block {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
 
-  /* Карточки вложений (принудительно делаем сплошным фоном и отключаем размытие) */
+  /* Attachment cards (force a solid background and disable blur) */
   .file-card.message {
     background: var(--color-input) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
 
-  /* Панель предпросмотра прикрепленных файлов (в инпуте) */
+  /* Attached files preview panel (in the input) */
   .attachments-preview-grid {
     background: var(--color-background-soft) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
 
-  /* Левая панель */
+  /* Left panel */
   .sidebar-left-wrapper {
     background: var(--color-sidebar) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
 
-  /* Нижняя плашка хранилища в левой панели */
+  /* Bottom storage tile in the left panel */
   .storage-panel {
     background: var(--color-background-soft) !important;
   }
 
-  /* Правая панель */
+  /* Right panel */
   .sidebar-right-wrapper {
     background: var(--color-sidebar) !important;
     backdrop-filter: none !important;

@@ -1,9 +1,14 @@
 <script setup lang="ts">
+/**
+ * HeaderTitle — the editable chat title in the header. Click to rename inline (capped
+ * at 50 chars) or trigger AI auto-generation of the title. Reads the current session
+ * from the chat store and persists edits via the sessions store (local + cloud sync).
+ */
 import { ref, nextTick } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { useSessionStore } from '../../../stores/sessions';
-import { Edit2, Sparkles } from 'lucide-vue-next'; // <--- Добавили Sparkles
-import BaseSpinner from '../../ui/BaseSpinner.vue'; // <--- Добавили лоадер
+import { Edit2, Sparkles } from 'lucide-vue-next'; // <--- Added Sparkles
+import BaseSpinner from '../../ui/BaseSpinner.vue'; // <--- Added the loader
 
 const chat = useChatStore();
 const sessionStore = useSessionStore();
@@ -12,6 +17,7 @@ const isEditingTitle = ref(false);
 const editTitleText = ref('');
 const titleInputRef = ref<HTMLInputElement | null>(null);
 
+// Enter inline edit mode, seed the input with the current title, then focus/select it.
 const startEditTitle = async () => {
   if (!chat.currentSession) return;
   editTitleText.value = chat.currentSession.title;
@@ -21,27 +27,28 @@ const startEditTitle = async () => {
   titleInputRef.value?.select();
 };
 
+// Commit the (trimmed, length-capped) title and trigger immediate local + cloud save.
 const saveTitle = () => {
   if (!isEditingTitle.value || !chat.currentSession) return;
   const newTitle = editTitleText.value.trim();
   if (newTitle) {
     chat.currentSession.title = newTitle.substring(0, 50);
     sessionStore.triggerSave(chat.currentSession.id);
-    sessionStore.triggerCloudSync(chat.currentSession.id); // <--- Добавлено, чтобы сразу синхронизировать переименование
+    sessionStore.triggerCloudSync(chat.currentSession.id); // <--- Added to sync the rename immediately
   }
   isEditingTitle.value = false;
 };
 </script>
 
 <template>
-  <!-- Обернули в новый контейнер -->
+  <!-- Wrapped in a new container -->
   <div v-if="!isEditingTitle" class="title-display-wrapper">
     <div class="chat-title-container" @click="startEditTitle" title="Click to rename">
       <span class="chat-title">{{ chat.currentSession?.title || 'New Chat' }}</span>
       <Edit2 :size="12" class="edit-icon" />
     </div>
 
-    <!-- НОВАЯ КНОПКА ГЕНЕРАЦИИ -->
+    <!-- NEW GENERATION BUTTON -->
     <button
         class="auto-gen-btn"
         @click="chat.generateChatTitle(chat.currentSessionId!)"

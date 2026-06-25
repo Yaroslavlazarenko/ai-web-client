@@ -1,17 +1,24 @@
 <!-- src/components/ui/BaseRadio.vue -->
 <script setup lang="ts">
+/**
+ * BaseRadio — styled single radio option with an optional inline label.
+ * Selected when `modelValue === value`; emits `value` when chosen. Group
+ * several together (same `name`, shared `v-model`) for an exclusive choice.
+ */
 import { computed } from 'vue';
 
 const props = defineProps<{
-  modelValue: any;
-  value: any;
-  name?: string;
-  label?: string;
-  disabled?: boolean;
+  modelValue: any; // Currently selected value of the group (v-model)
+  value: any; // The value this particular radio represents
+  name?: string; // Native radio group name (mutual exclusivity)
+  label?: string; // Optional text rendered next to the control
+  disabled?: boolean; // Disables interaction and dims the control
 }>();
 
+// Emitted with this radio's `value` when it becomes selected
 const emit = defineEmits(['update:modelValue']);
 
+// True when this radio's value matches the group's selected value
 const isChecked = computed(() => props.modelValue === props.value);
 </script>
 

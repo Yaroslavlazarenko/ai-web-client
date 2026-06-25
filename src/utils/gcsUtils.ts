@@ -1,7 +1,14 @@
+// src/utils/gcsUtils.ts
+//
+// GCS attachment recovery and image compression. Bucket files can go missing
+// (lifecycle expiry, bucket toggled off when the message was created, etc.), so
+// before a generation the chat generator calls `ensureGcsFilesExist` to verify and
+// re-upload any non-text attachment from its locally-cached base64/text content.
 import { checkFilesExist, generateUploadUrl, uploadFileToGCS } from '../api/gcs';
 import type { Message, Attachment } from '../types/chat';
 import * as db from './db';
 
+/** Decode a base64 string into a Blob, chunking to avoid large intermediate arrays. */
 export function base64ToBlob(base64: string, mimeType: string): Blob {
     const byteCharacters = atob(base64);
     const byteArrays = [];
@@ -17,6 +24,9 @@ export function base64ToBlob(base64: string, mimeType: string): Blob {
     return new Blob(byteArrays, { type: mimeType });
 }
 
+/** Downscale an image to fit within 1920×1080 and re-encode as JPEG (quality 0.85),
+ *  flattening transparency onto white. Returns the original base64 unchanged if it's
+ *  already small enough or if decoding fails. Resolves to bare base64 (no data-URL prefix). */
 export function compressImageBase64(base64: string, mimeType: string): Promise<string> {
     return new Promise((resolve) => {
         const img = new Image();
@@ -51,6 +61,18 @@ export function compressImageBase64(base64: string, mimeType: string): Promise<s
     });
 }
 
+/**
+ * Make sure every non-text attachment referenced by `messages` is present in the
+ * bucket, re-uploading from local content where needed, and persist any new
+ * `gcsUri`s back to IndexedDB.
+ *
+ * Steps: (1) collect image/pdf/link attachments — those with a `gcsUri` are checked,
+ * those without are queued for immediate upload; (2) ask the backend which checked
+ * URIs are missing; (3) re-upload the missing/queued items (recovered files get a
+ * `${Date.now()}_recovered_` prefix); (4) save mutated messages.
+ *
+ * @returns `false` (and alerts the user) if any upload failed, otherwise `true`.
+ */
 export async function ensureGcsFilesExist(
     messages: Message[],
     apiKey: string,
@@ -63,18 +85,18 @@ export async function ensureGcsFilesExist(
     const missingUrisToRecover = new Set<string>();
     const itemsToUpload: { msgId: string; att: Attachment }[] = [];
 
-    // 1. Собрать все вложения, которые должны быть в бакете (не-текстовые)
+    // 1. Collect all attachments that should live in the bucket (non-text)
     for (const msg of messages) {
         if (msg.attachments) {
             for (const att of msg.attachments) {
-                // Текстовые файлы и цитаты отправляем текстом, остальное - в бакет
+                // Text files and quotes are sent inline; everything else goes to the bucket
                 if (['image', 'pdf', 'link'].includes(att.type)) {
                     if (att.gcsUri) {
                         gcsUrisToCheck.add(att.gcsUri);
                         uriToAttachment.set(att.gcsUri, { msgId: msg.id, att });
                     } else if (att.content) {
-                        // Если gcsUri нет вообще (например, бакет был выключен при создании), 
-                        // ставим в очередь на немедленную загрузку
+                        // If there's no gcsUri at all (e.g. the bucket was off when this was created),
+                        // queue it for immediate upload
                         itemsToUpload.push({ msgId: msg.id, att });
                     }
                 }
@@ -82,7 +104,7 @@ export async function ensureGcsFilesExist(
         }
     }
 
-    // 2. Проверить, существуют ли на сервере те файлы, у которых есть gcsUri
+    // 2. Check which of the files that have a gcsUri actually exist on the server
     if (gcsUrisToCheck.size > 0) {
         try {
             const missingUris = await checkFilesExist(apiKey, baseUrl, Array.from(gcsUrisToCheck));
@@ -104,7 +126,7 @@ export async function ensureGcsFilesExist(
         }
     }
 
-    // 3. Загрузить все недостающие файлы (те, что без gcsUri, и те, что удалены сервером)
+    // 3. Upload all missing files (those without a gcsUri and those deleted server-side)
     if (itemsToUpload.length > 0) {
         console.log(`Uploading ${itemsToUpload.length} missing files to GCS...`);
         for (const item of itemsToUpload) {
@@ -138,20 +160,20 @@ export async function ensureGcsFilesExist(
         }
     }
 
-    // 4. Если мы обновили gcsUri, сохраняем изменения в локальной БД
+    // 4. If any gcsUri was updated, persist the changes to the local DB
     if (dbModified) {
         const updatedMsgIds = new Set(itemsToUpload.map(i => i.msgId));
         for (const msg of messages) {
             if (updatedMsgIds.has(msg.id)) {
-                // При сохранении используем оригинальный объект сообщения из массива,
-                // так как att внутри него уже мутирован (получил gcsUri)
+                // Save the original message object from the array,
+                // since the att inside it has already been mutated (got its gcsUri)
                 await db.putMessage(JSON.parse(JSON.stringify(msg)));
             }
         }
     }
 
     if (someFailed) {
-        alert("Некоторые файлы не удалось загрузить в бакет. Убедитесь, что бакет доступен.");
+        alert("Some files could not be uploaded to the bucket. Make sure the bucket is accessible.");
         return false;
     }
 
