@@ -1,5 +1,10 @@
 <!-- src/components/chat/window/ChatLocalSearch.vue -->
 <script setup lang="ts">
+/**
+ * ChatLocalSearch — the in-conversation "find in chat" bar (opened via Ctrl/Cmd+F).
+ * Bound to the search store for the query, match count, and prev/next navigation;
+ * auto-focuses on open and emits `jump-to` so ChatWindow scrolls to the active match.
+ */
 import { ref, watch, nextTick } from 'vue';
 import { useSearchStore } from '../../../stores/search';
 import { useChatStore } from '../../../stores/chat';
@@ -12,9 +17,10 @@ const chatStore = useChatStore();
 const inputRef = ref<InstanceType<typeof BaseInput> | null>(null);
 
 const emit = defineEmits<{
-  (e: 'jump-to', messageId: string): void
+  (e: 'jump-to', messageId: string): void // Fired when the active match changes; ask the window to scroll to it
 }>();
 
+// Esc closes the bar; Enter goes to the next match, Shift+Enter to the previous one
 const handleKeydown = (e: KeyboardEvent) => {
   if (e.key === 'Escape') {
     searchStore.closeSearch();

@@ -1,11 +1,23 @@
+/**
+ * OpenAI-compatible transport layer (built on the `openai` SDK).
+ *
+ * Used for any endpoint speaking the OpenAI Chat Completions protocol — the
+ * official API, local models, or alternative providers. Intentionally minimal
+ * compared to the Gemini layer: text streaming plus image inputs only, no
+ * thinking, no tool use, no file URIs, and no token-counting endpoint (callers
+ * always estimate tokens locally for OpenAI providers).
+ */
 import OpenAI from 'openai';
 import type { Message, Attachment } from '../types/chat';
 
+/** Map the app's internal role to an OpenAI chat role. `error` messages are never
+ *  sent, but default to `user` defensively. */
 function mapRoleToOpenAI(role: 'user' | 'model' | 'error'): 'user' | 'assistant' {
     if (role === 'model') return 'assistant';
     return 'user'; // We shouldn't send 'error' messages, but default to user just in case
 }
 
+/** List model ids from an OpenAI-compatible endpoint. Throws on failure. */
 export async function fetchOpenAIModels(apiKey: string, baseUrl: string, customHeaders?: Record<string, string>): Promise<string[]> {
     const config: any = {
         apiKey: apiKey,
@@ -26,6 +38,16 @@ export async function fetchOpenAIModels(apiKey: string, baseUrl: string, customH
     }
 }
 
+/**
+ * Stream a chat completion from an OpenAI-compatible endpoint.
+ *
+ * The system instruction is sent as a leading `system` message. History is mapped
+ * to OpenAI messages: text plus `image` attachments (as image-URL data URLs) and
+ * `quote` attachments (as blockquote text); all other attachment types are
+ * ignored. Usage is requested via `stream_options.include_usage` and mapped to the
+ * internal shape (`toolTokens`/`thoughtTokens` are always 0; cached tokens come
+ * from `prompt_tokens_details.cached_tokens` when the provider reports them).
+ */
 export async function* generateOpenAIResponseStream(
     apiKey: string,
     baseUrl: string,

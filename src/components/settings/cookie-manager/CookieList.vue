@@ -1,5 +1,12 @@
 <!-- src/components/settings/cookie-manager/CookieList.vue -->
 <script setup lang="ts">
+/**
+ * CookieList — table of managed proxy accounts with status badges, activity
+ * toggle, telemetry link, cookie-update modal, and delete confirmation.
+ * Supports email masking (persisted in localStorage), status filtering, and
+ * email sorting. Purely presentational re. data: all mutations are emitted up
+ * to the parent (`refresh` / `toggle` / `delete` / `update-cookies`).
+ */
 import { ref, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { type AccountItem, type UpdateAccountPayload, BuildStatus } from '../../../composables/useCookieManager';
@@ -18,24 +25,26 @@ import {
 } from 'lucide-vue-next';
 
 const props = defineProps<{
-  accounts: AccountItem[];
-  isLoading: boolean;
-  isSubmitting: boolean;
+  accounts: AccountItem[]; // Proxy accounts to display
+  isLoading: boolean; // True while the list is (re)loading; disables refresh and spins the icon
+  isSubmitting: boolean; // True while a cookie-update request is in flight (modal save button)
 }>();
 
 const emit = defineEmits<{
-  (e: 'refresh'): void;
-  (e: 'toggle', account: AccountItem): void;
-  (e: 'delete', id: number): void;
+  (e: 'refresh'): void; // Request a reload of the account list
+  (e: 'toggle', account: AccountItem): void; // Toggle the account's active state
+  (e: 'delete', id: number): void; // Delete the account by id (after confirm)
+  // Update an account's cookies; `onSuccess` is called by the parent to close the modal
   (e: 'update-cookies', id: number, payload: UpdateAccountPayload, onSuccess: () => void): void;
 }>();
 
 const router = useRouter();
 
-// --- СКРЫТИЕ ПОЧТЫ (ГЛОБАЛЬНОЕ СОСТОЯНИЕ) ---
+// --- EMAIL HIDING (GLOBAL STATE) ---
 const isEmailVisible = ref(localStorage.getItem('gemini_email_visible') === 'true');
 watch(isEmailVisible, (val) => localStorage.setItem('gemini_email_visible', String(val)));
 
+// Return the email as-is when visible, otherwise a masked form (first char + domain)
 const getDisplayedEmail = (email: string) => {
   if (!email) return 'Unknown';
   if (isEmailVisible.value) return email;
@@ -57,6 +66,7 @@ const editPapisid = ref('');
 const editPsid = ref('');
 const editSoftUpdate = ref(true);
 
+// Open the cookie-update modal for an account, resetting the edit fields
 const openEditModal = (account: AccountItem) => {
   editingAccount.value = account;
   editPapisid.value = '';
@@ -70,6 +80,7 @@ const closeEditModal = () => {
   editingAccount.value = null;
 };
 
+// Validate and emit the cookie update for the account being edited
 const submitEdit = () => {
   if (!editingAccount.value || !editPapisid.value || !editPsid.value) return;
 
@@ -97,6 +108,7 @@ const statusOptions = [
   { value: BuildStatus.Error, label: 'Error' },
 ];
 
+// Apply the status filter, then sort by email in the chosen direction
 const sortedAccounts = computed(() => {
   let filtered = props.accounts;
   
@@ -167,7 +179,7 @@ const sortedAccounts = computed(() => {
 
           <td class="col-name" data-label="Account Email">
             <div class="name-wrapper">
-              <!-- Применяем маскировку почты -->
+              <!-- Apply email masking -->
               <span class="account-name" :title="isEmailVisible ? account.email : 'Hidden'">
                 {{ getDisplayedEmail(account.email) }}
               </span>
@@ -246,7 +258,7 @@ const sortedAccounts = computed(() => {
       </div>
     </div>
 
-    <!-- МОДАЛКА ОБНОВЛЕНИЯ КУКИСОВ -->
+    <!-- COOKIE UPDATE MODAL -->
     <BaseModal :is-open="isEditModalOpen" max-width="30rem" @close="closeEditModal">
       <template #header>
         <h3 style="margin: 0; color: var(--color-text-primary);">Update Cookies</h3>
@@ -309,7 +321,7 @@ const sortedAccounts = computed(() => {
   @media (max-width: 48rem) { margin: -1rem -1rem 1rem -1rem; padding: 1rem; }
 }
 
-/* Кнопка скрытия/отображения почты */
+/* Email hide/show button */
 .visibility-btn {
   background: none;
   border: none;
@@ -371,7 +383,7 @@ const sortedAccounts = computed(() => {
   .col-name { width: 40%; }
   .col-status { width: 9.375rem; }
   .col-activity { width: 7.5rem; }
-  .col-actions { width: 8.125rem; } /* РАСШИРЕНО С 6.25rem до 8.125rem ДЛЯ НОВОЙ КНОПКИ */
+  .col-actions { width: 8.125rem; } /* EXPANDED FROM 6.25rem TO 8.125rem FOR THE NEW BUTTON */
 
   @media (max-width: 48rem) {
     display: block; width: 100%; thead { display: none; } tbody { display: block; width: 100%; }

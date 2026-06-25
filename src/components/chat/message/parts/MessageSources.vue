@@ -1,9 +1,13 @@
 <!-- src/components/chat/message/parts/MessageSources.vue -->
 <script setup lang="ts">
+/**
+ * MessageSources — renders grounding/web sources for a model message as clickable
+ * pills that open the source URL in a new tab. Hidden when print/exporting.
+ */
 import type { Source } from '../../../../types/chat';
 import { Globe, ExternalLink } from 'lucide-vue-next';
 
-defineProps<{ sources: Source[] }>();
+defineProps<{ sources: Source[] }>(); // Grounding sources ({ title, uri }); the row hides itself when empty
 </script>
 
 <template>

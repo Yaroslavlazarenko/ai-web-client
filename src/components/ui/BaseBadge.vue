@@ -1,25 +1,31 @@
 <!-- src/components/ui/BaseBadge.vue -->
 <script setup lang="ts">
+/**
+ * BaseBadge — small inline status/label pill.
+ * Variants: default | success | warning | error | info | accent.
+ * Sizes: sm | md. Optional leading `icon` slot plus the default text slot.
+ * Use it for compact status indicators (e.g. build status, counts, tags).
+ */
 withDefaults(defineProps<{
-  variant?: 'default' | 'success' | 'warning' | 'error' | 'info' | 'accent';
-  size?: 'sm' | 'md';
+  variant?: 'default' | 'success' | 'warning' | 'error' | 'info' | 'accent'; // Color/semantic style of the badge
+  size?: 'sm' | 'md'; // Visual size (padding + font size)
 }>(), {
   variant: 'default',
   size: 'md'
 });
 
-// ЯВНО ОБЪЯВЛЯЕМ СЛОТЫ ДЛЯ TYPESCRIPT
+// EXPLICITLY DECLARE SLOTS FOR TYPESCRIPT
 defineSlots<{
-  default?: () => any; // Основной текст
-  icon?: () => any;    // Слот для иконки
+  default?: () => any; // Main text
+  icon?: () => any;    // Slot for the icon
 }>();
 </script>
 
 <template>
   <span class="base-badge" :class="[`var-${variant}`, `size-${size}`]">
-    <!-- Слот для иконки (только если передан) -->
+    <!-- Icon slot (only if provided) -->
     <slot name="icon"></slot>
-    <!-- Основной слот -->
+    <!-- Main slot -->
     <slot></slot>
   </span>
 </template>
@@ -34,11 +40,11 @@ defineSlots<{
   border: 0.0625rem solid transparent;
   white-space: nowrap;
 
-  /* Размеры */
+  /* Sizes */
   &.size-sm { padding: 0.125rem 0.375rem; font-size: 0.7rem; border-radius: var(--radius-sm); }
   &.size-md { padding: 0.25rem 0.625rem; font-size: 0.75rem; border-radius: var(--radius-md); }
 
-  /* Варианты цветов */
+  /* Color variants */
   &.var-default { background: var(--color-background-soft); color: var(--color-text-secondary); border-color: rgba(var(--accent-rgb), 0.1); }
 
   &.var-accent {

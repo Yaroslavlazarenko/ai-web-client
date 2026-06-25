@@ -1,8 +1,19 @@
 // src/utils/drive.ts
+//
+// Google Drive REST helpers for cloud chat backup/sync. Each synced session is one
+// JSON file inside a "Gemini AI Chats" app folder. The `sessions` store layers
+// conflict resolution and ghost-cleanup on top of these primitives (see STATE.md).
+//
+// Two conventions throughout:
+//  • `_t=${Date.now()}` cache-busters defeat stale PWA/CDN caches.
+//  • Errors are normalized to sentinel messages the store branches on:
+//    `401_UNAUTHORIZED` (token dead → log out) and `FILE_INACCESSIBLE`
+//    (400/403/404 that isn't a rate limit → unlink the session from Drive).
 
 const DRIVE_API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files';
 
+/** Resolve the authenticated account's email from an OAuth token, or `null`. */
 export async function getUserEmail(token: string): Promise<string | null> {
     try {
         const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
@@ -17,11 +28,13 @@ export async function getUserEmail(token: string): Promise<string | null> {
     }
 }
 
+/** List the JSON chat files in the app folder (id, name, modifiedTime). Throws
+ *  `401_UNAUTHORIZED` if the token is rejected. */
 export async function listDriveFiles(token: string, folderId: string) {
     const query = encodeURIComponent(`'${folderId}' in parents and trashed=false and mimeType='application/json'`);
     const fields = encodeURIComponent('files(id,name,modifiedTime)');
     
-    // ДОБАВЛЕН ЗАЩИТНЫЙ МЕХАНИЗМ ОТ КЭШИРОВАНИЯ В PWA
+    // Cache-busting guard against PWA caching (the _t timestamp param below)
     const url = `${DRIVE_API}?q=${query}&fields=${fields}&_t=${Date.now()}`;
     const res = await fetch(url, {
         headers: { 
@@ -38,6 +51,8 @@ export async function listDriveFiles(token: string, folderId: string) {
     return data.files || [];
 }
 
+/** Return the id of the "Gemini AI Chats" folder, creating it if absent. If
+ *  duplicates exist, picks the oldest by `createdTime` so all clients converge. */
 export async function getOrCreateAppFolder(token: string): Promise<string> {
     const folderName = 'Gemini AI Chats';
 
@@ -70,6 +85,9 @@ export async function getOrCreateAppFolder(token: string): Promise<string> {
     return createData.id;
 }
 
+/** Upload a chat as a multipart JSON file: PATCH if `fileId` is given (update),
+ *  otherwise POST into `folderId` (create). Returns the file id. Distinguishes rate
+ *  limits from access errors so the caller doesn't unlink on a transient 403/429. */
 export async function saveChatToDrive(token: string, folderId: string, fileId: string | undefined, title: string, chatData: any): Promise<string> {
     const metadata = fileId
         ? { name: `${title}.json` }
@@ -120,25 +138,27 @@ export async function saveChatToDrive(token: string, folderId: string, fileId: s
 }
 
 /**
- * ИДЕАЛЬНАЯ ВЕРСИЯ Batch-запроса с жесткой привязкой по ID
+ * Download many chat files by id, in chunks of 10 to stay under rate limits. Each
+ * result is tagged with its `fileId`; a single file's failure resolves to `null` and
+ * is dropped rather than failing the whole batch.
  */
 export async function downloadChatsBatch(token: string, fileIds: string[]): Promise<{fileId: string, chatData: any}[]> {
     if (fileIds.length === 0) return [];
 
     const results: {fileId: string, chatData: any}[] = [];
-    const CHUNK_SIZE = 10; // Небольшие порции для обхода лимитов
+    const CHUNK_SIZE = 10; // Small batches to stay within rate limits
 
     for (let i = 0; i < fileIds.length; i += CHUNK_SIZE) {
         const chunk = fileIds.slice(i, i + CHUNK_SIZE);
         
         const promises = chunk.map(async (fileId) => {
             try {
-                // Добавляем кэш-бастер в URL, чтобы PWA не отдавал старье
+                // Add a cache-buster to the URL so the PWA doesn't serve stale data
                 const url = `${DRIVE_API}/${fileId}?alt=media&_t=${Date.now()}`;
                 const res = await fetch(url, {
                     headers: {
                         'Authorization': `Bearer ${token}`
-                        // Убраны любые заголовки Cache-Control, чтобы не триггерить CORS OPTIONS
+                        // No Cache-Control headers, to avoid triggering a CORS preflight (OPTIONS)
                     }
                 });
                 
@@ -152,7 +172,7 @@ export async function downloadChatsBatch(token: string, fileIds: string[]): Prom
                 }
             } catch (e: any) {
                 console.error(`Error downloading file ${fileId}:`, e);
-                return null; // Возвращаем null, чтобы не ронять весь батч из-за одного файла
+                return null; // Return null so one failing file doesn't break the whole batch
             }
         });
 
@@ -168,6 +188,7 @@ export async function downloadChatsBatch(token: string, fileIds: string[]): Prom
     return results;
 }
 
+/** Grant `anyone` the given role on a file, producing a public read or write link. */
 export async function shareDriveFile(token: string, fileId: string, role: 'reader' | 'writer') {
     const res = await fetch(`${DRIVE_API}/${fileId}/permissions`, {
         method: 'POST',
@@ -189,6 +210,11 @@ export async function shareDriveFile(token: string, fileId: string, role: 'reade
     }
 }
 
+/**
+ * Load a shared chat file, detecting whether the current user can edit it. Tries the
+ * authenticated endpoint first (owner/editor → `canEdit: true`); on failure falls
+ * back to public read via the `VITE_GOOGLE_API_KEY` (`canEdit: false`).
+ */
 export async function loadChatFromDrive(token: string, fileId: string) {
     const API_KEY = import.meta.env.VITE_GOOGLE_API_KEY;
     const cacheBuster = `_t=${Date.now()}`;
@@ -222,6 +248,7 @@ export async function loadChatFromDrive(token: string, fileId: string) {
     }
 }
 
+/** Delete a file from Drive. A 404 is treated as success (already gone). */
 export async function deleteDriveFile(token: string, fileId: string) {
     const res = await fetch(`${DRIVE_API}/${fileId}`, {
         method: 'DELETE',

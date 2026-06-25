@@ -1,4 +1,9 @@
 <script setup lang="ts">
+/**
+ * SidebarStorage — footer panel of the left sidebar showing IndexedDB (chats) and
+ * localStorage (config) usage as progress bars, with buttons to wipe all chats or reset
+ * all settings. Usage figures come from the useStorageStats composable.
+ */
 import { watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useChatStore } from '../../../stores/chat';
@@ -15,9 +20,10 @@ const route = useRoute();
 
 const { lsUsage, dbUsage, formatBytes, updateStorageStats } = useStorageStats();
 
-// Обновляем статусы при изменении кол-ва чатов
+// Update the stats when the number of chats changes
 watch(() => chat.sessions.length, () => updateStorageStats());
 
+// Delete every chat session after confirmation, then refresh stats and route home.
 const handleClearChats = () => {
   if (chat.sessions.length === 0) return;
   if (confirm('Are you sure you want to delete ALL chats? This action cannot be undone.')) {
@@ -28,6 +34,7 @@ const handleClearChats = () => {
   }
 };
 
+// Reset all configuration (API key, prompts, UI prefs) by logging out, after confirmation.
 const handleClearConfig = () => {
   if (confirm('Reset ALL settings? This will wipe your API key, prompts, and UI preferences.')) {
     auth.logout();

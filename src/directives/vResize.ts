@@ -1,6 +1,11 @@
+// vResize — a `v-resize="onResize"` directive that invokes the bound callback
+// whenever the element's size changes. A single shared ResizeObserver watches every
+// directive-bound element (cheaper than one observer per element), and per-element
+// callbacks live in a WeakMap so they're garbage-collected with the element.
+// Registered globally in main.ts.
 import type { Directive } from 'vue';
 
-// Глобальный синглтон для высокой производительности
+// Global singleton (shared ResizeObserver) for better performance
 const callbacks = new WeakMap<Element, () => void>();
 let observer: ResizeObserver | null = null;
 

@@ -1,4 +1,14 @@
 <!-- src/App.vue -->
+<!--
+  App.vue — the persistent root shell wrapping the router outlet. Beyond the layout
+  (left sidebar + resizer, main content, global modals, Subway Surfers overlay), on
+  mount it loads the IndexedDB session database and initializes the auth/config
+  stores, and it owns several app-wide concerns: global keyboard shortcuts (Esc =
+  stop generation, Ctrl+S = sync to Drive, Ctrl+P = print, Ctrl+Alt+N = new chat,
+  Alt+W/S/R = session nav), mobile swipe-to-close gestures (with iOS back-swipe
+  interception), KaTeX-aware clipboard copying, print mode, and shared-chat import
+  from a `?chat=` URL parameter.
+-->
 <script setup lang="ts">
 import {onMounted, onUnmounted, ref, watch} from 'vue';
 import { useAuthStore } from './stores/auth';
@@ -72,18 +82,18 @@ const handleGlobalCopy = (event: ClipboardEvent) => {
   const codeHeaders = container.querySelectorAll('.code-header');
   
   if (mathElements.length === 0 && codeHeaders.length === 0 && !selectionModified) {
-    return; // Ничего не делаем, если нет математики и код-блоков
+    return; // Nothing to do if there is no math and no code blocks
   }
 
   codeHeaders.forEach(header => header.remove());
   
-  // Принудительно удаляем весь визуальный мусор, который мог случайно попасть в буфер
+  // Forcibly strip any visual cruft that may have slipped into the clipboard buffer
   container.querySelectorAll('.katex-html, .katex-mathml').forEach(el => el.remove());
 
-  // Сначала обрабатываем блочные формулы (math-block-wrapper)
+  // First handle block formulas (math-block-wrapper)
   const mathBlocks = container.querySelectorAll('.math-block-wrapper');
   mathBlocks.forEach(wrapper => {
-    // Внутри wrapper ищем элемент с data-clipboard-code
+    // Inside the wrapper, find the element carrying data-clipboard-code
     const dataEl = wrapper.querySelector('[data-clipboard-code]');
     const rawLatex = dataEl ? decodeURIComponent(dataEl.getAttribute('data-clipboard-code') || '') : '';
     
@@ -96,7 +106,7 @@ const handleGlobalCopy = (event: ClipboardEvent) => {
     }
   });
 
-  // Затем обрабатываем инлайн формулы
+  // Then handle inline formulas
   const inlineMaths = container.querySelectorAll('.copyable-math');
   inlineMaths.forEach(el => {
     const rawLatex = decodeURIComponent(el.getAttribute('data-clipboard-code') || '');
@@ -111,7 +121,7 @@ const handleGlobalCopy = (event: ClipboardEvent) => {
 
   container.style.position = 'absolute';
   container.style.left = '-9999px';
-  container.style.whiteSpace = 'pre-wrap'; // Строго важно для сохранения переносов!
+  container.style.whiteSpace = 'pre-wrap'; // critical for preserving line breaks!
   document.body.appendChild(container);
 
   const cleanText = container.innerText;
@@ -175,7 +185,7 @@ const handleShortcuts = (e: KeyboardEvent) => {
 // Sidebars close is handled via backdrop clicks, close buttons, and swipe-to-close gestures.
 // No dummy history pushState is used to avoid native back-swipe page-dragging on mobile.
 
-// --- СВАЙП ДЛЯ ЗАКРЫТИЯ БОКОВЫХ ПАНЕЛЕЙ НА МОБИЛЬНЫХ ---
+// --- SWIPE-TO-CLOSE FOR THE SIDEBARS ON MOBILE ---
 let sidebarTouchStartX = 0;
 let sidebarTouchStartY = 0;
 let isSidebarSwipeCandidate = false;
@@ -188,9 +198,9 @@ const handleSidebarTouchStart = (e: TouchEvent) => {
   sidebarTouchStartX = touch.clientX;
   sidebarTouchStartY = touch.clientY;
   
-  // Если касание произошло близко к краям (зона системного жеста "Назад" или "Вперед")
-  // при открытых боковых панелях, мы полностью предотвращаем стандартное поведение touchstart.
-  // Это надежно отключает нативную анимацию перетаскивания всей страницы браузером на iOS Safari и Android Chrome.
+  // If the touch starts near the screen edges (the system back/forward gesture zone)
+  // while a sidebar is open, fully prevent the default touchstart behavior.
+  // This reliably disables the browser's native whole-page drag animation on iOS Safari and Android Chrome.
   if (touch.clientX < 40 || touch.clientX > window.innerWidth - 40) {
     if (e.cancelable) {
       e.preventDefault();
@@ -199,7 +209,7 @@ const handleSidebarTouchStart = (e: TouchEvent) => {
   
   const target = e.target as HTMLElement;
   if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
-    // Если свайп от самого левого края, всё равно разрешаем закрытие (зона системного жеста "Назад")
+    // If the swipe starts from the very left edge, still allow closing (the system "Back" gesture zone)
     if (touch.clientX >= 35) {
       isSidebarSwipeCandidate = false;
       return;
@@ -217,12 +227,12 @@ const handleSidebarTouchMove = (e: TouchEvent) => {
   const deltaX = touch.clientX - sidebarTouchStartX;
   const deltaY = touch.clientY - sidebarTouchStartY;
 
-  // Если свайп преимущественно вертикальный, игнорируем его
+  // If the swipe is mostly vertical, ignore it
   if (Math.abs(deltaY) > Math.abs(deltaX)) {
     return;
   }
 
-  // 1. Перехват системного жеста "Назад" (свайп от левого края) для предотвращения уродливого перетаскивания всей страницы браузером
+  // 1. Intercept the system "Back" gesture (swipe from the left edge) to prevent the browser's ugly whole-page drag
   if (sidebarTouchStartX < 40 && deltaX > 10) {
     if (e.cancelable) e.preventDefault();
     
@@ -234,7 +244,7 @@ const handleSidebarTouchMove = (e: TouchEvent) => {
     return;
   }
 
-  // 2. Левое меню открыто: свайп влево для закрытия
+  // 2. Left menu open: swipe left to close
   if (ui.isLeftSidebarOpen && deltaX < -15) {
     if (e.cancelable) e.preventDefault();
     if (deltaX < -50) {
@@ -244,7 +254,7 @@ const handleSidebarTouchMove = (e: TouchEvent) => {
     return;
   }
 
-  // 3. Правое меню открыто: свайп вправо для закрытия
+  // 3. Right menu open: swipe right to close
   if (ui.isRightSidebarOpen && deltaX > 15) {
     if (e.cancelable) e.preventDefault();
     if (deltaX > 50) {
@@ -265,7 +275,7 @@ onMounted(async () => {
   window.addEventListener('keydown', handleShortcuts);
   window.addEventListener('copy', handleGlobalCopy);
   
-  // Регистрация жестов свайпа на мобильных
+  // Register the mobile swipe gestures
   window.addEventListener('touchstart', handleSidebarTouchStart, { passive: false });
   window.addEventListener('touchmove', handleSidebarTouchMove, { passive: false });
   window.addEventListener('touchend', handleSidebarTouchEnd, { passive: true });
@@ -308,7 +318,7 @@ onUnmounted(() => {
   window.removeEventListener('copy', handleGlobalCopy);
   window.removeEventListener('afterprint', () => ui.isPrinting = false);
   
-  // Очистка жестов свайпа на мобильных
+  // Tear down the mobile swipe gestures
   window.removeEventListener('touchstart', handleSidebarTouchStart);
   window.removeEventListener('touchmove', handleSidebarTouchMove);
   window.removeEventListener('touchend', handleSidebarTouchEnd);
@@ -470,10 +480,10 @@ onUnmounted(() => {
 }
 
 .sidebar-left-wrapper {
-  position: relative; /* Изменено на относительное позиционирование для идеального флекс-выравнивания на ПК */
+  position: relative; /* Relative positioning for perfect flex alignment on desktop */
   width: var(--left-width);
   height: 100%;
-  flex-shrink: 0; /* Предотвращаем сжатие сайдбара */
+  flex-shrink: 0; /* Prevent the sidebar from shrinking */
   border-right: 0.0625rem solid var(--color-border);
   background: color-mix(in srgb, var(--color-sidebar) 80%, transparent);
   backdrop-filter: blur(20px);
@@ -486,7 +496,7 @@ onUnmounted(() => {
   backface-visibility: hidden;
   z-index: var(--z-sidebar);
   box-shadow: 0.25rem 0 1.5rem rgba(0, 0, 0, 0.15);
-  overflow: hidden; /* Идеальное клипирование содержимого на каждом кадре */
+  overflow: hidden; /* Clean content clipping on every frame */
 
   &.no-transition {
     transition: none !important;
@@ -499,7 +509,7 @@ onUnmounted(() => {
   }
 
   @media (max-width: 48rem) {
-    position: absolute !important; /* На мобильных возвращаем абсолютное наложение */
+    position: absolute !important; /* On mobile, switch back to an absolute overlay */
     width: 17.5rem !important;
     transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
     transform: translateX(0);

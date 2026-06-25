@@ -1,13 +1,41 @@
 // src/api/gemini.ts
+/**
+ * Google Gemini transport layer (built on the `@google/genai` SDK).
+ *
+ * This module is the *only* place that talks to the Gemini API. It exposes three
+ * capabilities — exact token counting, streaming generation, and model listing —
+ * and centralizes the conversion from the app's internal {@link Message} /
+ * {@link Attachment} model into the Gemini `Content[]` / `Part[]` wire format.
+ *
+ * A `baseUrl` may point at a proxy instead of Google directly; `customHeaders`
+ * carry MCP configuration to that proxy. See `docs/API.md` for the full picture.
+ */
 import { GoogleGenAI } from '@google/genai';
 import type { Attachment, GeminiModel, Message } from '../types/chat';
 import { getModelCapabilities } from "../utils/modelUtils";
 
+// Module-level client cache (see getClient). The SDK client is reused as long as
+// the (apiKey, baseUrl, customHeaders) triple is unchanged, so we don't rebuild it
+// on every call. `currentHeadersKey` is the JSON-stringified headers used for the
+// cheap equality check.
 let genAIInstance: GoogleGenAI | null = null;
 let currentApiKey: string = '';
 let currentBaseUrl: string = '';
 let currentHeadersKey: string = '';
 
+/**
+ * Count the exact number of prompt tokens for a chat history plus an optional
+ * in-progress user draft, using the Gemini `countTokens` endpoint.
+ *
+ * The history is rebuilt into Gemini `Content` parts; attachments are mapped by
+ * type (quotes → blockquote text, text files → inline text, GCS/web files →
+ * `fileData`, base64 media → `inlineData`). When a message has `rawParts` (a prior
+ * model turn), the original text/thought parts are dropped and the possibly-edited
+ * `m.text` is re-appended, so user edits are respected and content isn't double-counted.
+ *
+ * @returns The exact total token count, or `0` on any error (token counting must
+ *          never break the UI — callers fall back to local estimation).
+ */
 export async function countTokens(
     apiKey: string,
     baseUrl: string,
@@ -174,6 +202,12 @@ export async function countTokens(
     }
 }
 
+/**
+ * Return a cached `GoogleGenAI` client, re-creating it only when the credentials,
+ * base URL, or custom headers change. A custom `baseUrl` is sent as
+ * `httpOptions.baseUrl` (proxy support); custom headers as `httpOptions.headers`
+ * (used to forward MCP config to the proxy).
+ */
 function getClient(apiKey: string, baseUrl: string, customHeaders?: Record<string, string>): GoogleGenAI {
     const config: any = {
         apiKey: apiKey,
@@ -191,7 +225,7 @@ function getClient(apiKey: string, baseUrl: string, customHeaders?: Record<strin
 
     const headersStr = customHeaders ? JSON.stringify(customHeaders) : '';
 
-    // Кэшируем инстанс, если параметры не менялись
+    // Reuse the cached instance if the parameters haven't changed
     if (!genAIInstance || currentApiKey !== apiKey || currentBaseUrl !== baseUrl || currentHeadersKey !== headersStr) {
         genAIInstance = new GoogleGenAI(config);
         currentApiKey = apiKey;
@@ -202,6 +236,26 @@ function getClient(apiKey: string, baseUrl: string, customHeaders?: Record<strin
     return genAIInstance;
 }
 
+/**
+ * Stream a model response, yielding incremental chunks of text, thoughts, tool
+ * activity, generated images, grounding sources, and usage metadata.
+ *
+ * Behaviors worth knowing:
+ * - **Thinking config** is derived from {@link getModelCapabilities}: older models
+ *   take an UPPERCASE `thinkingLevel`, newer ones a numeric `thinkingBudget`.
+ *   `-pro` variants are forced up to `high`. The config is only attached when it
+ *   actually has properties.
+ * - **Text coalescing**: consecutive text/thought parts are merged into the
+ *   accumulated part so consumers don't get thousands of single-character objects.
+ * - **Tool calls/responses** are wrapped in collapsible `<details>` HTML and
+ *   surfaced via the `thought` field.
+ * - **Generated images** (`inlineData`) become {@link Attachment} objects.
+ * - `rawParts` (the accumulated parts) and `usage` are yielded for retroactive
+ *   token calibration downstream.
+ *
+ * The outer `while (true)` allows multiple tool-use iterations within one stream.
+ * Errors are logged and re-thrown; cancellation comes via the `AbortSignal`.
+ */
 export async function* generateResponseStream(
     apiKey: string,
     baseUrl: string,
@@ -309,9 +363,9 @@ export async function* generateResponseStream(
         abortSignal: signal
     };
     
-    // Если используются кастомные заголовки (MCP), мы НЕ должны отправлять пустой массив tools,
-    // так как это может перезаписать инструменты, добавленные прокси-сервером.
-    // Если массив tools есть, но пустой, удаляем его.
+    // When custom headers (MCP) are in use, we must NOT send an empty tools array,
+    // as that could override the tools injected by the proxy server.
+    // If a tools array exists but is empty, remove it.
     if (requestConfig.tools && requestConfig.tools.length === 0) {
         delete requestConfig.tools;
     }
@@ -341,7 +395,7 @@ export async function* generateResponseStream(
 
         let accumulatedParts: any[] = [];
 
-        // Бесконечный цикл, даем модели искать сколько угодно раз
+        // Infinite loop, letting the model make as many tool calls as it needs
         while (true) {
             let funcCall: any = null;
             let lastSeenSignature: string | undefined = undefined;
@@ -443,6 +497,10 @@ export async function* generateResponseStream(
     }
 }
 
+/**
+ * List the models available for the given credentials, paging through the SDK's
+ * model pager. Returns `[]` when no API key is set; throws on request failure.
+ */
 export async function fetchAvailableModels(apiKey: string, baseUrl: string, customHeaders?: Record<string, string>): Promise<GeminiModel[]> {
     if (!apiKey) return [];
     const ai = getClient(apiKey, baseUrl, customHeaders);

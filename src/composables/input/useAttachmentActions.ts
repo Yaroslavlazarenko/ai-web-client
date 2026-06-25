@@ -1,3 +1,5 @@
+// useAttachmentActions — thin router from a clicked attachment to the appropriate UI
+// modal (image editor for images, text/file editor otherwise), delegating to the ui store.
 // src/composables/input/useAttachmentActions.ts
 import { useUIStore } from '../../stores/ui';
 import type { Attachment } from '../../types/chat';

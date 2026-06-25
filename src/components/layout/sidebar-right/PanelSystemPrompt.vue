@@ -1,5 +1,8 @@
 <!-- src/components/layout/sidebar/right/PanelSystemPrompt.vue -->
 <script setup lang="ts">
+// PanelSystemPrompt — right-sidebar panel for the system-instruction textarea plus
+// the "include current date/timezone" and "include message send time" toggles, all
+// bound to the config store.
 import { useConfigStore } from '../../../stores/config';
 import BaseTextarea from '../../ui/BaseTextarea.vue';
 import BaseCheckbox from '../../ui/BaseCheckbox.vue';

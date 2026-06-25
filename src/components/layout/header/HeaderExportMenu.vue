@@ -1,5 +1,11 @@
 <!-- src/components/layout/header/HeaderExportMenu.vue -->
 <script setup lang="ts">
+/**
+ * HeaderExportMenu — the "..." dropdown in the chat header. Groups per-session actions
+ * (rename, favorite, clear, delete, read mode), Google Drive sync controls, and
+ * share/export (link, Markdown, Text, PDF). Delegates work to the chat/sessions/ui/auth
+ * stores plus the useChatExport and useChatShare composables.
+ */
 import { ref, onMounted, onUnmounted, computed } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { useSessionStore } from '../../../stores/sessions';
@@ -30,6 +36,7 @@ const checkMobile = () => {
   isMobile.value = window.innerWidth < 768;
 };
 
+// Close the dropdown when a click lands outside of it.
 const handleClickOutside = (e: MouseEvent) => {
   if (menuRef.value && !menuRef.value.contains(e.target as Node)) showMenu.value = false;
 };
@@ -45,12 +52,13 @@ onUnmounted(() => {
   window.removeEventListener('resize', checkMobile);
 });
 
+// Export the current chat in the chosen format and close the menu.
 const runExport = (type: 'md' | 'txt' | 'pdf') => {
   handleExport(type);
   showMenu.value = false;
 };
 
-// --- ДЕЙСТВИЯ С СЕССИЯМИ ---
+// --- SESSION ACTIONS ---
 
 const handleNewChat = () => {
   chat.createNewChat();
@@ -67,6 +75,7 @@ const handleRename = () => {
   showMenu.value = false;
 };
 
+// Auto-generate a session title from its messages via the configured title model.
 const handleAutoGenerate = async () => {
   if (chat.currentSessionId) {
     await chat.generateChatTitle(chat.currentSessionId);
@@ -95,8 +104,9 @@ const handleDeleteChat = () => {
   showMenu.value = false;
 };
 
-// --- ОБЛАЧНЫЕ ДЕЙСТВИЯ (GOOGLE DRIVE) ---
+// --- CLOUD ACTIONS (GOOGLE DRIVE) ---
 
+// Toggle automatic Google Drive sync for the current session.
 const handleToggleCloudSync = (val: boolean) => {
   if (chat.currentSessionId) {
     sessionStore.setCloudSync(chat.currentSessionId, val);
@@ -150,11 +160,11 @@ const isFavorite = computed(() => {
     <Transition name="fade-scale">
       <div v-if="showMenu" class="export-menu">
         
-        <!-- СЕКЦИЯ: УПРАВЛЕНИЕ ТЕКУЩИМ ЧАТОМ -->
+        <!-- SECTION: MANAGING THE CURRENT CHAT -->
         <template v-if="chat.currentSession">
           <div class="menu-header">Active Chat</div>
 
-          <!-- Опции переименования и автогенерации имени показываем ТОЛЬКО на мобильных -->
+          <!-- Rename and auto-generate name options are shown ONLY on mobile -->
           <template v-if="isMobile">
             <button class="menu-item" @click="handleRename">
               <Edit2 :size="16" />
@@ -176,7 +186,7 @@ const isFavorite = computed(() => {
             </div>
           </button>
 
-          <!-- Режим чтения (ТОЛЬКО на мобильных устройствах в выпадающем меню) -->
+          <!-- Read mode (ONLY on mobile devices in the dropdown menu) -->
           <button v-if="isMobile" class="menu-item" @click="handleEnterReadMode">
             <BookOpen :size="16" />
             <div class="item-text">
@@ -185,9 +195,9 @@ const isFavorite = computed(() => {
             </div>
           </button>
 
-          <!-- СЕКЦИЯ: НАСТРОЙКИ СИНХРОНИЗАЦИИ GOOGLE DRIVE -->
+          <!-- SECTION: GOOGLE DRIVE SYNC SETTINGS -->
           <template v-if="auth.googleToken">
-            <!-- Включение/выключение автосинхронизации -->
+            <!-- Enabling/disabling auto-sync -->
             <button class="menu-item" @click.stop="handleToggleCloudSync(!chat.currentSession.cloudSync)">
               <BaseSwitch 
                 :model-value="chat.currentSession.cloudSync || false" 
@@ -201,7 +211,7 @@ const isFavorite = computed(() => {
               </div>
             </button>
 
-            <!-- Подтягивание изменений (если сессия уже есть в облаке) -->
+            <!-- Pulling changes (if the session already exists in the cloud) -->
             <button 
               v-if="chat.currentSession.driveFileId"
               class="menu-item" 
@@ -216,7 +226,7 @@ const isFavorite = computed(() => {
               </div>
             </button>
 
-            <!-- Ссылка на диск для чатов без driveFileId -->
+            <!-- Link to Drive for chats without a driveFileId -->
             <button 
               v-if="!chat.currentSession.driveFileId"
               class="menu-item" 
@@ -231,7 +241,7 @@ const isFavorite = computed(() => {
               </div>
             </button>
 
-            <!-- Ручное сохранение в облако для чатов с driveFileId -->
+            <!-- Manual save to the cloud for chats with a driveFileId -->
             <button 
               v-else
               class="menu-item" 
@@ -246,7 +256,7 @@ const isFavorite = computed(() => {
               </div>
             </button>
 
-            <!-- Отвязать от диска -->
+            <!-- Unlink from Drive -->
             <button 
               v-if="chat.currentSession.driveFileId || chat.currentSession.isCloudSynced || chat.currentSession.cloudSync"
               class="menu-item" 
@@ -273,7 +283,7 @@ const isFavorite = computed(() => {
           <div class="menu-divider"></div>
         </template>
 
-        <!-- СЕКЦИЯ: ПОДЕЛИТЬСЯ И ЭКСПОРТ -->
+        <!-- SECTION: SHARE & EXPORT -->
         <template v-if="chat.messages.length > 0">
           <div class="menu-header">Share & Export</div>
 
@@ -327,9 +337,9 @@ const isFavorite = computed(() => {
   position: absolute; 
   top: calc(100% + 0.5rem); 
   right: 0; 
-  width: 13.5rem; /* Слегка увеличили ширину для длинных строк на русском/английском */
-  max-height: 24rem; /* Ограничиваем высоту меню */
-  overflow-y: auto; /* Включаем вертикальный скролл */
+  width: 13.5rem; /* Slightly increased width for long lines in Russian/English */
+  max-height: 24rem; /* Limit the menu height */
+  overflow-y: auto; /* Enable vertical scrolling */
   background: var(--color-card); 
   border: 0.0625rem solid var(--color-border); 
   border-radius: var(--radius-xl); 

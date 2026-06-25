@@ -1,11 +1,17 @@
 <!-- src/components/ui/BaseCheckbox.vue -->
 <script setup lang="ts">
+/**
+ * BaseCheckbox — styled boolean checkbox with an optional inline label.
+ * Wraps a visually-hidden native input and renders a custom box + check icon.
+ * Use with `v-model` for on/off settings.
+ */
 defineProps<{
-  modelValue: boolean;
-  label?: string;
-  disabled?: boolean;
+  modelValue: boolean; // Checked state (v-model)
+  label?: string; // Optional text rendered next to the box
+  disabled?: boolean; // Disables interaction and dims the control
 }>();
 
+// Emitted with the new checked boolean whenever the input toggles
 const emit = defineEmits(['update:modelValue']);
 </script>
 

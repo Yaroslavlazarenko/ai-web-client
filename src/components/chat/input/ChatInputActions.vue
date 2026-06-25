@@ -1,5 +1,12 @@
 <!-- src/components/chat/input/ChatInputActions.vue -->
 <script setup lang="ts">
+/**
+ * ChatInputActions — the action row below the chat textarea (rendered inside ChatInput).
+ * Hosts the attachment menu, link/voice buttons, the ModelSelector, and the Run/Stop/Queue
+ * send button. Renders the live recording waveform on a canvas, and on mobile implements a
+ * long-press radial gesture on the send button to send with the alternative model.
+ * Pulls shared input state/handlers via the injected `chatInputContext`.
+ */
 import { ref, computed, onMounted, onUnmounted, inject, watch, nextTick } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { useConfigStore } from '../../../stores/config';
@@ -11,7 +18,7 @@ import { Mic, X, Sparkles, Square } from 'lucide-vue-next';
 const chat = useChatStore();
 const config = useConfigStore();
 
-// Деструктурируем напрямую! Так как мы передали обычный объект с Refs, они остаются реактивными.
+// Destructure directly! Since we passed a plain object of Refs, they stay reactive.
 const {
   attachments, canSend, isRecording, isTranscribing, volume,
   triggerFileInput, triggerImageInput, triggerCameraInput, handleOpenLinkModal, handleToggleMic, handleSend, stopGeneration
@@ -33,6 +40,8 @@ const barGap = 3;
 const stepDistance = barWidth + barGap;
 const scrollSpeed = 1.6; // Slightly faster scroll for responsive columns
 
+// Begin the requestAnimationFrame loop that draws the scrolling microphone-volume waveform
+// onto the canvas (handles high-DPI scaling and live resize). Stops itself when not recording.
 const startVisualizer = () => {
   nextTick(() => {
     const canvas = waveformCanvas.value;
@@ -155,6 +164,7 @@ watch(isRecording, (recording) => {
   }
 });
 
+// Desktop: open the file picker directly; mobile: toggle the bottom-sheet attachment menu
 const toggleAttachmentMenu = () => {
   if (config.isBanana) return;
   if (!isMobile.value) {
@@ -201,7 +211,8 @@ onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside);
 });
 
-// --- Свайп для закрытия на мобильных ---
+// --- Swipe to close on mobile ---
+// Drag the attachment bottom-sheet down past a threshold to dismiss it
 const touchStartY = ref(0);
 const touchCurrentY = ref(0);
 const dropdownTransform = computed(() => {
@@ -234,13 +245,14 @@ const onTouchEnd = () => {
   touchCurrentY.value = 0;
 };
 
-// --- ДЕРЖАНИЕ КНОПКИ ОТПРАВКИ (LONG PRESS) НА МОБИЛКАХ ---
+// --- LONG PRESS ON THE SEND BUTTON ON MOBILE ---
 let longPressTimer: ReturnType<typeof setTimeout> | null = null;
 const isCircularMenuOpen = ref(false);
 const startX = ref(0);
 const startY = ref(0);
 const isAltHovered = ref(false);
 
+// Start a long-press timer on the send button; on fire it opens the radial "ALT model" menu
 const handleSendTouchStart = (e: TouchEvent) => {
   if (chat.isGenerating || !canSend.value || !isMobile.value) return;
   
@@ -248,7 +260,7 @@ const handleSendTouchStart = (e: TouchEvent) => {
   startY.value = e.touches[0].clientY;
   isAltHovered.value = false;
 
-  // Запускаем таймер долгого нажатия в 200мс для плавной и быстрой радиальной активации
+  // Start a 200ms long-press timer for smooth, quick radial activation
   longPressTimer = setTimeout(() => {
     if (navigator.vibrate) {
       navigator.vibrate(30);
@@ -258,9 +270,11 @@ const handleSendTouchStart = (e: TouchEvent) => {
   }, 200);
 };
 
+// Track the finger: cancel the long-press if it drifts before activation; once the radial
+// menu is open, highlight the ALT target when the finger is dragged sufficiently upward.
 const handleSendTouchMove = (e: TouchEvent) => {
   if (!isCircularMenuOpen.value) {
-    // Если потащили палец слишком далеко до активации, отменяем длинный тап
+    // If the finger moved too far before activation, cancel the long press
     const curX = e.touches[0].clientX;
     const curY = e.touches[0].clientY;
     const dist = Math.hypot(curX - startX.value, curY - startY.value);
@@ -271,16 +285,16 @@ const handleSendTouchMove = (e: TouchEvent) => {
     return;
   }
 
-  // Считываем текущую координату пальца
+  // Read the current finger coordinates
   const curX = e.touches[0].clientX;
   const curY = e.touches[0].clientY;
 
-  // Считаем вектор смещения относительно центра
+  // Compute the offset vector relative to the center
   const dx = curX - startX.value;
-  const dy = curY - startY.value; // отрицательный dy — движение вверх
+  const dy = curY - startY.value; // negative dy means upward movement
   const dist = Math.hypot(dx, dy);
 
-  // Если палец смещен вверх (dy < -30px и dx по бокам не более 50px) и расстояние достаточное
+  // If the finger moved up (dy < -30px and horizontal dx no more than 50px) and the distance is large enough
   const isUp = dy < -30 && Math.abs(dx) < 50;
 
   if (isUp && dist > 35) {
@@ -290,30 +304,32 @@ const handleSendTouchMove = (e: TouchEvent) => {
   }
 };
 
+// On release: a quick tap sends/queues/stops; releasing over the ALT target sends with the
+// alternative model; otherwise just closes the radial menu.
 const handleSendTouchEnd = (e: TouchEvent) => {
   if (longPressTimer) {
     clearTimeout(longPressTimer);
     longPressTimer = null;
     
-    // Обычный клик (отпустили до активации радиального меню)
+    // Normal tap (released before the radial menu activated)
     if (!isCircularMenuOpen.value) {
       if (chat.isGenerating) {
         if (canSend.value) {
-          handleSend(false); // Очередь
+          handleSend(false); // Queue
         } else {
-          stopGeneration(); // Стоп
+          stopGeneration(); // Stop
         }
       } else {
         handleSend(false);
       }
     }
   } else if (isCircularMenuOpen.value) {
-    // Если радиальное меню открыто:
+    // If the radial menu is open:
     if (isAltHovered.value) {
-      // Если палец отпустили в области кнопки — генерируем на альтернативной модели!
+      // If the finger was released over the button, generate with the alternative model!
       triggerAltGen();
     } else {
-      // Иначе просто закрываем меню без каких-либо действий
+      // Otherwise just close the menu without any action
       isCircularMenuOpen.value = false;
     }
   }
@@ -327,15 +343,16 @@ const handleSendTouchCancel = () => {
   isCircularMenuOpen.value = false;
 };
 
+// Close the radial menu and send the message with the alternative model
 const triggerAltGen = () => {
   isCircularMenuOpen.value = false;
-  handleSend(true); // Отправка с альтернативной моделью!
+  handleSend(true); // Send with the alternative model!
 };
 </script>
 
 <template>
   <div class="controls-row">
-    <!-- ЛЕВАЯ ЧАСТЬ -->
+    <!-- LEFT SIDE -->
     <div class="actions-left">
       <div class="attachment-menu-container" ref="attachmentMenuRef">
         <BaseButton class="action-icon-btn" @click="toggleAttachmentMenu" title="Attach file or image" :disabled="config.isBanana" :class="{ 'is-active': isAttachmentMenuOpen }">
@@ -401,7 +418,7 @@ const triggerAltGen = () => {
       </p>
     </div>
 
-    <!-- ПРАВАЯ ЧАСТЬ -->
+    <!-- RIGHT SIDE -->
     <div class="actions-right" @touchmove="handleSendTouchMove" @touchend="handleSendTouchEnd" @touchcancel="handleSendTouchCancel">
       <div v-if="isRecording" class="waveform-wrapper">
         <canvas ref="waveformCanvas" class="waveform-canvas"></canvas>
@@ -448,7 +465,7 @@ const triggerAltGen = () => {
       </BaseButton>
 
       <div class="send-btn-wrapper">
-        <!-- Альтернативная кнопка (появляется на границе круга над кнопкой отправки) -->
+        <!-- Alternative button (appears on the circle's edge above the send button) -->
         <Transition name="radial-spring">
           <button 
             v-if="isCircularMenuOpen" 
@@ -506,7 +523,7 @@ const triggerAltGen = () => {
 </template>
 
 <style lang="scss" scoped>
-/* Добавляем небольшой фикс шрифта для значка ⌘, чтобы он смотрелся ровно */
+/* Small font fix for the ⌘ glyph so it aligns nicely */
 .key.mac-key {
   font-size: 0.75rem !important;
   padding: 0rem 0.25rem !important;
@@ -847,7 +864,7 @@ const triggerAltGen = () => {
   }
 }
 
-/* --- СТИЛИ КРУГОВОГО МЕНЮ --- */
+/* --- CIRCULAR MENU STYLES --- */
 .send-btn-wrapper {
   position: relative;
   display: flex;
@@ -857,7 +874,7 @@ const triggerAltGen = () => {
 
 .circular-alt-btn {
   position: absolute;
-  /* Центрируем и выталкиваем вверх на 16px (1rem) от верхней границы кнопки отправки */
+  /* Center it and push it up 16px (1rem) above the top edge of the send button */
   bottom: calc(100% + 1rem); 
   left: calc(50% - 1.25rem);
   width: 2.5rem;
@@ -887,7 +904,7 @@ const triggerAltGen = () => {
     font-family: 'Fira Code', monospace;
   }
 
-  /* Активное подсвеченное состояние при наведении пальца (перетаскивании) */
+  /* Active highlighted state when the finger hovers (dragging) over it */
   &.active {
     background: var(--accent-color) !important;
     color: var(--color-on-accent, #fff) !important;
@@ -901,7 +918,7 @@ const triggerAltGen = () => {
   }
 }
 
-/* Анимация пружинного появления для радиальной кнопки */
+/* Spring entrance animation for the radial button */
 .radial-spring-enter-active {
   animation: spring-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }

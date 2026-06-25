@@ -1,3 +1,8 @@
+// useChatShare — produce a shareable Google Drive link for the current chat.
+// Ensures the chat exists as a Drive file (syncing it if needed), sets public
+// reader/writer permissions, copies the `/?chat=<fileId>` link to the clipboard, and
+// caches the granted role to avoid re-sharing. Drives the share buttons' loading and
+// success states.
 import { ref } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import { useSessionStore } from '../../stores/sessions';
@@ -19,6 +24,12 @@ export function useChatShare() {
         setTimeout(() => { successRole.value = null; }, 2000);
     };
 
+    /**
+     * Generate and copy a share link granting `role` ('reader' or 'writer'). Syncs
+     * the chat to Drive first if it has no file yet. On `FILE_INACCESSIBLE` it
+     * recreates the file once and retries; on auth failure it logs out of Google.
+     * The clipboard write falls back to a manual `prompt()` when unavailable.
+     */
     const handleGetShareLink = async (role: 'reader' | 'writer') => {
         if (!auth.googleToken) { alert('Connect Google Drive first!'); return; }
         if (!chat.currentSession || chat.messages.length === 0) {
@@ -46,7 +57,7 @@ export function useChatShare() {
                 return;
             }
 
-            // ИСПОЛЬЗУЕМ УМНЫЙ ТОКЕН ТУТ:
+            // Use the auto-refreshing valid token here:
             const token = await auth.ensureValidToken();
             await shareDriveFile(token, fileId, role);
 

@@ -1,3 +1,10 @@
+// useTokenCounter — session/prompt token counting using the hybrid local-estimate +
+// retroactive-calibration strategy (full algorithm in docs/API.md). updateSessionTokens()
+// runs an exact debounced (~1s) API count for Gemini, local-only for OpenAI providers;
+// updatePromptTokens() estimates the draft with zero network requests; and
+// calibrateSessionTokens() back-fits a per-session chars-per-token ratio from a real
+// prompt token count so future local estimates get more accurate. Token counting must
+// never throw into the UI — it always degrades to local estimates.
 import { ref } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
@@ -21,6 +28,13 @@ export function useTokenCounter() {
     let sessionDebounceTimer: ReturnType<typeof setTimeout> | null = null;
     let promptDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
+    /**
+     * Recompute the whole-history token total for the current session. For Gemini it
+     * runs an exact `countTokens` API call debounced ~1s (cancelling any in-flight
+     * one), falling back to a local estimate on failure; for OpenAI-compatible
+     * providers it uses the local estimate only (no network). `force` bypasses the
+     * debounce. Never throws — degrades to local estimation.
+     */
     async function updateSessionTokens(force = false) {
         if (!sessionStore.currentSession || !auth.apiKey || !config.selectedModelId) {
             totalSessionTokens.value = 0;
@@ -33,17 +47,17 @@ export function useTokenCounter() {
             return;
         }
 
-        // Показываем крутилку загрузки сразу, так как идет точный пересчет апишкой
+        // Show the loading spinner right away, since an exact recount via the API is starting
         isCountingTokens.value = true;
 
-        // Сбрасываем старый таймер дебаунса
+        // Reset the previous debounce timer
         if (sessionDebounceTimer) {
             clearTimeout(sessionDebounceTimer);
         }
 
         const sysPrompt = sessionStore.currentSession?.systemInstruction || config.systemPrompt || '';
 
-        // Определение функции точного подсчета через API в фоне
+        // Define the function that performs the exact API-based count in the background
         const executeCount = async () => {
             if (sessionAbortController) {
                 sessionAbortController.abort();
@@ -76,7 +90,7 @@ export function useTokenCounter() {
                 }
             }
 
-            // Для OpenAI-совместимых моделей используем исключительно локальный подсчет без запросов к API
+            // For OpenAI-compatible models use only the local count, without any API requests
             if (providerType === 'openai') {
                 let localTotal = 0;
                 if (sysPrompt) {
@@ -110,7 +124,7 @@ export function useTokenCounter() {
                 if (e.name !== 'AbortError' && !e.message?.includes('aborted')) {
                     console.warn('Session API token count failed, using local estimate as fallback', e);
                     
-                    // Локальный эвристический подсчет используется только как фолбэк на случай сетевой ошибки
+                    // The local heuristic count is used only as a fallback on network errors
                     let localTotal = 0;
                     if (sysPrompt) {
                         localTotal += estimateTextTokensFast(sysPrompt);
@@ -132,14 +146,22 @@ export function useTokenCounter() {
         if (force) {
             await executeCount();
         } else {
-            // Запускаем точный подсчет токенов всей истории через API с задержкой в 1 секунду (дебаунс),
-            // чтобы сгруппировать частые удаления или изменения вложений в истории чата!
+            // Run the exact full-history token count via the API after a 1-second debounce,
+            // to batch up frequent deletions or attachment changes in the chat history!
             sessionDebounceTimer = setTimeout(() => {
                 executeCount();
             }, 1000);
         }
     }
 
+    /**
+     * Retroactive calibration: given the exact prompt token count from a real API
+     * response, separate known tokens (attachments that already have a `tokenCount`)
+     * from unknown characters (system prompt + message text + thoughts + small text
+     * files), then derive `charsPerToken = unknownChars / (exact - known)` and store
+     * it on the session. Future local estimates use this calibrated ratio, and the
+     * token counts of small text-file attachments are updated retroactively.
+     */
     async function calibrateSessionTokens(exactPromptTokens: number) {
         if (!sessionStore.currentSession || sessionStore.currentMessages.length === 0) return;
 
@@ -147,11 +169,11 @@ export function useTokenCounter() {
         let totalUnknownChars = 0;
         let unknownAttachments: Attachment[] = [];
 
-        // 1. Учитываем System Prompt как текст
+        // 1. Count the System Prompt as plain text
         const sysPrompt = sessionStore.currentSession?.systemInstruction || config.systemPrompt || '';
         totalUnknownChars += sysPrompt.length;
 
-        // 2. Проходим по ВСЕЙ истории и разделяем точные токены и неизвестный текст
+        // 2. Walk the ENTIRE history, separating exactly-known tokens from unknown text
         sessionStore.currentMessages.forEach(msg => {
             totalUnknownChars += msg.text.length;
             if (msg.role === 'model' && msg.thought) {
@@ -170,25 +192,25 @@ export function useTokenCounter() {
             }
         });
 
-        // 3. Вычисляем "остаток" токенов, который приходится на ВЕСЬ текст в чате
+        // 3. Compute the "remainder" of tokens attributable to ALL the text in the chat
         const textTokens = Math.max(1, exactPromptTokens - knownTokens);
 
-        // 4. Вычисляем ИДЕАЛЬНЫЙ коэффициент сжатия для данного конкретного чата
+        // 4. Compute the IDEAL chars-per-token ratio for this specific chat
         const actualCharsPerToken = totalUnknownChars > 0 ? (totalUnknownChars / textTokens) : 4.0;
 
         let dbModified = false;
 
-        // 5. Сохраняем коэффициент в саму сессию, чтобы использовать его для ввода нового текста!
+        // 5. Store the ratio on the session itself so it can be reused for newly typed text!
         if (sessionStore.currentSession.charsPerToken !== actualCharsPerToken) {
             sessionStore.currentSession.charsPerToken = actualCharsPerToken;
             dbModified = true;
         }
 
-        // 6. Ретроспективно обновляем размеры всех неизвестных текстовых вложений
+        // 6. Retroactively update the sizes of all unknown text attachments
         unknownAttachments.forEach(att => {
             if (att.content) {
                 const calibratedTokens = Math.ceil(att.content.length / actualCharsPerToken);
-                // Обновляем, только если разница существенная
+                // Update only if the difference is significant
                 if (att.tokenCount === undefined || Math.abs(att.tokenCount - calibratedTokens) > 2) {
                     att.tokenCount = calibratedTokens;
                     dbModified = true;
@@ -201,12 +223,19 @@ export function useTokenCounter() {
             for (const msg of sessionStore.currentMessages) {
                 await putMessage(msg);
             }
-            // Сохраняем сессию с новым коэффициентом
+            // Persist the session with its new ratio
             const s = JSON.parse(JSON.stringify(sessionStore.currentSession));
             await set(`session_${s.id}`, s);
         }
     }
 
+    /**
+     * Fast, network-free token estimate for a string: `ceil(length / charsPerToken)`.
+     * The divisor is the session's calibrated ratio when available, otherwise a
+     * content-aware default - 4.6 for thoughts, 3.2/2.95 for code/table files
+     * (ASCII/Cyrillic), 4.0/4.85 for prose (English/Cyrillic). Cyrillic is detected by
+     * sampling the first 1000 chars.
+     */
     function estimateTextTokensFast(text: string, filename?: string, isThought: boolean = false): number {
         if (!text) return 0;
         
@@ -214,7 +243,7 @@ export function useTokenCounter() {
             return Math.ceil(text.length / 4.6);
         }
 
-        // Если для этой сессии мы уже рассчитали идеальный коэффициент, используем его!
+        // If we've already computed the ideal ratio for this session, use it!
         if (sessionStore.currentSession?.charsPerToken) {
             return Math.ceil(text.length / sessionStore.currentSession.charsPerToken);
         }
@@ -254,14 +283,20 @@ export function useTokenCounter() {
                 if (att.type === 'text-file') {
                     fileTokens += estimateTextTokensFast(att.content, att.name);
                 }
-                // Для картинок, PDF, видео, аудио локально возвращаем 0 токенов (так как у каждой модели свой подсчет).
-                // Точное значение вернет асинхронный фоновый запрос к API!
+                // For images, PDFs, video and audio we locally return 0 tokens (since each model counts them differently).
+                // The exact value comes from the asynchronous background API request!
             });
         }
 
         return textTokens + fileTokens;
     }
 
+    /**
+     * Estimate tokens for the current draft (text + attachments) for the live counter,
+     * with NO network requests while typing: text via the fast estimate and media via
+     * the known per-file counts. Large files (> ~10k tokens) are refreshed by a
+     * background API call that updates `attachment.tokenCount`. Returns the estimate.
+     */
     function updatePromptTokens(text: string, attachments: Attachment[], force = false) {
         if (!auth.apiKey || !config.selectedModelId) {
             promptTokens.value = 0;
@@ -272,9 +307,9 @@ export function useTokenCounter() {
             return 0;
         }
 
-        // Мы ВООБЩЕ не делаем сетевых запросов при вводе текста или перезагрузке страницы!
-        // Подсчитываем сумму локально:
-        // total = быстрая эвристика текста + точные сохраненные токены вложений (уже полученные от API при загрузке)
+        // We make NO network requests at all while typing or on page reload!
+        // The total is computed locally:
+        // total = fast text heuristic + the exact stored attachment tokens (already obtained from the API at upload time)
         const textTokens = estimateTextTokensFast(text);
         let fileTokens = 0;
 
@@ -288,14 +323,14 @@ export function useTokenCounter() {
                 if (att.type === 'text-file') {
                     fileTokens += estimateTextTokensFast(att.content, att.name);
                 }
-                // Для нетекстовых файлов без tokenCount временно считаем как 0 (пока они грузятся или считаются API в фоне)
+                // For non-text files without a tokenCount, count 0 for now (while they upload or are being counted by the API in the background)
             });
         }
 
         const calculated = textTokens + fileTokens;
         promptTokens.value = calculated;
 
-        // Сбрасываем и очищаем старые неиспользуемые таймеры дебаунса
+        // Reset and clear stale, no-longer-needed debounce timers
         if (promptDebounceTimer) {
             clearTimeout(promptDebounceTimer);
             promptDebounceTimer = null;

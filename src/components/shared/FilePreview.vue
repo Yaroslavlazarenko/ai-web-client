@@ -1,5 +1,10 @@
 <!-- src/components/shared/FilePreview.vue -->
 <script setup lang="ts">
+// FilePreview — a type-aware attachment card (code / image / PDF / spreadsheet /
+// video / audio / archive / link / quote) used in both the composer ('draft' mode) and
+// rendered messages ('message' mode). Shows an upload spinner during async upload and
+// exposes view/edit/expand/remove actions via the injected `attachmentContext`.
+// Props: file — the Attachment to render; mode — 'draft' (composer) or 'message'.
 import { ref, computed, onMounted, onUnmounted, watch, inject } from 'vue';
 import type { Attachment } from '../../types/chat';
 
@@ -96,7 +101,7 @@ const imageSrc = computed(() => {
     if (props.file.url) return props.file.url;
     if (props.file.gcsUri) return props.file.gcsUri;
     if (props.file.originalContent) {
-      // Исходный файл до сжатия
+      // Original file before compression
       return `data:${props.file.mimeType || 'image/jpeg'};base64,${props.file.originalContent}`;
     }
     if (props.file.content) {
@@ -153,7 +158,7 @@ const handleView = () => {
         <Maximize2 :size="16" />
       </BaseButton>
 
-      <!-- Для черновика мгновенное удаление, для отправленного сообщения - с подтверждением -->
+      <!-- For a draft, instant deletion; for a sent message, with confirmation -->
       <BaseButton
           v-if="mode === 'draft'"
           variant="ghost" size="icon" @click.stop="context?.remove(file.id)" title="Remove"
@@ -281,7 +286,7 @@ const handleView = () => {
     width: 100%;
 
     .meta-type {
-      /* Разрешаем типу файла сжиматься и обрезаться троеточием */
+      /* Allow the file type to shrink and be truncated with an ellipsis */
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -289,7 +294,7 @@ const handleView = () => {
     }
 
     .meta-dot, .meta-size {
-      /* Запрещаем точке и размеру сжиматься — они всегда будут видны полностью */
+      /* Prevent the dot and size from shrinking — they are always fully visible */
       white-space: nowrap;
       flex-shrink: 0;
     }
@@ -309,7 +314,7 @@ const handleView = () => {
     transition: color var(--transition-normal);
   }
 
-  /* Красим корзину в красный при наведении, если это не состояние confirm */
+  /* Color the trash icon red on hover, unless it's the confirm state */
   :deep(.base-button:hover) .trash-icon {
     color: var(--color-error);
   }
@@ -328,7 +333,7 @@ const handleView = () => {
   }
 }
 
-/* На мобильных устройствах кнопки видны всегда */
+/* On mobile devices the buttons are always visible */
 @media (max-width: 48rem) {
   .actions-group {
     opacity: 1;

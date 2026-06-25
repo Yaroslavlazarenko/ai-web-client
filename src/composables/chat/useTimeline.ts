@@ -1,3 +1,8 @@
+// useTimeline — track which message is currently in view for the timeline mini-map
+// and provide jump-to navigation between user messages. Bottom-sticks within ~10px
+// (the last message stays active when scrolled to the bottom) and handles the
+// actively-generating message via its DOM marker. Backed by the @tanstack/vue-virtual
+// virtualizer and the chat store.
 // src/composables/chat/useTimeline.ts
 import { ref, type Ref } from 'vue';
 
@@ -5,7 +10,7 @@ export function useTimeline(
     containerRef: Ref<HTMLDivElement | null>,
     virtualizer: Ref<any>,
     chatStore: any,
-    isTeleporting: Ref<boolean> // Флаг заморозки
+    isTeleporting: Ref<boolean> // Freeze flag (suppresses scroll handling during a jump)
 ) {
     const activeMessageIndex = ref(0);
     const previewIndex = ref<number | null>(null);
@@ -17,23 +22,23 @@ export function useTimeline(
         const clientHeight = containerRef.value.clientHeight;
         const scrollHeight = containerRef.value.scrollHeight;
 
-        // 1. Если скролл уперся в самый низ (с погрешностью 0.625rem),
-        // активно строго последнее сообщение
+        // 1. If scrolled all the way to the bottom (within a 0.625rem tolerance),
+        // the active message is strictly the last one
         if (Math.ceil(scrollTop + clientHeight) >= scrollHeight - 10) {
             activeMessageIndex.value = chatStore.messages.length - 1;
             return;
         }
 
-        // 2. Ищем первое сообщение, которое реально видно сверху
-        // (отступаем 0.625rem от самого верха, чтобы исключить баги с padding)
+        // 2. Find the first message actually visible from the top
+        // (offset 0.625rem from the very top to avoid padding-related glitches)
         const targetY = scrollTop + 10;
 
         const items = virtualizer.value.getVirtualItems();
         let foundIndex = -1;
 
         for (const item of items) {
-            // Берем первый же элемент, нижняя граница которого ниже targetY
-            // Это решает проблему "коротких" сообщений раз и навсегда
+            // Take the first item whose bottom edge is below targetY
+            // This fixes the "short messages" problem once and for all
             if (item.end > targetY) {
                 foundIndex = item.index;
                 break;
@@ -64,17 +69,17 @@ export function useTimeline(
         previewIndex.value = null;
     };
 
-    // ТЕЛЕПОРТАЦИЯ: Мгновенный прыжок
+    // TELEPORT: instant jump to a message
     const handleTimelineScroll = (idx: number) => {
         previewIndex.value = null;
         activeMessageIndex.value = idx;
 
         isTeleporting.value = true;
 
-        // Первый прыжок
+        // First jump
         virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'auto' });
 
-        // Контрольный выстрел
+        // Follow-up jump to correct for layout shifts after virtualization settles
         requestAnimationFrame(() => {
             virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'auto' });
 
@@ -89,7 +94,7 @@ export function useTimeline(
         handleTimelinePreviewEnd();
         if (chatStore.messages.length === 0) return;
 
-        // Ищем предыдущее сообщение пользователя
+        // Find the previous user message
         for (let i = activeMessageIndex.value - 1; i >= 0; i--) {
             if (chatStore.messages[i].role === 'user') {
                 handleTimelineScroll(i);
@@ -97,7 +102,7 @@ export function useTimeline(
             }
         }
 
-        // Если выше ничего нет, но мы еще не на самом первом сообщении - прыгаем в топ
+        // If there is no user message above but we are not at the very first message, jump to the top
         if (activeMessageIndex.value > 0) {
             handleTimelineScroll(0);
         }
@@ -107,7 +112,7 @@ export function useTimeline(
         handleTimelinePreviewEnd();
         if (chatStore.messages.length === 0) return;
 
-        // Ищем следующее сообщение пользователя
+        // Find the next user message
         for (let i = activeMessageIndex.value + 1; i < chatStore.messages.length; i++) {
             if (chatStore.messages[i].role === 'user') {
                 handleTimelineScroll(i);
@@ -115,7 +120,7 @@ export function useTimeline(
             }
         }
 
-        // Если ниже ничего нет, прыгаем в самый низ
+        // If there is nothing below, jump to the very bottom
         if (activeMessageIndex.value < chatStore.messages.length - 1) {
             handleTimelineScroll(chatStore.messages.length - 1);
         }

@@ -1,5 +1,11 @@
 <!-- src/components/chat/message/MessageEditForm.vue -->
 <script setup lang="ts">
+/**
+ * MessageEditForm — the inline editor that replaces a message's bubble when editing.
+ * Provides an auto-growing textarea plus attachment management (via useAttachmentManager:
+ * file picker, drag-and-drop, paste of images/large text) and a toolbar. Emits the edited
+ * text + attachments back to ChatMessage to save, or save-and-regenerate.
+ */
 import { ref, onMounted, nextTick } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import type { Attachment } from '../../../types/chat';
@@ -13,11 +19,15 @@ import ChatAttachmentGrid from '../input/ChatAttachmentGrid.vue';
 import MessageEditToolbar from './parts/MessageEditToolbar.vue';
 
 const props = defineProps<{
-  initialText: string,
-  initialAttachments?: Attachment[]
+  initialText: string,                // Existing message text to pre-fill the editor
+  initialAttachments?: Attachment[]   // Existing attachments to pre-load (deep-copied)
 }>();
 
-const emit = defineEmits(['save', 'saveRegenerate', 'cancel']);
+const emit = defineEmits([
+  'save',           // Save the edit without regenerating (also used for Notes sessions)
+  'saveRegenerate', // Save the edit and re-run model generation from here
+  'cancel'          // Discard edits and exit edit mode
+]);
 
 const chat = useChatStore();
 const text = ref(props.initialText);
@@ -25,10 +35,10 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const isDraggingLocal = ref(false);
 
-// 1. Инициализируем менеджер вложений
+// 1. Initialize the attachment manager
 const { attachments, addFiles, addTextAsFile, registerContext } = useAttachmentManager();
 
-// 2. Регистрируем контекст вложений (заменяет provide)
+// 2. Register the attachment context (replaces provide)
 registerContext(text, textareaRef);
 
 useEscapeKey(() => emit('cancel'));
@@ -46,6 +56,7 @@ onMounted(async () => {
   textareaRef.value?.focus();
 });
 
+// Keyboard shortcuts: Alt+Enter saves; Ctrl/Cmd+Enter saves (Notes) or saves-and-regenerates
 const onKeydown = (e: KeyboardEvent) => {
   if (e.key === 'Enter') {
     if (e.altKey) {
@@ -71,6 +82,7 @@ const onDrop = async (e: DragEvent) => {
   if (e.dataTransfer?.files?.length) await addFiles(e.dataTransfer.files);
 };
 
+// Paste handling: pasted files become attachments; very large pasted text (>1000 chars) is attached as a file
 const handleLocalPaste = (e: ClipboardEvent) => {
   const items = e.clipboardData?.items;
   const pastedText = e.clipboardData?.getData('text');

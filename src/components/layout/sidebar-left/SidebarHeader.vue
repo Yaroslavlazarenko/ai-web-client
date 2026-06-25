@@ -1,4 +1,8 @@
 <script setup lang="ts">
+/**
+ * SidebarHeader — the top of the left sidebar: app logo plus the Notes, New Chat, and
+ * mobile-close buttons. Uses the chat store (new chat / notes) and ui store (close on mobile).
+ */
 import { useRouter, useRoute } from 'vue-router';
 import { useChatStore } from '../../../stores/chat';
 import { useUIStore } from '../../../stores/ui';
@@ -10,6 +14,7 @@ const ui = useUIStore();
 const router = useRouter();
 const route = useRoute();
 
+// Create a chat, navigate to the chat route if elsewhere, and collapse sidebars on mobile.
 const handleNewChat = () => {
   chat.createNewChat();
   if (route.name !== 'chat') router.push({ name: 'chat' });
@@ -24,7 +29,7 @@ const handleNewChat = () => {
       <span class="logo-text">Gemini AI</span>
     </div>
 
-    <!-- Новая обертка для кнопок -->
+    <!-- New wrapper for the buttons -->
     <div class="action-buttons-group">
       <BaseButton class="new-chat-btn" @click="chat.openNotes" title="Open Notes">
         <NotebookPen :size="18" stroke-width="2.5" />
@@ -51,7 +56,7 @@ const handleNewChat = () => {
   display: flex; justify-content: space-between; align-items: center; padding: 1rem; margin-bottom: 0.25rem;
   .logo-wrapper { display: flex; align-items: center; gap: 0.625rem; img { width: 2rem; height: 2rem; } .logo-text { font-weight: 700; font-size: 1rem; color: var(--color-text-primary); letter-spacing: -0.0125rem; } }
 
-  .action-buttons-group { display: flex; gap: 0.375rem; } /* <--- НОВОЕ */
+  .action-buttons-group { display: flex; gap: 0.375rem; } /* <--- NEW */
 
   .base-button.new-chat-btn { width: 2.125rem !important; height: 2.125rem !important; border-radius: 0.5rem !important; background: var(--color-card) !important; border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) !important; color: var(--color-text-primary) !important; padding: 0 !important; &:hover { background: var(--color-border) !important; border-color: var(--accent-color) !important; color: var(--accent-color) !important; } }
   .base-button.mobile-close-btn { display: none !important; width: 2.125rem !important; height: 2.125rem !important; background: transparent !important; border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) !important; border-radius: 0.5rem !important; color: var(--color-text-muted) !important; padding: 0 !important; &:hover { color: var(--color-text-primary) !important; } @media (max-width: 48rem) { display: flex !important; } }

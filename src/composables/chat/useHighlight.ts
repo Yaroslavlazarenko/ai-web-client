@@ -1,10 +1,20 @@
+// useHighlight — wrap search matches in one rendered message with <mark> elements.
+// Driven by the `search` store: it walks the message's text nodes (skipping
+// script/style and KaTeX/math regions), wraps each case-insensitive occurrence of
+// the query, marks the globally-active match with `.active` and scrolls it into
+// view. Re-applies whenever the query/active-match changes; clears on unmount.
 import { ref, watch, nextTick, type Ref, onUnmounted } from 'vue';
 import { useSearchStore } from '../../stores/search';
 
+/**
+ * @param rootRef    The message's rendered root element to highlight within.
+ * @param messageId  This message's id, matched against the search store's matches.
+ */
 export function useHighlight(rootRef: Ref<HTMLElement | null>, messageId: string | undefined) {
     const searchStore = useSearchStore();
 
-    // Remove existing highlights and restore text nodes
+    /** Unwrap all `<mark.search-highlight>` elements back into plain text nodes,
+     *  normalizing the parent so adjacent text nodes merge. */
     const removeHighlights = (root: HTMLElement) => {
         const marks = root.querySelectorAll('mark.search-highlight');
         marks.forEach(mark => {
@@ -16,6 +26,8 @@ export function useHighlight(rootRef: Ref<HTMLElement | null>, messageId: string
         });
     };
 
+    /** Clear existing marks, then wrap every occurrence of the active query within
+     *  this message's text nodes in a `<mark>`, flagging the active one. */
     const applyHighlights = (root: HTMLElement) => {
         removeHighlights(root);
 

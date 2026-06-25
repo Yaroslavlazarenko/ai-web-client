@@ -1,11 +1,16 @@
 <!-- src/components/layout/sidebar-right/PanelBucketUpload.vue -->
 <script setup lang="ts">
+/**
+ * PanelBucketUpload — right-sidebar settings panel toggling GCS "Bucket Upload":
+ * whether non-text files are uploaded to cloud storage. Backed by `config.useGcsBucket`.
+ */
 import { useConfigStore } from '../../../stores/config';
 import BaseSwitch from '../../ui/BaseSwitch.vue';
 import { CloudUpload } from 'lucide-vue-next';
 
 const config = useConfigStore();
 
+// Spawn a material-style ripple into the card's ripple container at the pointer position.
 const createRipple = (e: MouseEvent | TouchEvent) => {
   const target = e.currentTarget as HTMLElement;
 
@@ -40,6 +45,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
   }, 600);
 };
 
+// Toggle the GCS bucket-upload setting when the card is clicked (but not the switch itself).
 const toggleBucketUpload = (e: MouseEvent | TouchEvent) => {
   // Prevent toggling if clicking on the switch itself
   if ((e.target as HTMLElement).closest('.base-switch')) return;

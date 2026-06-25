@@ -1,8 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import ChatView from '../views/ChatView.vue';    // Создан на шаге 1
+import ChatView from '../views/ChatView.vue';    // created in step 1
 import CookiesView from '../views/CookiesView.vue';
 import StatsView from "../views/StatsView.vue";
-import MetricsView from "../views/MetricsView.vue"; // Создан ранее
+import MetricsView from "../views/MetricsView.vue"; // created earlier
 
 const router = createRouter({
     history: createWebHistory(),

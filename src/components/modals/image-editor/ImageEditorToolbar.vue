@@ -1,17 +1,28 @@
 <!-- src/components/modals/image-editor/ImageEditorToolbar.vue -->
 <script setup lang="ts">
+/**
+ * ImageEditorToolbar — the header controls for ImageEditorModal: tool switch (draw/crop),
+ * brush color palette, crop apply/cancel, undo, save and close. Stateless and presentational;
+ * mode/color are two-way bound and all actions are emitted up to the modal.
+ */
 import BaseButton from '../../ui/BaseButton.vue';
 import { Brush, Crop, Undo2, X } from 'lucide-vue-next';
 
 defineProps<{
-  mode: 'draw' | 'crop';
-  color: string;
-  hasCropSelection: boolean;
-  canUndo: boolean;
+  mode: 'draw' | 'crop';     // Active tool (two-way bound via update:mode).
+  color: string;             // Current brush color (two-way bound via update:color).
+  hasCropSelection: boolean; // Whether a non-empty crop rectangle exists (shows Apply/Cancel).
+  canUndo: boolean;          // Whether there is history to undo (enables Undo button).
 }>();
 
 const emit = defineEmits([
-  'update:mode', 'update:color', 'apply-crop', 'clear-crop', 'undo', 'save', 'close'
+  'update:mode',  // Change the active tool.
+  'update:color', // Change the brush color.
+  'apply-crop',   // Commit the current crop selection.
+  'clear-crop',   // Discard the current crop selection.
+  'undo',         // Revert the last edit.
+  'save',         // Save the edited image.
+  'close',        // Close the editor.
 ]);
 
 const colors = ['#ff3b30', '#34c759', '#007aff', '#ffcc00', '#ffffff', '#000000'];
@@ -29,7 +40,7 @@ const colors = ['#ff3b30', '#34c759', '#007aff', '#ffcc00', '#ffffff', '#000000'
 
       <div class="divider"></div>
 
-      <!-- Палитра цветов (только для кисти) -->
+      <!-- Color palette (brush only) -->
       <div v-if="mode === 'draw'" class="color-picker">
         <button
             v-for="c in colors" :key="c"
@@ -40,7 +51,7 @@ const colors = ['#ff3b30', '#34c759', '#007aff', '#ffcc00', '#ffffff', '#000000'
         ></button>
       </div>
 
-      <!-- Действия обрезки -->
+      <!-- Crop actions -->
       <div v-if="mode === 'crop' && hasCropSelection" class="crop-actions">
         <BaseButton variant="primary" size="sm" @click="emit('apply-crop')">Apply</BaseButton>
         <BaseButton variant="secondary" size="sm" @click="emit('clear-crop')">Cancel</BaseButton>
@@ -71,7 +82,7 @@ const colors = ['#ff3b30', '#34c759', '#007aff', '#ffcc00', '#ffffff', '#000000'
   .tools-right { gap: 0.375rem; }
   .color-picker { gap: 0.375rem; .color-dot { width: 1rem; height: 1rem; } }
   
-  /* Скрываем текстовые подписи у кнопок инструментов для экономии места */
+  /* Hide the tool buttons' text labels to save space */
   .tools-left :deep(.base-button) {
     padding: 0.375rem !important;
     span { display: none; }

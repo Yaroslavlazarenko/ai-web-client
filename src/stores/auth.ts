@@ -1,3 +1,10 @@
+// src/stores/auth.ts
+//
+// Auth store — the credential root of the store graph. Holds the Gemini API key and
+// base URL, the Google Drive OAuth token/email/expiry, and a stable per-browser
+// `clientId`. All fields are mirrored to localStorage via watchers. Google login uses
+// a popup + backend-polling flow (the backend completes OAuth and hands back the
+// token), which also works in iOS PWAs where popup signals are unreliable.
 import { defineStore } from 'pinia';
 import { ref, watch } from 'vue';
 import { initTokenizer } from '../utils/tokenizer';
@@ -9,7 +16,7 @@ const LS_BASE_URL = 'gemini_base_url';
 const LS_GOOGLE_TOKEN = 'google_drive_token';
 const LS_GOOGLE_EMAIL = 'google_user_email';
 const LS_GOOGLE_EXPIRY = 'google_token_expiry';
-const LS_CLIENT_ID = 'gemini_client_id'; // <--- НОВОЕ
+const LS_CLIENT_ID = 'gemini_client_id'; // new
 
 export const useAuthStore = defineStore('auth', () => {
     const apiKey = ref(localStorage.getItem(LS_KEY) || '');
@@ -21,7 +28,7 @@ export const useAuthStore = defineStore('auth', () => {
     const tokenExpiry = ref(Number(localStorage.getItem(LS_GOOGLE_EXPIRY)) || 0);
     const isGoogleSyncing = ref(false);
 
-    // --- НОВОЕ: Генерируем уникальный ID браузера, если его нет ---
+    // --- Generate a stable per-browser id if one doesn't exist yet ---
     const clientId = ref(localStorage.getItem(LS_CLIENT_ID) || crypto.randomUUID());
     if (!localStorage.getItem(LS_CLIENT_ID)) {
         localStorage.setItem(LS_CLIENT_ID, clientId.value);
@@ -47,17 +54,28 @@ export const useAuthStore = defineStore('auth', () => {
         else localStorage.removeItem(LS_GOOGLE_EXPIRY);
     });
 
+    /** Store the API key + base URL (falling back to the default) and dismiss the
+     *  auth modal. The watcher persists both to localStorage. */
     function setCredentials(key: string, url: string) {
         apiKey.value = key;
         baseUrl.value = url.trim() || DEFAULT_BASE_URL;
         showAuthModal.value = false;
     }
 
+    /** Resolve the helper-backend base URL, trimming a trailing slash and rewriting
+     *  `0.0.0.0` → `localhost` so the browser can actually reach it. */
     function getBackendUrl() {
         let base = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
         return base.replace(/\/$/, '').replace('0.0.0.0', 'localhost');
     }
 
+    /**
+     * Start the Google Drive OAuth flow: open the backend login popup and poll
+     * `/auth/google/token` every 3 s (up to ~3 min) for the issued token. Resolves
+     * once the token arrives, times out after `maxAttempts`, and falls back to a
+     * forced refresh if the popup is detected closed (desktop). Network errors during
+     * polling are swallowed so the popup window can keep working.
+     */
     function loginWithGoogle(): Promise<void> {
         return new Promise((resolve, reject) => {
             if (isGoogleSyncing.value) return;
@@ -65,17 +83,17 @@ export const useAuthStore = defineStore('auth', () => {
 
             const authUrl = `${getBackendUrl()}/auth/google/login?client_id=${clientId.value}`;
 
-            // В PWA на iOS window.open может вернуть null или вести себя нестандартно
+            // In an iOS PWA, window.open may return null or behave unusually
             const popup = window.open(authUrl, '_blank', 'width=500,height=600');
 
             let attempts = 0;
-            const maxAttempts = 60; // 3 минуты (60 попыток по 3 сек)
+            const maxAttempts = 60; // 3 minutes (60 attempts of 3 s each)
 
             const timer = setInterval(async () => {
                 attempts++;
 
                 try {
-                    // Тихо опрашиваем бэкенд (без вызова ensureValidToken, чтобы не спамить ошибками)
+                    // Poll the backend quietly (without ensureValidToken, to avoid spamming errors)
                     const res = await fetch(`${getBackendUrl()}/auth/google/token`, {
                         headers: {
                             'X-API-Key': apiKey.value,
@@ -103,7 +121,7 @@ export const useAuthStore = defineStore('auth', () => {
                         }
                     }
                 } catch(e) {
-                    // Игнорируем сетевые ошибки при поллинге
+                    // Ignore network errors while polling
                 }
 
                 if (attempts >= maxAttempts) {
@@ -113,7 +131,7 @@ export const useAuthStore = defineStore('auth', () => {
                     return;
                 }
 
-                // Фолбэк для десктопа: если мы точно знаем, что окно закрыто
+                // Desktop fallback: if we know for sure the popup is closed
                 if (popup && popup.closed && attempts > 1) {
                     clearInterval(timer);
                     isGoogleSyncing.value = false;
@@ -123,6 +141,11 @@ export const useAuthStore = defineStore('auth', () => {
         });
     }
 
+    /**
+     * Return a valid Drive access token, refreshing from the backend if it expires
+     * within 5 minutes or `forceRefresh` is set. On failure it logs out of Google
+     * (without notifying the backend) and rethrows.
+     */
     async function ensureValidToken(forceRefresh = false): Promise<string> {
         if (!forceRefresh && googleToken.value && Date.now() < tokenExpiry.value - 300000) {
             return googleToken.value;
@@ -133,7 +156,7 @@ export const useAuthStore = defineStore('auth', () => {
             const res = await fetch(`${getBackendUrl()}/auth/google/token`, {
                 headers: {
                     'X-API-Key': apiKey.value,
-                    'X-Client-ID': clientId.value // <--- ПЕРЕДАЕМ ID БРАУЗЕРА В ЗАГОЛОВКЕ
+                    'X-Client-ID': clientId.value // pass the browser id in the header
                 }
             });
 
@@ -153,6 +176,8 @@ export const useAuthStore = defineStore('auth', () => {
         }
     }
 
+    /** Clear the Drive token/email/expiry. By default also tells the backend to
+     *  drop its stored token for this client. */
     async function logoutGoogle(notifyBackend = true) {
         googleToken.value = '';
         googleEmail.value = '';
@@ -164,13 +189,15 @@ export const useAuthStore = defineStore('auth', () => {
                     method: 'POST',
                     headers: {
                         'X-API-Key': apiKey.value,
-                        'X-Client-ID': clientId.value // <--- ПЕРЕДАЕМ ID ДЛЯ УДАЛЕНИЯ
+                        'X-Client-ID': clientId.value // pass the id so the backend can clean up
                     }
                 });
             } catch (e) {}
         }
     }
 
+    /** Full sign-out: clear the API key, Google session, and all localStorage, then
+     *  hard-reload the page to reset every store to a clean state. */
     function logout() {
         apiKey.value = '';
         baseUrl.value = DEFAULT_BASE_URL;

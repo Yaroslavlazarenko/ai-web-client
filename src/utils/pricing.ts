@@ -1,5 +1,12 @@
 // src/utils/pricing.ts
+//
+// Cost calculation. Prices are not hard-coded — the user supplies per-model rates
+// (USD per 1M tokens) via the Stats view, stored in localStorage. Input, output and
+// cached tokens are billed separately, with an optional higher tier above 200k input
+// tokens. The `stats` store consumes these CostBreakdown values.
 
+/** Per-model rates in USD per 1,000,000 tokens. The `_above200k` variants apply the
+ *  volume tier once billed input exceeds 200k tokens. */
 export interface ModelPricing {
     input1M: number;
     input1M_above200k?: number;
@@ -9,10 +16,12 @@ export interface ModelPricing {
     cache1M_above200k?: number;
 }
 
+/** The cost of a single call (USD), plus the raw token counts that produced it so
+ *  totals can be recomputed if pricing changes. */
 export interface CostBreakdown {
     total: number;
     input: number;
-    cache: number; // Отдельное поле для стоимости кэша
+    cache: number; // separate cache-cost field (cached tokens are billed cheaper than fresh input)
     output: number;
     requests?: number;
     inputTokens?: number;
@@ -20,7 +29,8 @@ export interface CostBreakdown {
     cachedTokens?: number;
 }
 
-// Хелпер для получения кастомных цен из LocalStorage (динамическое ценообразование без хардкода)
+/** Read user-defined per-model pricing from localStorage. Returns `{}` if unset or
+ *  unparseable (and outside a browser context). */
 export function getCustomPricing(): Record<string, ModelPricing> {
     if (typeof window === 'undefined') return {};
     const saved = localStorage.getItem('gemini_custom_model_pricing');
@@ -33,15 +43,26 @@ export function getCustomPricing(): Record<string, ModelPricing> {
     }
 }
 
+/**
+ * Compute the USD cost of one API call. The model is matched against custom-pricing
+ * keys by substring on the normalized id. If no rate is configured the cost is `0`
+ * but the token counts are still returned (so the call is logged and can be priced
+ * later via `stats.recalculateAllStats()`). Cached tokens are billed at the cache
+ * rate and excluded from the fresh-input count.
+ *
+ * @param billedInputTokens API `promptTokenCount` (includes cached).
+ * @param outputTokens      API `candidatesTokenCount`.
+ * @param cachedTokens      API `cachedContentTokenCount`.
+ */
 export function calculateCost(
     modelId: string,
-    billedInputTokens: number, // promptTokenCount от API
-    outputTokens: number,      // candidatesTokenCount от API
-    cachedTokens: number       // cachedContentTokenCount от API
+    billedInputTokens: number, // promptTokenCount from the API
+    outputTokens: number,      // candidatesTokenCount from the API
+    cachedTokens: number       // cachedContentTokenCount from the API
 ): CostBreakdown {
     const normalizedId = modelId.replace('models/', '').toLowerCase();
 
-    // Ищем тариф в пользовательских ценах из localStorage
+    // Look up the rate in the user-defined prices from localStorage
     const customPricing = getCustomPricing();
     let pricing: ModelPricing | undefined = undefined;
     
@@ -54,7 +75,7 @@ export function calculateCost(
 
     const uncachedTokens = Math.max(0, billedInputTokens - cachedTokens);
 
-    // Если стоимость модели не задана пользователем, деньги НЕ считаем (возвращаем 0), но токены сохраняем
+    // If the user hasn't set a price for this model, don't compute cost (return 0) but still keep the token counts
     if (!pricing) {
         return {
             total: 0,
