@@ -135,10 +135,11 @@ const handleNewChat = () => {
         </button>
       </div>
 
-      <!-- Read mode button -->
-      <BaseButton 
-        class="toggle-sidebar-btn read-mode-header-btn" 
-        @click="ui.isReadMode = true" 
+      <!-- Read mode button — hidden on mobile (available in the export menu) -->
+      <BaseButton
+        v-if="!isMobile"
+        class="toggle-sidebar-btn read-mode-header-btn"
+        @click="ui.isReadMode = true"
         title="Enter Read Mode"
       >
         <BookOpen :size="18" />
