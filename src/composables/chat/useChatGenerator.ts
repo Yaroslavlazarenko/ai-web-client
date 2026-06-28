@@ -403,22 +403,14 @@ export function useChatGenerator(
             }
 
             const mcp = useMcpStore();
-            const activeBaseUrl = mcp.isAnyServerEnabled ? mcp.proxyUrl : auth.baseUrl;
             const customHeaders: Record<string, string> = {};
-            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue) {
-                customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
-                if (mcp.mcpExcludedToolsHeaderValue) {
-                    customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
-                }
-                customHeaders['x-base-url'] = btoa(auth.baseUrl);
-            }
 
             const modelIdToUse = useAltModel ? config.altModelId : (session.model || config.selectedModelId);
             const thinkingLevelToUse = useAltModel ? config.altThinkingLevel : (session.thinkingLevel ?? config.thinkingLevel);
             const thinkingBudgetToUse = useAltModel ? config.altThinkingBudget : (session.thinkingBudget ?? config.thinkingBudget);
 
             let finalApiKey = auth.apiKey;
-            let finalBaseUrl = activeBaseUrl;
+            let finalBaseUrl = auth.baseUrl;
             let finalModelId = modelIdToUse;
             let providerType = 'gemini';
 
@@ -440,6 +432,14 @@ export function useChatGenerator(
                         }
                     }
                 }
+            }
+
+            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue) {
+                customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
+                if (mcp.mcpExcludedToolsHeaderValue) {
+                    customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
+                }
+                customHeaders['x-base-url'] = btoa(finalBaseUrl);
             }
 
             let stream;
