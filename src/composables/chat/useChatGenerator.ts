@@ -410,9 +410,7 @@ export function useChatGenerator(
                 if (mcp.mcpExcludedToolsHeaderValue) {
                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
                 }
-                if (mcp.mcpBaseUrlHeaderValue) {
-                    customHeaders['x-base-url'] = mcp.mcpBaseUrlHeaderValue;
-                }
+                customHeaders['x-base-url'] = btoa(auth.baseUrl);
             }
 
             const modelIdToUse = useAltModel ? config.altModelId : (session.model || config.selectedModelId);
