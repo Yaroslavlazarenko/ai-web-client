@@ -95,6 +95,11 @@ export const useMcpStore = defineStore('mcp', () => {
         return btoa(JSON.stringify(excludedTools.value));
     });
 
+    const mcpBaseUrlHeaderValue = computed(() => {
+        if (!isAnyServerEnabled.value) return null;
+        return btoa(proxyUrl.value);
+    });
+
     /** Fetch the available tools from the proxy (`GET /v1/mcp/tools` with the
      *  `X-MCP-Servers` header) and prune stale excluded-tool entries. On network
      *  error it keeps the previously-cached tool list rather than clearing it. */
@@ -221,6 +226,7 @@ export const useMcpStore = defineStore('mcp', () => {
         isAnyServerEnabled,
         mcpHeaderValue,
         mcpExcludedToolsHeaderValue,
+        mcpBaseUrlHeaderValue,
         fetchTools,
         toggleToolExclusion,
         addServer,
