@@ -10,6 +10,8 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import type { GeminiModel } from '../../types/chat';
 import { useClipboard } from '../../composables/useClipboard';
 import { useConfigStore } from '../../stores/config';
+import { fetchOpenAIModels } from '../../api/openai';
+import { fetchAvailableModels } from '../../api/gemini';
 
 import BaseSpinner from '../ui/BaseSpinner.vue';
 import BaseButton from '../ui/BaseButton.vue';
@@ -52,6 +54,53 @@ const scrollTabs = (direction: 'left' | 'right') => {
 
 const activeTab = ref<string>('all'); // 'all', 'google', or provider ID
 const searchQuery = ref('');
+const isRefreshingProvider = ref(false);
+
+// Parse a custom-headers JSON string into an object (mirrors PanelCustomProviders logic).
+const parseCustomHeaders = (headersStr?: string): Record<string, string> | undefined => {
+  if (!headersStr || !headersStr.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(headersStr);
+    if (typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+    return parsed;
+  } catch { return undefined; }
+};
+
+// Re-fetch model list for a custom provider and update it in-place.
+const refreshCustomProvider = async (providerId: string) => {
+  const provider = config.customProviders.find(p => p.id === providerId);
+  if (!provider) return;
+
+  isRefreshingProvider.value = true;
+  try {
+    const headers = parseCustomHeaders(provider.customHeaders);
+    let fetchedModels: string[];
+    if (provider.type === 'openai') {
+      fetchedModels = await fetchOpenAIModels(provider.apiKey, provider.baseUrl, headers);
+    } else {
+      const models = await fetchAvailableModels(provider.apiKey, provider.baseUrl, headers);
+      fetchedModels = models.map(m => m.name.replace('models/', ''));
+    }
+    if (fetchedModels && fetchedModels.length > 0) {
+      provider.models = fetchedModels.join(',');
+    }
+  } catch (err) {
+    console.error('Refresh provider models error:', err);
+  } finally {
+    isRefreshingProvider.value = false;
+  }
+};
+
+// Handle refresh click — delegates to the right target based on the active tab.
+const handleRefresh = () => {
+  if (activeTab.value === 'all' || activeTab.value === 'google') {
+    emit('refresh');
+  } else {
+    refreshCustomProvider(activeTab.value);
+  }
+};
+
+const isRefreshing = computed(() => props.isLoading || isRefreshingProvider.value);
 
 const currentProviderModels = computed(() => {
   let modelsToFilter: GeminiModel[] = [];
@@ -299,15 +348,14 @@ const onTouchEnd = () => {
           </div>
           
           <BaseButton
-              v-if="activeTab === 'all' || activeTab === 'google'"
               variant="ghost"
               size="icon"
-              @click.stop="emit('refresh')"
-              :disabled="isLoading"
+              @click.stop="handleRefresh"
+              :disabled="isRefreshing"
               title="Refresh models list"
               class="refresh-btn"
           >
-            <RefreshCw :size="14" :class="{ 'spinning': isLoading }" />
+            <RefreshCw :size="14" :class="{ 'spinning': isRefreshing }" />
           </BaseButton>
         </div>
 
