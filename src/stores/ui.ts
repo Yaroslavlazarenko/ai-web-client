@@ -60,7 +60,7 @@ export const useUIStore = defineStore('ui', () => {
     // Briefly suppresses message-tap menu after an overlay is dismissed,
     // so the same click/tap doesn't open the mobile action sheet.
     const _clickSuppressedUntil = ref(0);
-    const isClickSuppressed = computed(() => Date.now() < _clickSuppressedUntil.value);
+    const isClickSuppressed = () => Date.now() < _clickSuppressedUntil.value;
     const suppressNextClick = () => { _clickSuppressedUntil.value = Date.now() + 350; };
 
     // --- SUBWAY SURFERS ---
