@@ -56,6 +56,13 @@ export const useUIStore = defineStore('ui', () => {
     const isDraggingLeft = ref(false);
     const isDraggingRight = ref(false);
 
+    // --- OVERLAY CLICK GUARD ---
+    // Briefly suppresses message-tap menu after an overlay is dismissed,
+    // so the same click/tap doesn't open the mobile action sheet.
+    const _clickSuppressedUntil = ref(0);
+    const isClickSuppressed = computed(() => Date.now() < _clickSuppressedUntil.value);
+    const suppressNextClick = () => { _clickSuppressedUntil.value = Date.now() + 350; };
+
     // --- SUBWAY SURFERS ---
     const isSubwaySurfersMode = ref(localStorage.getItem('gemini_ui_subwaysurfers') === 'true');
     const subwaySurfersVisibility = ref(localStorage.getItem('gemini_ui_subwaysurfers_vis') || 'generating');
@@ -415,7 +422,7 @@ export const useUIStore = defineStore('ui', () => {
 
     return {
         isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, subwaySurfersSpeed, themeMode, isDark, accentColor, customColors, customThemes,
-        leftSidebarWidth, rightSidebarWidth, isDraggingLeft, isDraggingRight,
+        leftSidebarWidth, rightSidebarWidth, isDraggingLeft, isDraggingRight, isClickSuppressed, suppressNextClick,
         viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isChatFilesModalOpen, renamingSessionId, isPrinting, errorMessage,
         onFileSave, onImageSave, onLinkAttach,
         showError, viewMedia, openFileEditor, openImageEditor, openLinkModal,

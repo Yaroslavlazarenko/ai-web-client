@@ -650,6 +650,50 @@ export function useAttachmentManager() {
         });
     };
 
+    /**
+     * Create a placeholder text-file attachment with an upload spinner.
+     * Returns the attachment id and a resolve/reject pair. Call resolve(text)
+     * when the content is ready — the attachment will be filled in-place and
+     * `uploadPromise` will settle, unblocking `sendMessage`.
+     */
+    const addPendingTextFile = (name: string) => {
+        let resolveUpload!: () => void;
+        let rejectUpload!: (err: any) => void;
+        const uploadPromise = new Promise<void>((res, rej) => {
+            resolveUpload = res;
+            rejectUpload = rej;
+        });
+
+        const id = crypto.randomUUID();
+        attachments.value.push({
+            id,
+            name: name.trim() || 'Loading...',
+            content: '',
+            type: 'text-file',
+            uploadStatus: 'uploading',
+            uploadPromise
+        });
+
+        // Keep a reference to the reactive item so we can mutate it later
+        const reactiveItem = attachments.value.find(a => a.id === id)!;
+
+        const resolve = (text: string, finalName?: string) => {
+            reactiveItem.content = text;
+            if (finalName) reactiveItem.name = finalName.trim();
+            reactiveItem.uploadStatus = 'ready';
+            delete reactiveItem.uploadPromise;
+            resolveUpload();
+        };
+
+        const reject = (error?: any) => {
+            // Remove the failed attachment from the list
+            attachments.value = attachments.value.filter(a => a.id !== id);
+            rejectUpload(error);
+        };
+
+        return { id, resolve, reject };
+    };
+
     const addLinkAsAttachment = (url: string, mimeType: string) => {
         attachments.value.push({
             id: crypto.randomUUID(),
@@ -665,6 +709,7 @@ export function useAttachmentManager() {
         attachments,
         addFiles,
         addTextAsFile,
+        addPendingTextFile,
         addLinkAsAttachment,
         removeAttachment,
         updateAttachmentContent,
