@@ -146,7 +146,7 @@ const handleMessageClick = (e: Event) => {
   }
 
   // Ignore clicks that dismissed an overlay (model selector, sidebar backdrop, etc.)
-  if (ui.isClickSuppressed) return;
+  if (ui.isClickSuppressed()) return;
 
   if (window.innerWidth <= 768 && window.matchMedia('(hover: none)').matches && !isEditing.value) {
     // Only open if the click is not on a link, button, input, or inside an attachment
