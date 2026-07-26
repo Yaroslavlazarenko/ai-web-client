@@ -32,8 +32,8 @@ watch(isDraggingRight, (val) => {
     <div
         class="mobile-backdrop-right"
         :class="{ 'is-visible': ui.isRightSidebarOpen }"
-        @click="ui.closeAll"
-        @touchstart.passive="ui.closeAll"
+        @click="ui.suppressNextClick(); ui.closeAll()"
+        @touchstart.passive="ui.suppressNextClick(); ui.closeAll()"
     ></div>
 
     <Transition name="slide-right-panel">
