@@ -50,6 +50,7 @@ withDefaults(defineProps<{
   -moz-user-select: none;
   -ms-user-select: none;
   -webkit-touch-callout: none;
+  outline: none;
 
   &:disabled {
     opacity: 0.5;

@@ -304,6 +304,9 @@ const handleDelete = () => {
   font-weight: 500;
   cursor: pointer;
   transition: background 0.2s ease;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
   
   &:active {
     background: var(--color-background-soft);
