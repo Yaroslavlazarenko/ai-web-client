@@ -165,10 +165,28 @@ const handleSelectionChange = () => {
 
   quoteData.value = { text, role: 'unknown' };
 
+  // Button dimensions (approximate)
+  const btnH = 36;
+  const btnW = 100;
+  const gap = 8;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+
+  // Place below the selection bottom edge; if that overflows the viewport,
+  // clamp so the button stays fully visible.
+  let top = rect.bottom + gap;
+  if (top + btnH > vh) top = Math.max(gap, rect.top - btnH - gap);
+  if (top + btnH > vh) top = vh - btnH - gap;
+  if (top < gap) top = gap;
+
+  // Horizontally center on the selection, but clamp within viewport
+  let left = rect.left + rect.width / 2;
+  left = Math.max(btnW / 2 + gap, Math.min(left, vw - btnW / 2 - gap));
+
   quoteBtnStyle.value = {
     display: 'flex',
-    top: `${rect.top - 45}px`,
-    left: `${rect.left + (rect.width / 2)}px`
+    top: `${top}px`,
+    left: `${left}px`
   };
 };
 
