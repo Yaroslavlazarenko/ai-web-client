@@ -170,7 +170,7 @@ watch(partialText, (newVal) => {
 
 // Start/stop voice dictation, inserting a leading space if needed so dictation doesn't glue onto existing text
 const handleToggleMic = async () => {
-  if (isRecording.value) stopRecording();
+  if (isRecording.value || isTranscribing.value) stopRecording();
   else {
     if (text.value.length > 0 && !text.value.endsWith(' ') && !text.value.endsWith('\n')) {
       text.value += ' ';
