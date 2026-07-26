@@ -410,7 +410,7 @@ useEscapeKey(() => {
 
     <Transition name="fade-loading">
       <ChatLoadingBar
-          v-if="chat.isGenerating && isAutoScrolling"
+          v-if="chat.isGenerating"
           :start-time="chat.generationStartTime"
           class="floating-loading-bar"
           :style="{ bottom: `${dynamicSpacerHeight}px` }"

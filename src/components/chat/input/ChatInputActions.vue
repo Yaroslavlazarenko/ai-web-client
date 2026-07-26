@@ -166,7 +166,6 @@ watch(isRecording, (recording) => {
 
 // Desktop: open the file picker directly; mobile: toggle the bottom-sheet attachment menu
 const toggleAttachmentMenu = () => {
-  if (config.isBanana) return;
   if (!isMobile.value) {
     triggerFileInput();
   } else {
@@ -355,7 +354,7 @@ const triggerAltGen = () => {
     <!-- LEFT SIDE -->
     <div class="actions-left">
       <div class="attachment-menu-container" ref="attachmentMenuRef">
-        <BaseButton class="action-icon-btn" @click="toggleAttachmentMenu" title="Attach file or image" :disabled="config.isBanana" :class="{ 'is-active': isAttachmentMenuOpen }">
+        <BaseButton class="action-icon-btn" @click="toggleAttachmentMenu" title="Attach file or image" :class="{ 'is-active': isAttachmentMenuOpen }">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
           </svg>
@@ -403,7 +402,7 @@ const triggerAltGen = () => {
         </Transition>
       </div>
 
-      <BaseButton class="action-icon-btn" @click="handleOpenLinkModal" title="Attach Cloud Link or YouTube" :disabled="config.isBanana">
+      <BaseButton class="action-icon-btn" @click="handleOpenLinkModal" title="Attach Cloud Link or YouTube">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
           <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
@@ -438,8 +437,8 @@ const triggerAltGen = () => {
           :class="{ 'is-recording': isRecording, 'is-transcribing': isTranscribing }"
           @mousedown.prevent
           @click="handleToggleMic"
-          :disabled="isTranscribing || config.isBanana"
-          :title="config.isBanana ? 'Voice disabled for Nano Banana' : (isRecording ? 'Stop recording' : 'Voice input (Whisper)')"
+          :disabled="isTranscribing"
+          :title="isRecording ? 'Stop recording' : 'Voice input (Whisper)'"
       >
         <BaseSpinner v-if="isTranscribing" size="sm" />
         <svg 
