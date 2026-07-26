@@ -10,7 +10,7 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
     const auth = useAuthStore();
 
     const isRecording = ref(false);
-    const isTranscribing = ref(false); // Can be used to show connection status
+    const isTranscribing = ref(false); // True while connecting (getUserMedia + WS handshake)
     const error = ref('');
     const partialText = ref('');
     const volume = ref(0);
@@ -19,6 +19,7 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
     let audioContext: AudioContext | null = null;
     let workletNode: AudioWorkletNode | null = null;
     let ws: WebSocket | null = null;
+    let isCleaningUp = false;
 
     let totalBytesSent = 0;
 
@@ -34,10 +35,16 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
     };
 
     const startRecording = async () => {
+        // Tear down any lingering previous session before starting a new one
+        await cleanup();
+
         error.value = '';
         partialText.value = '';
         volume.value = 0;
         totalBytesSent = 0;
+
+        // Show spinner immediately so the user knows something is happening
+        isTranscribing.value = true;
 
         try {
             stream = await navigator.mediaDevices.getUserMedia({
@@ -48,8 +55,9 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
             ws = new WebSocket(wsUrl);
 
             ws.onopen = async () => {
-                isRecording.value = true;
+                // Connection established — switch from "connecting" spinner to "recording" state
                 isTranscribing.value = false;
+                isRecording.value = true;
 
                 // Do not force sampleRate here to avoid mismatch errors in Firefox
                 audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -67,11 +75,11 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
                             if (input && input.length > 0) {
                                 const channelData = input[0];
                                 const ratio = this.inSampleRate / this.outSampleRate;
-                                
+
                                 const outBuf = new Int16Array(Math.ceil(channelData.length / ratio) + 1);
                                 let outIdx = 0;
                                 let sum = 0;
-                                
+
                                 while (this.nextInOffset < channelData.length) {
                                     const inIdx = Math.floor(this.nextInOffset);
                                     const fraction = this.nextInOffset - inIdx;
@@ -79,7 +87,7 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
                                     if (fraction > 0 && inIdx + 1 < channelData.length) {
                                         s = s + fraction * (channelData[inIdx + 1] - s);
                                     }
-                                    
+
                                     s = Math.max(-1, Math.min(1, s));
                                     const val = s < 0 ? s * 0x8000 : s * 0x7FFF;
                                     outBuf[outIdx++] = val;
@@ -87,7 +95,7 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
                                     this.nextInOffset += ratio;
                                 }
                                 this.nextInOffset -= channelData.length;
-                                
+
                                 if (outIdx > 0) {
                                     const finalBuf = outBuf.slice(0, outIdx);
                                     // Send buffer and average volume (0 to 1)
@@ -185,10 +193,17 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
         cleanup();
     };
 
-    const cleanup = () => {
+    const cleanup = async () => {
+        // Guard against concurrent/recursive cleanup calls (e.g. ws.onclose firing
+        // after we already tore everything down manually)
+        if (isCleaningUp) return;
+        isCleaningUp = true;
+
+        // Reset UI state immediately so the button responds instantly
         isRecording.value = false;
         isTranscribing.value = false;
-        
+        volume.value = 0;
+
         // Auto-commit any remaining partial text before closing (e.g. on unexpected disconnect)
         if (partialText.value) {
             const textToCommit = partialText.value;
@@ -198,22 +213,39 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
             partialText.value = '';
         }
 
+        // Tear down the audio pipeline first to stop producing data
         if (workletNode) {
+            workletNode.port.onmessage = null;
             workletNode.disconnect();
             workletNode = null;
         }
         if (audioContext) {
-            audioContext.close();
+            try {
+                await audioContext.close();
+            } catch { /* already closed */ }
             audioContext = null;
         }
         if (stream) {
             stream.getTracks().forEach(track => track.stop());
             stream = null;
         }
-        if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.close();
-        }
+
+        // Close the WebSocket last — after audio pipeline is fully torn down
+        // so no more data arrives during close
+        const wsRef = ws;
         ws = null;
+        if (wsRef) {
+            // Remove handlers to prevent recursive cleanup from onclose
+            wsRef.onopen = null;
+            wsRef.onmessage = null;
+            wsRef.onerror = null;
+            wsRef.onclose = null;
+            if (wsRef.readyState === WebSocket.OPEN || wsRef.readyState === WebSocket.CONNECTING) {
+                wsRef.close();
+            }
+        }
+
+        isCleaningUp = false;
     };
 
     return {

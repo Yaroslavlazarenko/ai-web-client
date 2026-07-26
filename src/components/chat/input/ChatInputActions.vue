@@ -437,8 +437,7 @@ const triggerAltGen = () => {
           :class="{ 'is-recording': isRecording, 'is-transcribing': isTranscribing }"
           @mousedown.prevent
           @click="handleToggleMic"
-          :disabled="isTranscribing"
-          :title="isRecording ? 'Stop recording' : 'Voice input (Whisper)'"
+          :title="isTranscribing ? 'Connecting...' : (isRecording ? 'Stop recording' : 'Voice input (Whisper)')"
       >
         <BaseSpinner v-if="isTranscribing" size="sm" />
         <svg 

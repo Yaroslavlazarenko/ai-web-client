@@ -262,10 +262,11 @@ onUnmounted(() => {
       <Transition :name="isVerticalLayout ? 'slide-left' : 'slide-down'">
         <!-- Container for the alternative regeneration button -->
         <div v-if="isRetryHovered" class="retry-sub-container">
-          <BaseButton 
-            class="action-btn sub-btn retry-alt-btn" 
-            @click="chat.retry(messageId, true)" 
+          <BaseButton
+            class="action-btn sub-btn retry-alt-btn"
+            @click="chat.retry(messageId, true)"
             title="Regenerate with Alternative Model"
+            :disabled="chat.isGenerating"
           >
             <span class="sub-label">ALT</span>
           </BaseButton>
