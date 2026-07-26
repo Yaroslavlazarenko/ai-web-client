@@ -255,20 +255,23 @@ const measureElement = (el: Element | unknown | null) => {
           >
             <div class="session-icon-column">
               <div class="session-icon-wrapper">
-                <svg v-if="chat.isSessionGenerating(filteredSessions[virtualRow.index].id)" class="spinner-mini" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
-                </svg>
                 <button
-                    v-else
                     class="favorite-toggle-btn"
-                    :class="{ 'is-favorite': filteredSessions[virtualRow.index].isFavorite }"
+                    :class="{
+                      'is-favorite': filteredSessions[virtualRow.index].isFavorite,
+                      'is-generating': chat.isSessionGenerating(filteredSessions[virtualRow.index].id)
+                    }"
                     @click.stop="chat.toggleFavorite(filteredSessions[virtualRow.index].id)"
                     title="Toggle Favorite"
                 >
                   <Star class="star-icon" :size="16" :fill="filteredSessions[virtualRow.index].isFavorite ? 'currentColor' : 'none'" />
 
+                  <svg v-if="chat.isSessionGenerating(filteredSessions[virtualRow.index].id)" class="chat-icon spinner-mini" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+                  </svg>
+
                   <NotebookPen
-                      v-if="filteredSessions[virtualRow.index].isNotes"
+                      v-else-if="filteredSessions[virtualRow.index].isNotes"
                       class="chat-icon default-icon"
                       :size="16"
                   />
@@ -542,10 +545,14 @@ const measureElement = (el: Element | unknown | null) => {
         }
         .chat-icon { display: block; }
 
-        &.is-favorite {
+        &.is-favorite:not(.is-generating) {
           color: var(--color-warning);
           .star-icon { display: block; }
           .chat-icon { display: none; }
+        }
+
+        &.is-generating.is-favorite {
+          color: var(--color-warning);
         }
       }
 

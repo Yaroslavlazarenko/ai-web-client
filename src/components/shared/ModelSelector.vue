@@ -10,6 +10,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import type { GeminiModel } from '../../types/chat';
 import { useClipboard } from '../../composables/useClipboard';
 import { useConfigStore } from '../../stores/config';
+import { useUIStore } from '../../stores/ui';
 import { fetchOpenAIModels } from '../../api/openai';
 import { fetchAvailableModels } from '../../api/gemini';
 
@@ -29,6 +30,7 @@ const emit = defineEmits<{
 }>();
 
 const config = useConfigStore();
+const ui = useUIStore();
 const isOpen = ref(false);
 const selectorRef = ref<HTMLElement | null>(null);
 const tabsContainerRef = ref<HTMLElement | null>(null);
@@ -188,6 +190,7 @@ const copyModelId = (name: string) => {
 
 const handleClickOutside = (event: MouseEvent) => {
   if (selectorRef.value && !selectorRef.value.contains(event.target as Node)) {
+    if (isOpen.value) ui.suppressNextClick();
     isOpen.value = false;
   }
 };

@@ -18,6 +18,7 @@ import { useFileHandlers } from '../../../composables/useFileHandlers';
 import { useAttachmentManager } from '../../../composables/input/useAttachmentManager';
 import { useDraftSystem } from '../../../composables/input/useDraftSystem';
 import { useAudioRecorder } from '../../../composables/input/useAudioRecorder';
+import { useYoutubeApi } from '../../../composables/useYoutubeApi';
 
 import ChatAttachmentGrid from './ChatAttachmentGrid.vue';
 import ChatInputActions from './ChatInputActions.vue';
@@ -26,6 +27,7 @@ import { useConfigStore } from '../../../stores/config';
 const chat = useChatStore();
 const ui = useUIStore();
 const config = useConfigStore();
+const { getSubtitlesText } = useYoutubeApi();
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const imageInputRef = ref<HTMLInputElement | null>(null);
@@ -35,7 +37,16 @@ const measurerRef = ref<HTMLTextAreaElement | null>(null);
 
 const inputPlaceholder = computed(() => {
   if (isRecording.value) return 'Listening...';
-  let currentModel = config.sortedModels.find(m => m.name === config.selectedModelId);
+
+  const id = config.selectedModelId;
+
+  // Custom provider model: "providerId::modelName"
+  if (id && id.includes('::')) {
+    const modelName = id.split('::')[1];
+    return `Message ${modelName}...`;
+  }
+
+  let currentModel = config.sortedModels.find(m => m.name === id);
   if (!currentModel && config.sortedModels.length > 0) {
     currentModel = config.sortedModels[0];
   }
@@ -43,7 +54,7 @@ const inputPlaceholder = computed(() => {
 });
 
 // 1. Initialize the attachment manager
-const { attachments, addFiles, addTextAsFile, addLinkAsAttachment, clearAttachments, registerContext } = useAttachmentManager();
+const { attachments, addFiles, addTextAsFile, addPendingTextFile, addLinkAsAttachment, clearAttachments, registerContext } = useAttachmentManager();
 
 // 2. Initialize the draft system
 const { text, clearDraft } = useDraftSystem(attachments, () => nextTick(adjustHeight));
@@ -53,8 +64,21 @@ registerContext(text, textareaRef);
 
 const handleOpenLinkModal = () => {
   ui.openLinkModal((data) => {
-    if (data.isText) addTextAsFile(data.text, data.filename);
-    else addLinkAsAttachment(data.url, data.mimeType);
+    if (data.isText && data.isAsync) {
+      // Async subtitles: create a loading placeholder, fetch in background
+      const { resolve, reject } = addPendingTextFile('Loading subtitles...');
+      getSubtitlesText(data.url, data.lang).then(result => {
+        if (result && result.text) {
+          resolve(result.text, result.filename);
+        } else {
+          reject(new Error('Failed to load subtitles'));
+        }
+      }).catch(reject);
+    } else if (data.isText) {
+      addTextAsFile(data.text, data.filename);
+    } else {
+      addLinkAsAttachment(data.url, data.mimeType);
+    }
     nextTick(() => textareaRef.value?.focus());
   });
 };

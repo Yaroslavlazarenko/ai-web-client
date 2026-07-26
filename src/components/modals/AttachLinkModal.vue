@@ -256,8 +256,9 @@ const handleAttach = async () => {
     if (ytMode.value === 'native') {
       ui.onLinkAttach?.({ url, mimeType: 'video/mp4', isText: false });
     } else {
-      const result = await getSubtitlesText(url, selectedLang.value);
-      if (result && result.text) ui.onLinkAttach?.({ ...result, isText: true });
+      // Pass URL + language so the caller can fetch subtitles asynchronously
+      // while showing a loading placeholder in the attachment grid
+      ui.onLinkAttach?.({ url, lang: selectedLang.value, isText: true, isAsync: true });
     }
   } else {
     const finalMime = mimeMode.value === 'custom' && customMime.value.trim()

@@ -220,7 +220,7 @@ onUnmounted(() => {
   height: 2.75rem !important;
   padding: 0 !important;
   border-radius: var(--radius-round) !important;
-  z-index: 50;
+  z-index: var(--z-scroll-btn);
   
   /* Frosted glass effect (glassmorphism) */
   background: color-mix(in srgb, var(--color-card) 60%, transparent) !important;

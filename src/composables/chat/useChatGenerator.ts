@@ -574,7 +574,13 @@ export function useChatGenerator(
 
             if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
                 hasError = true;
-                let userMessage = error.message || 'Unknown error';
+
+                // Extract a human-readable message from the SDK error object
+                let userMessage = error.message || '';
+                // Gemini SDK may nest the real message inside error.error or errorDetails
+                if (!userMessage && error.error?.message) userMessage = error.error.message;
+                if (!userMessage && error.statusText) userMessage = error.statusText;
+                if (!userMessage) userMessage = 'Unknown error';
 
                 if (userMessage.includes('NetworkError') || userMessage.includes('Failed to fetch') || userMessage.includes('CORS')) {
                     userMessage = 'Network or CORS error. Please check your proxy or API URL configuration.';
@@ -582,20 +588,16 @@ export function useChatGenerator(
                     userMessage = 'Connection lost while receiving the response. Please check your internet connection.';
                 }
 
-                const errMsg: Message = {
-                    id: crypto.randomUUID(),
-                    sessionId: targetSessionId,
-                    role: 'error',
-                    text: `⚠️ ${userMessage}`,
-                    timestamp: Date.now()
-                };
-
-                if (sessionStore.currentSessionId === targetSessionId) {
-                    sessionStore.currentMessages = [...sessionStore.currentMessages, errMsg];
-                }
-
-                await db.putMessage(errMsg);
-                sessionStore.touchSession(targetSessionId, false);
+                // Reuse the existing placeholder message as the error instead of
+                // creating a second message. This avoids the double-message problem
+                // and makes retry correctly remove the single error entry.
+                newMsg.role = 'error';
+                newMsg.text = `⚠️ ${userMessage}`;
+                newMsg.thought = '';
+                newMsg.html = '';
+                newMsg.thoughtHtml = '';
+                targetText = newMsg.text;
+                targetThought = '';
             }
         } finally {
             cancelAnimationFrame(animationFrameId);
@@ -603,11 +605,15 @@ export function useChatGenerator(
             const isAborted = activeGenerations.value[targetSessionId]?.runId !== currentRunId;
             const isEmpty = !targetText.trim() && !targetThought.trim() && (!newMsg.attachments || newMsg.attachments.length === 0);
 
-            newMsg.text = targetText;
-            newMsg.html = renderMarkdown(targetText, { isCodeBlockOpen: false });
-            if (targetThought) {
-                newMsg.thought = targetThought;
-                newMsg.thoughtHtml = renderMarkdown(targetThought, { isCodeBlockOpen: false });
+            // For error messages the text was already set in the catch block;
+            // only apply markdown rendering for normal model responses.
+            if (!hasError) {
+                newMsg.text = targetText;
+                newMsg.html = renderMarkdown(targetText, { isCodeBlockOpen: false });
+                if (targetThought) {
+                    newMsg.thought = targetThought;
+                    newMsg.thoughtHtml = renderMarkdown(targetThought, { isCodeBlockOpen: false });
+                }
             }
 
             if (isEmpty && (isAborted || hasError)) {
