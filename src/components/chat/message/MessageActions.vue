@@ -304,7 +304,10 @@ onUnmounted(() => {
 .action-buttons {
   display: flex; flex-direction: row; justify-content: flex-end; align-items: flex-start; gap: 0.375rem;
   position: sticky; top: 0; padding: 0; opacity: 0; pointer-events: auto; z-index: var(--z-header);
-  transform: translateX(-2.75rem) translateY(-0.375rem); transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform: translateX(-2.75rem) translateY(-0.375rem);
+  transition: opacity 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
+              transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: opacity, transform;
 
   &.is-vertical {
     flex-direction: column; justify-content: flex-start; align-items: flex-end; transform: translateX(0) translateY(0.25rem);
@@ -424,6 +427,11 @@ onUnmounted(() => {
     font-family: 'Fira Code', monospace;
     animation: popIn 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     background: color-mix(in srgb, var(--color-background) 70%, transparent) !important;
+    /* Override BaseButton's `transition: all` — prevent color from animating
+       on mount (causes a black flash in Safari when the sub-menu expands). */
+    transition: background var(--transition-normal) ease,
+                border-color var(--transition-normal) ease,
+                box-shadow var(--transition-normal) ease !important;
 
     .sub-label {
       font-size: 0.625rem;
