@@ -20,7 +20,7 @@ const config = useConfigStore();
 
 // Destructure directly! Since we passed a plain object of Refs, they stay reactive.
 const {
-  attachments, canSend, isRecording, isTranscribing, volume,
+  attachments, canSend, isDraining, isRecording, isTranscribing, volume,
   triggerFileInput, triggerImageInput, triggerCameraInput, handleOpenLinkModal, handleToggleMic, handleSend, stopGeneration
 } = inject<any>('chatInputContext');
 
@@ -479,8 +479,8 @@ const triggerAltGen = () => {
 
         <BaseButton
             class="send-btn"
-            :class="{ 'generating': chat.isGenerating && !canSend }"
-            :disabled="(!canSend && !chat.isGenerating && !isRecording)"
+            :class="{ 'generating': chat.isGenerating && !canSend, 'draining': isDraining }"
+            :disabled="(!canSend && !chat.isGenerating && !isRecording && !isDraining)"
             @click="chat.isGenerating ? (canSend ? handleSend() : stopGeneration()) : (isMobile ? undefined : handleSend())"
             @touchstart="handleSendTouchStart"
             @touchmove="handleSendTouchMove"
@@ -488,7 +488,14 @@ const triggerAltGen = () => {
             @touchcancel="handleSendTouchCancel"
             @contextmenu.prevent
         >
-          <div v-if="chat.isGenerating && !canSend" class="btn-content">
+          <div v-if="isDraining" class="btn-content">
+            <span class="run-text">Run</span>
+            <div class="loader-wrapper">
+              <BaseSpinner size="sm" />
+            </div>
+          </div>
+
+          <div v-else-if="chat.isGenerating && !canSend" class="btn-content">
             <span class="run-text">Stop{{ chat.pendingQueue?.length ? ` (${chat.pendingQueue.length})` : '' }}</span>
             <div class="loader-wrapper">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
@@ -838,6 +845,14 @@ const triggerAltGen = () => {
     border-color: var(--color-error) !important;
     color: var(--color-error) !important;
     &:hover { background: rgba(var(--accent-rgb), 0.2) !important; }
+  }
+
+  &.draining {
+    background: var(--vt-c-white-mute) !important;
+    border-color: var(--color-run-btn-border) !important;
+    color: var(--vt-c-black) !important;
+    box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.2) !important;
+    cursor: wait;
   }
 
   &:disabled:not(.generating) {
