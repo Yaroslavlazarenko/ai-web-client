@@ -213,10 +213,14 @@ const handleFileUpload = async (e: Event) => {
   if (cameraInputRef.value) cameraInputRef.value.value = '';
 };
 
-// Send the trimmed text + a copy of the current attachments through the chat store, then clear the draft
-const handleSend = (useAltModel: boolean = false) => {
+// Send the trimmed text + a copy of the current attachments through the chat store, then clear the draft.
+// When voice recording is active, we must await stopRecording() so the server has
+// time to flush any remaining audio and deliver the final committed transcript
+// before we read text.value — otherwise the recognised text arrives after the
+// message has already been dispatched and ends up orphaned in the input field.
+const handleSend = async (useAltModel: boolean = false) => {
   if (isRecording.value) {
-    stopRecording();
+    await stopRecording();
   }
   if (!canSend.value) return;
   chat.sendMessage(text.value.trim(), [...attachments.value], useAltModel);

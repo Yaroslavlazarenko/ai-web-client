@@ -211,7 +211,7 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
     };
 
     const stopRecording = () => {
-        cleanup();
+        return cleanup();
     };
 
     const cleanup = async () => {
