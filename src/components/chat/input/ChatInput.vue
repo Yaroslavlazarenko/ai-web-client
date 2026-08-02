@@ -190,9 +190,15 @@ const handleToggleMic = async () => {
   });
 };
 
+// Allow sending while recording even if the input is empty — the drain will
+// deliver the final transcript before the message is actually dispatched.
 const canSend = computed(() => {
-  return text.value.trim().length > 0 || attachments.value.length > 0;
+  return text.value.trim().length > 0 || attachments.value.length > 0 || isRecording.value;
 });
+
+// True while handleSend is awaiting stopRecording() drain (flushing buffered
+// audio and waiting for the final committed transcript from the server).
+const isDraining = ref(false);
 const triggerFileInput = () => {
   const el = document.getElementById('chat-file-input');
   if (el) el.click();
@@ -218,11 +224,18 @@ const handleFileUpload = async (e: Event) => {
 // time to flush any remaining audio and deliver the final committed transcript
 // before we read text.value — otherwise the recognised text arrives after the
 // message has already been dispatched and ends up orphaned in the input field.
+// While draining, isDraining is set so the send button shows a spinner.
 const handleSend = async (useAltModel: boolean = false) => {
   if (isRecording.value) {
-    await stopRecording();
+    isDraining.value = true;
+    try {
+      await stopRecording();
+    } finally {
+      isDraining.value = false;
+    }
   }
-  if (!canSend.value) return;
+  // After drain, re-check: if there's still nothing to send, bail out
+  if (!text.value.trim() && attachments.value.length === 0) return;
   chat.sendMessage(text.value.trim(), [...attachments.value], useAltModel);
   clearDraft();
 
@@ -313,6 +326,7 @@ onUnmounted(() => {
 provide('chatInputContext', {
   attachments,
   canSend,
+  isDraining,
   isRecording,
   isTranscribing,
   volume,
