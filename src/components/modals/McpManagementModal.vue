@@ -156,12 +156,6 @@ function saveServer() {
 <template>
   <BaseModal :isOpen="isOpen" @close="emit('close')" title="MCP Management" customClass="mcp-modal" maxWidth="48rem">
     <div class="mcp-modal-content">
-      <div class="mcp-section">
-        <label class="section-label">MCP Proxy URL (baseUrl)</label>
-        <input type="text" v-model="mcpStore.proxyUrl" class="text-input" :placeholder="mcpStore.defaultProxyUrl" />
-        <p class="help-text">Requests will be routed through this proxy.</p>
-      </div>
-
       <div class="mcp-list">
         <div class="section-header">
           <h2>Servers</h2>
@@ -301,21 +295,6 @@ function saveServer() {
   max-width: 100%;
 }
 
-.mcp-section {
-  background: var(--color-background-soft);
-  border-radius: 8px;
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  border: 1px solid var(--color-border);
-}
-
-.section-label {
-  font-weight: 600;
-  font-size: 0.95rem;
-}
-
 .text-input {
   background: var(--color-input);
   border: 1px solid var(--color-border);
@@ -331,12 +310,6 @@ function saveServer() {
 .text-input:focus {
   outline: none;
   border-color: var(--accent-color);
-}
-
-.help-text {
-  font-size: 0.75rem;
-  color: var(--color-text-muted);
-  margin: 0;
 }
 
 .error-msg {

@@ -13,7 +13,6 @@ interface ImportMetaEnv {
     readonly VITE_GROQ_API_KEY: string
     readonly VITE_YT_API_BASE_URL: string
     readonly VITE_METRICS_API_BASE_URL: string
-    readonly VITE_MCP_PROXY_URL: string
 }
 
 interface ImportMeta {

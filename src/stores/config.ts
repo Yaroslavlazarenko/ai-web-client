@@ -185,8 +185,8 @@ export const useConfigStore = defineStore('config', () => {
 
         isLoading.value = true;
         try {
-            // Models list should always be fetched from the normal Google API / configured Base URL, 
-            // bypassing the MCP proxy since MCP doesn't implement /models
+            // Models list should always be fetched from the normal Google API / configured Base URL,
+            // without MCP headers — the /models endpoint is not MCP-aware
             const activeBaseUrl = auth.baseUrl;
 
             const fetchedModels = await fetchAvailableModels(

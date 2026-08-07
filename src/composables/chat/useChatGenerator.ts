@@ -440,7 +440,6 @@ export function useChatGenerator(
                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
                 }
                 customHeaders['x-base-url'] = btoa(finalBaseUrl);
-                finalBaseUrl = mcp.proxyUrl;
             }
 
             let stream;
