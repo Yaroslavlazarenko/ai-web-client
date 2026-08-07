@@ -137,7 +137,7 @@ draft attachments on load, and refreshes prompt tokens.
 | `useStorageStats` | `lsUsage`, `dbUsage`, `formatBytes()` | localStorage summed as `(k+v)*2` bytes (UTF-16); IndexedDB via Storage Estimate; polls 5 s |
 | `useCookieManager` | proxy Google-account CRUD | endpoint from `VITE_PROXY_API_BASE_URL`; optimistic updates with rollback |
 | `useInfluxMetrics` | `fetchMetrics`, `fetchErrorDetails`, `fetchTimeSeries` | parses CSV; `'reset'` range = last 24 h from Pacific midnight; zero-pads buckets |
-| `useYoutubeApi` | `fetchLanguages`, `getSubtitlesText`, `updateServerLib`, `checkMimeType` | filename from `Content-Disposition`; `VITE_YT_API_BASE_URL` |
+| `useYoutubeApi` | `fetchLanguages`, `getSubtitlesText`, `updateServerLib`, `checkMimeType` | filename from `Content-Disposition`; `VITE_UTILS_API_BASE_URL` |
 
 Each composable registers its own global listeners (where applicable) and cleans them
 up on unmount — follow that pattern when adding new ones.

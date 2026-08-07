@@ -8,10 +8,8 @@
 interface ImportMetaEnv {
     readonly VITE_GEMINI_API_BASE_URL: string
     readonly VITE_PROXY_API_BASE_URL: string
-    readonly VITE_GOOGLE_CLIENT_ID: string
-    readonly VITE_GOOGLE_API_KEY: string // added
-    readonly VITE_GROQ_API_KEY: string
-    readonly VITE_YT_API_BASE_URL: string
+    readonly VITE_GOOGLE_API_KEY: string
+    readonly VITE_UTILS_API_BASE_URL: string
     readonly VITE_METRICS_API_BASE_URL: string
 }
 

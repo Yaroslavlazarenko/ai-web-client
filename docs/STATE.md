@@ -228,11 +228,10 @@ watched. The daily bucket key uses the **local** timezone date.
 ## mcp store (`mcp.ts`)
 
 **Responsibility:** Model Context Protocol server configuration and tool discovery.
-The app talks to MCP servers through a backend proxy.
+The backend automatically routes requests to MCP servers when `x-mcp-*` headers are present.
 
-**Key state:** `servers` (`McpServerConfig[]`), `proxyUrl` (default
-`VITE_MCP_PROXY_URL`), `availableTools`, `excludedTools`, `isFetchingTools`,
-`toolsError`.
+**Key state:** `servers` (`McpServerConfig[]`), `availableTools`, `excludedTools`,
+`isFetchingTools`, `toolsError`.
 
 **Key getters (header encoders):**
 

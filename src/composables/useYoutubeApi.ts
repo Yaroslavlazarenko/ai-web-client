@@ -1,8 +1,7 @@
-// useYoutubeApi — fetch YouTube subtitles through the backend proxy: list available
+// useYoutubeApi — fetch YouTube subtitles through the utils backend: list available
 // caption languages (both manual and auto-generated), download a track as text (deriving
 // the filename from the Content-Disposition header), check a URL's MIME type, and trigger
-// a server-side library refresh. The endpoint comes from VITE_YT_API_BASE_URL or is derived
-// from the proxy base URL.
+// a server-side library refresh. The endpoint comes from VITE_UTILS_API_BASE_URL.
 // src/composables/useYoutubeApi.ts
 import { ref } from 'vue';
 import { useAuthStore } from '../stores/auth';
@@ -16,9 +15,7 @@ export interface YoutubeLanguage {
 export function useYoutubeApi() {
     const auth = useAuthStore();
 
-    // Take the URL from .env. If it was not set, try to derive it from the Proxy URL
-    const API_BASE = import.meta.env.VITE_YT_API_BASE_URL ||
-        import.meta.env.VITE_PROXY_API_BASE_URL?.replace('/api', '/api-yt');
+    const API_BASE = import.meta.env.VITE_UTILS_API_BASE_URL;
 
     const getHeaders = () => ({
         'X-API-Key': auth.apiKey // Use the main API key from the store

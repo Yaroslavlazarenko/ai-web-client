@@ -28,7 +28,7 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
     let totalBytesSent = 0;
 
     const getBaseUrl = () => {
-        let base = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
+        let base = import.meta.env.VITE_UTILS_API_BASE_URL;
         base = base.replace(/\/$/, '');
         if (base.startsWith('http://')) {
             return base.replace('http://', 'ws://');
