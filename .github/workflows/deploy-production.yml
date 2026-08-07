@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - master
-  workflow_dispatch: # <-- Добавлена возможность ручного запуска
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -33,6 +33,7 @@ jobs:
           context: .
           file: ./Dockerfile
           push: true
+          platforms: linux/amd64,linux/arm64
           tags: ${{ secrets.DOCKERHUB_USERNAME }}/gemini-cluster:frontend-prod
           build-args: |
             VITE_GEMINI_API_BASE_URL=${{ secrets.VITE_GEMINI_API_BASE_URL }}
@@ -58,27 +59,23 @@ jobs:
           username: ${{ secrets.VPS_USERNAME }}
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
-            cd ~/AiSuperProxy
-            
-            docker login -u ${{ secrets.DOCKERHUB_USERNAME }} -p ${{ secrets.DOCKERHUB_TOKEN }}
-            
+            echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u ${{ secrets.DOCKERHUB_USERNAME }} --password-stdin
+
             echo "Pulling the latest frontend-chat image..."
             docker pull ${{ secrets.DOCKERHUB_USERNAME }}/gemini-cluster:frontend-prod
-            
-            # Проверяем запущен ли контейнер (фильтр по имени)
+
+            cd ~/AiSuperProxy
+
             IS_RUNNING=$(docker ps -q -f name=frontend-chat)
-            
+
             if [ -n "$IS_RUNNING" ]; then
                 echo "Контейнер работает. Пересоздаем с новым образом..."
-            
-                docker compose -f docker-compose.prod.yml up -d frontend-chat
-                docker compose -f docker-compose.prod.yml restart nginx
+                docker compose up -d frontend-chat
             else
                 echo "Контейнер frontend-chat сейчас остановлен."
                 echo "Новый образ скачан, но контейнер НЕ будет запущен автоматически."
             fi
-            
-            # Чистим старые неиспользуемые образы (dangling)
+
             docker image prune -f
 
   notify:
