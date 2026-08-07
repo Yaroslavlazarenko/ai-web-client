@@ -10,12 +10,9 @@ Because Vite inlines these at build time, in production they are passed as Docke
 |----------|---------|-------------------|
 | `VITE_GEMINI_API_BASE_URL` | Gemini API base (or a proxy) | `https://generativelanguage.googleapis.com` |
 | `VITE_PROXY_API_BASE_URL` | Cookie/account proxy backend | `https://api.example.com` |
-| `VITE_YT_API_BASE_URL` | YouTube subtitle service | `http://localhost:8000` |
-| `VITE_GOOGLE_CLIENT_ID` | OAuth 2.0 client id (Drive login) | — |
+| `VITE_UTILS_API_BASE_URL` | Utils backend (YouTube, GCS, audio, Drive OAuth) | `https://utils.example.com` |
 | `VITE_GOOGLE_API_KEY` | Public API key for public Drive reads | — |
-| `VITE_GROQ_API_KEY` | Optional Groq provider key | — |
 | `VITE_METRICS_API_BASE_URL` | InfluxDB metrics query endpoint | `https://metrics.example.com/api/metrics/query/` |
-| `VITE_MCP_PROXY_URL` | MCP proxy base URL | — |
 
 Most of these have sensible in-code fallbacks; the app runs with only an API key
 entered at runtime (stored in localStorage) for basic Gemini chat. The external

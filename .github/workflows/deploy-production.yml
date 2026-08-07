@@ -38,12 +38,9 @@ jobs:
           build-args: |
             VITE_GEMINI_API_BASE_URL=${{ secrets.VITE_GEMINI_API_BASE_URL }}
             VITE_PROXY_API_BASE_URL=${{ secrets.VITE_PROXY_API_BASE_URL }}
-            VITE_GOOGLE_CLIENT_ID=${{ secrets.VITE_GOOGLE_CLIENT_ID }}
+            VITE_UTILS_API_BASE_URL=${{ secrets.VITE_UTILS_API_BASE_URL }}
             VITE_GOOGLE_API_KEY=${{ secrets.VITE_GOOGLE_API_KEY }}
-            VITE_GROQ_API_KEY=${{ secrets.VITE_GROQ_API_KEY }}
-            VITE_YT_API_BASE_URL=${{ secrets.VITE_YT_API_BASE_URL }}
             VITE_METRICS_API_BASE_URL=${{ secrets.VITE_METRICS_API_BASE_URL }}
-            VITE_MCP_PROXY_URL=${{ secrets.VITE_MCP_PROXY_URL }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

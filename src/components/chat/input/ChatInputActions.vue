@@ -780,6 +780,11 @@ const triggerAltGen = () => {
   display: flex;
   justify-content: flex-end;
 
+  @media (max-width: 37.5rem) {
+    flex: 0 0 auto;
+    max-width: none;
+  }
+
   &.input-model-selector {
     @media (max-width: 37.5rem) {
       :deep(.model-label) {

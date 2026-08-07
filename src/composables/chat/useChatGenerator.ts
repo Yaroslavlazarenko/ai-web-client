@@ -295,7 +295,7 @@ export function useChatGenerator(
 
             // Verify that the files exist in GCS and try to restore them if needed (when the bucket is enabled)
             if (config.useGcsBucket) {
-                const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
+                const API_BASE = import.meta.env.VITE_UTILS_API_BASE_URL;
                 const allFilesExist = await ensureGcsFilesExist(messagesForGeneration, auth.apiKey, API_BASE);
                 if (!allFilesExist) {
                     // Remove the created message if the files are lost permanently
@@ -440,7 +440,6 @@ export function useChatGenerator(
                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
                 }
                 customHeaders['x-base-url'] = btoa(finalBaseUrl);
-                finalBaseUrl = mcp.proxyUrl;
             }
 
             let stream;
@@ -493,7 +492,7 @@ export function useChatGenerator(
                     for (const att of chunk.attachments) {
                         if (att.content && !att.gcsUri) {
                             try {
-                                const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
+                                const API_BASE = import.meta.env.VITE_UTILS_API_BASE_URL;
                                 
                                 if (att.type === 'image') {
                                     // 1. Keep the original locally for viewing/downloading

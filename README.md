@@ -102,12 +102,10 @@ including how these become Docker build args in production).
 | Variable | Powers | Required for |
 |----------|--------|--------------|
 | `VITE_GEMINI_API_BASE_URL` | Gemini API base (or a proxy) | Core chat (has a default) |
-| `VITE_GOOGLE_CLIENT_ID` + `VITE_GOOGLE_API_KEY` | Google Drive OAuth + public reads | Cloud sync & sharing |
-| `VITE_PROXY_API_BASE_URL` | Account/cookie & helper backend | Cookies page, YouTube, etc. |
-| `VITE_YT_API_BASE_URL` | YouTube subtitle service | Attaching YouTube subtitles |
-| `VITE_MCP_PROXY_URL` | MCP proxy | MCP tools |
+| `VITE_GOOGLE_API_KEY` | Google Drive public reads | Cloud sync & sharing |
+| `VITE_PROXY_API_BASE_URL` | Account/cookie backend | Cookies page |
+| `VITE_UTILS_API_BASE_URL` | Utils backend (YouTube, GCS, audio, Drive OAuth) | Subtitles, uploads, transcription |
 | `VITE_METRICS_API_BASE_URL` | InfluxDB metrics endpoint | Metrics dashboard |
-| `VITE_GROQ_API_KEY` | Optional Groq provider key | Groq models |
 
 Everything except an API key is optional — the matching feature simply stays inert if
 its backend isn't configured.

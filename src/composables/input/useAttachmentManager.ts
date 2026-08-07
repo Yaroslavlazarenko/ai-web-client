@@ -393,7 +393,7 @@ export function useAttachmentManager() {
     };
 
     const addFiles = async (files: FileList | File[]) => {
-        const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
+        const API_BASE = import.meta.env.VITE_UTILS_API_BASE_URL;
 
         // Track the current session's total size
         let currentSessionSize = sessionStore.currentSession?.sizeBytes || 0;

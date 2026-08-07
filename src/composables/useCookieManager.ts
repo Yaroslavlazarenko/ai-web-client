@@ -52,7 +52,7 @@ export function useCookieManager() {
 
     // Reliable endpoint builder (guarantees a single /api prefix before the path)
     const getEndpoint = (path: string) => {
-        let base = import.meta.env.VITE_PROXY_API_BASE_URL || '';
+        let base = import.meta.env.VITE_PROXY_API_BASE_URL;
 
         if (!base && auth.baseUrl) {
             try {

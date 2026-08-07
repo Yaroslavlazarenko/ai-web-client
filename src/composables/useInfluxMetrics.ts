@@ -58,7 +58,7 @@ export function useInfluxMetrics() {
     };
 
     const getEndpoint = () => {
-        return import.meta.env.VITE_METRICS_API_BASE_URL || 'https://metrics.example.com/api/metrics/query/';
+        return import.meta.env.VITE_METRICS_API_BASE_URL;
     };
 
     const parseCsv = (csv: string) => {

@@ -7,7 +7,6 @@
 // token), which also works in iOS PWAs where popup signals are unreliable.
 import { defineStore } from 'pinia';
 import { ref, watch } from 'vue';
-import { initTokenizer } from '../utils/tokenizer';
 
 const DEFAULT_BASE_URL = import.meta.env.VITE_GEMINI_API_BASE_URL;
 const LS_KEY = 'gemini_api_key';
@@ -65,7 +64,7 @@ export const useAuthStore = defineStore('auth', () => {
     /** Resolve the helper-backend base URL, trimming a trailing slash and rewriting
      *  `0.0.0.0` → `localhost` so the browser can actually reach it. */
     function getBackendUrl() {
-        let base = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
+        let base = import.meta.env.VITE_UTILS_API_BASE_URL;
         return base.replace(/\/$/, '').replace('0.0.0.0', 'localhost');
     }
 

@@ -1,14 +1,17 @@
 // src/stores/mcp.ts
 //
-// MCP (Model Context Protocol) store. Holds the user's MCP server list and the proxy
-// URL, discovers the tools each server exposes, and tracks which tools are excluded.
-// Server config and the excluded-tool list are exposed as Base64(JSON) `computed`
-// values that the chat generator forwards to the proxy as `x-mcp-*` request headers.
+// MCP (Model Context Protocol) store. Holds the user's MCP server list, discovers the
+// tools each server exposes, and tracks which tools are excluded. Server config and the
+// excluded-tool list are exposed as Base64(JSON) `computed` values that the chat
+// generator forwards as `x-mcp-*` request headers. The backend automatically routes
+// requests to the MCP proxy when these headers are present — no separate proxy URL is
+// needed on the frontend.
 import { defineStore } from 'pinia';
 import { ref, computed, watch } from 'vue';
+import { useAuthStore } from './auth';
 
 /** One configured MCP server. `type` defaults to 'http'; `headers` are optional
- *  per-server auth/config headers forwarded to the proxy. */
+ *  per-server auth/config headers forwarded to the backend. */
 export interface McpServerConfig {
     id: string;
     name: string;
@@ -19,13 +22,10 @@ export interface McpServerConfig {
 }
 
 const LS_MCP_SERVERS = 'gemini_mcp_servers';
-const LS_MCP_PROXY_URL = 'gemini_mcp_proxy_url';
-const DEFAULT_PROXY_URL = import.meta.env.VITE_MCP_PROXY_URL || 'http://localhost:8000';
 
 export const useMcpStore = defineStore('mcp', () => {
     const servers = ref<McpServerConfig[]>(JSON.parse(localStorage.getItem(LS_MCP_SERVERS) || '[]'));
-    const proxyUrl = ref(localStorage.getItem(LS_MCP_PROXY_URL) || DEFAULT_PROXY_URL);
-    
+
     // State related to discovered tools
     const availableTools = ref<any[]>([]);
     const excludedTools = ref<string[]>(JSON.parse(localStorage.getItem('gemini_mcp_excluded_tools') || '[]'));
@@ -35,10 +35,6 @@ export const useMcpStore = defineStore('mcp', () => {
     watch(servers, (val) => {
         localStorage.setItem(LS_MCP_SERVERS, JSON.stringify(val));
     }, { deep: true });
-
-    watch(proxyUrl, (val) => {
-        localStorage.setItem(LS_MCP_PROXY_URL, val);
-    });
     
     watch(excludedTools, (val) => {
         localStorage.setItem('gemini_mcp_excluded_tools', JSON.stringify(val));
@@ -95,8 +91,9 @@ export const useMcpStore = defineStore('mcp', () => {
         return btoa(JSON.stringify(excludedTools.value));
     });
 
-    /** Fetch the available tools from the proxy (`GET /v1/mcp/tools` with the
-     *  `X-MCP-Servers` header) and prune stale excluded-tool entries. On network
+    /** Fetch the available tools (`GET /v1/mcp/tools` with the `X-MCP-Servers` header)
+     *  from the configured base URL and prune stale excluded-tool entries. The backend
+     *  routes MCP requests automatically when `x-mcp-servers` is present. On network
      *  error it keeps the previously-cached tool list rather than clearing it. */
     async function fetchTools() {
         if (servers.value.length === 0 || !mcpAllServersHeaderValue.value) {
@@ -108,8 +105,9 @@ export const useMcpStore = defineStore('mcp', () => {
         toolsError.value = '';
 
         try {
+            const auth = useAuthStore();
             // Build the correct backend URL (strip the trailing slash if present)
-            const baseUrl = proxyUrl.value.replace(/\/$/, '');
+            const baseUrl = (auth.baseUrl || '').replace(/\/$/, '');
             const response = await fetch(`${baseUrl}/v1/mcp/tools`, {
                 method: 'GET',
                 headers: {
@@ -212,8 +210,6 @@ export const useMcpStore = defineStore('mcp', () => {
 
     return {
         servers,
-        proxyUrl,
-        defaultProxyUrl: DEFAULT_PROXY_URL,
         availableTools,
         excludedTools,
         isFetchingTools,
