@@ -331,11 +331,10 @@ onBeforeUnmount(() => {
 .subway-surfers-overlay {
   position: fixed;
   /* position is managed via inline styles */
-  width: 16vw; /* Slightly narrower */
-  min-width: 280px; /* Prevent it from becoming unplayable small */
+  width: 18vw;
+  min-width: 280px; /* Prevent it from becoming unplayably small */
   max-width: 100vw;
-  height: calc(100vh - 8rem); /* Take up available vertical space but leave room for header/bottom */
-  max-height: 800px;
+  aspect-ratio: 9 / 17; /* Fixed portrait ratio matching Subway Surfers; height is derived automatically */
   z-index: 9999;
   border-radius: 12px;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
@@ -393,7 +392,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   cursor: grab;
-  background: rgba(var(--color-background-rgb), 0.7); 
+  background: rgba(var(--color-background-rgb), 0.3);
   backdrop-filter: blur(24px) saturate(150%);
   -webkit-backdrop-filter: blur(24px) saturate(150%);
   color: var(--color-text-primary);
@@ -460,5 +459,15 @@ onBeforeUnmount(() => {
   display: block;
   border: none;
   z-index: 1;
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
+  -webkit-box-reflect: above 0px; /* Reflects the top of the gameplay upward behind the translucent drag handle — looks like the game continues behind it in Safari */
+}
+
+/* On mobile the reflection is not needed and the handle has a solid background */
+@media (max-width: 48rem) {
+  .subway-surfers-overlay iframe {
+    -webkit-box-reflect: none;
+  }
 }
 </style>
