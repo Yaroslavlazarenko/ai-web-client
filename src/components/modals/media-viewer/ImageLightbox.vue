@@ -1,12 +1,21 @@
 <!-- src/components/modals/media-viewer/ImageLightbox.vue -->
 <script setup lang="ts">
+/**
+ * ImageLightbox — full-screen, teleported image viewer with zoom/pan (wheel, drag, touch)
+ * and Escape-to-close. Shown whenever the `image` prop is non-null (typically bound to the
+ * ui store's `fullScreenImage`); resets zoom when a new image is opened.
+ */
 import { watch } from 'vue';
 import type { Attachment } from "../../../types/chat";
 import { useEscapeKey } from "../../../composables/useEscapeKey";
 import { useZoomPan } from "../../../composables/useZoomPan";
 
-const props = defineProps<{ image: Attachment | null }>();
-const emit = defineEmits(['close']);
+const props = defineProps<{
+  image: Attachment | null; // Image attachment to display, or null when hidden.
+}>();
+const emit = defineEmits([
+  'close', // Request to close the lightbox.
+]);
 
 useEscapeKey(() => emit('close'), () => !!props.image);
 
@@ -15,11 +24,12 @@ const {
   handleTouchStart, handleTouchMove, handleTouchEnd
 } = useZoomPan(() => !!props.image, { allowSingleFingerPan: true });
 
-// Сбрасываем зум, если открыли другую картинку
+// Reset zoom when a different image is opened
 watch(() => props.image, (newImg) => {
   if (newImg) reset();
 });
 
+// Only begin a pan drag once the image is zoomed in beyond its fit size.
 const handleStartDrag = (e: MouseEvent) => {
   if (scale.value > 1) startDrag(e);
 };
@@ -67,7 +77,7 @@ const handleStartDrag = (e: MouseEvent) => {
   height: 100vh;
   background: rgba(var(--color-background-rgb), 0.95);
   backdrop-filter: blur(0.3125rem);
-  z-index: 10010 !important; /* Поверх всего */
+  z-index: 10010 !important; /* Above everything */
   display: flex;
   justify-content: center;
   align-items: center;

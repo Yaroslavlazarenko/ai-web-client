@@ -1,5 +1,12 @@
 <!-- src/components/chat/message/MessageActions.vue -->
 <script setup lang="ts">
+/**
+ * MessageActions — the hover/desktop action toolbar for a single message: save-to-notes,
+ * copy (TXT / MD / PDF expandable group), edit, branch, regenerate (with an ALT-model
+ * sub-button), and delete. Reads its target message id and shared edit state from the
+ * injected `messageContext`; all mutations go through the chat store. Includes long-press
+ * support so the copy/retry sub-menus work on touch devices.
+ */
 import { ref, computed, inject, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { stripMarkdown } from '../../../utils/textUtils';
@@ -31,6 +38,7 @@ const isHovered = ref(false);
 const isRetryHovered = ref(false);
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
+// Copy the message as clean plain text (markdown stripped); flashes the TXT success state
 const handleCopyText = async () => {
   if (!message.value) return;
   if (copyResetTimer) clearTimeout(copyResetTimer);
@@ -44,6 +52,7 @@ const handleCopyText = async () => {
   }
 };
 
+// Copy the raw markdown source of the message
 const handleCopyMarkdown = async () => {
   if (!message.value) return;
   if (copyResetTimer) clearTimeout(copyResetTimer);
@@ -56,6 +65,7 @@ const handleCopyMarkdown = async () => {
   }
 };
 
+// Render just this message to a PDF / print dialog
 const handleExportPdf = () => {
   if (!message.value) return;
   if (copyResetTimer) clearTimeout(copyResetTimer);
@@ -74,18 +84,19 @@ const handleToNotes = () => {
   setTimeout(() => { notesState.value = false; }, 2000);
 };
 
-// --- ПОДДЕРЖКА КАСАНИЙ И УДЕРЖАНИЙ (LONG PRESS) ДЛЯ ПЛАНШЕТОВ ---
+// --- TOUCH AND LONG-PRESS SUPPORT FOR TABLETS ---
 const isTouchDevice = ref(false);
 let copyHoldTimer: ReturnType<typeof setTimeout> | null = null;
 let retryHoldTimer: ReturnType<typeof setTimeout> | null = null;
 
+// Long-press the copy button to expand the MD/PDF sub-buttons; a quick tap just copies text
 const handleCopyTouchStart = (e: TouchEvent) => {
   isTouchDevice.value = true;
   if (copyHoldTimer) clearTimeout(copyHoldTimer);
 
   copyHoldTimer = setTimeout(() => {
     if (navigator.vibrate) navigator.vibrate(30);
-    isHovered.value = true; // Раскрываем суб-кнопки копирования (MD, PDF)
+    isHovered.value = true; // Expand the copy sub-buttons (MD, PDF)
     copyHoldTimer = null;
   }, 400);
 };
@@ -95,7 +106,7 @@ const handleCopyTouchEnd = (e: TouchEvent) => {
     clearTimeout(copyHoldTimer);
     copyHoldTimer = null;
     
-    // Обычный быстрый тап
+    // Normal quick tap
     if (!isHovered.value) {
       handleCopyText();
     }
@@ -109,13 +120,14 @@ const handleCopyTouchCancel = () => {
   }
 };
 
+// Long-press the retry button to reveal the ALT-model regenerate option; a quick tap retries normally
 const handleRetryTouchStart = (e: TouchEvent) => {
   isTouchDevice.value = true;
   if (retryHoldTimer) clearTimeout(retryHoldTimer);
 
   retryHoldTimer = setTimeout(() => {
     if (navigator.vibrate) navigator.vibrate(30);
-    isRetryHovered.value = true; // Раскрываем опцию альтернативной перегенерации
+    isRetryHovered.value = true; // Expand the alternative regeneration option
     retryHoldTimer = null;
   }, 400);
 };
@@ -125,7 +137,7 @@ const handleRetryTouchEnd = (e: TouchEvent) => {
     clearTimeout(retryHoldTimer);
     retryHoldTimer = null;
     
-    // Обычный быстрый тап
+    // Normal quick tap
     if (!isRetryHovered.value) {
       chat.retry(messageId, false);
     }
@@ -141,7 +153,7 @@ const handleRetryTouchCancel = () => {
 
 const isMobileLayout = computed(() => window.innerWidth < 768);
 
-// Сворачиваем раскрытые меню при тапе в любое другое место
+// Collapse open menus when tapping anywhere else
 const closeAllTouchMenus = (e: TouchEvent) => {
   const target = e.target as HTMLElement;
   if (!target.closest('.copy-button-group') && !target.closest('.retry-button-group')) {
@@ -167,7 +179,7 @@ onUnmounted(() => {
       <NotebookPen v-else :size="14" />
     </BaseButton>
 
-    <!-- СВЕРХЛЕГКАЯ ГРУППА КНОПОК ДЛЯ УДОБНОГО КОПИРОВАНИЯ И ЭКСПОРТА -->
+    <!-- ULTRA-LIGHT BUTTON GROUP FOR CONVENIENT COPYING AND EXPORT -->
     <div 
       class="copy-button-group" 
       @mouseenter="isHovered = true" 
@@ -178,7 +190,7 @@ onUnmounted(() => {
     >
       <Transition :name="isVerticalLayout ? 'slide-left' : 'slide-down'">
         <div v-if="isHovered" class="sub-actions-container">
-          <!-- Копировать как Markdown -->
+          <!-- Copy as Markdown -->
           <BaseButton 
             class="action-btn sub-btn copy-md-btn" 
             @click="handleCopyMarkdown" 
@@ -190,7 +202,7 @@ onUnmounted(() => {
             <span v-else class="sub-label">MD</span>
           </BaseButton>
 
-          <!-- Экспорт в PDF / Печать -->
+          <!-- Export to PDF / Print -->
           <BaseButton 
             class="action-btn sub-btn copy-pdf-btn" 
             @click="handleExportPdf" 
@@ -210,7 +222,7 @@ onUnmounted(() => {
         @click="isTouchDevice ? undefined : handleCopyText()"
         title="Copy Clean Text"
       >
-        <!-- Если идет показ статуса успешного копирования TXT -->
+        <!-- When showing the successful TXT copy status -->
         <div v-if="copyState === 1" class="state-icon">
           <span class="txt-label">TXT</span>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="color: var(--color-success) !important;">
@@ -218,10 +230,10 @@ onUnmounted(() => {
           </svg>
         </div>
 
-        <!-- Если статус в покое, но мы НАВЕЛИСЬ мышкой (показываем TXT) -->
+        <!-- When idle but the mouse is HOVERING (show TXT) -->
         <span v-else-if="isHovered" class="txt-label default-txt-label" style="font-size: 0.65rem; font-weight: 800; font-family: 'Fira Code', monospace; animation: popIn 0.15s ease;">TXT</span>
 
-        <!-- Дефолтное состояние без наведения (показываем иконку) -->
+        <!-- Default state without hover (show the icon) -->
         <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
           <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -248,12 +260,13 @@ onUnmounted(() => {
       @mouseleave="isRetryHovered = false"
     >
       <Transition :name="isVerticalLayout ? 'slide-left' : 'slide-down'">
-        <!-- Контейнер для кнопки альтернативной перегенерации -->
+        <!-- Container for the alternative regeneration button -->
         <div v-if="isRetryHovered" class="retry-sub-container">
-          <BaseButton 
-            class="action-btn sub-btn retry-alt-btn" 
-            @click="chat.retry(messageId, true)" 
+          <BaseButton
+            class="action-btn sub-btn retry-alt-btn"
+            @click="chat.retry(messageId, true)"
             title="Regenerate with Alternative Model"
+            :disabled="chat.isGenerating"
           >
             <span class="sub-label">ALT</span>
           </BaseButton>
@@ -291,7 +304,10 @@ onUnmounted(() => {
 .action-buttons {
   display: flex; flex-direction: row; justify-content: flex-end; align-items: flex-start; gap: 0.375rem;
   position: sticky; top: 0; padding: 0; opacity: 0; pointer-events: auto; z-index: var(--z-header);
-  transform: translateX(-2.75rem) translateY(-0.375rem); transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform: translateX(-2.75rem) translateY(-0.375rem);
+  transition: opacity 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
+              transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: opacity, transform;
 
   &.is-vertical {
     flex-direction: column; justify-content: flex-start; align-items: flex-end; transform: translateX(0) translateY(0.25rem);
@@ -316,7 +332,7 @@ onUnmounted(() => {
   }
 }
 
-/* СТИЛИ ГРУППЫ КОПИРОВАНИЯ И ПЕРЕГЕНЕРАЦИИ */
+/* COPY AND REGENERATION GROUP STYLES */
 .copy-button-group, .retry-button-group {
   display: flex;
   align-items: center;
@@ -325,7 +341,7 @@ onUnmounted(() => {
   height: 1.75rem;
 }
 
-/* --- ГОРИЗОНТАЛЬНАЯ РАСКЛАДКА КНОПОК ПО УМОЛЧАНИЮ (выпадают вниз) --- */
+/* --- DEFAULT HORIZONTAL BUTTON LAYOUT (drops down) --- */
 .sub-actions-container, .retry-sub-container {
   position: absolute;
   top: calc(100% + 0.375rem);
@@ -335,11 +351,11 @@ onUnmounted(() => {
   gap: 0.375rem;
   z-index: 10;
 
-  /* Невидимый hover-мост для предотвращения mouseleave при переходе зазора */
+  /* Invisible hover bridge to prevent mouseleave when crossing the gap */
   &::before {
     content: '';
     position: absolute;
-    top: -0.625rem; /* Перекрывает зазор сверху до основной кнопки */
+    top: -0.625rem; /* Covers the gap above up to the main button */
     left: -0.25rem;
     right: -0.25rem;
     bottom: -0.25rem;
@@ -349,27 +365,27 @@ onUnmounted(() => {
 }
 
 .retry-alt-btn {
-  /* ALT в горизонтальном меню имеет стандартный размер внутри retry-sub-container */
+  /* ALT in the horizontal menu keeps its standard size inside retry-sub-container */
 }
 
-/* --- ВЕРТИКАЛЬНАЯ РАСКЛАДКА (.is-vertical) --- */
+/* --- VERTICAL LAYOUT (.is-vertical) --- */
 .is-vertical {
   .sub-actions-container, .retry-sub-container {
     top: 0;
     left: auto;
     right: calc(100% + 0.375rem);
 
-    /* Меняем перекрытие hover-моста для слайда влево */
+    /* Adjust the hover bridge overlap for the slide-left layout */
     &::before {
       top: -0.25rem;
       bottom: -0.25rem;
       left: -0.25rem;
-      right: -0.625rem; /* Перекрывает зазор справа до основной кнопки */
+      right: -0.625rem; /* Covers the gap on the right up to the main button */
     }
   }
 }
 
-/* Плавная анимация скольжения влево */
+/* Smooth slide-left animation */
 .slide-left-enter-active, .slide-left-leave-active {
   transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
@@ -378,7 +394,7 @@ onUnmounted(() => {
   transform: translateX(1rem) scale(0.9);
 }
 
-/* Плавная анимация скольжения вниз */
+/* Smooth slide-down animation */
 .slide-down-enter-active, .slide-down-leave-active {
   transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
@@ -398,7 +414,7 @@ onUnmounted(() => {
   &:hover:not(:disabled) { color: var(--color-text-primary) !important; border-color: var(--color-text-muted) !important; background: var(--color-border-hover) !important; }
   &:active:not(:disabled) { transform: scale(0.85); }
 
-  /* Стиль для заблокированной кнопки */
+  /* Style for the disabled button */
   &:disabled { opacity: 0.3; cursor: not-allowed; }
 
   .state-icon { display: flex; align-items: center; gap: 0.25rem; font-size: 0.7rem; font-weight: 700; animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
@@ -411,6 +427,11 @@ onUnmounted(() => {
     font-family: 'Fira Code', monospace;
     animation: popIn 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     background: color-mix(in srgb, var(--color-background) 70%, transparent) !important;
+    /* Override BaseButton's `transition: all` — prevent color from animating
+       on mount (causes a black flash in Safari when the sub-menu expands). */
+    transition: background var(--transition-normal) ease,
+                border-color var(--transition-normal) ease,
+                box-shadow var(--transition-normal) ease !important;
 
     .sub-label {
       font-size: 0.625rem;

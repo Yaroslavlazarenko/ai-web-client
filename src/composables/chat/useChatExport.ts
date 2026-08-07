@@ -1,3 +1,7 @@
+// useChatExport — export the current chat transcript to Markdown, plain text, or PDF.
+// MD/TXT are built here and downloaded as a Blob; PDF is delegated to the print
+// service. Thinking (`<think>…</think>`) tags are stripped from every export and
+// TXT additionally has its Markdown removed via `stripMarkdown`.
 import { useChatStore } from '../../stores/chat';
 import { printChat } from '../../utils/printService';
 import { stripMarkdown } from '../../utils/textUtils';
@@ -5,6 +9,8 @@ import { stripMarkdown } from '../../utils/textUtils';
 export function useChatExport() {
     const chat = useChatStore();
 
+    /** Trigger a browser download of in-memory `content` as a file with the given
+     *  MIME type, cleaning up the temporary object URL afterwards. */
     const triggerDownload = (content: string, filename: string, mime: string) => {
         const blob = new Blob([content], { type: mime });
         const url = URL.createObjectURL(blob);
@@ -17,6 +23,12 @@ export function useChatExport() {
         URL.revokeObjectURL(url);
     };
 
+    /**
+     * Export the active chat. `pdf` opens the browser print dialog via the print
+     * service; `md`/`txt` build a transcript (role, time, message, attachment refs)
+     * and download it. The filename is sanitized to strip path-unsafe characters.
+     * Error messages and thinking blocks are excluded.
+     */
     const handleExport = (format: 'md' | 'txt' | 'pdf') => {
         if (!chat.currentSession || chat.messages.length === 0) return;
 
@@ -38,7 +50,7 @@ export function useChatExport() {
             const roleName = m.role === 'user' ? 'You' : 'Gemini';
             const time = new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-            // Удаляем теги мыслей из сырого текста, чтобы они не попадали в экспорт
+            // Strip thinking tags from the raw text so they don't end up in the export
             let msgText = m.text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
             
             if (format === 'txt') msgText = stripMarkdown(msgText);

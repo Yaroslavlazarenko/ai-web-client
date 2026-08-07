@@ -1,5 +1,11 @@
 <!-- src/components/layout/header/HeaderTokenCounter.vue -->
 <script setup lang="ts">
+/**
+ * HeaderTokenCounter — compact header badges showing the session's total token count
+ * (+ pending prompt tokens) and estimated saved cost in USD. Clicking tokens forces a
+ * recount via the chat store; clicking the cost badge navigates to the global stats page.
+ * Renders full vs. compact number formats depending on viewport (CSS-driven).
+ */
 import { useChatStore } from '../../../stores/chat';
 import { useRouter } from 'vue-router';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
@@ -8,11 +14,11 @@ import { Zap, CircleDollarSign } from 'lucide-vue-next';
 const chat = useChatStore();
 const router = useRouter();
 
-// Обычное форматирование (Десктоп)
+// Regular formatting (Desktop)
 const formatTokens = (num: number) => num.toLocaleString('en-US');
 const formatCost = (val?: number) => val ? val.toFixed(4) : '0.0000';
 
-// Компактное форматирование (Мобилки)
+// Compact formatting (Mobile)
 const formatCompactTokens = (num: number) => {
   return Intl.NumberFormat('en-US', { notation: "compact", maximumFractionDigits: 1 }).format(num);
 };
@@ -21,14 +27,14 @@ const formatCompactCost = (val?: number) => val ? val.toFixed(2) : '0.00';
 
 <template>
   <div class="metrics-wrapper">
-    <!-- ТОКЕНЫ -->
+    <!-- TOKENS -->
     <div class="token-counter" @click="chat.updateSessionTokens(true)">
       <BaseSpinner v-if="chat.isCountingTokens" size="sm" class="token-icon" />
       <Zap v-else :size="14" class="token-icon static-icon" />
 
       <span class="token-label text-label hide-mobile">Tokens:</span>
 
-      <!-- Двойное отображение: CSS решит, что показать -->
+      <!-- Dual display: CSS decides what to show -->
       <span class="token-value">
         <span class="hide-mobile">{{ formatTokens(chat.totalSessionTokens) }}</span>
         <span class="show-mobile">{{ formatCompactTokens(chat.totalSessionTokens) }}</span>
@@ -40,7 +46,7 @@ const formatCompactCost = (val?: number) => val ? val.toFixed(2) : '0.00';
       </span>
     </div>
 
-    <!-- ДЕНЬГИ -->
+    <!-- MONEY -->
     <Transition name="pop">
       <div
           v-if="chat.currentSession"
@@ -81,7 +87,7 @@ const formatCompactCost = (val?: number) => val ? val.toFixed(2) : '0.00';
 .pop-enter-active, .pop-leave-active { transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
 .pop-enter-from, .pop-leave-to { opacity: 0; transform: scale(0.8) translateY(0.3125rem); }
 
-/* --- МАГИЯ АДАПТИВА --- */
+/* --- RESPONSIVE MAGIC --- */
 .show-mobile { display: none; }
 
 @media (max-width: 37.5rem) {

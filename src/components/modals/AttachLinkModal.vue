@@ -1,5 +1,12 @@
 <!-- src/components/modals/AttachLinkModal.vue -->
 <script setup lang="ts">
+/**
+ * AttachLinkModal — lets the user attach a remote file (HTTPS/gs:// URL) or a YouTube
+ * video to the message. Opened via the ui store's `isLinkModalOpen` flag; on attach it
+ * invokes the `ui.onLinkAttach` callback with the resolved URL + MIME type (or extracted
+ * subtitle text). Detects/validates MIME types locally and via the YouTube/MIME proxy
+ * (useYoutubeApi), with special handling for YouTube live, Dropbox and Drive links.
+ */
 import { ref, watch, computed } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import BaseModal from '../ui/BaseModal.vue';
@@ -34,6 +41,7 @@ const availableLangs = ref<YoutubeLanguage[]>([]);
 const selectedLang = ref('orig');
 const updateSuccess = ref(false);
 
+// True when the entered URL is a recognizable YouTube watch/live/short link.
 const isYoutubeUrl = computed(() => {
   const url = linkUrl.value.trim().toLowerCase();
   return url.includes('youtube.com/watch') || url.includes('youtube.com/live') || url.includes('youtu.be/');
@@ -59,6 +67,7 @@ const ytDropdownOptions = computed(() => {
   return options;
 });
 
+// Guess a MIME type purely from the URL's file extension (local fallback, no network).
 const detectMimeType = (url: string) => {
   const cleanUrl = url.split('?')[0].split('#')[0].toLowerCase();
   if (cleanUrl.endsWith('.pdf')) return 'application/pdf';
@@ -72,6 +81,9 @@ const detectMimeType = (url: string) => {
   return 'application/octet-stream';
 };
 
+// Validate the URL and resolve its MIME type. Handles YouTube/gs:// shortcuts, rewrites
+// YouTube-live and Dropbox links, blocks known-unsupported hosts, and falls back to a
+// backend HEAD-style MIME probe (checkMimeType) for plain HTTPS links.
 const validateUrl = async (url: string) => {
   urlError.value = '';
   urlWarning.value = '';
@@ -81,7 +93,7 @@ const validateUrl = async (url: string) => {
   const cleanUrl = url.trim().toLowerCase();
   if (!cleanUrl) return;
 
-  // --- СПЕЦИАЛЬНАЯ ОБРАБОТКА YOUTUBE LIVE ---
+  // --- SPECIAL HANDLING FOR YOUTUBE LIVE ---
   try {
     const urlObj = new URL(url);
     if (urlObj.hostname.includes('youtube.com') && urlObj.pathname.startsWith('/live/')) {
@@ -129,10 +141,10 @@ const validateUrl = async (url: string) => {
     return;
   }
 
-  // --- СПЕЦИАЛЬНАЯ ОБРАБОТКА DROPBOX ---
+  // --- SPECIAL HANDLING FOR DROPBOX ---
   if (cleanUrl.includes('dropbox.com') || cleanUrl.includes('dropboxusercontent.com')) {
 
-    // Автоматически исправляем ?dl=0 на ?dl=1
+    // Automatically fix ?dl=0 to ?dl=1
     if (cleanUrl.includes('dropbox.com') && !cleanUrl.includes('dl.dropboxusercontent.com')) {
       try {
         const urlObj = new URL(url);
@@ -161,7 +173,7 @@ const validateUrl = async (url: string) => {
     return;
   }
 
-  // --- ОБЫЧНЫЕ ССЫЛКИ (ЗАПРОС НА БЭКЕНД) ---
+  // --- REGULAR LINKS (BACKEND REQUEST) ---
   isValidating.value = true;
   try {
     const returnedMime = await checkMimeType(url);
@@ -219,12 +231,14 @@ watch(() => ui.isLinkModalOpen, (open) => {
   }
 });
 
+// Load the available subtitle language tracks for the current YouTube URL.
 const handleFetchLangs = async () => {
   if (!linkUrl.value.trim()) return;
   availableLangs.value = await fetchLanguages(linkUrl.value.trim());
   if (availableLangs.value.length > 0) selectedLang.value = 'orig';
 };
 
+// Admin helper: ask the proxy to update its server-side yt-dlp library, flashing a success state.
 const handleAdminUpdate = async () => {
   if (await updateServerLib()) {
     updateSuccess.value = true;
@@ -232,6 +246,8 @@ const handleAdminUpdate = async () => {
   }
 };
 
+// Finalize the attachment: emit native video, extracted subtitles, or a generic file
+// link (with chosen/custom MIME) through ui.onLinkAttach, then close the modal.
 const handleAttach = async () => {
   const url = linkUrl.value.trim();
   if (!url || urlError.value || isValidating.value) return;
@@ -240,8 +256,9 @@ const handleAttach = async () => {
     if (ytMode.value === 'native') {
       ui.onLinkAttach?.({ url, mimeType: 'video/mp4', isText: false });
     } else {
-      const result = await getSubtitlesText(url, selectedLang.value);
-      if (result && result.text) ui.onLinkAttach?.({ ...result, isText: true });
+      // Pass URL + language so the caller can fetch subtitles asynchronously
+      // while showing a loading placeholder in the attachment grid
+      ui.onLinkAttach?.({ url, lang: selectedLang.value, isText: true, isAsync: true });
     }
   } else {
     const finalMime = mimeMode.value === 'custom' && customMime.value.trim()

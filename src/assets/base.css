@@ -6,6 +6,7 @@
   box-sizing: border-box;
   margin: 0;
   font-weight: normal;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -32,14 +33,14 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Скрываем дублирующийся MathML при выделении/копировании текста */
+/* Hide the duplicate MathML when selecting/copying text */
 .katex-mathml {
   display: none !important;
 }
 
-/* --- ГЛОБАЛЬНАЯ ОПТИМИЗАЦИЯ АНИМАЦИЙ, СТЕКЛА И ПРОЗРАЧНОСТИ (GPU PERFORMANCE) --- */
+/* --- GLOBAL OPTIMIZATION OF ANIMATIONS, GLASS AND TRANSPARENCY (GPU PERFORMANCE) --- */
 
-/* 1. Автоматическое аппаратное ускорение для ВСЕХ активных переходов Vue Transition */
+/* 1. Automatic hardware acceleration for ALL active Vue Transition transitions */
 [class*="-enter-active"],
 [class*="-leave-active"],
 [class*="transition-"],
@@ -56,7 +57,7 @@ body {
   perspective: 1000px;
 }
 
-/* 2. Оптимизация тяжелых элементов с эффектом стекла (backdrop-filter) и страниц */
+/* 2. Optimization of heavy glass-effect elements (backdrop-filter) and pages */
 .sidebar-left-wrapper,
 .sidebar-right-wrapper,
 .modal-overlay {
@@ -67,7 +68,7 @@ body {
   will-change: transform, opacity;
 }
 
-/* На мобильных устройствах уменьшаем радиус размытия стекла, чтобы разгрузить мобильные GPU */
+/* On mobile devices reduce the glass blur radius to offload mobile GPUs */
 @media (max-width: 48rem) {
   .sidebar-left-wrapper,
   .sidebar-right-wrapper,
@@ -78,7 +79,7 @@ body {
   }
 }
 
-/* 3. Вспомогательный класс для форсирования GPU ускорения на любом тяжелом элементе */
+/* 3. Helper class for forcing GPU acceleration on any heavy element */
 .gpu-accelerate {
   will-change: transform, opacity;
   -webkit-transform: translate3d(0, 0, 0);
@@ -87,7 +88,7 @@ body {
   backface-visibility: hidden;
 }
 
-/* --- СИНХРОНИЗИРОВАННЫЕ АНИМАЦИИ БОКОВЫХ ПАНЕЛЕЙ (VUE TRANSITIONS) --- */
+/* --- SYNCHRONIZED SIDE PANEL ANIMATIONS (VUE TRANSITIONS) --- */
 .slide-left-panel-enter-active, .slide-left-panel-leave-active {
   transition: width 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
 }

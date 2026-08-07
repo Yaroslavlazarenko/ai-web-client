@@ -1,20 +1,31 @@
 <!-- src/components/modals/image-editor/ImageEditorCanvas.vue -->
 <script setup lang="ts">
+/**
+ * ImageEditorCanvas — the interactive canvas surface for ImageEditorModal. Exposes its
+ * raw <canvas> element (via defineExpose) so the parent's useImageEditor composable can
+ * draw on it, supports zoom/pan (wheel, Space-drag, middle-mouse, touch) via useZoomPan,
+ * renders the crop-selection overlay, and forwards pointer actions as draw/crop events
+ * while suppressing them during panning or multi-touch.
+ */
 import { ref, onMounted, onUnmounted } from 'vue';
 import { useZoomPan } from '../../../composables/useZoomPan';
 
 const props = defineProps<{
-  mode: 'draw' | 'crop';
-  cropStart: { x: number, y: number };
-  cropEnd: { x: number, y: number };
+  mode: 'draw' | 'crop';                  // Current tool: freehand draw or crop selection.
+  cropStart: { x: number, y: number };    // Crop rectangle start corner (canvas pixels).
+  cropEnd: { x: number, y: number };      // Crop rectangle end corner (canvas pixels).
 }>();
 
-const emit = defineEmits(['action-start', 'action-move', 'action-end']);
+const emit = defineEmits([
+  'action-start', // Pointer pressed on the canvas (begin draw/crop).
+  'action-move',  // Pointer moved while drawing/cropping.
+  'action-end',   // Pointer released / left canvas (finish draw/crop).
+]);
 
 const internalCanvas = ref<HTMLCanvasElement | null>(null);
 defineExpose({ canvas: internalCanvas });
 
-// Холст монтируется только когда модалка открыта, поэтому передаем true
+// The canvas mounts only when the modal is open, so pass true
 const {
   isDragging: isPanning, handleWheel, startDrag, onDrag, stopDrag, transformStyle,
   handleTouchStart, handleTouchMove, handleTouchEnd
@@ -36,20 +47,22 @@ const handleKeyUp = (e: KeyboardEvent) => {
   }
 };
 
+// Start panning when Space is held or the middle mouse button is used.
 const onContainerMouseDown = (e: MouseEvent) => {
-  if (isSpacePressed.value || e.button === 1) { // Пробел или Средняя кнопка
+  if (isSpacePressed.value || e.button === 1) { // Space or middle mouse button
     e.preventDefault();
     startDrag(e);
   }
 };
 
+// Stop panning on middle-button release or when a pan is in progress.
 const onContainerMouseUp = (e: MouseEvent) => {
   if (e.button === 1 || isPanning.value) {
     stopDrag();
   }
 };
 
-// Блокируем рисование, если мы перемещаем картинку или используем два пальца
+// Block drawing while panning the image or using two fingers
 const handleActionStart = (e: MouseEvent | TouchEvent) => {
   if (isPanning.value || ('button' in e && e.button === 1) || isSpacePressed.value) return;
   if ('touches' in e && e.touches.length > 1) return;
@@ -117,13 +130,13 @@ onUnmounted(() => {
             height: `${Math.abs(cropEnd.y - cropStart.y) / internalCanvas.height * 100}%`
           }"
       >
-        <!-- Уголки для изменения размера -->
+        <!-- Resize corner handles -->
         <div class="crop-handle handle-tl"></div>
         <div class="crop-handle handle-tr"></div>
         <div class="crop-handle handle-bl"></div>
         <div class="crop-handle handle-br"></div>
         
-        <!-- Линии-границы -->
+        <!-- Border lines -->
         <div class="crop-border border-t"></div>
         <div class="crop-border border-b"></div>
         <div class="crop-border border-l"></div>
@@ -153,7 +166,7 @@ onUnmounted(() => {
         background: var(--accent-color);
         border: 1px solid var(--vt-c-white);
         border-radius: 50%;
-        pointer-events: none; /* События перехватывает канвас, ручки лишь визуальные */
+        pointer-events: none; /* The canvas captures events; the handles are visual only */
         transform: translate(-50%, -50%);
         box-shadow: 0 1px 3px rgba(0,0,0,0.5);
         

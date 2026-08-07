@@ -1,3 +1,7 @@
+// useDraftSystem — per-session autosave of the composer's text and attachments. Saves
+// the outgoing session's draft when the session changes, debounces autosave (~500ms) on
+// edits, deep-clones draft attachments on load to avoid shared mutation, and keeps the
+// prompt token estimate in sync.
 import { ref, watch, nextTick, type Ref } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import type { Attachment } from '../../types/chat';
@@ -11,7 +15,7 @@ export function useDraftSystem(
     const lastLoadedDraftId = ref<string | null>(null);
     const debounceTimer = ref<ReturnType<typeof setTimeout> | null>(null);
 
-    // 1. Загрузка черновика при смене сессии
+    // 1. Load the draft when the session changes
     watch(() => chat.currentSession, (session) => {
         if (!session) {
             text.value = '';
@@ -20,14 +24,14 @@ export function useDraftSystem(
             return;
         }
 
-        // Если сменился ID сессии
+        // If the session ID has changed
         if (lastLoadedDraftId.value !== session.id) {
-            // Сначала сохраняем предыдущий черновик, если он был
+            // First save the previous draft, if there was one
             if (lastLoadedDraftId.value) {
                 chat.saveDraft(lastLoadedDraftId.value, text.value, attachmentsRef.value);
             }
 
-            // Загружаем новый
+            // Load the new draft
             text.value = session.draftText || '';
             attachmentsRef.value = session.draftAttachments
                 ? JSON.parse(JSON.stringify(session.draftAttachments))
@@ -35,15 +39,15 @@ export function useDraftSystem(
 
             lastLoadedDraftId.value = session.id;
 
-            // Обновляем токены и UI
+            // Update token counts and the UI
             chat.updatePromptTokens(text.value, attachmentsRef.value);
             if (onDraftLoaded) nextTick(onDraftLoaded);
         }
     }, { immediate: true });
 
-    // 2. Автосохранение (Debounce)
+    // 2. Auto-save (debounced)
     watch([text, attachmentsRef], () => {
-        if (onDraftLoaded) nextTick(onDraftLoaded); // Обновляем высоту textarea
+        if (onDraftLoaded) nextTick(onDraftLoaded); // Recalculate the textarea height
 
         if (debounceTimer.value) clearTimeout(debounceTimer.value);
 
@@ -58,7 +62,7 @@ export function useDraftSystem(
     const clearDraft = () => {
         text.value = '';
         attachmentsRef.value = [];
-        // Принудительно сохраняем пустой черновик
+        // Force-save an empty draft
         if (chat.currentSessionId) {
             chat.saveDraft(chat.currentSessionId, '', []);
         }

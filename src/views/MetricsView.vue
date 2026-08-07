@@ -1,5 +1,9 @@
 <!-- src/views/MetricsView.vue -->
 <script setup lang="ts">
+// MetricsView — the /metrics route: a proxy health & telemetry dashboard backed by
+// useInfluxMetrics. Offers time-range and status/error-type filters, a
+// success-vs-error line chart, a sortable per-account table with email masking, and a
+// per-account error-log modal.
 import { ref, onMounted, computed, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
@@ -50,7 +54,7 @@ const {
   timeSeries, isTimeSeriesLoading, fetchTimeSeries
 } = useInfluxMetrics();
 
-// Загружаем список аккаунтов для сопоставления ID -> Email
+// Load the list of accounts for mapping ID -> Email
 const { accounts, fetchAccounts } = useCookieManager();
 
 const selectedTimeRange = ref("interval '1 hour'");
@@ -168,7 +172,7 @@ const clearFilter = () => {
   router.replace({ name: 'metrics' });
 };
 
-// --- СКРЫТИЕ ПОЧТЫ И СОПОСТАВЛЕНИЕ ---
+// --- EMAIL HIDING AND MAPPING ---
 const isEmailVisible = ref(localStorage.getItem('gemini_email_visible') === 'true');
 watch(isEmailVisible, (val) => localStorage.setItem('gemini_email_visible', String(val)));
 
@@ -185,11 +189,11 @@ const getAccountLabel = (id: string | number) => {
   return '••••••••••••';
 };
 
-// --- ЛОГИКА СОРТИРОВКИ И ФИЛЬТРАЦИИ ПО ОШИБКАМ ---
+// --- SORTING AND ERROR-FILTERING LOGIC ---
 type SortKey = 'requests' | 'time';
 type SortOrder = 'asc' | 'desc';
 
-const sortKey = ref<SortKey>('time'); // По умолчанию сортируем по времени
+const sortKey = ref<SortKey>('time'); // Sort by time by default
 const sortOrder = ref<SortOrder>('desc');
 
 const toggleSort = (key: SortKey) => {
@@ -290,27 +294,27 @@ const sortedMetrics = computed(() => {
   });
 });
 
-// --- ЛОГИКА МОДАЛКИ С ЛОГАМИ И ФИЛЬТРАЦИИ ---
+// --- LOGS MODAL AND FILTERING LOGIC ---
 const isLogModalOpen = ref(false);
 const activeLogAccountId = ref('');
-const activeErrorType = ref<string>('All'); // Выбранный тип ошибки
+const activeErrorType = ref<string>('All'); // Selected error type
 
-// Вычисляем уникальные типы ошибок для кнопок-фильтров
+// Compute unique error types for the filter buttons
 const uniqueErrorTypes = computed(() => {
   const types = new Set(errorLogs.value.map(log => log.errorType));
   return ['All', ...Array.from(types).sort()];
 });
 
-// Фильтруем логи на основе выбранной кнопки
+// Filter the logs based on the selected button
 const filteredErrorLogs = computed(() => {
   if (activeErrorType.value === 'All') return errorLogs.value;
   return errorLogs.value.filter(log => log.errorType === activeErrorType.value);
 });
 
-// Функция открытия модалки теперь принимает тип ошибки
+// The modal open function now accepts an error type
 const openErrorLogs = (accountId: string, clickedType?: string) => {
   activeLogAccountId.value = accountId;
-  activeErrorType.value = clickedType || 'All'; // Сразу ставим нужный фильтр
+  activeErrorType.value = clickedType || 'All'; // Set the desired filter right away
   isLogModalOpen.value = true;
   fetchErrorDetails(accountId, selectedTimeRange.value);
 };
@@ -333,7 +337,7 @@ const formatDate = (influxTimeString: string) => {
 
 onMounted(() => {
   if (auth.apiKey) {
-    fetchAccounts(); // Загружаем список почт из БД
+    fetchAccounts(); // Load the list of emails from the DB
   }
   handleRefresh();
 });
@@ -344,7 +348,7 @@ onMounted(() => {
     <header class="page-header">
       <div class="header-container">
 
-        <!-- ОБЕРТКА HEADER-LEFT ДЛЯ ПРАВИЛЬНОГО ВЫРАВНИВАНИЯ -->
+        <!-- HEADER-LEFT WRAPPER FOR PROPER ALIGNMENT -->
         <div class="header-left">
           <BaseButton variant="ghost" class="back-link" @click="router.push('/')">
             <ArrowLeft :size="16" />
@@ -522,7 +526,7 @@ onMounted(() => {
                       <span style="font-size: 0.7rem; color: var(--color-text-muted);">id:{{ metric.accountId }}</span>
                     </div>
                   </td>
-                  <!-- ПОЧТА С МАСКИРОВКОЙ -->
+                  <!-- EMAIL WITH MASKING -->
                   <td class="font-bold">{{ getAccountLabel(metric.accountId) }}</td>
 
                   <td>
@@ -548,7 +552,7 @@ onMounted(() => {
                   <td class="font-mono text-red">{{ metric.errors > 0 ? metric.errors : '-' }}</td>
                   <td>
                     <div class="badges-row">
-                      <!-- ПЕРЕДАЕМ String(type) ПРИ КЛИКЕ -->
+                      <!-- PASS String(type) ON CLICK -->
                       <div
                           v-for="(count, type) in metric.errorTypes"
                           :key="type"
@@ -588,7 +592,7 @@ onMounted(() => {
       </div>
     </main>
 
-    <!-- МОДАЛЬНОЕ ОКНО ОШИБОК -->
+    <!-- ERROR MODAL WINDOW -->
     <BaseModal :is-open="isLogModalOpen" max-width="40.625rem" @close="isLogModalOpen = false">
       <template #header>
         <h3 style="margin: 0; color: var(--color-text-primary);">Error History ({{ getAccountLabel(activeLogAccountId) }})</h3>
@@ -597,7 +601,7 @@ onMounted(() => {
       <template #default>
         <div style="display: flex; flex-direction: column; gap: 1rem; max-height: 65vh;">
 
-          <!-- ПАНЕЛЬ КНОПОК ДЛЯ ФИЛЬТРАЦИИ -->
+          <!-- BUTTON PANEL FOR FILTERING -->
           <div v-if="!isLogsLoading && errorLogs.length > 0" class="error-filters" style="display: flex; gap: 0.5rem; flex-wrap: wrap; padding-bottom: 0.5rem; border-bottom: 0.0625rem solid var(--color-border);">
             <BaseButton
                 v-for="errType in uniqueErrorTypes"
@@ -613,7 +617,7 @@ onMounted(() => {
             </BaseButton>
           </div>
 
-          <!-- СПИСОК ОШИБОК -->
+          <!-- ERROR LIST -->
           <div class="logs-scroll-area" style="overflow-y: auto; padding-right: 0.25rem;">
             <div v-if="isLogsLoading" class="logs-loading">
               <BaseSpinner size="md" color="var(--accent-color)" />
@@ -629,7 +633,7 @@ onMounted(() => {
             </div>
 
             <div v-else class="logs-timeline">
-              <!-- ИСПОЛЬЗУЕМ filteredErrorLogs ВМЕСТО errorLogs -->
+              <!-- USE filteredErrorLogs INSTEAD OF errorLogs -->
               <div v-for="(log, idx) in filteredErrorLogs" :key="idx" class="log-item">
                 <div class="log-time">
                   <Clock :size="14" class="time-icon" />
@@ -665,7 +669,7 @@ onMounted(() => {
 
 .page-layout { display: flex; flex-direction: column; height: 100%; width: 100%; background-color: var(--color-background); color: var(--color-text-primary); overflow: hidden; }
 
-/* ИСПРАВЛЕННЫЕ СТИЛИ ЗАГОЛОВКА */
+/* FIXED HEADER STYLES */
 .page-header { background-color: var(--color-sidebar); border-bottom: 0.0625rem solid var(--color-border); padding: 1rem 0; flex-shrink: 0; }
 
 .header-container {
@@ -713,7 +717,7 @@ onMounted(() => {
 .chart-container { position: relative; height: 300px; width: 100%; display: flex; justify-content: center; align-items: center; }
 .chart-loading { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; color: var(--color-text-muted); }
 
-/* КНОПКА СКРЫТИЯ ПОЧТЫ */
+/* EMAIL HIDE BUTTON */
 .visibility-btn {
   background: none; border: none; padding: 0.25rem; cursor: pointer; color: var(--color-text-muted);
   display: flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); transition: all var(--transition-normal);
@@ -728,7 +732,7 @@ onMounted(() => {
   tr:hover td { background: rgba(var(--accent-rgb), 0.04); }
 }
 
-/* СТИЛИ ДЛЯ СОРТИРОВКИ */
+/* SORTING STYLES */
 .sortable-th {
   cursor: pointer; user-select: none; transition: background var(--transition-normal), color 0.2s; border-radius: var(--radius-md) 0.375rem 0 0;
   &:hover { background: var(--color-background-soft); color: var(--color-text-secondary); .sort-icon.inactive { opacity: 0.5; } }
@@ -736,7 +740,7 @@ onMounted(() => {
   .sort-icon { color: var(--accent-color); &.inactive { color: var(--color-text-muted); opacity: 0; transition: opacity var(--transition-normal); } }
 }
 
-/* СТИЛЬ ВРЕМЕНИ В ЯЧЕЙКЕ */
+/* TIME STYLE IN A CELL */
 .time-cell { display: flex; align-items: center; gap: 0.5rem; font-family: 'Fira Code', monospace; font-size: 0.85rem; color: var(--color-text-secondary); }
 
 .font-bold { font-weight: bold; color: var(--color-text-primary); }
@@ -762,7 +766,7 @@ onMounted(() => {
 .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 5rem 1.25rem; background: var(--color-background-soft); border-radius: 1.25rem; border: 0.0625rem dashed var(--color-border); .empty-icon { color: var(--color-text-muted); margin-bottom: 1.25rem; } h2 { margin: 0 0 0.625rem; color: var(--color-text-primary); } p { color: var(--color-text-muted); max-width: 20rem; margin-bottom: 1.5rem; } }
 .empty-list { text-align: center; padding: 3.75rem 1.25rem; color: var(--color-text-muted); display: flex; flex-direction: column; align-items: center; }
 
-/* СКРОЛЛ ДЛЯ ИСТОРИИ ОШИБОК */
+/* SCROLL FOR THE ERROR HISTORY */
 .logs-scroll-area { max-height: 60vh; overflow-y: auto; padding-right: 0.5rem; margin-right: -0.5rem; &::-webkit-scrollbar { width: 0.375rem; } &::-webkit-scrollbar-thumb { background: var(--color-border-hover); border-radius: var(--radius-lg); &:hover { background: var(--color-text-muted); } } }
 .logs-loading { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; padding: 2.5rem; color: var(--color-text-muted); }
 .logs-empty { text-align: center; padding: 1.875rem; color: var(--color-text-muted); font-style: italic; }

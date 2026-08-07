@@ -1,9 +1,15 @@
 <script setup lang="ts">
+/**
+ * BaseDropdownWithCustomContent — a dropdown whose menu body is fully
+ * caller-supplied via the default slot (unlike BaseDropdown, which renders
+ * a fixed option list). The trigger only shows a static `label`.
+ * Closes on outside click / backdrop tap. Use for filters, custom panels, etc.
+ */
 import { ref, onMounted, onUnmounted } from 'vue';
 
 const props = defineProps<{
-  label: string;
-  disabled?: boolean;
+  label: string; // Static text shown on the trigger button
+  disabled?: boolean; // Disables opening the menu
 }>();
 
 const isOpen = ref(false);
@@ -13,6 +19,7 @@ const toggle = () => {
   if (!props.disabled) isOpen.value = !isOpen.value;
 };
 
+// Close the menu when a click lands outside the component root
 const handleClickOutside = (e: MouseEvent) => {
   if (dropdownRef.value && !dropdownRef.value.contains(e.target as Node)) {
     isOpen.value = false;

@@ -1,4 +1,11 @@
 // src/utils/modelUtils.ts
+//
+// Model-name inference helpers. Gemini exposes capabilities only through the model
+// id string, so these functions parse `gemini-MAJOR(.MINOR)` and apply the official
+// compatibility tables to derive: whether the model supports extended thinking and
+// in which form (`level` for 3.x+, `budget` for 2.5), which thinking levels are
+// allowed, and the documented per-image / per-PDF-page token costs.
+// (Existing function docstrings below are in Russian; kept as-is per project policy.)
 
 export type ThinkingType = 'level' | 'budget' | 'none';
 
@@ -12,7 +19,7 @@ export interface ThinkingLevelOption {
     label: string;
 }
 
-// Константа с полным списком уровней, чтобы не дублировать текст в компонентах
+// Constant with the full list of levels, to avoid duplicating the text across components
 export const ALL_THINKING_LEVELS: ThinkingLevelOption[] = [
     { value: 'minimal', label: 'Minimal (Fastest)' },
     { value: 'low', label: 'Low' },
@@ -21,40 +28,40 @@ export const ALL_THINKING_LEVELS: ThinkingLevelOption[] = [
 ];
 
 /**
- * Возвращает список доступных Thinking Levels для конкретной модели
- * на основе официальной таблицы совместимости.
+ * Returns the list of available Thinking Levels for a specific model
+ * based on the official compatibility table.
  */
 export function getAllowedThinkingLevels(modelName: string): ThinkingLevelOption[] {
     const model = (modelName || '').toLowerCase();
 
-    // 1. Gemini 3 Flash (Поддерживает ВСЁ)
+    // 1. Gemini 3 Flash (supports EVERYTHING)
     if (model.includes('flash')) {
         return ALL_THINKING_LEVELS;
     }
 
-    // 2. Gemini 3.1 Pro (Поддерживает Low, Medium, High)
-    // Исключаем 'minimal'
+    // 2. Gemini 3.1 Pro (supports Low, Medium, High)
+    // Exclude 'minimal'
     if (model.includes('3.1') && model.includes('pro')) {
         return ALL_THINKING_LEVELS.filter(l => l.value !== 'minimal');
     }
 
-    // 3. Gemini 3.0 Pro (Поддерживает только Low и High)
-    // Исключаем 'minimal' и 'medium'
+    // 3. Gemini 3.0 Pro (supports only Low and High)
+    // Exclude 'minimal' and 'medium'
     if (model.includes('pro')) {
         return ALL_THINKING_LEVELS.filter(l => ['low', 'high'].includes(l.value));
     }
 
-    // Фолбек для неизвестных моделей (на всякий случай даем только High, так как это дефолт)
+    // Fallback for unknown models (to be safe, allow only High, since it's the default)
     return ALL_THINKING_LEVELS.filter(l => l.value === 'high');
 }
 
 /**
- * Анализирует название модели и определяет ее возможности.
+ * Analyzes the model name and determines its capabilities.
  */
 export function getModelCapabilities(modelName: string): ModelCapabilities {
     if (!modelName) return { supportsThinking: false, thinkingType: 'none' };
 
-    // 1. ЧЁРНЫЙ СПИСОК
+    // 1. BLACKLIST
     const unsupportedKeywords = [
         '-image',      // gemini-3-pro-image-preview
         'vision',
@@ -67,7 +74,7 @@ export function getModelCapabilities(modelName: string): ModelCapabilities {
         return { supportsThinking: false, thinkingType: 'none' };
     }
 
-    // 2. Парсинг версии
+    // 2. Version parsing
     const match = modelName.match(/gemini-(\d+)(?:\.(\d+))?/i);
 
     if (!match) {
@@ -77,12 +84,12 @@ export function getModelCapabilities(modelName: string): ModelCapabilities {
     const major = parseInt(match[1], 10);
     const minor = match[2] ? parseInt(match[2], 10) : 0;
 
-    // 3. ПРАВИЛА ВЕРСИЙ
-    // Gemini 3.0 и новее используют thinkingLevel
+    // 3. VERSION RULES
+    // Gemini 3.0 and newer use thinkingLevel
     if (major >= 3) {
         return { supportsThinking: true, thinkingType: 'level' };
     }
-    // Gemini 2.5 использует thinkingBudget
+    // Gemini 2.5 uses thinkingBudget
     else if (major === 2 && minor >= 5) {
         return { supportsThinking: true, thinkingType: 'budget' };
     }
@@ -91,41 +98,41 @@ export function getModelCapabilities(modelName: string): ModelCapabilities {
 }
 
 /**
- * Определяет стоимость страницы PDF в токенах в зависимости от версии модели.
+ * Determines the token cost of a PDF page depending on the model version.
  */
 export function getPdfTokensPerPage(modelName: string | undefined): number {
-    if (!modelName) return 258; // По умолчанию для старых моделей
+    if (!modelName) return 258; // Default for older models
     
     const match = modelName.match(/gemini-(\d+)(?:\.(\d+))?/i);
     if (!match) return 258;
     
     const major = parseInt(match[1], 10);
     
-    // Для Gemini 3.0+ стоимость 560 токенов
+    // For Gemini 3.0+ the cost is 560 tokens
     if (major >= 3) {
         return 560;
     }
-    
-    // Для 1.5, 2.0, 2.5 стоимость 258 токенов
+
+    // For 1.5, 2.0, 2.5 the cost is 258 tokens
     return 258;
 }
 
 /**
- * Определяет стоимость изображения в токенах в зависимости от версии модели.
+ * Determines the token cost of an image depending on the model version.
  */
 export function getImageTokens(modelName: string | undefined): number {
-    if (!modelName) return 258; // По умолчанию для старых моделей
+    if (!modelName) return 258; // Default for older models
     
     const match = modelName.match(/gemini-(\d+)(?:\.(\d+))?/i);
     if (!match) return 258;
     
     const major = parseInt(match[1], 10);
     
-    // Для Gemini 3.0+ стоимость 1075 токенов
+    // For Gemini 3.0+ the cost is 1075 tokens
     if (major >= 3) {
         return 1075;
     }
-    
-    // Для 1.5, 2.0, 2.5 стоимость 258 токенов
+
+    // For 1.5, 2.0, 2.5 the cost is 258 tokens
     return 258;
 }

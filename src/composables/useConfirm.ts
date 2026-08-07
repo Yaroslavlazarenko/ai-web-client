@@ -1,3 +1,6 @@
+// useConfirm — the two-tap confirmation pattern: the first trigger(id, cb) arms the
+// control ("confirm?"), and a second tap within the timeout runs the action. Id-keyed so
+// multiple confirm buttons coexist; auto-resets after ~3s to avoid stale confirmations.
 // src/composables/useConfirm.ts
 import { ref } from 'vue';
 

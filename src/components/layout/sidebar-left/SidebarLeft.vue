@@ -1,5 +1,10 @@
 <!-- src/components/layout/sidebar-left/SidebarLeft.vue -->
 <script setup lang="ts">
+/**
+ * SidebarLeft — container for the left sidebar. Owns the search query and the
+ * Recent/Favorites tab state, and switches between the session list (SidebarSessions)
+ * and search results (SidebarSearch). Also mounts SidebarHeader and SidebarStorage.
+ */
 import { ref } from 'vue';
 import SidebarHeader from './SidebarHeader.vue';
 import SidebarSessions from './SidebarSessions.vue';
@@ -9,7 +14,7 @@ import BaseInput from '../../ui/BaseInput.vue';
 import { Search, X } from 'lucide-vue-next';
 
 const searchQuery = ref('');
-const activeTab = ref<'all' | 'favorites'>('all'); // Стейт вкладок теперь здесь
+const activeTab = ref<'all' | 'favorites'>('all'); // Tabs state lives here now
 </script>
 
 <template>
@@ -17,7 +22,7 @@ const activeTab = ref<'all' | 'favorites'>('all'); // Стейт вкладок 
     <div class="top-section">
       <SidebarHeader />
 
-      <!-- Поле поиска -->
+      <!-- Search field -->
       <div class="search-container">
         <BaseInput
             v-model="searchQuery"
@@ -32,13 +37,13 @@ const activeTab = ref<'all' | 'favorites'>('all'); // Стейт вкладок 
         </BaseInput>
       </div>
 
-      <!-- Вкладки (Recent / Favorites) -->
+      <!-- Tabs (Recent / Favorites) -->
       <div class="nav-tabs">
         <button :class="{ active: activeTab === 'all' }" @click="activeTab = 'all'">Recent</button>
         <button :class="{ active: activeTab === 'favorites' }" @click="activeTab = 'favorites'">Favorites</button>
       </div>
 
-      <!-- Переключение Списка чатов / Результатов поиска (с передачей вкладки) -->
+      <!-- Toggling between the chat list / search results (passing the active tab) -->
       <SidebarSearch v-if="searchQuery.trim()" :query="searchQuery" :active-tab="activeTab" />
       <SidebarSessions v-else :active-tab="activeTab" />
     </div>

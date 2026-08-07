@@ -1,3 +1,8 @@
+// useYoutubeApi — fetch YouTube subtitles through the backend proxy: list available
+// caption languages (both manual and auto-generated), download a track as text (deriving
+// the filename from the Content-Disposition header), check a URL's MIME type, and trigger
+// a server-side library refresh. The endpoint comes from VITE_YT_API_BASE_URL or is derived
+// from the proxy base URL.
 // src/composables/useYoutubeApi.ts
 import { ref } from 'vue';
 import { useAuthStore } from '../stores/auth';
@@ -11,12 +16,12 @@ export interface YoutubeLanguage {
 export function useYoutubeApi() {
     const auth = useAuthStore();
 
-    // Берем URL из .env. Если вдруг забыли добавить, пробуем сгенерировать из Proxy URL
+    // Take the URL from .env. If it was not set, try to derive it from the Proxy URL
     const API_BASE = import.meta.env.VITE_YT_API_BASE_URL ||
         import.meta.env.VITE_PROXY_API_BASE_URL?.replace('/api', '/api-yt');
 
     const getHeaders = () => ({
-        'X-API-Key': auth.apiKey // Берем ваш основной ключ из хранилища
+        'X-API-Key': auth.apiKey // Use the main API key from the store
     });
 
     const isLoadingLangs = ref(false);
@@ -24,7 +29,7 @@ export function useYoutubeApi() {
     const isUpdating = ref(false);
     const errorMsg = ref('');
 
-    // Получить список доступных языков
+    // Fetch the list of available languages
     const fetchLanguages = async (url: string): Promise<YoutubeLanguage[]> => {
         if (!API_BASE || !auth.apiKey) {
             errorMsg.value = 'API configuration is missing';
@@ -48,14 +53,14 @@ export function useYoutubeApi() {
 
             const langs: YoutubeLanguage[] = [];
 
-            // Ручные сабы
+            // Manual subtitles
             if (data.manual_subtitles) {
                 data.manual_subtitles.forEach((s: any) => {
                     langs.push({ code: s.code, name: s.name, description: 'Manual (Creator)' });
                 });
             }
 
-            // Автоматические сабы
+            // Auto-generated subtitles
             if (data.automatic_captions) {
                 data.automatic_captions.forEach((s: any) => {
                     langs.push({ code: s.code, name: s.name, description: 'Auto-generated' });
@@ -71,7 +76,7 @@ export function useYoutubeApi() {
         }
     };
 
-    // Скачать сам текст
+    // Download the subtitle text itself
     const getSubtitlesText = async (url: string, langCode: string) => {
         isFetchingText.value = true;
         errorMsg.value = '';
@@ -88,7 +93,7 @@ export function useYoutubeApi() {
 
             const text = await res.text();
 
-            // Пытаемся вытащить имя файла, которое прислал бэк
+            // Try to extract the filename sent by the backend
             const contentDisposition = res.headers.get('Content-Disposition');
             let filename = 'youtube_subs';
             if (contentDisposition) {
@@ -107,7 +112,7 @@ export function useYoutubeApi() {
         }
     };
 
-    // Обновить библиотеку на сервере
+    // Trigger a server-side library update
     const updateServerLib = async () => {
         isUpdating.value = true;
         errorMsg.value = '';
@@ -131,9 +136,9 @@ export function useYoutubeApi() {
     const checkMimeType = async (url: string): Promise<string | null> => {
         if (!API_BASE) throw new Error('API configuration is missing');
         try {
-            // Указываем правильный путь /get-mime-type
+            // Use the correct /get-mime-type path
             const res = await fetch(`${API_BASE}/get-mime-type?url=${encodeURIComponent(url)}`, {
-                headers: getHeaders() // Функция getHeaders уже передает X-API-Key, который ждет ваш verify_api_key
+                headers: getHeaders() // getHeaders already sends X-API-Key, which the backend's verify_api_key expects
             });
 
             if (!res.ok) {
@@ -142,7 +147,7 @@ export function useYoutubeApi() {
             }
 
             const data = await res.json();
-            // Возвращаем именно поле mime_type из вашего JSON-ответа
+            // Return the mime_type field from the JSON response
             return data.mime_type;
         } catch (e: any) {
             throw e;

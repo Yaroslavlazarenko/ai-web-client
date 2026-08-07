@@ -1,5 +1,9 @@
 <!-- src/components/layout/sidebar-right/PanelChatFiles.vue -->
 <script setup lang="ts">
+/**
+ * PanelChatFiles — right-sidebar panel with a single button that opens the Chat Files
+ * modal (lists all files attached across the current chat). Toggles `ui.isChatFilesModalOpen`.
+ */
 import { useUIStore } from '../../../stores/ui';
 import BaseButton from '../../ui/BaseButton.vue';
 import { Paperclip } from 'lucide-vue-next';

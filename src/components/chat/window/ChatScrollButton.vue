@@ -1,5 +1,11 @@
 <!-- src/components/chat/window/ChatScrollButton.vue -->
 <script setup lang="ts">
+/**
+ * ChatScrollButton — the floating "scroll to bottom" button with an unread-count badge.
+ * Dynamically positions itself above the input area (or at the screen bottom in Read Mode)
+ * by observing layout, and supports a rubber-band drag gesture (touch + mouse) that
+ * springs back. Emits `click` only when it's a tap, not a drag.
+ */
 import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import BaseButton from '../../ui/BaseButton.vue';
@@ -7,29 +13,29 @@ import { ArrowDown } from 'lucide-vue-next';
 import { useUIStore } from '../../../stores/ui';
 
 const props = defineProps<{
-  show: boolean;
-  unreadCount: number;
-  isHiddenByPanels: boolean;
+  show: boolean;             // Whether the button should be visible (when not mid-drag)
+  unreadCount: number;       // Unread message count shown in the badge (0 hides it)
+  isHiddenByPanels: boolean; // On mobile, hide the button while a side panel is open
 }>();
 
-const emit = defineEmits(['click']);
+const emit = defineEmits(['click']); // Fired on a genuine tap/click (drag gestures are suppressed)
 
 const ui = useUIStore();
 
 const buttonRef = ref<ComponentPublicInstance | null>(null);
 const dynamicRightPosition = ref('1.5rem');
-const dynamicBottomPosition = ref('7.5rem'); // Новая переменная для высоты
+const dynamicBottomPosition = ref('7.5rem'); // New variable for the height
 let resizeObserver: ResizeObserver | null = null;
 let mutationObserver: MutationObserver | null = null;
 
-// --- ФИЗИКА РЕЗИНОВОГО ТАЩЕНИЯ (TOUCH & MOUSE DRAG) ---
+// --- RUBBER-BAND DRAG PHYSICS (TOUCH & MOUSE DRAG) ---
 const touchStartX = ref(0);
 const touchStartY = ref(0);
 const dragX = ref(0);
 const dragY = ref(0);
 const isDragging = ref(false);
 
-// Мобильное тащение (Touch)
+// Mobile dragging (Touch)
 const handleTouchStart = (e: TouchEvent) => {
   touchStartX.value = e.touches[0].clientX;
   touchStartY.value = e.touches[0].clientY;
@@ -40,7 +46,7 @@ const handleTouchMove = (e: TouchEvent) => {
   if (!isDragging.value) return;
   const deltaX = e.touches[0].clientX - touchStartX.value;
   const deltaY = e.touches[0].clientY - touchStartY.value;
-  // Формула резинового сопротивления по обеим осям (затухающая степенная кривая)
+  // Rubber-band resistance formula on both axes (decaying power curve)
   const dampedX = Math.sign(deltaX) * Math.min(60, Math.pow(Math.abs(deltaX), 0.75) * 1.5);
   const dampedY = Math.sign(deltaY) * Math.min(60, Math.pow(Math.abs(deltaY), 0.75) * 1.5);
   dragX.value = dampedX;
@@ -49,16 +55,16 @@ const handleTouchMove = (e: TouchEvent) => {
 
 const handleTouchEnd = (e: TouchEvent) => {
   isDragging.value = false;
-  // Сбрасываем в 0, пружина отработает через CSS transition
+  // Reset to 0, the spring is handled by the CSS transition
   setTimeout(() => {
     dragX.value = 0;
     dragY.value = 0;
   }, 0);
 };
 
-// Десктопное тащение (Mouse)
+// Desktop dragging (Mouse)
 const handleMouseDown = (e: MouseEvent) => {
-  // Реагируем только на левую кнопку мыши
+  // Only respond to the left mouse button
   if (e.button !== 0) return;
   
   touchStartX.value = e.clientX;
@@ -73,7 +79,7 @@ const handleMouseMove = (e: MouseEvent) => {
   if (!isDragging.value) return;
   const deltaX = e.clientX - touchStartX.value;
   const deltaY = e.clientY - touchStartY.value;
-  // Та же формула резинового сопротивления
+  // Same rubber-band resistance formula
   const dampedX = Math.sign(deltaX) * Math.min(60, Math.pow(Math.abs(deltaX), 0.75) * 1.5);
   const dampedY = Math.sign(deltaY) * Math.min(60, Math.pow(Math.abs(deltaY), 0.75) * 1.5);
   dragX.value = dampedX;
@@ -91,8 +97,9 @@ const handleMouseUp = () => {
   }, 0);
 };
 
+// Treat the interaction as a click only if it didn't move far enough to count as a drag
 const handleBtnClick = (e: Event) => {
-  // Если смещение пальца/мыши (гипотенуза смещения) было больше 8px, значит это жест тащения, а не клик
+  // If the finger/mouse displacement (hypotenuse of the offset) exceeded 8px, it's a drag gesture, not a click
   const dist = Math.hypot(dragX.value, dragY.value);
   if (dist > 8) {
     e.preventDefault();
@@ -102,6 +109,8 @@ const handleBtnClick = (e: Event) => {
   emit('click');
 };
 
+// Recompute the button's right/bottom offsets so it sits at the right edge of the chat
+// content column and just above the input area (or the bottom of the screen in Read Mode).
 const updatePositions = () => {
   const container = document.querySelector('.chat-container-wrapper');
   const inputArea = document.querySelector('.input-area');
@@ -121,7 +130,7 @@ const updatePositions = () => {
   let baseBottom = 24;
   
   if (ui.isReadMode) {
-    // В режиме чтения кнопки ввода нет, прижимаем кнопку строго к низу экрана (24px)
+    // In read mode there is no input area, so pin the button strictly to the bottom of the screen (24px)
     baseBottom = 24;
   } else {
     if (inputArea) {
@@ -200,7 +209,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped lang="scss">
-/* --- Анимация появления (Пружина) --- */
+/* --- Entrance animation (Spring) --- */
 .pop-up-enter-active { transition: all var(--transition-slow) cubic-bezier(0.34, 1.56, 0.64, 1); }
 .pop-up-leave-active { transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); }
 .pop-up-enter-from, .pop-up-leave-to { opacity: 0; transform: translateY(1.25rem) scale(0.8); }
@@ -211,9 +220,9 @@ onUnmounted(() => {
   height: 2.75rem !important;
   padding: 0 !important;
   border-radius: var(--radius-round) !important;
-  z-index: 50;
+  z-index: var(--z-scroll-btn);
   
-  /* Эффект матового стекла (glassmorphism) */
+  /* Frosted glass effect (glassmorphism) */
   background: color-mix(in srgb, var(--color-card) 60%, transparent) !important;
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
@@ -222,20 +231,20 @@ onUnmounted(() => {
   color: var(--color-text-secondary) !important;
   box-shadow: 0 0.25rem 0.9375rem rgba(0, 0, 0, 0.2);
   
-  /* Пружинный откат на резиновом возвращении */
+  /* Springy bounce on the rubber-band return */
   transition: transform 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color var(--transition-normal) ease, opacity var(--transition-normal) ease, border-color var(--transition-normal) ease !important;
   
-  /* Защита от выделения */
+  /* Prevent text selection */
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 
   &.is-dragging {
-    /* Мгновенная слежка за пальцем без задержек при тащении */
+    /* Instant tracking of the finger with no lag while dragging */
     transition: none !important;
   }
 
-  /* Идеальное центрирование содержимого базовой кнопки */
+  /* Perfectly center the base button's content */
   :deep(.content) {
     width: 100%;
     height: 100%;
@@ -266,7 +275,7 @@ onUnmounted(() => {
   }
 }
 
-/* --- СТИЛИЗОВАННЫЙ ЗНАЧОК НЕПРОЧИТАННЫХ С ЦИФРОЙ --- */
+/* --- STYLED UNREAD BADGE WITH A COUNT --- */
 .unread-dot {
   position: absolute;
   top: -0.25rem;

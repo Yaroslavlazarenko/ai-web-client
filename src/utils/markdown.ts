@@ -1,3 +1,10 @@
+// src/utils/markdown.ts
+//
+// The configured markdown-it renderer used to turn model output into HTML. On top of
+// the base parser it adds: highlight.js code blocks, KaTeX math (`$…$` / `$$…$$`),
+// "Copy" affordances on code/table/formula blocks, a streaming "typing" indicator on
+// the open code fence, and safe external links. The single exported entry point is
+// {@link renderMarkdown}.
 import MarkdownIt, { type Options } from 'markdown-it';
 import hljs from 'highlight.js';
 import tm from 'markdown-it-texmath';
@@ -7,6 +14,8 @@ const mdForTyping = new MarkdownIt();
 type Token = ReturnType<typeof mdForTyping.parse>[number];
 type Renderer = typeof mdForTyping.renderer;
 
+/** `encodeURIComponent` that won't throw on lone surrogate pairs (which can appear in
+ *  partially-streamed text) — it strips them and retries. */
 function safeEncodeURIComponent(str: string): string {
     try {
         return encodeURIComponent(str);
@@ -102,13 +111,14 @@ md.renderer.rules.fence = (
     const info = token.info ? token.info.trim() : '';
     const langName = info.split(/\s+/g)[0] || 'text';
 
-    // Проверяем, генерируется ли сейчас этот блок (передано через env)
+    // Show the typing indicator only on the *last* fence while it's still streaming
+    // (env.isCodeBlockOpen is set by the generator when a code fence is unterminated).
     const isLastFence = tokens.slice(idx + 1).findIndex(t => t.type === 'fence') === -1;
     const showTyping = env.isCodeBlockOpen && isLastFence;
     const typingClass = showTyping ? 'is-typing' : '';
 
-    // ХАК ДЛЯ АНИМАЦИИ: Привязываем задержку анимации к глобальному времени
-    // Это не даст точкам "зависать", даже если v-html перерисовывает их 60 раз в секунду
+    // Animation hack: anchor the dot animation delays to a global wall clock so the
+    // dots don't "freeze" when v-html re-renders this block dozens of times a second.
     const t = Date.now() / 1000;
     const d1 = -(t % 1.2).toFixed(3);
     const d2 = -((t - 0.2) % 1.2).toFixed(3);
@@ -186,6 +196,11 @@ md.renderer.rules.math_inline = (tokens: Token[], idx: number): string => {
     return `<span class="copyable-math" data-clipboard-code="${safeEncodeURIComponent(content)}" title="Click to copy formula">${renderedMath}</span>`;
 };
 
+/**
+ * Render Markdown to HTML using the configured instance.
+ * @param env Per-render environment. Set `env.isCodeBlockOpen = true` while a code
+ *            fence is still streaming to show the typing indicator on the last block.
+ */
 export function renderMarkdown(text: string, env: any = {}): string {
     return md.render(text, env);
 }

@@ -1,5 +1,10 @@
 <!-- src/components/layout/ChatInterface.vue -->
 <script setup lang="ts">
+/**
+ * ChatInterface — the main chat pane: header, scrollable message window, and input area.
+ * Renders the optional custom background, the pending-send queue UI, and registers the
+ * global (prop-less) modals. Reads UI/chat state from the `ui` and `chat` stores.
+ */
 import { ref, reactive } from 'vue';
 import ChatHeader from './header/ChatHeader.vue';
 import ChatWindow from '../chat/ChatWindow.vue';
@@ -17,14 +22,17 @@ import { useChatStore } from '../../stores/chat';
 const ui = useUIStore();
 const chat = useChatStore();
 
-// --- УПРАВЛЕНИЕ РЕДАКТИРОВАНИЕМ СООБЩЕНИЙ В ОЧЕРЕДИ ---
+// --- MANAGING EDITING OF QUEUED MESSAGES ---
+// Local draft text per queued item, keyed by item id while it is being edited.
 const editTexts = reactive<Record<string, string>>({});
 
+// Begin editing a queued item: seed the draft and flag it as editing in the store.
 const startEdit = (id: string, initialText: string) => {
   editTexts[id] = initialText;
   chat.startEditQueuedItem(id);
 };
 
+// Persist the edited text back to the queued item and drop the local draft.
 const saveEdit = (id: string) => {
   const text = editTexts[id];
   if (text !== undefined) {
@@ -33,6 +41,7 @@ const saveEdit = (id: string) => {
   }
 };
 
+// Abort editing without saving and discard the local draft.
 const cancelEdit = (id: string) => {
   chat.cancelEditQueuedItem(id);
   delete editTexts[id];
@@ -66,7 +75,7 @@ const cancelEdit = (id: string) => {
         }"
     >
       <div class="input-wrapper">
-        <!-- ОЧЕРЕДЬ ОТПРАВКИ СООБЩЕНИЙ -->
+        <!-- MESSAGE SEND QUEUE -->
         <div v-if="chat.pendingQueue && chat.pendingQueue.length > 0" class="pending-queue-container">
           <div class="queue-header">
             <div class="queue-title">
@@ -133,7 +142,7 @@ const cancelEdit = (id: string) => {
       </div>
     </footer>
 
-    <!-- ГЛОБАЛЬНЫЕ МОДАЛКИ (Без проброса props и emits) -->
+    <!-- GLOBAL MODALS (without passing props and emits) -->
     <MessageMediaViewer />
     <FileEditorModal />
     <ImageEditorModal />
@@ -193,7 +202,7 @@ const cancelEdit = (id: string) => {
   bottom: 0;
   left: 0;
   right: 0;
-  /* Убрали огромный верхний отступ, вернули 0 */
+  /* Removed the huge top padding, reset back to 0 */
   padding: 0 1.5rem 0.75rem 1.5rem;
   display: flex;
   justify-content: center;
@@ -205,7 +214,6 @@ const cancelEdit = (id: string) => {
     right 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
     transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
     opacity 0.3s ease;
-  will-change: left, right, transform, opacity;
 
   &.read-mode-input {
     transform: translateY(100%) !important;
@@ -234,11 +242,11 @@ const cancelEdit = (id: string) => {
     pointer-events: auto;
     position: relative;
 
-    /* ФОН СТРОГО ПОД ИНПУТОМ И ВЛОЖЕНИЯМИ - Убрано, чтобы стекло инпута работало прозрачно */
+    /* BACKGROUND STRICTLY BELOW THE INPUT AND ATTACHMENTS - Removed so the input's glass effect stays transparent */
   }
 }
 
-/* --- СТИЛИ КРАСИВОЙ ИНТЕРАКТИВНОЙ ОЧЕРЕДИ ПРЕДПРОСМОТРА --- */
+/* --- STYLES FOR THE NICE INTERACTIVE PREVIEW QUEUE --- */
 .pending-queue-container {
   background: color-mix(in srgb, var(--color-card) 60%, transparent);
   backdrop-filter: blur(20px) saturate(180%);

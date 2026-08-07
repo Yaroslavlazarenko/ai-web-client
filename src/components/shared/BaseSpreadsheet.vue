@@ -1,5 +1,11 @@
 <!-- src/components/shared/BaseSpreadsheet.vue -->
 <script setup lang="ts">
+/**
+ * BaseSpreadsheet — a lightweight, virtualized spreadsheet/grid for previewing and editing
+ * tabular file attachments (CSV/XLSX/etc.). Renders sheet tabs, Excel-style column letters
+ * and row numbers, and uses @tanstack/vue-virtual for the rows. Stateless: the sheet data,
+ * active tab, and edits are owned by the parent via props/emits.
+ */
 import { ref, computed } from 'vue';
 import type { Sheet } from '../../utils/tableUtils';
 import { getColumnLetter } from '../../utils/tableUtils';
@@ -7,20 +13,21 @@ import BaseButton from '../ui/BaseButton.vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 
 const props = withDefaults(defineProps<{
-  sheets: Sheet[];
-  activeSheetIndex: number;
-  readonly?: boolean;
+  sheets: Sheet[];           // All sheets in the workbook (each with a name + 2D rows array)
+  activeSheetIndex: number;  // Index of the currently displayed sheet
+  readonly?: boolean;        // When true, cells aren't editable and the add buttons are hidden
 }>(), {
   readonly: false
 });
 
 const emit = defineEmits<{
-  (e: 'update:activeSheetIndex', index: number): void;
-  (e: 'update-cell', rIdx: number, cIdx: number, value: string): void;
-  (e: 'add-row'): void;
-  (e: 'add-column'): void;
+  (e: 'update:activeSheetIndex', index: number): void;                // Switch the active sheet tab
+  (e: 'update-cell', rIdx: number, cIdx: number, value: string): void; // A cell's content was edited
+  (e: 'add-row'): void;                                               // Append a new empty row
+  (e: 'add-column'): void;                                            // Append a new empty column
 }>();
 
+// Push an edited cell value up to the parent (no-op in readonly mode)
 const updateCell = (e: Event, rIdx: number, cIdx: number) => {
   if (props.readonly) return;
   const target = e.target as HTMLElement;
@@ -39,7 +46,7 @@ const parentRef = ref<HTMLElement | null>(null);
 const rowVirtualizerOptions = computed(() => ({
     count: rowsCount.value,
     getScrollElement: () => parentRef.value,
-    estimateSize: () => 35, // Примерная высота строки таблицы
+    estimateSize: () => 35, // Approximate table row height
     overscan: 10,
 }));
 
@@ -56,7 +63,7 @@ const measureElement = (el: Element | unknown | null) => {
 <template>
   <div class="spreadsheet-container">
 
-    <!-- Вкладки (Листы) -->
+    <!-- Tabs (Sheets) -->
     <div v-if="sheets.length > 1" class="sheet-tabs">
       <button
           v-for="(sheet, idx) in sheets" :key="idx"
@@ -68,11 +75,11 @@ const measureElement = (el: Element | unknown | null) => {
       </button>
     </div>
 
-    <!-- Область таблицы с виртуальным скроллом -->
+    <!-- Table area with virtual scrolling -->
     <div class="table-scroll-area" ref="parentRef" v-if="activeSheet">
       <div class="virtual-table-container" :style="{ height: `${totalHeight + 35}px` }">
           
-        <!-- ШАПКА: БУКВЫ КОЛОНОК (A, B, C...) -->
+        <!-- HEADER: COLUMN LETTERS (A, B, C...) -->
         <div class="virtual-header-row" :style="{ zIndex: 10 }">
           <div class="corner-header"></div>
           <div
@@ -84,7 +91,7 @@ const measureElement = (el: Element | unknown | null) => {
           </div>
         </div>
 
-        <!-- ТЕЛО: ДАННЫЕ (Виртуализованные строки) -->
+        <!-- BODY: DATA (Virtualized rows) -->
         <div
              v-for="virtualRow in virtualRows"
              :key="virtualRow.index"
@@ -92,7 +99,7 @@ const measureElement = (el: Element | unknown | null) => {
              :ref="measureElement"
              class="virtual-data-row"
              :style="{
-                 transform: `translateY(${virtualRow.start + 35}px)` // +35px для смещения под шапку
+                 transform: `translateY(${virtualRow.start + 35}px)` // +35px to offset below the header
              }"
          >
           <div class="row-index">{{ virtualRow.index + 1 }}</div>
@@ -112,7 +119,7 @@ const measureElement = (el: Element | unknown | null) => {
 
     <div v-else class="empty-table">Empty or unreadable table</div>
 
-    <!-- Кнопки добавления (только для режима редактирования) -->
+    <!-- Add buttons (only for edit mode) -->
     <div v-if="!readonly && sheets.length > 0" class="table-controls">
       <BaseButton class="action-btn" @click="emit('add-row')">+ Add Row</BaseButton>
       <BaseButton class="action-btn" @click="emit('add-column')">+ Add Column</BaseButton>
@@ -146,7 +153,7 @@ const measureElement = (el: Element | unknown | null) => {
 
   .virtual-table-container {
       position: relative;
-      width: max-content; /* Позволяет контейнеру расширяться по ширине колонок */
+      width: max-content; /* Lets the container expand to the width of the columns */
       min-width: 100%;
   }
 
@@ -174,26 +181,26 @@ const measureElement = (el: Element | unknown | null) => {
       border-right: 0.0625rem solid var(--color-border); 
       border-bottom: 0.0625rem solid var(--color-border); 
       padding: 0.375rem 0.75rem; 
-      width: 12rem; /* Строго фиксированная ширина */
+      width: 12rem; /* Strictly fixed width */
       min-width: 12rem; 
       max-width: 12rem; 
-      flex-shrink: 0; /* Запрещаем flexbox сжимать ячейки */
+      flex-shrink: 0; /* Prevent flexbox from shrinking the cells */
       vertical-align: top;
       font-family: system-ui, sans-serif; 
       font-size: 0.85rem;
       color: var(--color-text-primary);
   }
 
-  /* Заголовки (Буквы) */
+  /* Headers (Letters) */
   .col-header { background: var(--color-input); color: var(--color-text-muted); font-weight: 500; text-align: center; user-select: none; }
   
-  /* Номера строк (Цифры) */
+  /* Row numbers (Digits) */
   .row-index { background: var(--color-input); color: var(--color-text-muted); text-align: center; font-weight: 500; position: sticky; left: 0; z-index: 5; border-right: 0.125rem solid var(--color-border-hover); border-bottom: 0.0625rem solid var(--color-border); user-select: none; width: 3.5rem; min-width: 3.5rem; max-width: 3.5rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
   
-  /* Левый верхний угол */
+  /* Top-left corner */
   .corner-header { background: var(--color-input); position: sticky; left: 0; z-index: 11; border-right: 0.125rem solid var(--color-border-hover); border-bottom: 0.0625rem solid var(--color-border); width: 3.5rem; min-width: 3.5rem; max-width: 3.5rem; flex-shrink: 0;}
 
-  /* Ячейки */
+  /* Cells */
   .cell-data {
     background: var(--color-background);
     word-break: break-word; white-space: pre-wrap; outline: none;

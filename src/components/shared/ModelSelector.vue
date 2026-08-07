@@ -1,9 +1,18 @@
 <!-- src/components/shared/ModelSelector.vue -->
 <script setup lang="ts">
+// ModelSelector — the model-picker dropdown with a scrollable provider/tab strip,
+// usage-sorted models, pricing/copy affordances and a refresh button. Two-way binds the
+// selected model id.
+// Props: modelValue — selected model id (v-model); models — available models;
+//        isLoading — whether the model list is currently being fetched.
+// Emits: update:modelValue — a model was picked; refresh — user requested a re-fetch.
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import type { GeminiModel } from '../../types/chat';
 import { useClipboard } from '../../composables/useClipboard';
 import { useConfigStore } from '../../stores/config';
+import { useUIStore } from '../../stores/ui';
+import { fetchOpenAIModels } from '../../api/openai';
+import { fetchAvailableModels } from '../../api/gemini';
 
 import BaseSpinner from '../ui/BaseSpinner.vue';
 import BaseButton from '../ui/BaseButton.vue';
@@ -21,6 +30,7 @@ const emit = defineEmits<{
 }>();
 
 const config = useConfigStore();
+const ui = useUIStore();
 const isOpen = ref(false);
 const selectorRef = ref<HTMLElement | null>(null);
 const tabsContainerRef = ref<HTMLElement | null>(null);
@@ -46,6 +56,53 @@ const scrollTabs = (direction: 'left' | 'right') => {
 
 const activeTab = ref<string>('all'); // 'all', 'google', or provider ID
 const searchQuery = ref('');
+const isRefreshingProvider = ref(false);
+
+// Parse a custom-headers JSON string into an object (mirrors PanelCustomProviders logic).
+const parseCustomHeaders = (headersStr?: string): Record<string, string> | undefined => {
+  if (!headersStr || !headersStr.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(headersStr);
+    if (typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+    return parsed;
+  } catch { return undefined; }
+};
+
+// Re-fetch model list for a custom provider and update it in-place.
+const refreshCustomProvider = async (providerId: string) => {
+  const provider = config.customProviders.find(p => p.id === providerId);
+  if (!provider) return;
+
+  isRefreshingProvider.value = true;
+  try {
+    const headers = parseCustomHeaders(provider.customHeaders);
+    let fetchedModels: string[];
+    if (provider.type === 'openai') {
+      fetchedModels = await fetchOpenAIModels(provider.apiKey, provider.baseUrl, headers);
+    } else {
+      const models = await fetchAvailableModels(provider.apiKey, provider.baseUrl, headers);
+      fetchedModels = models.map(m => m.name.replace('models/', ''));
+    }
+    if (fetchedModels && fetchedModels.length > 0) {
+      provider.models = fetchedModels.join(',');
+    }
+  } catch (err) {
+    console.error('Refresh provider models error:', err);
+  } finally {
+    isRefreshingProvider.value = false;
+  }
+};
+
+// Handle refresh click — delegates to the right target based on the active tab.
+const handleRefresh = () => {
+  if (activeTab.value === 'all' || activeTab.value === 'google') {
+    emit('refresh');
+  } else {
+    refreshCustomProvider(activeTab.value);
+  }
+};
+
+const isRefreshing = computed(() => props.isLoading || isRefreshingProvider.value);
 
 const currentProviderModels = computed(() => {
   let modelsToFilter: GeminiModel[] = [];
@@ -90,7 +147,7 @@ const currentProviderModels = computed(() => {
   );
 });
 
-// Подключаем наш новый composable (он управляет стейтом ID!)
+// Hook up our new composable (it manages the ID state!)
 const { copiedId: copiedModelId, copy } = useClipboard();
 
 const selectedModelData = computed(() => {
@@ -124,30 +181,31 @@ const selectModel = (name: string) => {
   isOpen.value = false;
 };
 
-// Функция копирования с использованием useClipboard
+// Copy function using useClipboard
 const copyModelId = (name: string) => {
   const cleanName = name.replace('models/', '');
-  // Передаем текст для копирования и оригинальный ID (для подсветки)
+  // Pass the text to copy and the original ID (for highlighting)
   copy(cleanName, name);
 };
 
 const handleClickOutside = (event: MouseEvent) => {
   if (selectorRef.value && !selectorRef.value.contains(event.target as Node)) {
+    if (isOpen.value) ui.suppressNextClick();
     isOpen.value = false;
   }
 };
 
 onMounted(() => {
-  document.addEventListener('click', handleClickOutside);
+  document.addEventListener('click', handleClickOutside, true);
   window.addEventListener('resize', checkScroll);
 });
 
 onUnmounted(() => {
-  document.removeEventListener('click', handleClickOutside);
+  document.removeEventListener('click', handleClickOutside, true);
   window.removeEventListener('resize', checkScroll);
 });
 
-// --- Свайп для закрытия на мобильных ---
+// --- Swipe to close on mobile ---
 const touchStartY = ref(0);
 const touchCurrentY = ref(0);
 
@@ -161,7 +219,7 @@ const dropdownTransform = computed(() => {
 });
 
 const onTouchStart = (e: TouchEvent) => {
-  // Проверяем, что это мобильная версия
+  // Make sure this is the mobile version
   if (window.innerWidth > 600) return;
   touchStartY.value = e.touches[0].clientY;
   touchCurrentY.value = e.touches[0].clientY;
@@ -172,7 +230,7 @@ const onTouchMove = (e: TouchEvent) => {
   const currentY = e.touches[0].clientY;
   if (currentY > touchStartY.value) {
     touchCurrentY.value = currentY;
-    e.preventDefault(); // блокируем скролл внутри меню, если тянем вниз за шапку
+    e.preventDefault(); // block scrolling inside the menu when dragging down by the header
   }
 };
 
@@ -193,7 +251,7 @@ const onTouchEnd = () => {
 <template>
   <div class="model-selector" ref="selectorRef">
 
-    <!-- Кнопка-триггер -->
+    <!-- Trigger button -->
     <button
         class="selector-trigger"
         :class="{ 'is-active': isOpen, 'is-loading': isLoading }"
@@ -226,14 +284,14 @@ const onTouchEnd = () => {
       </span>
     </button>
 
-    <!-- Выпадающее меню -->
+    <!-- Dropdown menu -->
     <!-- Transparent/dimmed backdrop to prevent clicks from passing through -->
     <div v-if="isOpen" class="dropdown-backdrop" @click.stop="isOpen = false" @touchstart.stop="isOpen = false"></div>
 
     <Transition name="slide-fade" @after-leave="touchStartY = 0">
       <div v-if="isOpen" class="dropdown-menu" :class="{ 'dragging': touchStartY !== 0 }" :style="dropdownTransform">
 
-        <!-- Ползунок для свайпа на мобильных -->
+        <!-- Drag handle for swiping on mobile -->
         <div class="drag-handle-container"
              @touchstart="onTouchStart"
              @touchmove="onTouchMove"
@@ -293,15 +351,14 @@ const onTouchEnd = () => {
           </div>
           
           <BaseButton
-              v-if="activeTab === 'all' || activeTab === 'google'"
               variant="ghost"
               size="icon"
-              @click.stop="emit('refresh')"
-              :disabled="isLoading"
+              @click.stop="handleRefresh"
+              :disabled="isRefreshing"
               title="Refresh models list"
               class="refresh-btn"
           >
-            <RefreshCw :size="14" :class="{ 'spinning': isLoading }" />
+            <RefreshCw :size="14" :class="{ 'spinning': isRefreshing }" />
           </BaseButton>
         </div>
 
@@ -327,7 +384,7 @@ const onTouchEnd = () => {
                     title="Copy model ID"
                     @click.stop="copyModelId(model.name)"
                 >
-                  <!-- copiedModelId реактивно обновляется из composable -->
+                  <!-- copiedModelId is reactively updated from the composable -->
                   <Check v-if="copiedModelId === model.name" :size="12" style="color: var(--color-success)" />
                   <Copy v-else :size="12" />
                 </div>
@@ -348,7 +405,7 @@ const onTouchEnd = () => {
 
 .model-selector { position: relative; width: 100%; min-width: 0; }
 
-/* --- Кнопка --- */
+/* --- Button --- */
 .selector-trigger {
   width: 100%; max-width: 100%; min-width: 0; overflow: hidden; background: var(--color-input); border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3); border-radius: var(--radius-lg);
   padding: 0.5rem 0.75rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
@@ -358,7 +415,7 @@ const onTouchEnd = () => {
   &.is-active { border-color: var(--accent-color); background: var(--color-background-soft); box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.1); }
 }
 
-/* --- Внутренности кнопки --- */
+/* --- Button internals --- */
 .current-info {
   display: flex; align-items: center; gap: 0.5rem; min-width: 0; width: 100%;
   font-size: 0.9rem; font-weight: 500; overflow: hidden;
@@ -372,17 +429,17 @@ const onTouchEnd = () => {
   text-align: left;
 }
 
-/* Защищаем иконки от сплющивания flexbox'ом */
+/* Protect the icons from being squashed by flexbox */
 .model-type-icon { color: var(--accent-color); flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
 .chevron { flex-shrink: 0; display: flex; align-items: center; justify-content: center; transition: transform 0.3s ease; color: var(--color-text-muted); &.is-rotated { transform: rotate(180deg); } }
 
-/* --- Выпадающее меню --- */
+/* --- Dropdown menu --- */
 .dropdown-backdrop {
   position: fixed;
   inset: 0;
   z-index: 99;
   background: transparent;
-  cursor: pointer; /* Элемент кликабелен для iOS/Safari */
+  cursor: pointer; /* Element is clickable for iOS/Safari */
   
   @media (max-width: 37.5rem) {
     z-index: 9998;
@@ -410,11 +467,11 @@ const onTouchEnd = () => {
     border-top: 0.0625rem solid var(--color-border);
     box-shadow: 0 -0.5rem 1.5rem rgba(0, 0, 0, 0.2);
     z-index: var(--z-overlay);
-    transition: transform 0.2s ease-out; /* Плавный возврат при отпускании свайпа */
+    transition: transform 0.2s ease-out; /* Smooth return when the swipe is released */
   }
 
   &.dragging {
-    transition: none !important; /* Отключаем transition при свайпе для отзывчивости */
+    transition: none !important; /* Disable the transition during swipe for responsiveness */
   }
 }
 
@@ -423,7 +480,7 @@ const onTouchEnd = () => {
   width: 100%;
   padding: 0.5rem 0;
   cursor: grab;
-  touch-action: none; // Важно для свайпа
+  touch-action: none; // Important for swiping
   align-items: center;
   justify-content: center;
   background: var(--color-background-soft);
@@ -549,14 +606,14 @@ const onTouchEnd = () => {
   }
 }
 
-/* --- Опции в списке --- */
+/* --- Options in the list --- */
 .model-option {
   width: 100%; text-align: left; background: transparent; border: none; border-radius: 0.5rem;
   padding: 0.625rem 0.75rem; cursor: pointer; transition: background-color var(--transition-normal); margin-bottom: 0.125rem;
 
   &:hover {
     background: var(--color-border);
-    .copy-id-btn { opacity: 1; } /* Показываем кнопку копирования при наведении */
+    .copy-id-btn { opacity: 1; } /* Show the copy button on hover */
   }
 
   &.is-selected { background: rgba(var(--accent-rgb), 0.1); }
@@ -565,7 +622,7 @@ const onTouchEnd = () => {
   .option-name { color: var(--color-text-primary); font-size: 0.85rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 0%; text-align: left; @media (max-width: 37.5rem) { font-size: 0.8rem; } }
   .check-icon { color: var(--accent-color); display: flex; flex-shrink: 0; }
 
-  /* Новый блок для выравнивания ID и кнопки */
+  /* New block for aligning the ID and the button */
   .option-sub {
     display: flex;
     justify-content: space-between;
@@ -575,7 +632,7 @@ const onTouchEnd = () => {
 
   .option-id { font-size: 0.7rem; color: var(--color-text-muted); }
 
-  /* Стили кнопки копирования */
+  /* Copy button styles */
   .copy-id-btn {
     display: flex;
     align-items: center;
@@ -583,7 +640,7 @@ const onTouchEnd = () => {
     color: var(--color-text-muted);
     padding: 0.25rem;
     border-radius: var(--radius-sm);
-    opacity: 0; /* Скрыта по умолчанию */
+    opacity: 0; /* Hidden by default */
     transition: all var(--transition-normal) ease;
 
     &:hover {
@@ -593,7 +650,7 @@ const onTouchEnd = () => {
   }
 }
 
-/* --- Анимации --- */
+/* --- Animations --- */
 .slide-fade-enter-active { transition: all var(--transition-normal) ease-out; }
 .slide-fade-leave-active { transition: all var(--transition-normal) cubic-bezier(1, 0.5, 0.8, 1); }
 .slide-fade-enter-from, .slide-fade-leave-to { transform: translateY(-0.625rem); opacity: 0; }

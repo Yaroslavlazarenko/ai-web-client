@@ -1,5 +1,11 @@
 <!-- src/components/modals/FileEditorModal.vue -->
 <script setup lang="ts">
+/**
+ * FileEditorModal — edit a text/code or tabular attachment in place. Driven by the ui
+ * store's `editingFile` slot; saving writes back into that object and invokes the
+ * `ui.onFileSave(content, regenerate)` callback. Delegates rendering to TableEditor for
+ * spreadsheet-like files (csv/xlsx/...) or TextEditor otherwise.
+ */
 import { ref, watch, computed } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import { useClipboard } from '../../composables/useClipboard';
@@ -11,7 +17,7 @@ import TextEditor from './file-editor/TextEditor.vue';
 import TableEditor from './file-editor/TableEditor.vue';
 
 const ui = useUIStore();
-// Подключаем наш новый composable
+// Wire up our new composable
 const { isCopied, copy } = useClipboard();
 
 const localContent = ref('');
@@ -20,15 +26,18 @@ watch(() => ui.editingFile, (newVal) => {
   localContent.value = newVal?.content || '';
 }, { immediate: true });
 
+// True for any tabular file (csv or spreadsheet) so the table editor is shown.
 const isTableMode = computed(() => {
   const name = ui.editingFile?.name?.toLowerCase() || '';
   return /\.(csv|xlsx|xlsm|xlsb|xls|ods)$/.test(name);
 });
 
+// True specifically for binary spreadsheet formats (affects serialization in TableEditor).
 const isExcel = computed(() => {
   return /\.(xlsx|xlsm|xlsb|xls|ods)$/.test(ui.editingFile?.name?.toLowerCase() || '');
 });
 
+// Save edits without re-running generation (regenerate = false).
 const handleSave = () => {
   if (ui.editingFile) {
     ui.editingFile.content = localContent.value;
@@ -37,6 +46,7 @@ const handleSave = () => {
   }
 };
 
+// Save edits and request a regeneration of the response (regenerate = true).
 const handleSaveRegenerate = () => {
   if (ui.editingFile) {
     ui.editingFile.content = localContent.value;
@@ -45,7 +55,7 @@ const handleSaveRegenerate = () => {
   }
 };
 
-// Вызываем copy() напрямую
+// Call copy() directly
 const handleCopy = () => copy(localContent.value);
 </script>
 
@@ -95,7 +105,7 @@ const handleCopy = () => copy(localContent.value);
   </BaseModal>
 </template>
 
-<!-- ГЛОБАЛЬНЫЕ СТИЛИ ДЛЯ МОДАЛКИ FULL-BLEED -->
+<!-- GLOBAL STYLES FOR THE FULL-BLEED MODAL -->
 <style lang="scss">
 .file-editor-overlay {
   .modal-content {
@@ -127,11 +137,11 @@ const handleCopy = () => copy(localContent.value);
 <style scoped lang="scss">
 .title-group { 
   display: flex; align-items: center; gap: 0.75rem; 
-  min-width: 0; flex: 1; /* Позволяем контейнеру сжиматься */
+  min-width: 0; flex: 1; /* Allow the container to shrink */
   .icon-accent { color: var(--accent-color); flex-shrink: 0; } 
   h3 { 
     margin: 0; font-size: 1rem; color: var(--color-text-primary); font-weight: 600; 
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; /* Добавляем обрезку текста */
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; /* Truncate the text */
   } 
 }
 .header-actions {
@@ -143,7 +153,7 @@ const handleCopy = () => copy(localContent.value);
   
   @media (max-width: 48rem) {
     gap: 0.5rem;
-    .base-button.copy-btn-modal span { display: none; } /* Скрываем текст "Copied" на мобильных для компактности */
+    .base-button.copy-btn-modal span { display: none; } /* Hide the "Copied" label on mobile to save space */
     .base-button.copy-btn-modal { padding: 0.375rem !important; }
   }
 }

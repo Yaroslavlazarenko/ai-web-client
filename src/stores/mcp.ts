@@ -1,6 +1,14 @@
+// src/stores/mcp.ts
+//
+// MCP (Model Context Protocol) store. Holds the user's MCP server list and the proxy
+// URL, discovers the tools each server exposes, and tracks which tools are excluded.
+// Server config and the excluded-tool list are exposed as Base64(JSON) `computed`
+// values that the chat generator forwards to the proxy as `x-mcp-*` request headers.
 import { defineStore } from 'pinia';
 import { ref, computed, watch } from 'vue';
 
+/** One configured MCP server. `type` defaults to 'http'; `headers` are optional
+ *  per-server auth/config headers forwarded to the proxy. */
 export interface McpServerConfig {
     id: string;
     name: string;
@@ -18,7 +26,7 @@ export const useMcpStore = defineStore('mcp', () => {
     const servers = ref<McpServerConfig[]>(JSON.parse(localStorage.getItem(LS_MCP_SERVERS) || '[]'));
     const proxyUrl = ref(localStorage.getItem(LS_MCP_PROXY_URL) || DEFAULT_PROXY_URL);
     
-    // Новые состояния для инструментов
+    // State related to discovered tools
     const availableTools = ref<any[]>([]);
     const excludedTools = ref<string[]>(JSON.parse(localStorage.getItem('gemini_mcp_excluded_tools') || '[]'));
     const isFetchingTools = ref(false);
@@ -40,6 +48,8 @@ export const useMcpStore = defineStore('mcp', () => {
         return servers.value.some(s => s.enabled);
     });
 
+    /** Base64(JSON) of the **enabled** servers — sent on generation requests so the
+     *  proxy injects only the active servers' tools. `null` when none are enabled. */
     const mcpHeaderValue = computed(() => {
         if (!isAnyServerEnabled.value) return null;
         
@@ -60,6 +70,8 @@ export const useMcpStore = defineStore('mcp', () => {
         return btoa(JSON.stringify(config));
     });
 
+    /** Base64(JSON) of **all** servers (enabled or not) — sent during tool discovery
+     *  so the user can see and toggle every server's tools. */
     const mcpAllServersHeaderValue = computed(() => {
         if (servers.value.length === 0) return null;
         
@@ -83,6 +95,9 @@ export const useMcpStore = defineStore('mcp', () => {
         return btoa(JSON.stringify(excludedTools.value));
     });
 
+    /** Fetch the available tools from the proxy (`GET /v1/mcp/tools` with the
+     *  `X-MCP-Servers` header) and prune stale excluded-tool entries. On network
+     *  error it keeps the previously-cached tool list rather than clearing it. */
     async function fetchTools() {
         if (servers.value.length === 0 || !mcpAllServersHeaderValue.value) {
             availableTools.value = [];
@@ -93,7 +108,7 @@ export const useMcpStore = defineStore('mcp', () => {
         toolsError.value = '';
 
         try {
-            // Формируем правильный URL для бэкенда (убираем trailing slash если есть)
+            // Build the correct backend URL (strip the trailing slash if present)
             const baseUrl = proxyUrl.value.replace(/\/$/, '');
             const response = await fetch(`${baseUrl}/v1/mcp/tools`, {
                 method: 'GET',
@@ -109,22 +124,25 @@ export const useMcpStore = defineStore('mcp', () => {
 
             const data = await response.json();
             
-            // Если пришли пустые тулы, но раньше они были, возможно сервер просто отвалился,
-            // но мы всё равно обновляем стейт на то что пришло с бэкенда.
+            // If an empty tool list comes back when there used to be tools, the server
+            // may simply have gone down — but we still update state with whatever the backend returned.
             availableTools.value = data.tools || [];
             
-            // Очищаем excludedTools от тех, которых больше нет
+            // Prune excludedTools entries for tools that no longer exist
             const currentToolNames = availableTools.value.map((t: any) => t.name);
             excludedTools.value = excludedTools.value.filter(name => currentToolNames.includes(name));
         } catch (e: any) {
             console.error('Error fetching MCP tools:', e);
             toolsError.value = e.message;
-            // Не затираем availableTools.value при ошибке сети, чтобы оставить "старые" (кешированные) тулы серыми
+            // Don't wipe availableTools.value on network error, so the previously cached tools stay visible (greyed out)
         } finally {
             isFetchingTools.value = false;
         }
     }
 
+    /** Toggle a single tool in/out of the exclusion list. As a convenience, if this
+     *  causes *all* of a server's tools to be excluded the server is auto-disabled;
+     *  re-including a tool re-enables the server. */
     function toggleToolExclusion(toolName: string, serverName: string) {
         const index = excludedTools.value.indexOf(toolName);
         if (index === -1) {
@@ -168,11 +186,13 @@ export const useMcpStore = defineStore('mcp', () => {
         fetchTools();
     }
 
+    /** Enable/disable a server. Enabling it also un-excludes that server's tools so
+     *  they become active again. */
     function toggleServer(id: string) {
         const server = servers.value.find(s => s.id === id);
         if (server) {
             server.enabled = !server.enabled;
-            
+
             if (server.enabled) {
                 const toolsForThisServer = availableTools.value.filter(t => t.serverName === server.name);
                 toolsForThisServer.forEach(t => {
@@ -185,7 +205,7 @@ export const useMcpStore = defineStore('mcp', () => {
         }
     }
 
-    // Первоначальная загрузка инструментов, если есть настроенные серверы
+    // Initial tool discovery on startup if any servers are configured
     if (servers.value.length > 0) {
         fetchTools();
     }

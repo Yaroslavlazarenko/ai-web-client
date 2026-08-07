@@ -1,5 +1,11 @@
 <!-- src/components/layout/SidebarRight.vue -->
 <script setup lang="ts">
+/**
+ * SidebarRight — the right-hand "Configuration" sidebar. Splits settings across Main and
+ * Extra tabs, composing the individual Panel* components (system prompt, chat files,
+ * accounts, MCP, providers, reasoning, cloud sync, environment, etc.) plus ThemeSettings.
+ * Pure container/layout; each panel owns its own state via the relevant stores.
+ */
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useConfigStore } from '../../../stores/config';
@@ -11,7 +17,7 @@ import { X, Settings2, Activity } from 'lucide-vue-next';
 import PanelMcpServers from './PanelMcpServers.vue';
 import ThemeSettings from '../header/ThemeSettings.vue';
 
-// Импорт разбитых панелей
+// Import of the split-out panels
 import PanelSystemPrompt from './PanelSystemPrompt.vue';
 import PanelReasoning from './PanelReasoning.vue';
 import PanelCloudSync from './PanelCloudSync.vue';
@@ -29,6 +35,7 @@ const ui = useUIStore();
 
 const activeTab = ref<'main' | 'extra'>('main');
 
+// Spawn a material-style ripple at the pointer position on the clicked element.
 const createRipple = (e: MouseEvent | TouchEvent) => {
   const target = e.currentTarget as HTMLElement;
 
@@ -63,7 +70,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 
 <template>
   <aside class="sidebar-right">
-    <!-- Шапка -->
+    <!-- Header -->
     <div class="sidebar-header-row">
       <div class="header-main-info">
         <div class="panel-header">Configuration</div>
@@ -74,7 +81,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
       </BaseButton>
     </div>
 
-    <!-- Вкладки -->
+    <!-- Tabs -->
     <div class="nav-tabs">
       <button :class="{ active: activeTab === 'main' }" @click="activeTab = 'main'">Main</button>
       <button :class="{ active: activeTab === 'extra' }" @click="activeTab = 'extra'">Extra</button>
@@ -152,7 +159,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
   gap: 1.75rem;
   overflow-y: auto;
 
-  /* Скрываем скроллбар для эстетики, но оставляем скролл */
+  /* Hide the scrollbar for aesthetics, but keep scrolling */
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
 }

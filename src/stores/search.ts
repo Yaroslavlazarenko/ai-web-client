@@ -1,3 +1,10 @@
+// src/stores/search.ts
+//
+// In-message find/replace-style search over the *current* chat. Matches are
+// recomputed reactively whenever the query, the messages, or the active flag change.
+// Two index spaces are tracked: a flat global match index (for next/prev with
+// wrap-around) and per-message match ranges, so the UI can resolve "global match N"
+// to a specific message and the Nth occurrence within it.
 import { defineStore } from 'pinia';
 import { ref, computed, watch } from 'vue';
 import { useChatStore } from './chat';
@@ -7,6 +14,7 @@ export const useSearchStore = defineStore('search', () => {
 
     const isActive = ref(false);
     const query = ref('');
+    /** Flat index across all matches in all messages (wraps via next/prev). */
     const activeMatchIndex = ref(0);
 
     interface SearchMatch {
@@ -19,8 +27,12 @@ export const useSearchStore = defineStore('search', () => {
     const matches = ref<SearchMatch[]>([]);
     const totalMatches = ref(0);
 
+    // Reused scratch element to extract plain text from rendered message HTML.
     const tempDiv = document.createElement('div');
 
+    /** Recompute all matches: scan each message's plain text (extracted from HTML
+     *  when available), count case-insensitive occurrences of the query, and record
+     *  per-message ranges. Clamps the active index into the new match range. */
     const computeMatches = () => {
         if (!query.value.trim() || !isActive.value) {
             matches.value = [];
@@ -79,6 +91,7 @@ export const useSearchStore = defineStore('search', () => {
         computeMatches();
     }, { deep: true });
 
+    /** Index (in `chatStore.messages`) of the message holding the active match, or -1. */
     const activeMessageIndex = computed(() => {
         if (totalMatches.value === 0 || matches.value.length === 0) return -1;
         const currentGlobal = activeMatchIndex.value;
@@ -99,6 +112,7 @@ export const useSearchStore = defineStore('search', () => {
         return match ? match.messageId : null;
     });
 
+    /** 0-based position of the active match *within* its message, or -1. */
     const localActiveMatchIndexInMessage = computed(() => {
         if (totalMatches.value === 0 || matches.value.length === 0) return -1;
         const currentGlobal = activeMatchIndex.value;

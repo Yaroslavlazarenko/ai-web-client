@@ -1,5 +1,12 @@
 <!-- src/components/chat/input/ChatInput.vue -->
 <script setup lang="ts">
+/**
+ * ChatInput — the composer at the bottom of the chat. Owns the textarea (with
+ * auto-grow), draft persistence, file/image/camera/link attachments, drag-and-drop,
+ * paste handling, voice dictation, and quote insertion. Composes the
+ * useAttachmentManager / useDraftSystem / useFileHandlers / useAudioRecorder
+ * composables and provides a `chatInputContext` to its child ChatInputActions.
+ */
 import { ref, computed, nextTick, onMounted, onUnmounted, provide, watch } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { useUIStore } from '../../../stores/ui';
@@ -11,6 +18,7 @@ import { useFileHandlers } from '../../../composables/useFileHandlers';
 import { useAttachmentManager } from '../../../composables/input/useAttachmentManager';
 import { useDraftSystem } from '../../../composables/input/useDraftSystem';
 import { useAudioRecorder } from '../../../composables/input/useAudioRecorder';
+import { useYoutubeApi } from '../../../composables/useYoutubeApi';
 
 import ChatAttachmentGrid from './ChatAttachmentGrid.vue';
 import ChatInputActions from './ChatInputActions.vue';
@@ -19,6 +27,7 @@ import { useConfigStore } from '../../../stores/config';
 const chat = useChatStore();
 const ui = useUIStore();
 const config = useConfigStore();
+const { getSubtitlesText } = useYoutubeApi();
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const imageInputRef = ref<HTMLInputElement | null>(null);
@@ -28,26 +37,48 @@ const measurerRef = ref<HTMLTextAreaElement | null>(null);
 
 const inputPlaceholder = computed(() => {
   if (isRecording.value) return 'Listening...';
-  let currentModel = config.sortedModels.find(m => m.name === config.selectedModelId);
+
+  const id = config.selectedModelId;
+
+  // Custom provider model: "providerId::modelName"
+  if (id && id.includes('::')) {
+    const modelName = id.split('::')[1];
+    return `Message ${modelName}...`;
+  }
+
+  let currentModel = config.sortedModels.find(m => m.name === id);
   if (!currentModel && config.sortedModels.length > 0) {
     currentModel = config.sortedModels[0];
   }
   return `Message ${currentModel?.displayName || 'Gemini'}...`;
 });
 
-// 1. Инициализируем менеджер вложений
-const { attachments, addFiles, addTextAsFile, addLinkAsAttachment, clearAttachments, registerContext } = useAttachmentManager();
+// 1. Initialize the attachment manager
+const { attachments, addFiles, addTextAsFile, addPendingTextFile, addLinkAsAttachment, clearAttachments, registerContext } = useAttachmentManager();
 
-// 2. Инициализируем систему черновиков
+// 2. Initialize the draft system
 const { text, clearDraft } = useDraftSystem(attachments, () => nextTick(adjustHeight));
 
-// 3. Регистрируем контекст вложений (заменяет provide)
+// 3. Register the attachment context (replaces provide)
 registerContext(text, textareaRef);
 
 const handleOpenLinkModal = () => {
   ui.openLinkModal((data) => {
-    if (data.isText) addTextAsFile(data.text, data.filename);
-    else addLinkAsAttachment(data.url, data.mimeType);
+    if (data.isText && data.isAsync) {
+      // Async subtitles: create a loading placeholder, fetch in background
+      const { resolve, reject } = addPendingTextFile('Loading subtitles...');
+      getSubtitlesText(data.url, data.lang).then(result => {
+        if (result && result.text) {
+          resolve(result.text, result.filename);
+        } else {
+          reject(new Error('Failed to load subtitles'));
+        }
+      }).catch(reject);
+    } else if (data.isText) {
+      addTextAsFile(data.text, data.filename);
+    } else {
+      addLinkAsAttachment(data.url, data.mimeType);
+    }
     nextTick(() => textareaRef.value?.focus());
   });
 };
@@ -55,6 +86,8 @@ const handleOpenLinkModal = () => {
 let scrollLockId: number | null = null;
 let scrollUnlockTimer: ReturnType<typeof setTimeout> | null = null;
 
+// Auto-resize the textarea to fit its content (clamped 36–200px), measuring via a hidden
+// mirror textarea and animating the height while locking scrollTop to avoid jitter.
 const adjustHeight = () => {
   const el = textareaRef.value;
   const measurer = measurerRef.value;
@@ -89,6 +122,8 @@ const { isDragging, handlePaste } = useFileHandlers({
   pasteThreshold: 1000
 });
 
+// Tracks the last interim transcription chunk so it can be removed/replaced as new
+// recognition results stream in (interim text is provisional until finalized).
 let lastPartialText = '';
 
 const { isRecording, isTranscribing, partialText, volume, startRecording, stopRecording } = useAudioRecorder((deltaText) => {
@@ -133,8 +168,9 @@ watch(partialText, (newVal) => {
   });
 });
 
+// Start/stop voice dictation, inserting a leading space if needed so dictation doesn't glue onto existing text
 const handleToggleMic = async () => {
-  if (isRecording.value) stopRecording();
+  if (isRecording.value || isTranscribing.value) stopRecording();
   else {
     if (text.value.length > 0 && !text.value.endsWith(' ') && !text.value.endsWith('\n')) {
       text.value += ' ';
@@ -154,9 +190,15 @@ const handleToggleMic = async () => {
   });
 };
 
+// Allow sending while recording even if the input is empty — the drain will
+// deliver the final transcript before the message is actually dispatched.
 const canSend = computed(() => {
-  return text.value.trim().length > 0 || attachments.value.length > 0;
+  return text.value.trim().length > 0 || attachments.value.length > 0 || isRecording.value;
 });
+
+// True while handleSend is awaiting stopRecording() drain (flushing buffered
+// audio and waiting for the final committed transcript from the server).
+const isDraining = ref(false);
 const triggerFileInput = () => {
   const el = document.getElementById('chat-file-input');
   if (el) el.click();
@@ -177,15 +219,27 @@ const handleFileUpload = async (e: Event) => {
   if (cameraInputRef.value) cameraInputRef.value.value = '';
 };
 
-const handleSend = (useAltModel: boolean = false) => {
+// Send the trimmed text + a copy of the current attachments through the chat store, then clear the draft.
+// When voice recording is active, we must await stopRecording() so the server has
+// time to flush any remaining audio and deliver the final committed transcript
+// before we read text.value — otherwise the recognised text arrives after the
+// message has already been dispatched and ends up orphaned in the input field.
+// While draining, isDraining is set so the send button shows a spinner.
+const handleSend = async (useAltModel: boolean = false) => {
   if (isRecording.value) {
-    stopRecording();
+    isDraining.value = true;
+    try {
+      await stopRecording();
+    } finally {
+      isDraining.value = false;
+    }
   }
-  if (!canSend.value) return;
+  // After drain, re-check: if there's still nothing to send, bail out
+  if (!text.value.trim() && attachments.value.length === 0) return;
   chat.sendMessage(text.value.trim(), [...attachments.value], useAltModel);
   clearDraft();
 
-  // На мобильных устройствах убираем фокус с поля ввода, чтобы виртуальная клавиатура автоматически скрывалась после отправки
+  // On mobile devices, blur the input field so the virtual keyboard hides automatically after sending
   if (window.innerWidth <= 768) {
     textareaRef.value?.blur();
   }
@@ -193,6 +247,7 @@ const handleSend = (useAltModel: boolean = false) => {
   nextTick(adjustHeight);
 };
 
+// True when focus is in some other input/editable element (so global key/paste handlers should stay out of the way)
 const isFocusInOtherInput = () => {
   const active = document.activeElement as HTMLElement;
   if (!active) return false;
@@ -201,6 +256,8 @@ const isFocusInOtherInput = () => {
   return false;
 };
 
+// Global keyboard shortcuts: Ctrl/Cmd+Enter to send, ArrowUp on an empty input to edit the
+// last message, and auto-focusing the textarea when the user starts typing anywhere.
 const handleGlobalKeydown = (e: KeyboardEvent) => {
   if (isFocusInOtherInput()) return;
   if (e.key === 'Enter') {
@@ -233,11 +290,13 @@ const handleGlobalPaste = (e: ClipboardEvent) => {
   nextTick(() => textareaRef.value?.focus());
 };
 
-// --- НОВОЕ: Обработчик добавления цитаты ---
+// --- NEW: Handler for adding a quote ---
+// Receives the `add-quote` event (from ChatWindow's selection button) and appends the
+// selected text as a special "quote" attachment with a truncated name for the preview.
 const handleAddQuote = (e: Event) => {
   const detail = (e as CustomEvent).detail;
   if (detail && detail.text) {
-    // Делаем красивое имя файла для предпросмотра
+    // Build a nice file name for the preview
     let previewText = detail.text.replace(/\n/g, ' ').trim();
     previewText = previewText.length > 30 ? previewText.substring(0, 30) + '...' : previewText;
 
@@ -245,7 +304,7 @@ const handleAddQuote = (e: Event) => {
       id: crypto.randomUUID(),
       name: `"${previewText}"`,
       content: detail.text,
-      type: 'quote' // Новый тип вложения
+      type: 'quote' // New attachment type
     });
 
     nextTick(() => textareaRef.value?.focus());
@@ -267,6 +326,7 @@ onUnmounted(() => {
 provide('chatInputContext', {
   attachments,
   canSend,
+  isDraining,
   isRecording,
   isTranscribing,
   volume,
@@ -340,7 +400,7 @@ provide('chatInputContext', {
 </template>
 
 <style lang="scss" scoped>
-/* --- АНИМАЦИИ --- */
+/* --- ANIMATIONS --- */
 .hidden-input {
   position: absolute;
   width: 0;
@@ -365,7 +425,7 @@ provide('chatInputContext', {
   opacity: 0;
 }
 
-/* --- КОНТЕЙНЕРЫ --- */
+/* --- CONTAINERS --- */
 .input-container {
   width: 100%;
   max-width: 50rem;
@@ -407,7 +467,7 @@ provide('chatInputContext', {
   }
 }
 
-/* --- ПОЛЕ ВВОДА (Обертка) --- */
+/* --- INPUT FIELD (Wrapper) --- */
 .chat-input-wrapper {
   display: flex;
   flex-direction: column;
@@ -421,11 +481,15 @@ provide('chatInputContext', {
   transition: border-color var(--transition-normal) ease, background 0.2s ease, box-shadow 0.2s ease;
 
   box-shadow: 0 0.5rem 1.5rem -0.375rem rgba(0, 0, 0, 0.3);
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
 
   &:focus-within {
     border-color: var(--color-text-muted);
     background: rgba(var(--color-background-rgb), 0.8);
     box-shadow: 0 0.75rem 2rem -0.5rem rgba(0, 0, 0, 0.4);
+    transform: translateZ(0);
+    -webkit-transform: translateZ(0);
   }
 
   .input-box {
@@ -477,7 +541,7 @@ provide('chatInputContext', {
 
 @media (max-width: 48rem) {
   .chat-input-wrapper {
-    background: rgba(var(--color-background-rgb), 0.85) !important; /* Увеличена плотность до 85% для лучшей читаемости на мобилках и сохранения размытия */
+    background: rgba(var(--color-background-rgb), 0.85) !important; /* Density bumped to 85% for better readability on mobile while keeping the blur */
     backdrop-filter: blur(24px) !important;
     -webkit-backdrop-filter: blur(24px) !important;
   }

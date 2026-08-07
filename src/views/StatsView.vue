@@ -1,5 +1,9 @@
 <!-- src/views/StatsView.vue -->
 <script setup lang="ts">
+// StatsView — the /stats route: the API cost dashboard. Summary cards, time-range
+// tabs (7/30/all days), a dual-axis cost-vs-requests trend chart, a per-day/per-model
+// breakdown table with pagination, and a custom per-model pricing manager that
+// triggers stats.recalculateAllStats().
 import { ref, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useStatsStore } from '../stores/stats';
@@ -12,7 +16,7 @@ import {
 } from 'lucide-vue-next';
 import { getCustomPricing, type ModelPricing } from '../utils/pricing';
 
-// --- Импорты для графика (Line Chart) ---
+// --- Imports for the chart (Line Chart) ---
 import { Line } from 'vue-chartjs';
 import {
   Chart as ChartJS,
@@ -42,7 +46,7 @@ const formatTokens = (val?: number) => {
   return val.toString();
 };
 
-// --- УПРАВЛЕНИЕ СТОИМОСТЬЮ МОДЕЛЕЙ ---
+// --- MODEL PRICING MANAGEMENT ---
 const editingModelId = ref<string | null>(null);
 const editInputPrice = ref<number>(0);
 const editCachePrice = ref<number>(0);
@@ -57,7 +61,7 @@ const showAddForm = ref(false);
 const allModelsList = computed(() => {
   const usedModels = new Set<string>();
   
-  // Собираем все использованные модели из истории
+  // Collect all models used in the history
   Object.values(statsStore.dailyStats).forEach(day => {
     if (day.models) {
       Object.keys(day.models).forEach(m => usedModels.add(m));
@@ -90,7 +94,7 @@ const saveModelPricing = (modelId: string) => {
   };
   localStorage.setItem('gemini_custom_model_pricing', JSON.stringify(custom));
   
-  // Пересчитываем всю статистику на основе новых тарифов
+  // Recalculate all statistics based on the new rates
   statsStore.recalculateAllStats();
   
   editingModelId.value = null;
@@ -129,28 +133,28 @@ const addCustomModel = () => {
   showAddForm.value = false;
 };
 
-// --- СОСТОЯНИЕ ФИЛЬТРА ---
-const timeFilter = ref<'7d' | '30d' | 'all'>('7d'); // По умолчанию ставим 7d, чтобы график смотрелся логичнее
+// --- FILTER STATE ---
+const timeFilter = ref<'7d' | '30d' | 'all'>('7d'); // Default to 7d so the chart looks more sensible
 
 const hasAnyData = computed(() => Object.keys(statsStore.dailyStats).length > 0);
 
-// Вспомогательная функция для получения YYYY-MM-DD в локальной таймзоне
+// Helper function to get YYYY-MM-DD in the local timezone
 const getLocalISODate = (date: Date) => {
   const offset = date.getTimezoneOffset() * 60000;
   return (new Date(date.getTime() - offset)).toISOString().split('T')[0];
 };
 
-// --- НЕПРЕРЫВНАЯ ЛИНИЯ ДЛЯ ГРАФИКА (ЗАПОЛНЯЕМ НУЛЯМИ) ---
+// --- CONTINUOUS LINE FOR THE CHART (FILL WITH ZEROS) ---
 const chartTimeline = computed(() => {
   const today = new Date();
   let startDate = new Date();
 
   if (timeFilter.value === '7d') {
-    startDate.setDate(today.getDate() - 6); // 7 дней включая сегодня
+    startDate.setDate(today.getDate() - 6); // 7 days including today
   } else if (timeFilter.value === '30d') {
-    startDate.setDate(today.getDate() - 29); // 30 дней включая сегодня
+    startDate.setDate(today.getDate() - 29); // 30 days including today
   } else {
-    // Для 'all' ищем самую старую дату в базе
+    // For 'all', find the oldest date in the database
     const existingDates = Object.keys(statsStore.dailyStats).sort();
     if (existingDates.length > 0) {
       startDate = new Date(existingDates[0]);
@@ -160,7 +164,7 @@ const chartTimeline = computed(() => {
   const datesStr = [];
   let currentDate = new Date(startDate);
 
-  // Генерируем массив дат от start до today
+  // Generate an array of dates from start to today
   while (currentDate <= today) {
     datesStr.push(getLocalISODate(currentDate));
     currentDate.setDate(currentDate.getDate() + 1);
@@ -169,7 +173,7 @@ const chartTimeline = computed(() => {
   return datesStr;
 });
 
-// --- ЛОГИКА ФИЛЬТРАЦИИ ДЛЯ СУММ И ТАБЛИЦЫ (ТОЛЬКО СУЩЕСТВУЮЩИЕ ДАННЫЕ) ---
+// --- FILTERING LOGIC FOR TOTALS AND THE TABLE (ONLY EXISTING DATA) ---
 const filteredDates = computed(() => {
   const dates = Object.keys(statsStore.dailyStats).sort((a, b) => b.localeCompare(a));
   if (timeFilter.value === 'all') return dates;
@@ -182,7 +186,7 @@ const filteredDates = computed(() => {
   return dates.filter(date => date >= cutoffString);
 });
 
-// --- ДИНАМИЧЕСКИЕ ДАННЫЕ ДЛЯ КАРТОЧЕК ---
+// --- DYNAMIC DATA FOR THE CARDS ---
 const displayTotals = computed(() => {
   if (timeFilter.value === 'all') return statsStore.totalSaved;
 
@@ -201,17 +205,17 @@ const displayTotals = computed(() => {
   }, { total: 0, input: 0, output: 0, requests: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0 });
 });
 
-// --- ДАННЫЕ ДЛЯ ТАБЛИЦЫ ---
+// --- DATA FOR THE TABLE ---
 const sortedDays = computed(() => {
   return filteredDates.value.map(date => ({
     date,
     data: statsStore.dailyStats[date]
-  })).reverse(); // Сортируем от новых к старым
+  })).reverse(); // Sort from newest to oldest
 });
 
-// --- ПАГИНАЦИЯ ДЛЯ DAILY BREAKDOWN ---
+// --- PAGINATION FOR DAILY BREAKDOWN ---
 const currentPage = ref(1);
-const itemsPerPage = ref(5); // Показываем по 5 дней на страницу, чтобы не загромождать интерфейс
+const itemsPerPage = ref(5); // Show 5 days per page to avoid cluttering the interface
 
 watch([timeFilter, filteredDates], () => {
   currentPage.value = 1;
@@ -227,16 +231,16 @@ const paginatedDays = computed(() => {
   return sortedDays.value.slice(start, end);
 });
 
-// --- ДАННЫЕ ДЛЯ ГРАФИКА (ДВЕ ЛИНИИ С ЗАПОЛНЕНИЕМ НУЛЯМИ) ---
+// --- DATA FOR THE CHART (TWO LINES FILLED WITH ZEROS) ---
 const chartData = computed(() => {
-  const timeline = chartTimeline.value; // Используем непрерывную шкалу времени (слева направо)
+  const timeline = chartTimeline.value; // Use a continuous time scale (left to right)
 
   return {
     labels: timeline,
     datasets: [
       {
         label: 'Daily Cost ($)',
-        // Берем данные, если их нет — подставляем 0
+        // Take the data, or substitute 0 if it's missing
         data: timeline.map(date => statsStore.dailyStats[date]?.total || 0),
         borderColor: '#2ecc71',
         backgroundColor: 'rgba(46, 204, 113, 0.1)',
@@ -253,7 +257,7 @@ const chartData = computed(() => {
       },
       {
         label: 'Successful Requests',
-        // Берем данные, если их нет — подставляем 0
+        // Take the data, or substitute 0 if it's missing
         data: timeline.map(date => statsStore.dailyStats[date]?.requests || 0),
         borderColor: '#3498db',
         backgroundColor: 'rgba(52, 152, 219, 0.1)',
@@ -272,7 +276,7 @@ const chartData = computed(() => {
   };
 });
 
-// --- НАСТРОЙКИ ГРАФИКА ---
+// --- CHART SETTINGS ---
 const chartOptions = computed<ChartOptions<'line'>>(() => {
   const isDark = uiStore.isDark;
 
@@ -292,7 +296,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
       intersect: false,
     },
     scales: {
-      x: { grid: { color: gridColor }, ticks: { color: textColor, maxTicksLimit: 14 } }, // maxTicksLimit чтобы даты не слипались
+      x: { grid: { color: gridColor }, ticks: { color: textColor, maxTicksLimit: 14 } }, // maxTicksLimit so the dates don't crowd together
       y: {
         type: 'linear',
         display: true,
@@ -309,7 +313,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
         display: true,
         position: 'right',
         beginAtZero: true,
-        suggestedMax: 5, // Чтобы шкала запросов не прилипала к 1, если запросов мало
+        suggestedMax: 5, // So the requests axis doesn't stick to 1 when there are few requests
         grid: { drawOnChartArea: false },
         ticks: {
           color: infoColor,
@@ -382,7 +386,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
     <main class="page-content">
       <div class="content-container">
 
-        <!-- ДИНАМИЧЕСКИЕ КАРТОЧКИ СУММЫ -->
+        <!-- DYNAMIC TOTAL CARDS -->
         <div class="overview-grid">
           <div class="stat-card highlight">
             <div class="card-icon"><TrendingUp :size="24" /></div>
@@ -414,7 +418,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
               </span>
             </div>
           </div>
-          <!-- НОВАЯ КАРТОЧКА ДЛЯ КОЛИЧЕСТВА ЗАПРОСОВ -->
+          <!-- NEW CARD FOR THE REQUEST COUNT -->
           <div class="stat-card">
             <div class="card-icon request-icon"><Activity :size="24" /></div>
             <div class="card-info">
@@ -424,13 +428,13 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
           </div>
         </div>
 
-        <!-- ГЛОБАЛЬНАЯ ПРОВЕРКА ДАННЫХ -->
+        <!-- GLOBAL DATA CHECK -->
         <div v-if="!hasAnyData" class="empty-state">
           No data yet. Start chatting to see your savings!
         </div>
 
         <template v-else>
-          <!-- ЗАГОЛОВОК С ФИЛЬТРАМИ -->
+          <!-- HEADER WITH FILTERS -->
           <div class="section-header">
             <h2 class="section-title">Cost & Usage Trend</h2>
             <div class="time-filters">
@@ -449,17 +453,17 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
             </div>
           </div>
 
-          <!-- ЕСЛИ ДЛЯ ВЫБРАННОГО ПЕРИОДА НЕТ ДАННЫХ -->
+          <!-- IF THERE IS NO DATA FOR THE SELECTED PERIOD -->
           <div v-if="sortedDays.length === 0" class="empty-state">
             No data found for the selected period.
           </div>
 
-          <!-- БЛОК С ГРАФИКОМ (Line Chart) -->
+          <!-- CHART BLOCK (Line Chart) -->
           <div v-if="sortedDays.length > 0" class="chart-wrapper">
             <Line :data="chartData" :options="chartOptions" />
           </div>
 
-          <!-- ДЕТАЛИЗАЦИЯ ПО ДНЯМ -->
+          <!-- DAILY BREAKDOWN -->
           <h2 v-if="sortedDays.length > 0" class="section-title mt-40">Daily Breakdown</h2>
           <div v-if="sortedDays.length > 0" class="days-list">
             <div v-for="day in paginatedDays" :key="day.date" class="day-block">
@@ -519,7 +523,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
             </div>
           </div>
 
-          <!-- Пагинация списка дней -->
+          <!-- Pagination of the days list -->
           <div v-if="totalPages > 1" class="pagination-container">
             <BaseButton 
               variant="ghost" 
@@ -556,7 +560,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
             </BaseButton>
           </div>
 
-          <!-- УПРАВЛЕНИЕ СТОИМОСТЬЮ МОДЕЛЕЙ (PRICING MANAGER) -->
+          <!-- MODEL PRICING MANAGER -->
           <div class="pricing-manager-section mt-40">
             <div class="section-header-row">
               <h2 class="section-title" style="border: none; padding: 0; margin: 0; display: flex; align-items: center; gap: 0.5rem;">
@@ -575,7 +579,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
               </BaseButton>
             </div>
 
-            <!-- Форма добавления новой кастомной модели -->
+            <!-- Form to add a new custom model -->
             <div v-if="showAddForm" class="add-model-form-card">
               <h3>Configure Custom Model Pricing</h3>
               <div class="form-grid">
@@ -602,7 +606,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
               </div>
             </div>
 
-            <!-- Список тарифов моделей -->
+            <!-- List of model rates -->
             <div v-if="allModelsList.length > 0" class="table-wrapper">
               <table class="stats-table pricing-table">
                 <thead>
@@ -622,7 +626,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
                       <div v-else class="pricing-badge warning">No pricing set (Tokens only)</div>
                     </td>
 
-                    <!-- Ввод/Редактирование цен -->
+                    <!-- Price input / editing -->
                     <td class="num-col" style="vertical-align: middle;">
                       <div v-if="editingModelId === modelId" class="edit-cell">
                         <span class="currency-symbol">$</span>
@@ -653,7 +657,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
                       </div>
                     </td>
 
-                    <!-- Кнопки управления -->
+                    <!-- Control buttons -->
                     <td class="action-col" style="vertical-align: middle; padding-right: 1rem;">
                       <div v-if="editingModelId === modelId" class="row-actions" style="display: flex; gap: 0.25rem; justify-content: flex-end;">
                         <BaseButton variant="primary" size="icon" class="save-row-btn" @click="saveModelPricing(modelId)" title="Save" style="padding: 0.25rem !important;">
@@ -705,7 +709,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
 }
 
 .header-container {
-  max-width: 62.5rem; /* Немного расширил для 4-х карточек */
+  max-width: 62.5rem; /* Slightly widened for four cards */
   margin: 0 auto; padding: 0 2rem; display: flex; align-items: center; gap: 1.5rem;
 }
 
@@ -730,7 +734,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
   max-width: 62.5rem; margin: 0 auto; padding: 0 2rem;
 }
 
-/* --- КАРТОЧКИ --- */
+/* --- CARDS --- */
 .overview-grid {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(13.125rem, 1fr)); gap: 1.25rem; margin-bottom: 2.5rem;
 }
@@ -752,7 +756,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
     background: var(--color-background-soft); color: var(--color-text-secondary);
     &.input-icon { color: var(--color-warning); background: rgba(var(--color-warning-rgb), 0.1); }
     &.output-icon { color: var(--color-error); background: rgba(var(--color-error-rgb), 0.1); }
-    &.request-icon { color: var(--color-info); background: rgba(var(--color-info-rgb), 0.1); } /* Синий для запросов */
+    &.request-icon { color: var(--color-info); background: rgba(var(--color-info-rgb), 0.1); } /* Blue for requests */
   }
 
   .card-info {
@@ -762,7 +766,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
   }
 }
 
-/* --- БЛОК ЗАГОЛОВКА С ФИЛЬТРАМИ --- */
+/* --- HEADER BLOCK WITH FILTERS --- */
 .section-header {
   display: flex; justify-content: space-between; align-items: center;
   margin-bottom: 1.25rem; border-bottom: 0.0625rem solid var(--color-border); padding-bottom: 0.625rem;
@@ -784,14 +788,14 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
   &:hover:not(.active) { color: var(--color-text-secondary); }
 }
 
-/* --- ГРАФИК --- */
+/* --- CHART --- */
 .chart-wrapper {
   background: var(--color-card); border: 0.0625rem solid var(--color-border); border-radius: 1rem;
-  padding: 1.25rem; margin-bottom: 2.5rem; height: 20rem; /* Слегка увеличил высоту для двух линий */
+  padding: 1.25rem; margin-bottom: 2.5rem; height: 20rem; /* Slightly taller to fit two lines */
   box-shadow: 0 0.5rem 1.5rem rgba(0,0,0,0.1);
 }
 
-/* --- СПИСОК ПО ДНЯМ --- */
+/* --- PER-DAY LIST --- */
 .section-title {
   font-size: 1.1rem; color: var(--color-text-primary); margin-bottom: 1.25rem; border-bottom: 0.0625rem solid var(--color-border); padding-bottom: 0.625rem;
 }

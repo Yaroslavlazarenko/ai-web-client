@@ -1,14 +1,21 @@
 <!-- src/components/ui/BaseProgress.vue -->
 <script setup lang="ts">
+/**
+ * BaseProgress — thin horizontal progress bar.
+ * The fill width tracks `percent` (clamped 0–100) and auto-colors by threshold:
+ * normal up to 80%, warning above 80%, danger above 95%. A custom `color`
+ * overrides the normal (non-threshold) fill color.
+ */
 import { computed } from 'vue';
 
 const props = withDefaults(defineProps<{
-  percent: number; // От 0 до 100
-  color?: string;  // Кастомный цвет (если не передан, берет accent)
+  percent: number; // From 0 to 100
+  color?: string;  // Custom color (falls back to accent if not provided)
 }>(), {
   percent: 0,
 });
 
+// Pick the fill color class based on how full the bar is (warning/danger thresholds)
 const progressClass = computed(() => {
   if (props.percent > 95) return 'is-danger';
   if (props.percent > 80) return 'is-warning';

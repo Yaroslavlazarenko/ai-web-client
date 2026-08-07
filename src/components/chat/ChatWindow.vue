@@ -1,5 +1,12 @@
 <!-- src/components/chat/ChatWindow.vue -->
 <script setup lang="ts">
+/**
+ * ChatWindow — the main scrollable conversation surface and central orchestrator.
+ * Virtualizes the message list (@tanstack/vue-virtual), hosts the ChatTimeline,
+ * search bar, scroll-down button, loading bar, and the text-selection "Quote" button.
+ * Wires the useTimeline/useChatScroll composables, manages Read Mode, and handles
+ * the global Ctrl/Cmd+F search shortcut. Reads from chat/ui/search stores.
+ */
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import { useUIStore } from '../../stores/ui';
@@ -26,6 +33,8 @@ const containerRef = ref<HTMLDivElement | null>(null);
 
 const isTeleporting = ref(false);
 
+// While generating, the in-progress model message is rendered separately (outside the
+// virtualizer) so its growing height doesn't thrash measurements — so exclude it from the count.
 const virtualItemCount = computed(() => {
   if (chat.isGenerating && chat.messages.length > 0) {
     const lastMsg = chat.messages[chat.messages.length - 1];
@@ -56,6 +65,8 @@ const measureElement = (el: Element | unknown | null) => {
   virtualizer.value.measureElement(el as Element | null);
 };
 
+// When another part of the app requests a scroll to a specific message (e.g. from search),
+// jump to it and flash a temporary highlight.
 watch(() => chat.targetScrollMessageId, async (targetId) => {
   if (targetId) {
     const targetIndex = chat.messages.findIndex(m => m.id === targetId);
@@ -95,6 +106,7 @@ const {
   teleportToIndex
 } = useChatScroll(containerRef, virtualizer, chat, updateActiveMessageIndex, isTeleporting);
 
+// Jump to a message selected in the local in-chat search bar
 const handleSearchJump = (messageId: string) => {
   const index = chat.messages.findIndex(m => m.id === messageId);
   if (index !== -1) {
@@ -102,6 +114,7 @@ const handleSearchJump = (messageId: string) => {
   }
 };
 
+// Open the local search bar on Ctrl/Cmd+F (handles the Cyrillic "а" layout too)
 const handleGlobalKeydown = (e: KeyboardEvent) => {
   if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyF' || e.key.toLowerCase() === 'f' || e.key === 'а' || e.key === 'А')) {
     e.preventDefault();
@@ -117,10 +130,12 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeydown);
 });
 
-// --- ЛОГИКА ВЫДЕЛЕНИЯ И ЦИТИРОВАНИЯ ---
+// --- SELECTION AND QUOTING LOGIC ---
 const quoteBtnStyle = ref({ display: 'none', top: '0rem', left: '0rem' });
 const quoteData = ref({ text: '', role: '' });
 
+// Show the floating "Quote" button when the user selects non-empty text inside the chat
+// (and not inside an input/textarea). Positions it just above the selection rectangle.
 const handleSelectionChange = () => {
   const selection = window.getSelection();
   if (!selection || selection.isCollapsed) {
@@ -150,13 +165,32 @@ const handleSelectionChange = () => {
 
   quoteData.value = { text, role: 'unknown' };
 
+  // Button dimensions (approximate)
+  const btnH = 36;
+  const btnW = 100;
+  const gap = 8;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+
+  // Place below the selection bottom edge; if that overflows the viewport,
+  // clamp so the button stays fully visible.
+  let top = rect.bottom + gap;
+  if (top + btnH > vh) top = Math.max(gap, rect.top - btnH - gap);
+  if (top + btnH > vh) top = vh - btnH - gap;
+  if (top < gap) top = gap;
+
+  // Horizontally center on the selection, but clamp within viewport
+  let left = rect.left + rect.width / 2;
+  left = Math.max(btnW / 2 + gap, Math.min(left, vw - btnW / 2 - gap));
+
   quoteBtnStyle.value = {
     display: 'flex',
-    top: `${rect.top - 45}px`,
-    left: `${rect.left + (rect.width / 2)}px`
+    top: `${top}px`,
+    left: `${left}px`
   };
 };
 
+// Broadcast the selected text as a quote (picked up by ChatInput) and clear the selection
 const handleAddQuote = () => {
   window.dispatchEvent(new CustomEvent('add-quote', { detail: quoteData.value }));
   window.getSelection()?.removeAllRanges();
@@ -167,8 +201,8 @@ const hideQuoteBtn = () => {
   quoteBtnStyle.value.display = 'none';
 };
 
-// --- ДИНАМИЧЕСКИЙ ОТСТУП ПОД ЧАТОМ ---
-const dynamicSpacerHeight = ref(150); // Дефолтное значение
+// --- DYNAMIC SPACER BELOW THE CHAT ---
+const dynamicSpacerHeight = ref(150); // Default value
 let resizeObserver: ResizeObserver | null = null;
 const isMobile = ref(false);
 
@@ -180,15 +214,16 @@ const isTabletTouch = computed(() => {
   return isMobile.value || window.matchMedia('(hover: none)').matches;
 });
 
-// --- КОНТРОЛЬ ПОКАЗА КНОПКИ ВЫХОДА ИЗ РЕЖИМА ЧТЕНИЯ ПРИ ДВИЖЕНИИ МЫШИ ---
+// --- CONTROL FOR SHOWING THE READ-MODE EXIT BUTTON ON MOUSE MOVEMENT ---
 const showExitButton = ref(false);
 const lastExitX = ref(-1);
 const lastExitY = ref(-1);
 let exitStillnessTimer: ReturnType<typeof setTimeout> | null = null;
 
+// Reveal the Read Mode exit button on genuine mouse movement, then auto-hide after 2s of stillness
 const handleExitMouseMove = (e: MouseEvent) => {
   if (e.clientX === lastExitX.value && e.clientY === lastExitY.value) {
-    return; // Игнорируем авто-движение мышки при скролле
+    return; // Ignore automatic mouse movement caused by scrolling
   }
   lastExitX.value = e.clientX;
   lastExitY.value = e.clientY;
@@ -196,7 +231,7 @@ const handleExitMouseMove = (e: MouseEvent) => {
 
   if (exitStillnessTimer) clearTimeout(exitStillnessTimer);
   exitStillnessTimer = setTimeout(() => {
-    showExitButton.value = false; // Скрываем кнопку выхода при покое мыши более 2 секунд
+    showExitButton.value = false; // Hide the exit button after the mouse is still for over 2 seconds
   }, 2000);
 };
 
@@ -210,6 +245,7 @@ const handleExitMouseLeave = () => {
   lastExitY.value = -1;
 };
 
+// In Read Mode, a click anywhere that isn't an interactive element exits Read Mode
 const handleReadModeClick = (e: MouseEvent) => {
   if (!ui.isReadMode) return;
 
@@ -225,7 +261,7 @@ const handleReadModeClick = (e: MouseEvent) => {
     target.closest('.file-card') ||
     target.closest('.thought-block')
   ) {
-    return; // Игнорируем клики по кнопкам, ссылкам и полям ввода
+    return; // Ignore clicks on buttons, links, and input fields
   }
 
   ui.isReadMode = false;
@@ -237,6 +273,8 @@ const handleReadModePopState = () => {
   }
 };
 
+// Sync Read Mode with browser history so the hardware/back gesture exits Read Mode
+// instead of leaving the app.
 watch(() => ui.isReadMode, (newVal) => {
   if (newVal) {
     window.history.pushState({ readModeActive: true }, '');
@@ -257,13 +295,13 @@ onMounted(() => {
   checkMobile();
   window.addEventListener('resize', checkMobile);
 
-  // Следим за высотой инпута, чтобы динамически менять размер .bottom-spacer
+  // Watch the input height to dynamically resize the .bottom-spacer
   nextTick(() => {
     const inputArea = document.querySelector('.input-area');
     if (inputArea) {
       resizeObserver = new ResizeObserver((entries) => {
         for (let entry of entries) {
-          // Добавляем небольшой запас (32px), чтобы нижнее сообщение комфортно отрывалось от инпута
+          // Add a small margin (32px) so the bottom message comfortably clears the input
           dynamicSpacerHeight.value = entry.contentRect.height + 32;
         }
       });
@@ -390,7 +428,7 @@ useEscapeKey(() => {
 
     <Transition name="fade-loading">
       <ChatLoadingBar
-          v-if="chat.isGenerating && isAutoScrolling"
+          v-if="chat.isGenerating"
           :start-time="chat.generationStartTime"
           class="floating-loading-bar"
           :style="{ bottom: `${dynamicSpacerHeight}px` }"
@@ -406,7 +444,7 @@ useEscapeKey(() => {
 
     <ChatLocalSearch @jump-to="handleSearchJump" />
 
-    <!-- ПЛАВАЮЩАЯ КНОПКА ЦИТИРОВАНИЯ -->
+    <!-- FLOATING QUOTE BUTTON -->
     <Teleport to="body">
       <button
           v-if="quoteBtnStyle.display !== 'none'"
@@ -430,7 +468,7 @@ useEscapeKey(() => {
   right: 0;
   display: flex;
   overflow: hidden;
-  background: transparent !important; /* Прозрачный фон, чтобы просвечивала фоновая картинка из ChatInterface */
+  background: transparent !important; /* Transparent background so the ChatInterface background image shows through */
   transition: left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), right 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 
   &.no-transition {
@@ -453,9 +491,6 @@ useEscapeKey(() => {
 
   &.is-read-mode {
     padding-top: 1.25rem;
-    :deep(.desktop-only-actions) {
-      display: none !important;
-    }
   }
 
   &.has-custom-bg {
@@ -479,7 +514,7 @@ useEscapeKey(() => {
 }
 .bottom-spacer { flex-shrink: 0; transition: height 0.1s ease-out, min-height 0.1s ease-out; }
 
-/* Убираем горизонтальную линию над bottom-spacer (нижнюю границу последнего сообщения) */
+/* Remove the horizontal line above bottom-spacer (the bottom border of the last message) */
 .virtual-row-item:last-child :deep(.message-wrapper) {
   border-bottom: none !important;
 }
@@ -488,7 +523,7 @@ useEscapeKey(() => {
 }
 @media print { .chat-container-wrapper, .chat-window { display: block !important; height: auto !important; overflow: visible !important; position: static !important; padding: 0 !important; } .bottom-spacer { display: none !important; } .print-only-list { display: block !important; width: 100% !important; } }
 
-/* --- ПРЕВЬЮ ТАЙМЛАЙНА --- */
+/* --- TIMELINE PREVIEW --- */
 .fade-preview-enter-active, .fade-preview-leave-active { transition: opacity var(--transition-normal) ease, transform 0.2s ease; }
 .fade-preview-enter-from, .fade-preview-leave-to { opacity: 0; transform: translateY(0.3125rem); }
 
@@ -525,18 +560,18 @@ useEscapeKey(() => {
   100% { background: transparent; }
 }
 
-/* --- СТИЛИ ДЛЯ ПЛАВАЮЩЕЙ ПАНЕЛИ ЗАГРУЗКИ (ТИПИНГ-ИНДИКАТОР) --- */
+/* --- STYLES FOR THE FLOATING LOADING BAR (TYPING INDICATOR) --- */
 .floating-loading-bar {
   position: absolute !important;
   left: 0;
   right: 0;
   margin-top: 0 !important;
-  z-index: var(--z-scroll-btn); /* Поверх списка сообщений, на уровне кнопки скролла */
-  background: transparent !important; /* Полностью прозрачный фон, так как он скрывается при скролле вверх */
+  z-index: var(--z-scroll-btn); /* Above the message list, at the scroll button's level */
+  background: transparent !important; /* Fully transparent background, since it hides when scrolling up */
   pointer-events: none;
 }
 
-/* Анимация плавного появления и затухания индикатора печати */
+/* Smooth fade-in and fade-out animation for the typing indicator */
 .fade-loading-enter-active, .fade-loading-leave-active {
   transition: opacity var(--transition-normal) ease, transform 0.2s ease;
 }
@@ -545,7 +580,7 @@ useEscapeKey(() => {
   transform: translateY(0.5rem);
 }
 
-/* --- КНОПКА И УПРАВЛЕНИЕ РЕЖИМА ЧТЕНИЯ --- */
+/* --- READ MODE BUTTON AND CONTROLS --- */
 .read-mode-exit-controls {
   position: absolute;
   z-index: 1000;
@@ -569,12 +604,12 @@ useEscapeKey(() => {
   }
 }
 
-/* Кнопка выхода на телефонах (плавает по центру снизу) */
+/* Exit button on phones (floats centered at the bottom) */
 .read-mode-exit-btn-mobile {
   position: fixed;
   bottom: 2rem;
   left: 50%;
-  transform: translateX(-50%) translateY(0.625rem); /* Смещена вниз для выезда снизу вверх */
+  transform: translateX(-50%) translateY(0.625rem); /* Shifted down so it slides up from the bottom */
   opacity: 0;
   display: flex;
   align-items: center;
@@ -596,12 +631,12 @@ useEscapeKey(() => {
   }
 }
 
-/* Кнопка выхода на ПК (закреплена справа вверху с подписью) */
+/* Exit button on desktop (pinned top-right with a label) */
 .read-mode-exit-btn-pc {
   position: fixed;
   top: 1.5rem;
   right: 1.5rem;
-  transform: translateY(-0.625rem); /* Смещена вверх для выезда сверху вниз */
+  transform: translateY(-0.625rem); /* Shifted up so it slides down from the top */
   opacity: 0;
   display: flex;
   align-items: center;
@@ -652,7 +687,7 @@ useEscapeKey(() => {
   }
 }
 
-/* --- СТИЛИ ДЛЯ ПЛАВАЮЩЕЙ КНОПКИ ЦИТИРОВАНИЯ --- */
+/* --- STYLES FOR THE FLOATING QUOTE BUTTON --- */
 .floating-quote-btn {
   position: fixed;
   transform: translateX(-50%);

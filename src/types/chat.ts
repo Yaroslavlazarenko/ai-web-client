@@ -1,50 +1,87 @@
 // src/types/chat.ts
+/**
+ * The core domain model shared across the entire app (stores, composables, API
+ * layer). See `docs/DATA-MODEL.md` for the narrative version.
+ */
+
+/** Author of a message. `error` messages are display-only and never sent to a provider. */
 export type Role = 'user' | 'model' | 'error';
+
+/**
+ * Kind of attachment, which controls how it is rendered, stored, and serialized
+ * into a provider request:
+ * - `text-file` — extracted plain text, embedded inline (stays local).
+ * - `image` / `pdf` — media; sent as `inlineData` or via a `gcsUri`/`url`.
+ * - `link` — a web resource passed as a file URI.
+ * - `quote` — quoted context, rendered as a blockquote inside the message text.
+ * - `sandbox-link` — a download link given to the model for sandbox use (not uploaded inline).
+ */
 export type AttachmentType = 'text-file' | 'image' | 'pdf' | 'link' | 'quote' | 'sandbox-link';
 
+/** A grounding citation returned alongside a model response. */
 export interface Source {
     uri: string;
     title: string;
 }
 
+/** A file/quote/link attached to a message. An attachment may live locally
+ *  (`content`), in the cloud (`gcsUri`), or both. */
 export interface Attachment {
     id: string;
     name: string;
+    /** Base64 data or extracted text — the local copy. */
     content: string;
+    /** Pre-compression copy (images keep both original and compressed). */
     originalContent?: string;
     type: AttachmentType;
     mimeType?: string;
+    /** External web URL (for `link` attachments). */
     url?: string;
+    /** Google Cloud Storage URI — the cloud copy, set after upload. */
     gcsUri?: string;
     uploadStatus?: 'uploading' | 'ready' | 'error';
+    /** Resolves when the GCS upload settles; awaited before a message is sent. */
     uploadPromise?: Promise<void>;
     sizeBytes?: number;
+    /** Duration in seconds for audio/video — used for exact token math. */
     durationSeconds?: number;
+    /** Page count for PDFs — used for exact token math. */
     pageCount?: number;
+    /** Cached token estimate or exact count. */
     tokenCount?: number;
 }
 
+/** A single chat message (user, model, or error). */
 export interface Message {
     id: string;
     sessionId: string;
     role: Role;
     text: string;
+    /** Raw reasoning/thinking text (Gemini extended thinking). */
     thought?: string;
+    /** Rendered HTML of `thought`. */
     thoughtHtml?: string;
+    /** Dedup digest for extended thinking, echoed back on subsequent turns. */
     thoughtSignature?: string;
+    /** Pre-rendered Markdown→HTML for model messages. */
     html?: string;
     timestamp: number;
     attachments?: Attachment[];
+    /** Session ids of branches forked from this message. */
     branchedTo?: string[];
+    /** Wall-clock generation duration (ms). */
     generationTime?: number;
     sources?: Source[];
+    /** Unprocessed API response parts — kept for token calibration and re-sending tool turns. */
     rawParts?: any[];
 }
 
+/** A conversation: its config, sync state, draft, and accumulated metrics. */
 export interface ChatSession {
     id: string;
     title: string;
     isFavorite?: boolean;
+    /** The special read-only "Notes" session, which ignores config auto-sync. */
     isNotes?: boolean;
     model: string;
     systemInstruction?: string;
@@ -52,29 +89,38 @@ export interface ChatSession {
     thinkingBudget?: number;
     createdAt: number;
     lastMessageAt: number;
+    /** Persisted scroll position, restored when the session is reopened. */
     lastScrollTop?: number;
     tokenCount?: number;
+    /** Lineage: the message this session was branched from. */
     branchedFrom?: {
         sessionId: string;
         messageId: string;
     };
+    // --- Google Drive sync ---
     driveFileId?: string;
     isCloudSynced?: boolean;
     driveOwnerEmail?: string;
-    driveModifiedTime?: number; // <--- НОВОЕ: Точное время последней синхронизации
+    /** Exact time of the last Drive sync — the conflict-resolution key. */
+    driveModifiedTime?: number;
+    // --- Unsent draft ---
     draftText?: string;
     draftAttachments?: Attachment[];
+    // --- Cached metadata / metrics ---
     messageCount?: number;
     sizeBytes?: number;
+    /** Whether auto cloud-sync is enabled for this session. */
     cloudSync?: boolean;
     unreadCount?: number;
     lastPromptTokens?: number;
     savedCostUSD?: number;
     savedCostInputUSD?: number;
     savedCostOutputUSD?: number;
+    /** Per-session calibrated chars-per-token ratio (see docs/API.md). */
     charsPerToken?: number;
 }
 
+/** Metadata for a model shown in the model picker. */
 export interface GeminiModel {
     name: string;
     displayName: string;

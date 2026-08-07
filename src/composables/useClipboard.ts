@@ -1,10 +1,13 @@
+// useClipboard — copy text to the clipboard with a transient "copied" state for visual
+// feedback. Tracks which item id was copied (for use in lists) and resets after a
+// configurable timeout (default ~2s).
 // src/composables/useClipboard.ts
 import { ref } from 'vue';
 
 export function useClipboard(timeoutMs = 2000) {
-    // Базовый флаг для простых кнопок
+    // Basic flag for simple buttons
     const isCopied = ref(false);
-    // Флаг с ID для списков (чтобы понимать, какой именно элемент скопирован)
+    // Flag holding an ID for lists (to know which specific item was copied)
     const copiedId = ref<string | null>(null);
 
     const copy = async (text: string, id: string | null = null) => {

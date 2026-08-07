@@ -1,3 +1,12 @@
+// useAttachmentManager — the multi-format attachment pipeline behind the composer.
+// Accepts files / pasted text / links and processes them by type: images are resized to
+// max 1920×1080 JPEG with EXIF stripped (compressed + original kept); PDFs over ~15MB are
+// split into <14.5MB chunks (model size limit); DOCX/XLSX/EPUB are extracted to text/CSV;
+// binaries (audio/video/archives) are kept as base64. Non-text files are uploaded to GCS
+// when the bucket is enabled; text stays local. Tokens are counted with the fast heuristic
+// for small text and a background API call for large/binary files. Exposes a reactive
+// `attachments` array (updated in place during async upload to avoid desync), add/remove/
+// clear helpers, and a `registerContext` injection used by child preview components.
 import { ref, provide, nextTick, type Ref } from 'vue';
 import type { Attachment } from '../../types/chat';
 import JSZip from 'jszip';
@@ -31,7 +40,7 @@ export function useAttachmentManager() {
         attachments.value = [];
     };
 
-    // ФУНКЦИЯ РЕГИСТРАЦИИ КОНТЕКСТА: вызываем ее внутри setup() компонента-инпута
+    // CONTEXT REGISTRATION: call this inside the input component's setup()
     const registerContext = (textRef?: Ref<string>, textareaRef?: Ref<HTMLTextAreaElement | null>) => {
         const expandAttachment = async (id: string) => {
             if (!textRef) return;
@@ -41,7 +50,7 @@ export function useAttachmentManager() {
                 removeAttachment(id);
                 await nextTick();
                 if (textareaRef?.value) {
-                    textareaRef.value.dispatchEvent(new Event('input')); // триггер ресайза
+                    textareaRef.value.dispatchEvent(new Event('input')); // trigger a resize
                     textareaRef.value.focus();
                 }
             }
@@ -61,17 +70,17 @@ export function useAttachmentManager() {
             const objectUrl = URL.createObjectURL(file);
 
             img.onload = () => {
-                URL.revokeObjectURL(objectUrl); // Очищаем память
+                URL.revokeObjectURL(objectUrl); // Free the memory
 
                 let { width, height } = img;
                 const MAX_WIDTH = 1920;
                 const MAX_HEIGHT = 1080;
 
-                // Проверяем, нужно ли сжимать изображение
+                // Check whether the image needs to be resized
                 if (width > MAX_WIDTH || height > MAX_HEIGHT) {
                     const widthRatio = MAX_WIDTH / width;
                     const heightRatio = MAX_HEIGHT / height;
-                    // Берем минимальный коэффициент, чтобы картинка вписалась в рамки 1920x1080
+                    // Use the smaller ratio so the image fits within 1920x1080
                     const ratio = Math.min(widthRatio, heightRatio);
 
                     width = Math.round(width * ratio);
@@ -88,18 +97,18 @@ export function useAttachmentManager() {
                     return;
                 }
 
-                // Заливаем фон белым (важно для PNG с прозрачностью при конвертации в JPEG)
+                // Fill the background white (important for transparent PNGs when converting to JPEG)
                 ctx.fillStyle = '#FFFFFF';
                 ctx.fillRect(0, 0, width, height);
 
-                // Отрисовываем картинку на canvas (ЭТО АВТОМАТИЧЕСКИ УДАЛЯЕТ ВСЕ МЕТАДАННЫЕ / EXIF)
+                // Draw the image onto the canvas (THIS AUTOMATICALLY STRIPS ALL METADATA / EXIF)
                 ctx.drawImage(img, 0, 0, width, height);
 
-                // Экспортируем в JPEG с качеством 85% (хороший баланс размера и качества)
+                // Export to JPEG at 85% quality (a good balance of size and quality)
                 const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
                 const base64String = dataUrl.split(',')[1];
 
-                // Сохраняем оригинальный фулл-сайз Base64 для локального скачивания/просмотра, если бакет выключен
+                // Keep the original full-size Base64 for local download/viewing when the bucket is disabled
                 const reader = new FileReader();
                 reader.onloadend = () => {
                     const originalBase64 = (reader.result as string).split(',')[1];
@@ -114,8 +123,8 @@ export function useAttachmentManager() {
                     resolve({
                         id: crypto.randomUUID(),
                         name: newName,
-                        content: base64String, // Сжатая версия
-                        originalContent: originalBase64, // Оригинальная версия для отображения
+                        content: base64String, // Compressed version
+                        originalContent: originalBase64, // Original version for display
                         type: 'image',
                         mimeType: 'image/jpeg',
                         url: dataUrl
@@ -134,8 +143,8 @@ export function useAttachmentManager() {
     };
 
     const getPdfPageCount = async (file: File): Promise<number> => {
-        // Защита от OOM: не парсим PDF больше 10MB для подсчета страниц.
-        // 20MB PDF может занимать до 500-800MB в JS Heap из-за AST объектов.
+        // OOM protection: don't parse PDFs larger than 10MB just to count pages.
+        // A 20MB PDF can take up to 500-800MB of JS heap due to its AST objects.
         if (file.size > 10 * 1024 * 1024) return 1; 
         try {
             const arrayBuffer = await file.arrayBuffer();
@@ -148,12 +157,12 @@ export function useAttachmentManager() {
     };
 
     const processPdfFile = async (file: File): Promise<Attachment> => {
-        // Мы выносим загрузку pdfDoc в отдельную функцию, чтобы как только 
-        // она отработает, сборщик мусора (GC) мог очистить память от тяжелого AST
-        // и ArrayBuffer ДО того, как мы начнем кодировать весь файл в Base64.
+        // We load pdfDoc in a separate function so that, once it returns,
+        // the garbage collector can reclaim the heavy AST and ArrayBuffer
+        // BEFORE we start encoding the whole file to Base64.
         const pageCount = await getPdfPageCount(file);
 
-        // Даем браузеру паузу на удаление мусора (GC), чтобы избежать пика потребления RAM на мобилках.
+        // Give the browser a pause to run GC, to avoid a RAM spike on mobile devices.
         await new Promise(resolve => setTimeout(resolve, 50));
 
         return new Promise((resolve, reject) => {
@@ -193,9 +202,9 @@ export function useAttachmentManager() {
         });
     };
 
-    // Для больших бинарных файлов (видео, аудио, архивы)
+    // For large binary files (video, audio, archives)
     const processBinaryFile = async (file: File, shouldUseGcs: boolean): Promise<Attachment> => {
-        // Всегда читаем в base64 для локального сохранения и возможности восстановления
+        // Always read into base64 for local storage and recoverability
         const content: string = await new Promise((resolve) => {
             const reader = new FileReader();
             reader.onload = (e) => {
@@ -217,7 +226,7 @@ export function useAttachmentManager() {
         };
     };
 
-    // Обычный текст и CSV (он тоже текстовый)
+    // Plain text and CSV (CSV is also text)
     const processTextFile = async (file: File): Promise<Attachment> => {
         const content = await file.text();
         return {
@@ -228,14 +237,14 @@ export function useAttachmentManager() {
         };
     };
 
-    // --- ПАРСЕР EXCEL (.xlsx) ---
+    // --- EXCEL PARSER (.xlsx) ---
     const processXlsxFile = async (file: File): Promise<Attachment> => {
         try {
             const arrayBuffer = await file.arrayBuffer();
             const workbook = read(arrayBuffer);
             let extractedText = '';
 
-            // Проходим по всем листам и превращаем их в CSV формат (идеально для LLM)
+            // Iterate over every sheet and convert it to CSV (ideal for an LLM)
             workbook.SheetNames.forEach(sheetName => {
                 const worksheet = workbook.Sheets[sheetName];
                 const csvData = utils.sheet_to_csv(worksheet);
@@ -256,7 +265,7 @@ export function useAttachmentManager() {
         }
     };
 
-    // --- ПАРСЕР DOCX (.docx) ---
+    // --- DOCX PARSER (.docx) ---
     const processDocxFile = async (file: File): Promise<Attachment> => {
         try {
             const zip = new JSZip();
@@ -266,13 +275,13 @@ export function useAttachmentManager() {
             const documentXml = loadedZip.files['word/document.xml'];
             if (documentXml) {
                 const xmlContent = await documentXml.async('string');
-                // Простейший парсинг: берем текст внутри тегов <w:t>, разделяя <w:p> переводами строки
-                // Это не идеальный парсер, но достаточный для LLM
+                // Naive parsing: extract the text inside <w:t> tags, splitting paragraphs (<w:p>) with newlines.
+                // It's not a perfect parser, but it's good enough for an LLM.
                 extractedText = xmlContent
-                    .replace(/<w:p[^>]*>/g, '\n\n') // Абзацы
-                    .replace(/<w:tab\/>/g, '\t')    // Табуляция
-                    .replace(/<w:t[^>]*>/g, '')     // Открывающие теги текста
-                    .replace(/<[^>]+>/g, '')        // Все остальные теги удаляем
+                    .replace(/<w:p[^>]*>/g, '\n\n') // Paragraphs
+                    .replace(/<w:tab\/>/g, '\t')    // Tabs
+                    .replace(/<w:t[^>]*>/g, '')     // Opening text tags
+                    .replace(/<[^>]+>/g, '')        // Strip all remaining tags
                     .replace(/&lt;/g, '<')
                     .replace(/&gt;/g, '>')
                     .replace(/&amp;/g, '&')
@@ -287,7 +296,7 @@ export function useAttachmentManager() {
                 id: crypto.randomUUID(),
                 name: file.name,
                 content: extractedText.trim(),
-                type: 'text-file' // Отдаем как текст
+                type: 'text-file' // Provide it as text
             };
         } catch (e) {
             console.error("DOCX parse error:", e);
@@ -295,18 +304,18 @@ export function useAttachmentManager() {
         }
     };
 
-    // --- ПАРСЕР КНИГ (.epub) ---
+    // --- E-BOOK PARSER (.epub) ---
     const processEpubFile = async (file: File): Promise<Attachment> => {
         try {
             const zip = new JSZip();
             const loadedZip = await zip.loadAsync(file);
             let extractedText = '';
 
-            // В EPUB текст лежит в HTML/XHTML файлах
+            // In EPUB the text lives in HTML/XHTML files
             for (const [path, fileData] of Object.entries(loadedZip.files)) {
                 if (!fileData.dir && (path.endsWith('.html') || path.endsWith('.xhtml') || path.endsWith('.htm'))) {
                     const htmlContent = await fileData.async('string');
-                    // Вырезаем стили, скрипты и html теги
+                    // Strip out styles, scripts and HTML tags
                     const cleanText = htmlContent
                         .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
                         .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
@@ -337,7 +346,7 @@ export function useAttachmentManager() {
     const mcp = useMcpStore();
     
     const splitPdf = async (file: File): Promise<File[]> => {
-        const MAX_PDF_SIZE = 14.5 * 1024 * 1024; // 14.5 MB для запаса
+        const MAX_PDF_SIZE = 14.5 * 1024 * 1024; // 14.5 MB, with some headroom
         if (file.size <= 15 * 1024 * 1024) return [file];
 
         console.log(`Splitting large PDF (${(file.size / 1024 / 1024).toFixed(2)} MB)...`);
@@ -348,7 +357,7 @@ export function useAttachmentManager() {
             const pageCount = srcDoc.getPageCount();
             const resultFiles: File[] = [];
             
-            // Оценка: сколько страниц в среднем в 14МБ
+            // Estimate how many pages, on average, fit into ~14MB
             const sizePerPage = file.size / pageCount;
             let pagesPerChunk = Math.floor(MAX_PDF_SIZE / sizePerPage);
             if (pagesPerChunk < 1) pagesPerChunk = 1;
@@ -363,7 +372,7 @@ export function useAttachmentManager() {
                 
                 const pdfBytes = await newDoc.save();
                 
-                // Если кусок всё еще больше порога и в нем больше 1 страницы, пробуем меньше страниц
+                // If the chunk is still over the threshold and has more than 1 page, try fewer pages
                 if (pdfBytes.length > MAX_PDF_SIZE && (endPage - startPage) > 1) {
                     pagesPerChunk = Math.max(1, Math.floor((endPage - startPage) * 0.8));
                     continue; 
@@ -373,23 +382,23 @@ export function useAttachmentManager() {
                 resultFiles.push(new File([pdfBytes as any], chunkName, { type: 'application/pdf' }));
                 
                 startPage = endPage;
-                // Сбрасываем оценку для следующего куска (можно оптимизировать, но так надежнее)
+                // Keep the current estimate for the next chunk (could be optimized, but this is more reliable)
             }
             
             return resultFiles;
         } catch (e) {
             console.error("PDF splitting failed:", e);
-            return [file]; // Если не вышло — возвращаем оригинал
+            return [file]; // If splitting failed, return the original file
         }
     };
 
     const addFiles = async (files: FileList | File[]) => {
         const API_BASE = import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8000';
 
-        // Проверяем размер текущей сессии
+        // Track the current session's total size
         let currentSessionSize = sessionStore.currentSession?.sizeBytes || 0;
 
-        // Предварительно обрабатываем список файлов (нарезка PDF)
+        // Pre-process the file list (splitting large PDFs)
         const processedFiles: File[] = [];
         for (const file of Array.from(files)) {
             const name = file.name.toLowerCase();
@@ -406,25 +415,25 @@ export function useAttachmentManager() {
             const isImage = file.type.startsWith('image/');
             const isPdf = file.type === 'application/pdf' || name.endsWith('.pdf');
             
-            // Если включен режим Sandbox (rawDocumentMode), мы отправляем docx и xlsx без парсинга (как бинарные)
+            // When Sandbox mode (rawDocumentMode) is on, we send docx and xlsx unparsed (as binaries)
             const isStrictExcel = /\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name);
             const isDocx = name.endsWith('.docx');
             
             const isExcel = !config.rawDocumentMode && (isStrictExcel || name.endsWith('.csv'));
             const isEpub = name.endsWith('.epub');
             
-            // Если это документ, но rawDocumentMode = true, считаем его бинарным (чтобы загрузить в облако как link)
+            // If it's a document but rawDocumentMode = true, treat it as binary (so it uploads to the cloud as a link)
             const isForcedBinary = config.rawDocumentMode && (isStrictExcel || isDocx);
             
             const isBinary = isForcedBinary || file.type.startsWith('video/') || 
                              file.type.startsWith('audio/') || 
                              /\.(mp4|avi|mov|mp3|wav|ogg|zip|rar|7z|tar|gz|exe|dll|bin|iso|dmg|apk|msi|deb|rpm|7z)$/.test(name) ||
-                             (file.size > 2 * 1024 * 1024 && !isImage && !isPdf && !isExcel && !isEpub); // Любой большой файл не-текст
+                             (file.size > 2 * 1024 * 1024 && !isImage && !isPdf && !isExcel && !isEpub); // Any large non-text file
 
             currentSessionSize += file.size;
             
-            // Автоматически переключаемся на GCS для ВСЕХ не-текстовых файлов (если включено в настройках)
-            // Игнорируем лимиты по размеру (ранее был порог 4.4МБ)
+            // Automatically switch to GCS for ALL non-text files (if enabled in settings)
+            // Ignore size limits (there used to be a 4.4MB threshold)
             const shouldUseGcs = config.useGcsBucket && (isImage || isPdf || isBinary);
 
             try {
@@ -450,10 +459,10 @@ export function useAttachmentManager() {
                 
                 attachments.value.push(placeholder);
                 
-                // Захватываем прокси элемента, чтобы мы могли его обновить, даже если массив будет очищен при отправке сообщения
+                // Capture the reactive proxy of the item so we can update it even if the array is cleared when the message is sent
                 const reactiveItem = attachments.value[attachments.value.length - 1];
 
-                // Асинхронно обрабатываем и загружаем файл, не блокируя UI
+                // Process and upload the file asynchronously without blocking the UI
                 const uploadPromise = (async () => {
                     try {
                         let attachment: Attachment;
@@ -474,7 +483,7 @@ export function useAttachmentManager() {
                             attachment = await processTextFile(file);
                         }
 
-                        // Обновляем захваченный элемент напрямую
+                        // Update the captured item directly
                         Object.assign(reactiveItem, attachment, { 
                             id: placeholderId, 
                             uploadStatus: 'uploading',
@@ -483,13 +492,13 @@ export function useAttachmentManager() {
 
                         const isWordDoc = file.name?.toLowerCase().endsWith('.docx') || file.name?.toLowerCase().endsWith('.doc');
 
-                        // ВАЖНО: Прямая загрузка в Google Cloud Storage для Gemini
+                        // IMPORTANT: Direct upload to Google Cloud Storage for Gemini
                         if (shouldUseGcs && (['image', 'pdf', 'link', 'sandbox-link'].includes(attachment.type) || isWordDoc)) {
                             try {
                                 let fileToUpload = file;
                                 let contentType = file.type || 'application/octet-stream';
 
-                                // Устанавливаем правильный MIME-тип для Office файлов, если он пустой
+                                // Set the correct MIME type for Office files if it's empty
                                 if (!contentType) {
                                     if (file.name.toLowerCase().endsWith('.docx')) {
                                         contentType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -501,7 +510,7 @@ export function useAttachmentManager() {
                                 let fileSize = file.size;
                                 
                                 if (attachment.type === 'image' && attachment.content) {
-                                    // Загружаем в бакет ОПТИМИЗИРОВАННУЮ версию для модели (1080p)
+                                    // Upload the OPTIMIZED version for the model (1080p) to the bucket
                                     const optBlob = base64ToBlob(attachment.content, attachment.mimeType || 'image/jpeg');
                                     fileToUpload = new File([optBlob], attachment.name, { type: attachment.mimeType || 'image/jpeg' });
                                     contentType = fileToUpload.type;
@@ -532,11 +541,35 @@ export function useAttachmentManager() {
 
                         reactiveItem.uploadStatus = 'ready';
                         
-                        // Подсчитываем точные токены для нового файла через API в фоне (один раз на загрузку)
+                        // Count the exact tokens for the new file via the API in the background (once per upload)
                         if (auth.apiKey && config.selectedModelId) {
-                            const activeBaseUrl = auth.baseUrl;
+                            let finalApiKey = auth.apiKey;
+                            let finalBaseUrl = auth.baseUrl;
+                            let finalModelId = config.selectedModelId;
+                            let providerType = 'gemini';
+                            const customHeaders: Record<string, string> = {};
 
-                            // Для маленьких текстовых файлов доверяем локальной быстрой эвристике без запросов к сети
+                            if (config.selectedModelId && config.selectedModelId.includes('::')) {
+                                const [providerId, rawModelName] = config.selectedModelId.split('::');
+                                const provider = config.customProviders.find(p => p.id === providerId);
+                                if (provider) {
+                                    finalApiKey = provider.apiKey;
+                                    finalBaseUrl = provider.baseUrl;
+                                    finalModelId = rawModelName;
+                                    providerType = provider.type;
+                                    
+                                    if (provider.customHeaders) {
+                                        try {
+                                            const parsed = JSON.parse(provider.customHeaders);
+                                            Object.assign(customHeaders, parsed);
+                                        } catch (e) {
+                                            console.error("Failed to parse provider custom headers:", e);
+                                        }
+                                    }
+                                }
+                            }
+
+                            // For small text files, trust the fast local heuristic without any network request
                             if (attachment.type === 'text-file') {
                                 let charsPerToken = 4.0;
                                 const isTableOrCode = attachment.name && /\.(xlsx|xlsm|csv|json|md|html|xml|yaml|yml|js|ts|py|go|rs|java|cpp|c|h|css|scss)$/i.test(attachment.name);
@@ -555,12 +588,27 @@ export function useAttachmentManager() {
                                 }
                             }
 
-                            // Для картинок, PDF, видео, аудио и больших текстов делаем один точный запрос к API в фоне
-                            countTokens(auth.apiKey, activeBaseUrl, config.selectedModelId, [], undefined, [reactiveItem], undefined, undefined)
+                            // For OpenAI-compatible models use only the local count, without any API requests
+                            if (providerType === 'openai') {
+                                if (attachment.type === 'text-file') {
+                                    reactiveItem.tokenCount = Math.ceil((attachment.content?.length || 0) / 4.0);
+                                } else {
+                                    reactiveItem.tokenCount = 0; // For images, video and audio on OpenAI default to 0
+                                }
+                                // Force a prompt-token refresh so the on-screen counter updates
+                                import('../../stores/chat').then(m => {
+                                    const chat = m.useChatStore();
+                                    chat.updatePromptTokens(chat.promptText || '', attachments.value);
+                                });
+                                return;
+                            }
+
+                            // For images, PDFs, video, audio and large texts, make a single exact API request in the background
+                            countTokens(finalApiKey, finalBaseUrl, finalModelId, [], undefined, [reactiveItem], undefined, Object.keys(customHeaders).length > 0 ? customHeaders : undefined)
                                 .then(tokens => {
                                     if (tokens > 0) {
                                         reactiveItem.tokenCount = tokens;
-                                        // Принудительно вызываем обновление токенов инпута, чтобы обновился счетчик на экране
+                                        // Force a prompt-token refresh so the on-screen counter updates
                                         import('../../stores/chat').then(m => {
                                             const chat = m.useChatStore();
                                             chat.updatePromptTokens(chat.promptText || '', attachments.value);
@@ -602,6 +650,50 @@ export function useAttachmentManager() {
         });
     };
 
+    /**
+     * Create a placeholder text-file attachment with an upload spinner.
+     * Returns the attachment id and a resolve/reject pair. Call resolve(text)
+     * when the content is ready — the attachment will be filled in-place and
+     * `uploadPromise` will settle, unblocking `sendMessage`.
+     */
+    const addPendingTextFile = (name: string) => {
+        let resolveUpload!: () => void;
+        let rejectUpload!: (err: any) => void;
+        const uploadPromise = new Promise<void>((res, rej) => {
+            resolveUpload = res;
+            rejectUpload = rej;
+        });
+
+        const id = crypto.randomUUID();
+        attachments.value.push({
+            id,
+            name: name.trim() || 'Loading...',
+            content: '',
+            type: 'text-file',
+            uploadStatus: 'uploading',
+            uploadPromise
+        });
+
+        // Keep a reference to the reactive item so we can mutate it later
+        const reactiveItem = attachments.value.find(a => a.id === id)!;
+
+        const resolve = (text: string, finalName?: string) => {
+            reactiveItem.content = text;
+            if (finalName) reactiveItem.name = finalName.trim();
+            reactiveItem.uploadStatus = 'ready';
+            delete reactiveItem.uploadPromise;
+            resolveUpload();
+        };
+
+        const reject = (error?: any) => {
+            // Remove the failed attachment from the list
+            attachments.value = attachments.value.filter(a => a.id !== id);
+            rejectUpload(error);
+        };
+
+        return { id, resolve, reject };
+    };
+
     const addLinkAsAttachment = (url: string, mimeType: string) => {
         attachments.value.push({
             id: crypto.randomUUID(),
@@ -617,6 +709,7 @@ export function useAttachmentManager() {
         attachments,
         addFiles,
         addTextAsFile,
+        addPendingTextFile,
         addLinkAsAttachment,
         removeAttachment,
         updateAttachmentContent,

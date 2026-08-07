@@ -1,17 +1,24 @@
 <!-- src/components/modals/media-viewer/TextViewer.vue -->
 <script setup lang="ts">
+/**
+ * TextViewer — read-only viewer for large text/code files used by MessageMediaViewer.
+ * Splits the content into ~20 KB blocks and virtualizes them (@tanstack/vue-virtual) so
+ * even 50+ MB files render smoothly; text is sliced out of memory only at render time.
+ */
 import { ref, computed } from 'vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 
-const props = defineProps<{ content: string }>();
+const props = defineProps<{
+  content: string; // Full raw text content to display.
+}>();
 
-// Быстро вычисляем границы крупных блоков (по ~20 КБ), вместо тяжелого split('\n') всего файла.
-// Это выполняется мгновенно даже для файлов на 50+ МБ, так как indexOf работает на уровне C++ в движке V8.
+// Quickly compute the boundaries of large blocks (~20 KB each) instead of a heavy split('\n') over the whole file.
+// This is instant even for 50+ MB files because indexOf runs at the C++ level in the V8 engine.
 const chunks = computed(() => {
     if (!props.content) return [];
     
     const result = [];
-    const TARGET_CHUNK_SIZE = 20000; // Целевой размер блока в символах (около 20 КБ)
+    const TARGET_CHUNK_SIZE = 20000; // Target block size in characters (about 20 KB)
     let currentIndex = 0;
     const len = props.content.length;
 
@@ -19,10 +26,10 @@ const chunks = computed(() => {
         let nextIndex = currentIndex + TARGET_CHUNK_SIZE;
         
         if (nextIndex < len) {
-            // Ищем ближайший перенос строки после границы блока, чтобы не разрывать слова
+            // Find the nearest newline after the block boundary so words aren't split
             const nextNewline = props.content.indexOf('\n', nextIndex);
             if (nextNewline !== -1 && nextNewline - nextIndex < 5000) {
-                nextIndex = nextNewline + 1; // Включаем перенос строки в этот блок
+                nextIndex = nextNewline + 1; // Include the newline in this block
             }
         } else {
             nextIndex = len;
@@ -37,18 +44,19 @@ const chunks = computed(() => {
 
 const containerRef = ref<HTMLElement | null>(null);
 
-// Настраиваем виртуальный скролл для крупных блоков
+// Set up virtual scrolling for the large blocks
 const virtualizerOptions = computed(() => ({
     count: chunks.value.length,
     getScrollElement: () => containerRef.value,
-    estimateSize: () => 500, // Примерная высота одного блока в 20 КБ (автоматически корректируется при скролле)
-    overscan: 2, // Подгружать всего пару блоков до и после
+    estimateSize: () => 500, // Approximate height of one 20 KB block (auto-corrected while scrolling)
+    overscan: 2, // Render only a couple of blocks before and after
 }));
 
 const virtualizer = useVirtualizer(virtualizerOptions);
 const virtualItems = computed(() => virtualizer.value.getVirtualItems());
 const totalSize = computed(() => virtualizer.value.getTotalSize());
 
+// Report a rendered row's real height back to the virtualizer for accurate positioning.
 const measureElement = (el: Element | unknown | null) => {
     if (el) {
         virtualizer.value.measureElement(el as Element);
@@ -76,7 +84,7 @@ const measureElement = (el: Element | unknown | null) => {
                  transform: `translateY(${virtualRow.start}px)`
              }"
          >
-             <!-- Текст извлекается из памяти только в момент рендера (slice) -->
+             <!-- Text is sliced out of memory only at render time -->
              <span class="raw-text-chunk">{{ content.slice(chunks[virtualRow.index].start, chunks[virtualRow.index].end) }}</span>
          </div>
      </div>
@@ -97,7 +105,7 @@ const measureElement = (el: Element | unknown | null) => {
 }
 .virtual-row {
     display: flex;
-    padding-right: 1.5rem; /* Компенсация паддинга контейнера */
+    padding-right: 1.5rem; /* Compensate for the container padding */
 }
 .raw-text-chunk {
     margin: 0; 

@@ -1,8 +1,13 @@
 <!-- src/components/ui/BaseSpinner.vue -->
 <script setup lang="ts">
+/**
+ * BaseSpinner — spinning loading indicator (Lucide loader icon).
+ * Sizes: sm | md | lg. Inherits text color by default, or set `color`.
+ * Use anywhere an inline busy/loading state needs to be shown.
+ */
 withDefaults(defineProps<{
-  size?: 'sm' | 'md' | 'lg';
-  color?: string; // По умолчанию берет текущий цвет текста (currentColor)
+  size?: 'sm' | 'md' | 'lg'; // Visual size of the spinner
+  color?: string; // Defaults to the current text color (currentColor)
 }>(), {
   size: 'md',
 });
@@ -18,7 +23,7 @@ withDefaults(defineProps<{
       stroke="currentColor"
       stroke-width="2"
   >
-    <!-- Иконка Loader из Lucide -->
+    <!-- Lucide Loader icon -->
     <path d="M21 12a9 9 0 1 1-6.219-8.56" />
   </svg>
 </template>

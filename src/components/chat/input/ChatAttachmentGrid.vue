@@ -1,8 +1,12 @@
 <script setup lang="ts">
+/**
+ * ChatAttachmentGrid — renders the row of pending attachments above the chat input
+ * (and inside the message edit form) as FilePreview cards in "draft" mode.
+ */
 import type { Attachment } from '../../../types/chat';
 import FilePreview from '../../shared/FilePreview.vue';
 
-defineProps<{ attachments: Attachment[] }>();
+defineProps<{ attachments: Attachment[] }>(); // Draft attachments to preview; the grid hides itself when empty
 </script>
 
 <template>
@@ -28,7 +32,7 @@ defineProps<{ attachments: Attachment[] }>();
   flex-wrap: wrap;
   gap: 0.5rem;
 
-  /* Фон и отступы */
+  /* Background and padding */
   background: var(--color-attachments-preview-bg);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -36,7 +40,7 @@ defineProps<{ attachments: Attachment[] }>();
   border-radius: 1rem;
   padding: 0.75rem;
 
-  /* УДАЛИЛИ: box-shadow: 0 0.5rem 1.5rem -0.375rem rgba(0, 0, 0, 0.6); */
+  /* REMOVED: box-shadow: 0 0.5rem 1.5rem -0.375rem rgba(0, 0, 0, 0.6); */
 
   max-height: 10rem;
   overflow-y: auto;
@@ -44,7 +48,7 @@ defineProps<{ attachments: Attachment[] }>();
   scrollbar-color: var(--color-border) transparent;
   animation: slideIn 0.2s ease-out;
 
-  /* Кастомный скроллбар */
+  /* Custom scrollbar */
   &::-webkit-scrollbar {
     width: 0.375rem;
   }

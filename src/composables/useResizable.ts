@@ -1,3 +1,7 @@
+// useResizable — drag-to-resize for the left/right layout panels. Disabled below 768px
+// (mobile uses toggles instead); computes the new width per direction (left = pointer x,
+// right = viewport width − x), clamps to min/max and at most 50% of the viewport, and
+// installs/removes global mouse handlers for the drag lifecycle.
 import { ref, onUnmounted } from 'vue';
 
 export function useResizable(
@@ -9,7 +13,7 @@ export function useResizable(
     const isDragging = ref(false);
 
     const startDrag = () => {
-        // Отключаем на мобилках
+        // Disabled on mobile
         if (window.innerWidth < 768) return;
 
         isDragging.value = true;
@@ -27,11 +31,11 @@ export function useResizable(
         if (direction === 'left') {
             newWidth = e.clientX;
         } else {
-            // Для правой панели ширина = ширина окна - координата мыши
+            // For the right panel, width = window width - mouse X coordinate
             newWidth = window.innerWidth - e.clientX;
         }
 
-        // Ограничения
+        // Clamp to bounds
         const dynamicMaxWidth = Math.min(maxWidth, window.innerWidth / 2);
 
         if (newWidth < minWidth) newWidth = minWidth;
@@ -49,7 +53,7 @@ export function useResizable(
     };
 
     onUnmounted(() => {
-        stopDrag(); // Чистим слушатели при удалении компонента
+        stopDrag(); // Clean up listeners when the component is unmounted
     });
 
     return {

@@ -1,19 +1,26 @@
 <!-- src/components/chat/input/ChatInputActions.vue -->
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, inject } from 'vue';
+/**
+ * ChatInputActions — the action row below the chat textarea (rendered inside ChatInput).
+ * Hosts the attachment menu, link/voice buttons, the ModelSelector, and the Run/Stop/Queue
+ * send button. Renders the live recording waveform on a canvas, and on mobile implements a
+ * long-press radial gesture on the send button to send with the alternative model.
+ * Pulls shared input state/handlers via the injected `chatInputContext`.
+ */
+import { ref, computed, onMounted, onUnmounted, inject, watch, nextTick } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { useConfigStore } from '../../../stores/config';
 import ModelSelector from '../../shared/ModelSelector.vue';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Mic, X, Sparkles } from 'lucide-vue-next';
+import { Mic, X, Sparkles, Square } from 'lucide-vue-next';
 
 const chat = useChatStore();
 const config = useConfigStore();
 
-// Деструктурируем напрямую! Так как мы передали обычный объект с Refs, они остаются реактивными.
+// Destructure directly! Since we passed a plain object of Refs, they stay reactive.
 const {
-  attachments, canSend, isRecording, isTranscribing, volume,
+  attachments, canSend, isDraining, isRecording, isTranscribing, volume,
   triggerFileInput, triggerImageInput, triggerCameraInput, handleOpenLinkModal, handleToggleMic, handleSend, stopGeneration
 } = inject<any>('chatInputContext');
 
@@ -22,8 +29,143 @@ const isMobile = ref(false);
 const isAttachmentMenuOpen = ref(false);
 const attachmentMenuRef = ref<HTMLElement | null>(null);
 
+// Audio Waveform Visualization
+const waveformCanvas = ref<HTMLCanvasElement | null>(null);
+let animationFrameId: number | null = null;
+let volumeHistory: number[] = [];
+let scrollOffset = 0;
+
+const barWidth = 4;
+const barGap = 3;
+const stepDistance = barWidth + barGap;
+const scrollSpeed = 1.6; // Slightly faster scroll for responsive columns
+
+// Begin the requestAnimationFrame loop that draws the scrolling microphone-volume waveform
+// onto the canvas (handles high-DPI scaling and live resize). Stops itself when not recording.
+const startVisualizer = () => {
+  nextTick(() => {
+    const canvas = waveformCanvas.value;
+    if (!canvas) return;
+    
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Handle high-DPI scaling
+    const rect = canvas.getBoundingClientRect();
+    const width = rect.width || 300;
+    const height = rect.height || 38;
+    
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.scale(dpr, dpr);
+
+    // Populate history with standard base value (flat quiet line)
+    const numBars = Math.ceil(width / stepDistance) + 1;
+    volumeHistory = Array(numBars).fill(0.005);
+    scrollOffset = 0;
+
+    const draw = () => {
+      if (!isRecording.value) return;
+
+      const currentRect = canvas.getBoundingClientRect();
+      const currentWidth = currentRect.width || 300;
+      const currentHeight = currentRect.height || 38;
+      
+      // Dynamic resize of canvas in case of window/layout change
+      if (canvas.width !== currentWidth * dpr || canvas.height !== currentHeight * dpr) {
+        canvas.width = currentWidth * dpr;
+        canvas.height = currentHeight * dpr;
+        ctx.scale(dpr, dpr);
+        
+        const newNumBars = Math.ceil(currentWidth / stepDistance) + 1;
+        while (volumeHistory.length < newNumBars) {
+          volumeHistory.unshift(0.005);
+        }
+        if (volumeHistory.length > newNumBars) {
+          volumeHistory = volumeHistory.slice(volumeHistory.length - newNumBars);
+        }
+      }
+
+      ctx.clearRect(0, 0, currentWidth, currentHeight);
+
+      // Increment horizontal offset
+      scrollOffset += scrollSpeed;
+      if (scrollOffset >= stepDistance) {
+        scrollOffset -= stepDistance;
+        volumeHistory.shift();
+        
+        // Push the latest normalized volume level (0 to 1)
+        volumeHistory.push(volume.value);
+      }
+
+      // Query real-time active CSS theme variables to look integrated
+      const style = getComputedStyle(canvas);
+      const accent = style.getPropertyValue('--accent-color').trim() || '#b3204d';
+      const errorColor = style.getPropertyValue('--color-error').trim() || '#ff6b6b';
+      const secondaryColor = style.getPropertyValue('--color-secondary').trim() || '#ab47bc';
+
+      // Beautiful vertical linear gradient mirroring premium voice note designs
+      const grad = ctx.createLinearGradient(0, 0, 0, currentHeight);
+      grad.addColorStop(0, errorColor);
+      grad.addColorStop(0.5, accent);
+      grad.addColorStop(1, secondaryColor);
+
+      ctx.fillStyle = grad;
+
+      const time = Date.now();
+      const numBarsToDraw = volumeHistory.length;
+      
+      for (let i = 0; i < numBarsToDraw; i++) {
+        const x = i * stepDistance - scrollOffset;
+        if (x + barWidth < 0 || x > currentWidth) continue;
+
+        const volVal = volumeHistory[i];
+        const maxH = currentHeight * 0.95;
+        
+        // Non-linear sqrt scaling is perfect for human loudness perception
+        // which makes peaks look very sharp, prominent, and proportional to loudness
+        const baseH = Math.sqrt(volVal) * maxH;
+        
+        // Very subtle baseline (3px ± 0.5px ripple) when silent, so the flat line is clear
+        const idleH = 3 + Math.sin(time * 0.005 + i * 0.3) * 0.5;
+        
+        const h = Math.max(baseH, idleH);
+        const y = (currentHeight - h) / 2;
+
+        ctx.beginPath();
+        if (ctx.roundRect) {
+          ctx.roundRect(x, y, barWidth, h, barWidth / 2);
+        } else {
+          ctx.rect(x, y, barWidth, h);
+        }
+        ctx.fill();
+      }
+
+      animationFrameId = requestAnimationFrame(draw);
+    };
+
+    animationFrameId = requestAnimationFrame(draw);
+  });
+};
+
+const stopVisualizer = () => {
+  if (animationFrameId) {
+    cancelAnimationFrame(animationFrameId);
+    animationFrameId = null;
+  }
+};
+
+watch(isRecording, (recording) => {
+  if (recording) {
+    startVisualizer();
+  } else {
+    stopVisualizer();
+  }
+});
+
+// Desktop: open the file picker directly; mobile: toggle the bottom-sheet attachment menu
 const toggleAttachmentMenu = () => {
-  if (config.isBanana) return;
   if (!isMobile.value) {
     triggerFileInput();
   } else {
@@ -68,7 +210,8 @@ onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside);
 });
 
-// --- Свайп для закрытия на мобильных ---
+// --- Swipe to close on mobile ---
+// Drag the attachment bottom-sheet down past a threshold to dismiss it
 const touchStartY = ref(0);
 const touchCurrentY = ref(0);
 const dropdownTransform = computed(() => {
@@ -101,13 +244,14 @@ const onTouchEnd = () => {
   touchCurrentY.value = 0;
 };
 
-// --- ДЕРЖАНИЕ КНОПКИ ОТПРАВКИ (LONG PRESS) НА МОБИЛКАХ ---
+// --- LONG PRESS ON THE SEND BUTTON ON MOBILE ---
 let longPressTimer: ReturnType<typeof setTimeout> | null = null;
 const isCircularMenuOpen = ref(false);
 const startX = ref(0);
 const startY = ref(0);
 const isAltHovered = ref(false);
 
+// Start a long-press timer on the send button; on fire it opens the radial "ALT model" menu
 const handleSendTouchStart = (e: TouchEvent) => {
   if (chat.isGenerating || !canSend.value || !isMobile.value) return;
   
@@ -115,7 +259,7 @@ const handleSendTouchStart = (e: TouchEvent) => {
   startY.value = e.touches[0].clientY;
   isAltHovered.value = false;
 
-  // Запускаем таймер долгого нажатия в 200мс для плавной и быстрой радиальной активации
+  // Start a 200ms long-press timer for smooth, quick radial activation
   longPressTimer = setTimeout(() => {
     if (navigator.vibrate) {
       navigator.vibrate(30);
@@ -125,9 +269,11 @@ const handleSendTouchStart = (e: TouchEvent) => {
   }, 200);
 };
 
+// Track the finger: cancel the long-press if it drifts before activation; once the radial
+// menu is open, highlight the ALT target when the finger is dragged sufficiently upward.
 const handleSendTouchMove = (e: TouchEvent) => {
   if (!isCircularMenuOpen.value) {
-    // Если потащили палец слишком далеко до активации, отменяем длинный тап
+    // If the finger moved too far before activation, cancel the long press
     const curX = e.touches[0].clientX;
     const curY = e.touches[0].clientY;
     const dist = Math.hypot(curX - startX.value, curY - startY.value);
@@ -138,16 +284,16 @@ const handleSendTouchMove = (e: TouchEvent) => {
     return;
   }
 
-  // Считываем текущую координату пальца
+  // Read the current finger coordinates
   const curX = e.touches[0].clientX;
   const curY = e.touches[0].clientY;
 
-  // Считаем вектор смещения относительно центра
+  // Compute the offset vector relative to the center
   const dx = curX - startX.value;
-  const dy = curY - startY.value; // отрицательный dy — движение вверх
+  const dy = curY - startY.value; // negative dy means upward movement
   const dist = Math.hypot(dx, dy);
 
-  // Если палец смещен вверх (dy < -30px и dx по бокам не более 50px) и расстояние достаточное
+  // If the finger moved up (dy < -30px and horizontal dx no more than 50px) and the distance is large enough
   const isUp = dy < -30 && Math.abs(dx) < 50;
 
   if (isUp && dist > 35) {
@@ -157,30 +303,32 @@ const handleSendTouchMove = (e: TouchEvent) => {
   }
 };
 
+// On release: a quick tap sends/queues/stops; releasing over the ALT target sends with the
+// alternative model; otherwise just closes the radial menu.
 const handleSendTouchEnd = (e: TouchEvent) => {
   if (longPressTimer) {
     clearTimeout(longPressTimer);
     longPressTimer = null;
     
-    // Обычный клик (отпустили до активации радиального меню)
+    // Normal tap (released before the radial menu activated)
     if (!isCircularMenuOpen.value) {
       if (chat.isGenerating) {
         if (canSend.value) {
-          handleSend(false); // Очередь
+          handleSend(false); // Queue
         } else {
-          stopGeneration(); // Стоп
+          stopGeneration(); // Stop
         }
       } else {
         handleSend(false);
       }
     }
   } else if (isCircularMenuOpen.value) {
-    // Если радиальное меню открыто:
+    // If the radial menu is open:
     if (isAltHovered.value) {
-      // Если палец отпустили в области кнопки — генерируем на альтернативной модели!
+      // If the finger was released over the button, generate with the alternative model!
       triggerAltGen();
     } else {
-      // Иначе просто закрываем меню без каких-либо действий
+      // Otherwise just close the menu without any action
       isCircularMenuOpen.value = false;
     }
   }
@@ -194,18 +342,19 @@ const handleSendTouchCancel = () => {
   isCircularMenuOpen.value = false;
 };
 
+// Close the radial menu and send the message with the alternative model
 const triggerAltGen = () => {
   isCircularMenuOpen.value = false;
-  handleSend(true); // Отправка с альтернативной моделью!
+  handleSend(true); // Send with the alternative model!
 };
 </script>
 
 <template>
   <div class="controls-row">
-    <!-- ЛЕВАЯ ЧАСТЬ -->
+    <!-- LEFT SIDE -->
     <div class="actions-left">
       <div class="attachment-menu-container" ref="attachmentMenuRef">
-        <BaseButton class="action-icon-btn" @click="toggleAttachmentMenu" title="Attach file or image" :disabled="config.isBanana" :class="{ 'is-active': isAttachmentMenuOpen }">
+        <BaseButton class="action-icon-btn" @click="toggleAttachmentMenu" title="Attach file or image" :class="{ 'is-active': isAttachmentMenuOpen }">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
           </svg>
@@ -253,7 +402,7 @@ const triggerAltGen = () => {
         </Transition>
       </div>
 
-      <BaseButton class="action-icon-btn" @click="handleOpenLinkModal" title="Attach Cloud Link or YouTube" :disabled="config.isBanana">
+      <BaseButton class="action-icon-btn" @click="handleOpenLinkModal" title="Attach Cloud Link or YouTube">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
           <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
@@ -268,9 +417,13 @@ const triggerAltGen = () => {
       </p>
     </div>
 
-    <!-- ПРАВАЯ ЧАСТЬ -->
+    <!-- RIGHT SIDE -->
     <div class="actions-right" @touchmove="handleSendTouchMove" @touchend="handleSendTouchEnd" @touchcancel="handleSendTouchCancel">
-      <div class="model-select-wrapper input-model-selector" v-if="!chat.isNotesSession">
+      <div v-if="isRecording" class="waveform-wrapper">
+        <canvas ref="waveformCanvas" class="waveform-canvas"></canvas>
+      </div>
+
+      <div class="model-select-wrapper input-model-selector" v-if="!chat.isNotesSession && !isRecording">
         <ModelSelector
             v-model="config.selectedModelId"
             :models="config.sortedModels"
@@ -282,18 +435,35 @@ const triggerAltGen = () => {
       <BaseButton
           class="action-icon-btn mic-btn"
           :class="{ 'is-recording': isRecording, 'is-transcribing': isTranscribing }"
-          :style="isRecording ? { transform: `scale(${1 + Math.min(volume * 8, 0.5)})` } : {}"
           @mousedown.prevent
           @click="handleToggleMic"
-          :disabled="isTranscribing || config.isBanana"
-          :title="config.isBanana ? 'Voice disabled for Nano Banana' : (isRecording ? 'Stop recording' : 'Voice input (Whisper)')"
+          :title="isTranscribing ? 'Connecting...' : (isRecording ? 'Stop recording' : 'Voice input (Whisper)')"
       >
         <BaseSpinner v-if="isTranscribing" size="sm" />
+        <svg 
+            v-else-if="isRecording" 
+            width="20" 
+            height="20" 
+            viewBox="0 0 24 24" 
+            fill="currentColor" 
+            stroke="none"
+            style="transition: all 0.05s ease-out;"
+        >
+          <rect 
+              x="5" 
+              y="5" 
+              width="14" 
+              height="14" 
+              rx="2" 
+              :transform="`scale(${1 + Math.min(volume * 0.5, 0.35)})`"
+              transform-origin="center"
+          />
+        </svg>
         <Mic v-else :size="20" />
       </BaseButton>
 
       <div class="send-btn-wrapper">
-        <!-- Альтернативная кнопка (появляется на границе круга над кнопкой отправки) -->
+        <!-- Alternative button (appears on the circle's edge above the send button) -->
         <Transition name="radial-spring">
           <button 
             v-if="isCircularMenuOpen" 
@@ -309,8 +479,8 @@ const triggerAltGen = () => {
 
         <BaseButton
             class="send-btn"
-            :class="{ 'generating': chat.isGenerating && !canSend }"
-            :disabled="(!canSend && !chat.isGenerating && !isRecording)"
+            :class="{ 'generating': chat.isGenerating && !canSend, 'draining': isDraining }"
+            :disabled="(!canSend && !chat.isGenerating && !isRecording && !isDraining)"
             @click="chat.isGenerating ? (canSend ? handleSend() : stopGeneration()) : (isMobile ? undefined : handleSend())"
             @touchstart="handleSendTouchStart"
             @touchmove="handleSendTouchMove"
@@ -318,7 +488,14 @@ const triggerAltGen = () => {
             @touchcancel="handleSendTouchCancel"
             @contextmenu.prevent
         >
-          <div v-if="chat.isGenerating && !canSend" class="btn-content">
+          <div v-if="isDraining" class="btn-content">
+            <span class="run-text">Run</span>
+            <div class="loader-wrapper">
+              <BaseSpinner size="sm" />
+            </div>
+          </div>
+
+          <div v-else-if="chat.isGenerating && !canSend" class="btn-content">
             <span class="run-text">Stop{{ chat.pendingQueue?.length ? ` (${chat.pendingQueue.length})` : '' }}</span>
             <div class="loader-wrapper">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
@@ -351,7 +528,7 @@ const triggerAltGen = () => {
 </template>
 
 <style lang="scss" scoped>
-/* Добавляем небольшой фикс шрифта для значка ⌘, чтобы он смотрелся ровно */
+/* Small font fix for the ⌘ glyph so it aligns nicely */
 .key.mac-key {
   font-size: 0.75rem !important;
   padding: 0rem 0.25rem !important;
@@ -670,6 +847,14 @@ const triggerAltGen = () => {
     &:hover { background: rgba(var(--accent-rgb), 0.2) !important; }
   }
 
+  &.draining {
+    background: var(--vt-c-white-mute) !important;
+    border-color: var(--color-run-btn-border) !important;
+    color: var(--vt-c-black) !important;
+    box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.2) !important;
+    cursor: wait;
+  }
+
   &:disabled:not(.generating) {
     background: var(--color-card) !important;
     border-color: var(--color-border) !important;
@@ -692,7 +877,7 @@ const triggerAltGen = () => {
   }
 }
 
-/* --- СТИЛИ КРУГОВОГО МЕНЮ --- */
+/* --- CIRCULAR MENU STYLES --- */
 .send-btn-wrapper {
   position: relative;
   display: flex;
@@ -702,7 +887,7 @@ const triggerAltGen = () => {
 
 .circular-alt-btn {
   position: absolute;
-  /* Центрируем и выталкиваем вверх на 16px (1rem) от верхней границы кнопки отправки */
+  /* Center it and push it up 16px (1rem) above the top edge of the send button */
   bottom: calc(100% + 1rem); 
   left: calc(50% - 1.25rem);
   width: 2.5rem;
@@ -732,7 +917,7 @@ const triggerAltGen = () => {
     font-family: 'Fira Code', monospace;
   }
 
-  /* Активное подсвеченное состояние при наведении пальца (перетаскивании) */
+  /* Active highlighted state when the finger hovers (dragging) over it */
   &.active {
     background: var(--accent-color) !important;
     color: var(--color-on-accent, #fff) !important;
@@ -746,7 +931,7 @@ const triggerAltGen = () => {
   }
 }
 
-/* Анимация пружинного появления для радиальной кнопки */
+/* Spring entrance animation for the radial button */
 .radial-spring-enter-active {
   animation: spring-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
@@ -774,5 +959,32 @@ const triggerAltGen = () => {
     transform: scale(1) rotate(0);
     opacity: 1;
   }
+}
+
+/* --- WAVEFORM STYLING --- */
+.waveform-wrapper {
+  flex: 1;
+  min-width: 0;
+  height: 2.375rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(var(--color-background-rgb), 0.35);
+  border-radius: var(--radius-lg);
+  padding: 0 0.75rem;
+  overflow: hidden;
+  border: 0.0625rem dashed rgba(var(--color-error-rgb), 0.25);
+  transition: all var(--transition-normal) ease;
+
+  &:hover {
+    border-color: rgba(var(--color-error-rgb), 0.45);
+    background: rgba(var(--color-background-rgb), 0.55);
+  }
+}
+
+.waveform-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 </style>

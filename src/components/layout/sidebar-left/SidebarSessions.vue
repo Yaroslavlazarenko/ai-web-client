@@ -1,5 +1,11 @@
 <!-- src/components/layout/sidebar-left/SidebarSessions.vue -->
 <script setup lang="ts">
+/**
+ * SidebarSessions — the virtualized (TanStack) list of chat sessions in the left sidebar.
+ * Handles selecting/switching sessions, favorite toggling, per-session Drive sync badges,
+ * the long-press/right-click action menu (rename, auto-title, link/unlink Drive, delete),
+ * desktop hover tooltips, and click ripples. Backed by the chat/sessions/ui/auth stores.
+ */
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { useRouter, useRoute } from 'vue-router';
@@ -15,8 +21,10 @@ import ConfirmButton from '../../ui/ConfirmButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
 import { Edit2, Sparkles, X, Star, NotebookPen, Cloud, CloudOff } from 'lucide-vue-next';
 
-// Принимаем стейт вкладки из SidebarLeft
-const props = defineProps<{ activeTab: 'all' | 'favorites' }>();
+// Receive the tab state from SidebarLeft
+const props = defineProps<{
+  activeTab: 'all' | 'favorites' // Which sessions to show: all, or only favorites.
+}>();
 
 const chat = useChatStore();
 const sessionStore = useSessionStore();
@@ -42,6 +50,7 @@ onUnmounted(() => {
   window.removeEventListener('resize', checkMobile);
 });
 
+// Sessions to render, narrowed to favorites when that tab is active.
 const filteredSessions = computed(() => {
   if (props.activeTab === 'favorites') {
     return chat.sessions.filter(s => s.isFavorite);
@@ -49,7 +58,7 @@ const filteredSessions = computed(() => {
   return chat.sessions;
 });
 
-// --- АНИМАЦИЯ ВОЛНЫ (RIPPLE EFFECT) ---
+// --- RIPPLE ANIMATION (RIPPLE EFFECT) ---
 const createRipple = (e: MouseEvent | TouchEvent) => {
   const target = e.currentTarget as HTMLElement;
 
@@ -74,21 +83,22 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
   circle.style.top = `${clientY - rect.top - radius}px`;
   circle.classList.add('ripple');
 
-  // Если уже есть волна, можем удалить её (чтобы не спамить DOM), но для красоты можно оставить наслаивание
+  // If a ripple already exists, we could remove it (to avoid spamming the DOM), but layering looks nicer
   target.appendChild(circle);
 
-  // Удаляем элемент после завершения анимации
+  // Remove the element after the animation finishes
   setTimeout(() => {
     circle.remove();
   }, 600);
 };
 
-// --- ВСПЛЫВАЮЩЕЕ МЕНЮ (Long Press / Right Click) ---
+// --- POPUP MENU (Long Press / Right Click) ---
 const activeMenuSession = ref<any>(null);
 const activeMenuFullTitle = ref('');
 let pressTimer: ReturnType<typeof setTimeout> | null = null;
 let isLongPressing = false;
 
+// Start a long-press timer; on fire, open the action menu (and resolve a full title if truncated).
 const onTouchStart = (e: TouchEvent, session: any) => {
   isTouchMode.value = true;
   handleMouseLeave();
@@ -115,13 +125,14 @@ const onTouchStart = (e: TouchEvent, session: any) => {
 const onTouchMove = () => { if (pressTimer) clearTimeout(pressTimer); };
 const onTouchEnd = () => { if (pressTimer) clearTimeout(pressTimer); };
 
+// Desktop right-click opens the same action menu.
 const onContextMenu = (e: MouseEvent, session: any) => {
-  createRipple(e); // Вызов волны по ПКМ
+  createRipple(e); // Trigger ripple on right click
   activeMenuSession.value = session;
   activeMenuFullTitle.value = session.title;
 };
 
-// --- ПЕРЕИМЕНОВАНИЕ ВНУТРИ САЙДБАРА ---
+// --- RENAMING INSIDE THE SIDEBAR ---
 
 const startEdit = (session: any) => {
   activeMenuSession.value = null;
@@ -133,8 +144,9 @@ const triggerGenerate = async (session: any) => {
   await chat.generateChatTitle(session.id);
 };
 
+// Click on a session: switch to it (ignored if this was actually a long-press), navigate, close on mobile.
 const handleSessionClickWrapper = (e: MouseEvent, session: any) => {
-  createRipple(e); // Вызов волны по ЛКМ
+  createRipple(e); // Trigger ripple on left click
   if (isLongPressing) {
     isLongPressing = false;
     return;
@@ -144,12 +156,13 @@ const handleSessionClickWrapper = (e: MouseEvent, session: any) => {
   if (window.innerWidth < 768) ui.closeAll();
 };
 
-// --- ТУЛТИПЫ ПРИ НАВЕДЕНИИ (ТОЛЬКО ПК) ---
+// --- HOVER TOOLTIPS (DESKTOP ONLY) ---
 const hoveredSession = ref<any>(null);
 const fullTitle = ref('');
 const tooltipPos = ref({ top: 0, left: 0 });
 let hoverTimer: ReturnType<typeof setTimeout> | null = null;
 
+// Desktop hover: after a delay, show a positioned tooltip with the full session title/date.
 const handleMouseEnter = (e: MouseEvent, session: any) => {
   if (isTouchMode.value) return;
 
@@ -187,7 +200,8 @@ const handleScroll = () => {
   if (hoveredSession.value || hoverTimer) handleMouseLeave();
 };
 
-// --- ВИРТУАЛИЗАЦИЯ СПИСКА СЕССИЙ ---
+// --- VIRTUALIZATION OF THE SESSION LIST ---
+// Only render the rows currently in view (plus overscan) for performance on long lists.
 const containerRef = ref<HTMLDivElement | null>(null);
 
 const virtualizerOptions = computed(() => ({
@@ -241,20 +255,23 @@ const measureElement = (el: Element | unknown | null) => {
           >
             <div class="session-icon-column">
               <div class="session-icon-wrapper">
-                <svg v-if="chat.isSessionGenerating(filteredSessions[virtualRow.index].id)" class="spinner-mini" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
-                </svg>
                 <button
-                    v-else
                     class="favorite-toggle-btn"
-                    :class="{ 'is-favorite': filteredSessions[virtualRow.index].isFavorite }"
+                    :class="{
+                      'is-favorite': filteredSessions[virtualRow.index].isFavorite,
+                      'is-generating': chat.isSessionGenerating(filteredSessions[virtualRow.index].id)
+                    }"
                     @click.stop="chat.toggleFavorite(filteredSessions[virtualRow.index].id)"
                     title="Toggle Favorite"
                 >
                   <Star class="star-icon" :size="16" :fill="filteredSessions[virtualRow.index].isFavorite ? 'currentColor' : 'none'" />
 
+                  <svg v-if="chat.isSessionGenerating(filteredSessions[virtualRow.index].id)" class="chat-icon spinner-mini" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+                  </svg>
+
                   <NotebookPen
-                      v-if="filteredSessions[virtualRow.index].isNotes"
+                      v-else-if="filteredSessions[virtualRow.index].isNotes"
                       class="chat-icon default-icon"
                       :size="16"
                   />
@@ -269,7 +286,7 @@ const measureElement = (el: Element | unknown | null) => {
                 </button>
               </div>
               
-              <!-- Умная композитная тучка синхронизации сессии -->
+              <!-- Smart composite session sync cloud -->
               <div v-if="auth.googleToken && filteredSessions[virtualRow.index].driveFileId" class="sidebar-cloud-indicator">
                 <BaseSpinner
                     v-if="sessionStore.isSessionSaving(filteredSessions[virtualRow.index].id)"
@@ -287,21 +304,21 @@ const measureElement = (el: Element | unknown | null) => {
                       }"
                   />
                   
-                  <!-- Тучка с галочкой (сохранено) -->
+                  <!-- Cloud with a checkmark (saved) -->
                   <div v-if="filteredSessions[virtualRow.index].driveFileId && filteredSessions[virtualRow.index].isCloudSynced" class="cloud-badge-sidebar success-badge-sidebar">
                     <svg width="4" height="4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="5">
                       <polyline points="20 6 9 17 4 12"></polyline>
                     </svg>
                   </div>
 
-                  <!-- Тучка с дискетой (изменено) -->
+                  <!-- Cloud with a floppy disk (modified) -->
                   <div v-else-if="filteredSessions[virtualRow.index].driveFileId && !filteredSessions[virtualRow.index].isCloudSynced" class="cloud-badge-sidebar save-badge-sidebar">
                     <svg width="4" height="4" viewBox="0 0 24 24" fill="currentColor" stroke="none">
                       <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm5 10v-6H7v6h10z"/>
                     </svg>
                   </div>
 
-                  <!-- Тучка с плюсиком (не в облаке) -->
+                  <!-- Cloud with a plus sign (not in the cloud) -->
                   <div v-else class="cloud-badge-sidebar not-uploaded-badge-sidebar">
                     <svg width="4" height="4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4">
                       <path d="M12 5v14M5 12h14"/>
@@ -334,7 +351,7 @@ const measureElement = (el: Element | unknown | null) => {
       </div>
     </div>
 
-    <!-- МЕНЮ ДЕЙСТВИЙ -->
+    <!-- ACTION MENU -->
     <Teleport to="body">
       <Transition name="fade-scale">
         <div v-if="activeMenuSession" class="mobile-action-menu-overlay" @click.self="activeMenuSession = null" @touchstart.self="activeMenuSession = null">
@@ -358,7 +375,7 @@ const measureElement = (el: Element | unknown | null) => {
               {{ activeMenuSession.isFavorite ? 'Remove from Favorites' : 'Add to Favorites' }}
             </button>
 
-            <!-- Привязать к диску для несинхронизированных сессий (если Google Drive подключен) -->
+            <!-- Link to Drive for unsynced sessions (if Google Drive is connected) -->
             <button v-if="auth.googleToken && !activeMenuSession.driveFileId" class="menu-btn" @click="sessionStore.forceSyncToDrive(activeMenuSession.id); activeMenuSession = null">
               <Cloud :size="18" /> Link to Drive
             </button>
@@ -375,7 +392,7 @@ const measureElement = (el: Element | unknown | null) => {
       </Transition>
     </Teleport>
 
-    <!-- ТУЛТИП ПК -->
+    <!-- DESKTOP TOOLTIP -->
     <Teleport to="body">
       <Transition name="tooltip-fade">
         <div
@@ -416,20 +433,20 @@ const measureElement = (el: Element | unknown | null) => {
       border-radius: var(--radius-lg); cursor: pointer; margin-bottom: 0.125rem;
       transition: background var(--transition-normal); border: 0.0625rem solid transparent;
       user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-      overflow: hidden; /* Важно для скрытия краев волны (Ripple) */
+      overflow: hidden; /* Important for hiding the edges of the ripple */
 
-      /* Стили для волны (через :deep, так как генерируется в JS) */
+      /* Ripple styles (via :deep, since it's generated in JS) */
       &:deep(.ripple) {
         position: absolute;
         border-radius: var(--radius-round);
         transform: scale(0);
         animation: ripple-effect 0.6s linear;
-        background: rgba(var(--accent-rgb), 0.25); /* Цвет волны теперь акцентный */
+        background: rgba(var(--accent-rgb), 0.25); /* Ripple color is now the accent color */
         pointer-events: none;
         z-index: 1;
       }
 
-      /* Поднимаем контент над волной */
+      /* Raise the content above the ripple */
       > * {
         position: relative;
         z-index: 2;
@@ -488,7 +505,7 @@ const measureElement = (el: Element | unknown | null) => {
         }
 
         &.save-badge-sidebar {
-          background: #e67e22; /* Дискета (оранжевый) */
+          background: #e67e22; /* Floppy disk (orange) */
         }
 
         &.not-uploaded-badge-sidebar {
@@ -528,10 +545,14 @@ const measureElement = (el: Element | unknown | null) => {
         }
         .chat-icon { display: block; }
 
-        &.is-favorite {
+        &.is-favorite:not(.is-generating) {
           color: var(--color-warning);
           .star-icon { display: block; }
           .chat-icon { display: none; }
+        }
+
+        &.is-generating.is-favorite {
+          color: var(--color-warning);
         }
       }
 
@@ -588,7 +609,7 @@ const measureElement = (el: Element | unknown | null) => {
   }
 }
 
-/* === МЕНЮ ДЕЙСТВИЙ === */
+/* === ACTION MENU === */
 .mobile-action-menu-overlay {
   position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(0.125rem); z-index: var(--z-tooltip); display: flex; align-items: center; justify-content: center;
   @media (max-width: 48rem) { align-items: flex-end; }
@@ -617,7 +638,7 @@ const measureElement = (el: Element | unknown | null) => {
 .fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: scale(0.95); }
 @media (max-width: 48rem) { .fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: none; } }
 
-/* === ТУЛТИПЫ ПК === */
+/* === DESKTOP TOOLTIPS === */
 .tooltip-fade-enter-active, .tooltip-fade-leave-active { transition: opacity 0.15s, transform 0.15s; }
 .tooltip-fade-enter-from, .tooltip-fade-leave-to { opacity: 0; transform: translateX(-0.3125rem) scale(0.98); }
 .session-tooltip {

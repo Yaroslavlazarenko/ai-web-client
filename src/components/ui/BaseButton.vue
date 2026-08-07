@@ -1,9 +1,16 @@
 <script setup lang="ts">
+/**
+ * BaseButton — the design-system button primitive.
+ * Variants: primary | secondary | ghost | danger.
+ * Sizes: sm | md | lg | icon (square, for icon-only buttons).
+ * Renders its default slot as the label; shows a spinner and disables
+ * interaction while `loading` is true. Use for any actionable button.
+ */
 withDefaults(defineProps<{
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
-  size?: 'sm' | 'md' | 'lg' | 'icon';
-  loading?: boolean;
-  disabled?: boolean;
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; // Visual/semantic style
+  size?: 'sm' | 'md' | 'lg' | 'icon'; // Padding/font size; `icon` is a square icon-only button
+  loading?: boolean; // When true, shows a spinner and disables the button
+  disabled?: boolean; // Disables interaction
 }>(), {
   variant: 'secondary',
   size: 'md',
@@ -19,7 +26,7 @@ withDefaults(defineProps<{
       :disabled="disabled || loading"
   >
     <div v-if="loading" class="spinner"></div>
-    <!-- Обертка контента теперь будет flex-контейнером -->
+    <!-- The content wrapper is now a flex container -->
     <span class="content" :class="{ 'hidden': loading }">
       <slot></slot>
     </span>
@@ -31,7 +38,7 @@ withDefaults(defineProps<{
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem; /* Этот gap будет унаследован внутрь .content */
+  gap: 0.5rem; /* This gap is inherited into .content */
   border-radius: 0.5rem;
   font-weight: 600;
   cursor: pointer;
@@ -43,19 +50,20 @@ withDefaults(defineProps<{
   -moz-user-select: none;
   -ms-user-select: none;
   -webkit-touch-callout: none;
+  outline: none;
 
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }
 
-  /* Размеры */
+  /* Sizes */
   &.size-sm { padding: 0.375rem 0.75rem; font-size: 0.8rem; }
   &.size-md { padding: 0.625rem 1rem; font-size: 0.9rem; }
   &.size-lg { padding: 0.875rem 1.25rem; font-size: 1rem; border-radius: var(--radius-xl); }
   &.size-icon { padding: 0.5rem; border-radius: 0.5rem; }
 
-  /* Варианты */
+  /* Variants */
   &.var-primary {
     background: var(--accent-color);
     color: var(--color-on-accent);
@@ -83,7 +91,7 @@ withDefaults(defineProps<{
   }
 }
 
-/* Лоадер */
+/* Loader */
 @keyframes spin { to { transform: rotate(360deg); } }
 .spinner {
   position: absolute;
@@ -94,12 +102,12 @@ withDefaults(defineProps<{
   animation: spin 0.8s linear infinite;
 }
 
-/* --- ИСПРАВЛЕНИЕ ЦЕНТРОВКИ ИКОНОК --- */
+/* --- ICON CENTERING FIX --- */
 .content {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: inherit; /* Наследуем gap от .base-button (0.5rem) */
+  gap: inherit; /* Inherit the gap from .base-button (0.5rem) */
 
   &.hidden {
     opacity: 0;

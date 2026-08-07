@@ -1,4 +1,15 @@
 // src/stores/chat.ts
+//
+// Chat store — the messaging façade. It owns almost no state itself; instead it
+// composes three composables — token counting, message CRUD, and generation — and
+// re-exports their refs/methods, while wiring them together and to the other stores:
+//   • feeds the generator a local token-estimator and an `onTokensUpdate` callback
+//     that records cost (stats + session) and recalibrates session tokens;
+//   • mirrors config (model / system prompt / thinking) onto the active session,
+//     skipping the special read-only Notes session;
+//   • owns small bits of cross-cutting UI state (scroll target, search preview) and
+//     a couple of actions (Notes, title generation).
+// See docs/STATE.md#chat-store.
 import { defineStore } from 'pinia';
 import {computed, ref, watch} from 'vue';
 import { useConfigStore } from './config';
@@ -19,34 +30,39 @@ export const useChatStore = defineStore('chat', () => {
     const sessionStore = useSessionStore();
     const statsStore = useStatsStore();
 
-    // 1. Токены
+    // 1. Tokens
     const tokenCounter = useTokenCounter();
 
-    // 2. Управление сообщениями (CRUD)
+    // 2. Message management (CRUD)
     const messageManager = useMessageManager(tokenCounter.updateSessionTokens);
 
     const targetScrollMessageId = ref<string | null>(null);
     const searchPreviewMessageId = ref<string | null>(null);
     const searchPreviewSessionId = ref<string | null>(null);
 
+    /** Flag a message to scroll to; auto-cleared after 1 s so the same message can be
+     *  targeted again on a repeat click. */
     function triggerScrollToMessage(messageId: string) {
         targetScrollMessageId.value = messageId;
-        // Сбрасываем через секунду, чтобы можно было кликнуть повторно
         setTimeout(() => { targetScrollMessageId.value = null; }, 1000);
     }
 
+    /** Set the (session, message) context used by the search-preview overlay. */
     function setPreviewContext(sessionId: string | null, messageId: string | null) {
         searchPreviewSessionId.value = sessionId;
         searchPreviewMessageId.value = messageId;
     }
 
-    // 3. Генерация AI
+    // 3. AI generation
     const chatGenerator = useChatGenerator({
-        // --- ПРОКИДЫВАЕМ НАШ МЕТОД ЛОКАЛЬНОГО ПОДСЧЕТА ---
+        // --- WIRE UP OUR LOCAL TOKEN-COUNTING METHOD ---
         estimateMessageTokens: (text, attachments) => {
             return tokenCounter.updatePromptTokens(text, attachments || []);
         },
 
+        // Single sink for post-generation accounting: update the live session-token
+        // display, price the call (custom pricing) into both the session and the
+        // global stats, and persist the new session token count.
         onTokensUpdate: (sessionId, historyTokens, billedInput, billedOutput, newUserTokens, cachedTokens) => {
             if (sessionStore.currentSessionId === sessionId) {
                 tokenCounter.totalSessionTokens.value = historyTokens;
@@ -56,7 +72,7 @@ export const useChatStore = defineStore('chat', () => {
             if (session) {
                 const modelUsed = session.model || config.selectedModelId;
 
-                // Передаем точное количество кэшированных токенов от API напрямую в расчет стоимости
+                // Pass the exact number of cached tokens from the API directly into the cost calculation
                 const cost = calculateCost(modelUsed, billedInput, billedOutput, cachedTokens || 0);
 
                 sessionStore.addSessionCost(sessionId, cost, historyTokens);
@@ -78,11 +94,14 @@ export const useChatStore = defineStore('chat', () => {
         }
     });
 
-    // --- Синхронизация при смене чата ---
+    // On session switch, hydrate config from the session (model / prompt / thinking)
+    // and the live token total — unless it's the Notes session, which is never driven
+    // by config. The reverse direction (config → session) is handled by the watchers
+    // below.
     watch([() => sessionStore.currentSessionId, () => sessionStore.isLoaded], ([newId, isLoaded]) => {
         if (!isLoaded) return;
         if (newId && sessionStore.currentSession) {
-            // Игнорируем обновление настроек, если это системная сессия "Заметки"
+            // Skip syncing settings if this is the system "Notes" session
             if (!sessionStore.currentSession.isNotes) {
                 config.selectedModelId = sessionStore.currentSession.model || '';
                 config.systemPrompt = sessionStore.currentSession.systemInstruction || '';
@@ -112,7 +131,7 @@ export const useChatStore = defineStore('chat', () => {
         }
     });
 
-    // Автосохранение модели
+    // Auto-save the model
     watch(() => config.selectedModelId, (newModel) => {
         if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && newModel && sessionStore.currentSession.model !== newModel) {
             sessionStore.currentSession.model = newModel;
@@ -121,7 +140,7 @@ export const useChatStore = defineStore('chat', () => {
         }
     });
 
-    // Автосохранение системного промпта
+    // Auto-save the system prompt
     watch(() => config.systemPrompt, (newPrompt) => {
         if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && sessionStore.currentSession.systemInstruction !== newPrompt) {
             sessionStore.currentSession.systemInstruction = newPrompt;
@@ -137,26 +156,29 @@ export const useChatStore = defineStore('chat', () => {
         await sessionStore.switchSession(id);
     }
 
+    /** Deep-copy a message into the Notes session as an independent record (new id,
+     *  fresh timestamp, branch links stripped), updating unread/meta and the live view
+     *  if Notes is open. */
     async function copyToNotes(originalMsg: Message) {
         const notesId = sessionStore.getOrCreateNotesSession();
 
-        // Создаем полную независимую копию оригинального сообщения
+        // Create a fully independent copy of the original message
         const newMsg: Message = JSON.parse(JSON.stringify(originalMsg));
 
-        // Меняем системные поля для новой сессии
+        // Reassign the system fields for the new session
         newMsg.id = crypto.randomUUID();
         newMsg.sessionId = notesId;
-        newMsg.timestamp = Date.now(); // Ставим свежее время добавления
+        newMsg.timestamp = Date.now(); // Set a fresh timestamp for the copy
 
-        // Очищаем лишние связи (например, ветвления), они в заметках не нужны
+        // Strip out unnecessary links (e.g. branches), which aren't needed in notes
         delete newMsg.branchedTo;
 
-        // Сохраняем в БД и обновляем счетчики
+        // Save to the DB and update counters
         await db.putMessage(newMsg);
         sessionStore.incrementUnreadCount(notesId, 1);
         sessionStore.touchSession(notesId);
 
-        // Если чат заметок сейчас открыт у пользователя, сразу показываем сообщение
+        // If the notes chat is currently open, show the message immediately
         if (sessionStore.currentSessionId === notesId) {
             sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg];
         }
@@ -164,11 +186,14 @@ export const useChatStore = defineStore('chat', () => {
 
     const isGeneratingTitle = ref(false);
 
+    /** Auto-generate a concise chat title with the (cheap) title model. To save
+     *  tokens on long chats, only the first 3 + last 3 messages are sent (with an
+     *  elided middle). The result is sanitized, capped at 50 chars, saved, and synced. */
     async function generateChatTitle(sessionId: string) {
         const session = sessionStore.sessions.find(s => s.id === sessionId);
         if (!session) return;
 
-        // Явно указываем TypeScript, что мы получаем массив сообщений
+        // Explicitly tell TypeScript that we receive an array of messages
         const msgs = (await db.getMessagesBySession(sessionId)) as Message[];
         if (!msgs || msgs.length === 0) return;
 
@@ -176,17 +201,17 @@ export const useChatStore = defineStore('chat', () => {
         const auth = useAuthStore();
 
         try {
-            // Берем 3 первых и 3 последних сообщения, чтобы не тратить лишние токены
+            // Take the first 3 and last 3 messages to avoid wasting extra tokens
             let contextMsgs: Message[] = msgs;
             if (msgs.length > 6) {
                 contextMsgs = [
                     ...msgs.slice(0, 3),
-                    { id: '...', sessionId, role: 'user', text: '[...пропущена середина диалога...]', timestamp: 0 } as Message,
+                    { id: '...', sessionId, role: 'user', text: '[...middle of the conversation omitted...]', timestamp: 0 } as Message,
                     ...msgs.slice(-3)
                 ];
             }
 
-            // Явно указываем тип (m: Message) для решения ошибки TS7006
+            // Explicitly type (m: Message) to resolve the TS7006 error
             const textContext = contextMsgs.map((m: Message) => `${m.role === 'user' ? 'User' : 'AI'}: ${m.text}`).join('\n').substring(0, 8000);
 
             const prompt = `Provide a short, concise, and descriptive title for this conversation (maximum 3-5 words). Respond ONLY with the title. Do NOT wrap the title in quotes.\n\nConversation:\n${textContext}`;
@@ -217,7 +242,7 @@ export const useChatStore = defineStore('chat', () => {
             }
 
             let cleanTitle = generatedTitle.replace(/^["']|["']$/g, '').trim();
-            cleanTitle = cleanTitle.replace(/\.$/, ''); // убираем точку в конце
+            cleanTitle = cleanTitle.replace(/\.$/, ''); // strip a trailing period
 
             if (cleanTitle) {
                 if (cleanTitle.length > 50) cleanTitle = cleanTitle.substring(0, 50) + '...';
@@ -240,7 +265,8 @@ export const useChatStore = defineStore('chat', () => {
         currentSession: computed(() => sessionStore.currentSession),
         messages: computed(() => sessionStore.currentMessages),
         createNewChat: () => {
-            // Безопасный fallback модели, если мы создаем чат из Заметок
+            // Guard against creating a chat with no real model (e.g. when the current
+            // selection is the Notes pseudo-model): fall back to a Flash model.
             let modelId = config.selectedModelId;
             if (!modelId || modelId === 'notes') {
                 const flashModel = config.models.find(m => m.name.includes('flash'))?.name;
@@ -270,7 +296,7 @@ export const useChatStore = defineStore('chat', () => {
         updatePromptTokens: tokenCounter.updatePromptTokens,
         calibrateSessionTokens: tokenCounter.calibrateSessionTokens,
 
-        // 3. Генерация AI
+        // 3. AI generation
         editMessage: messageManager.editMessage,
         deleteMessage: messageManager.deleteMessage,
         updateAttachment: messageManager.updateAttachment,

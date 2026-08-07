@@ -1,42 +1,48 @@
 <!-- src/components/chat/ChatTimeline.vue -->
 <script setup lang="ts">
+/**
+ * ChatTimeline — vertical "minimap" scrollbar rendered alongside the chat window.
+ * Draws one weighted line per message (height scaled by text/attachment size),
+ * highlights the active one, and lets the user hover to preview or click to jump.
+ * Reads messages from the chat store; emits navigation/preview events to ChatWindow.
+ */
 import { computed, ref, watch, nextTick } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import { useUIStore } from '../../stores/ui';
 
 const ui = useUIStore();
 
-// --- БАЗОВЫЕ КОМПОНЕНТЫ И ИКОНКИ ---
+// --- BASE COMPONENTS AND ICONS ---
 import BaseButton from '../ui/BaseButton.vue';
 import { ChevronUp, ChevronDown } from 'lucide-vue-next';
 
 const props = defineProps<{
-  activeIndex: number;
+  activeIndex: number; // Index of the currently centered/active message (drives highlight + auto-centering)
 }>();
 
-// ВОЗВРАЩАЕМ СОБЫТИЯ PREVIEW
+// Preview events
 const emit = defineEmits<{
-  (e: 'scrollTo', index: number): void;
-  (e: 'preview', index: number): void;
-  (e: 'preview-end'): void;
-  (e: 'prev'): void;
-  (e: 'next'): void;
+  (e: 'scrollTo', index: number): void;   // Fired on segment click: teleport the chat to that message
+  (e: 'preview', index: number): void;    // Fired after hover-intent delay: show the preview overlay for that message
+  (e: 'preview-end'): void;               // Fired when the cursor leaves the timeline/segment: close the preview
+  (e: 'prev'): void;                      // Up arrow: jump to the previous user message
+  (e: 'next'): void;                      // Down arrow: jump to the next user message
 }>();
 
 const chat = useChatStore();
 
-// Ссылка на скролл-контейнер таймлайна
+// Reference to the timeline scroll container
 const trackRef = ref<HTMLElement | null>(null);
 
-// --- ВЫЧИСЛЕНИЕ СЕГМЕНТОВ С КЕШИРОВАНИЕМ ---
-// Чтобы не пересчитывать все 100 сообщений 60 раз в секунду во время генерации
+// --- SEGMENT COMPUTATION WITH CACHING ---
+// Avoid recomputing all 100 messages 60 times per second during generation
 interface TimelineSegment { id: string; index: number; role: string; height: number; weight: number; }
 const cachedSegments = ref<TimelineSegment[]>([]);
 
 watch(() => chat.messages, (newMsgs) => {
     const validMsgs = newMsgs.filter(m => m.role !== 'error');
     
-    // Если массив уменьшился (очистка чата или удаление сообщения), пересобираем
+    // If the array shrank (chat cleared or message deleted), rebuild it
     if (validMsgs.length < cachedSegments.value.length) {
         cachedSegments.value = [];
     }
@@ -67,10 +73,10 @@ watch(() => chat.messages, (newMsgs) => {
     if (changed) {
         cachedSegments.value = newSegments;
     }
-}, { immediate: true, deep: false }); // deep: false, т.к. нас уведомят о замене объекта в массиве
+}, { immediate: true, deep: false }); // deep: false, because we get notified when an object in the array is replaced
 
-// --- ЦЕНТРИРОВАНИЕ АКТИВНОГО СООБЩЕНИЯ В ТАЙМЛАЙНЕ ---
-// Срабатывает только когда вы реально скроллите чат или кликаете на элемент
+// --- CENTERING THE ACTIVE MESSAGE IN THE TIMELINE ---
+// Fires only when you actually scroll the chat or click an element
 watch(() => props.activeIndex, async (newIdx) => {
   await nextTick();
   if (!trackRef.value) return;
@@ -79,20 +85,21 @@ watch(() => props.activeIndex, async (newIdx) => {
   const activeHitbox = track.querySelector(`[data-index="${newIdx}"]`) as HTMLElement;
 
   if (activeHitbox) {
-    // Вычисляем позицию так, чтобы активный элемент всегда был по центру шкалы
+    // Compute the position so the active element is always centered on the scale
     const targetScrollTop = activeHitbox.offsetTop - (track.clientHeight / 2) + (activeHitbox.clientHeight / 2);
     track.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
   }
 });
 
-// --- ТАЙМЕР ЗАДЕРЖКИ (INTENT DELAY) ---
+// --- INTENT DELAY TIMER ---
+// Debounce hover so brushing across segments doesn't spam preview events
 let hoverTimer: ReturnType<typeof setTimeout> | null = null;
 const HOVER_DELAY = 150;
 
 const handleSegmentEnter = (index: number) => {
   if (hoverTimer) clearTimeout(hoverTimer);
   hoverTimer = setTimeout(() => {
-    // ПОКАЗЫВАЕМ ПРЕВЬЮ (Оверлей), а не прыгаем!
+    // Show the preview (overlay) instead of jumping!
     emit('preview', index);
   }, HOVER_DELAY);
 };
@@ -103,8 +110,8 @@ const handleSegmentLeave = () => {
 
 const handleSegmentClick = (index: number) => {
   if (hoverTimer) clearTimeout(hoverTimer);
-  emit('preview-end'); // Убираем превью
-  emit('scrollTo', index); // Телепортируемся к сообщению
+  emit('preview-end'); // Remove the preview
+  emit('scrollTo', index); // Teleport to the message
 };
 
 const handleArrowEnter = () => {
@@ -122,7 +129,7 @@ const handleTimelineLeave = () => {
   <div class="timeline-wrapper" :class="{ 'is-read-mode': ui.isReadMode }" @mouseleave="handleTimelineLeave">
     <div class="timeline-sidebar">
 
-      <!-- Кнопка ВВЕРХ -->
+      <!-- UP button -->
       <BaseButton
           variant="ghost"
           size="icon"
@@ -134,7 +141,7 @@ const handleTimelineLeave = () => {
         <ChevronUp :size="18" />
       </BaseButton>
 
-      <!-- ШКАЛА -->
+      <!-- SCALE -->
       <div class="tl-track" ref="trackRef">
         <div
             v-for="seg in cachedSegments"
@@ -153,7 +160,7 @@ const handleTimelineLeave = () => {
         </div>
       </div>
 
-      <!-- Кнопка ВНИЗ -->
+      <!-- DOWN button -->
       <BaseButton
           variant="ghost"
           size="icon"

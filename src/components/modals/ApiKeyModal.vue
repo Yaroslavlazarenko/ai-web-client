@@ -1,4 +1,10 @@
 <script setup lang="ts">
+/**
+ * ApiKeyModal — first-run credentials gate for the Gemini provider.
+ * Visibility is driven by the auth store's `showAuthModal` flag; on save it stores
+ * the API key/base URL and asks the config store to refresh the model list, surfacing
+ * an inline error if the credentials are invalid or yield no models.
+ */
 import { ref } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
@@ -12,6 +18,7 @@ const inputKey = ref(auth.apiKey);
 const inputBaseUrl = ref(auth.baseUrl);
 const localError = ref('');
 
+// Persist credentials, then validate them by fetching the model list; show an inline error on failure.
 const handleSave = async () => {
   const key = inputKey.value?.trim() || '';
   const url = inputBaseUrl.value?.trim() || '';
