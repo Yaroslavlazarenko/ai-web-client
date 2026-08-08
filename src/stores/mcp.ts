@@ -111,8 +111,7 @@ export const useMcpStore = defineStore('mcp', () => {
             const response = await fetch(`${baseUrl}/v1/mcp/tools`, {
                 method: 'GET',
                 headers: {
-                    'X-MCP-Servers': mcpAllServersHeaderValue.value,
-                    'ngrok-skip-browser-warning': 'true'
+                    'X-MCP-Servers': mcpAllServersHeaderValue.value
                 }
             });
 

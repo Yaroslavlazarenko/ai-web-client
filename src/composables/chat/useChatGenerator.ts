@@ -439,7 +439,11 @@ export function useChatGenerator(
                 if (mcp.mcpExcludedToolsHeaderValue) {
                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
                 }
+                // Encode the actual upstream URL (possibly a custom provider's URL)
+                // so the proxy knows where to forward the AI request, then redirect
+                // the request itself to the proxy.
                 customHeaders['x-base-url'] = btoa(finalBaseUrl);
+                finalBaseUrl = auth.baseUrl;
             }
 
             let stream;
