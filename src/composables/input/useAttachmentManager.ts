@@ -588,12 +588,12 @@ export function useAttachmentManager() {
                                 }
                             }
 
-                            // For OpenAI-compatible models use only the local count, without any API requests
-                            if (providerType === 'openai') {
+                            // For OpenAI- and Hermes-compatible models use only the local count, without any API requests
+                            if (providerType === 'openai' || providerType === 'hermes') {
                                 if (attachment.type === 'text-file') {
                                     reactiveItem.tokenCount = Math.ceil((attachment.content?.length || 0) / 4.0);
                                 } else {
-                                    reactiveItem.tokenCount = 0; // For images, video and audio on OpenAI default to 0
+                                    reactiveItem.tokenCount = 0; // For images, video and audio default to 0
                                 }
                                 // Force a prompt-token refresh so the on-screen counter updates
                                 import('../../stores/chat').then(m => {

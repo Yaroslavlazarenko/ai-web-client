@@ -33,6 +33,7 @@ import { useMcpStore } from '../../stores/mcp';
 import { useUIStore } from '../../stores/ui';
 import { generateResponseStream } from '../../api/gemini';
 import { generateOpenAIResponseStream } from '../../api/openai';
+import { generateHermesResponseStream } from '../../api/hermes';
 import { renderMarkdown } from '../../utils/markdown';
 import * as db from '../../utils/db';
 import type { Message, Attachment } from '../../types/chat';
@@ -434,7 +435,7 @@ export function useChatGenerator(
                 }
             }
 
-            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue) {
+            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && providerType !== 'hermes') {
                 customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
                 if (mcp.mcpExcludedToolsHeaderValue) {
                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
@@ -448,7 +449,18 @@ export function useChatGenerator(
 
             let stream;
             
-            if (providerType === 'openai') {
+            if (providerType === 'hermes') {
+                stream = generateHermesResponseStream(
+                    finalApiKey,
+                    finalBaseUrl,
+                    finalMessagesForGeneration,
+                    finalModelId,
+                    effectiveSystemInstruction,
+                    targetSessionId,
+                    abortController.signal,
+                    Object.keys(customHeaders).length > 0 ? customHeaders : undefined
+                );
+            } else if (providerType === 'openai') {
                 stream = generateOpenAIResponseStream(
                     finalApiKey,
                     finalBaseUrl,

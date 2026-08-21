@@ -5,7 +5,7 @@
  * validate the key/URL and populate models) and persists to `config.customProviders`.
  * Supports per-provider custom headers (JSON) and refreshing models.
  */
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { useConfigStore, type CustomProvider } from '../../../stores/config';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseInput from '../../ui/BaseInput.vue';
@@ -15,6 +15,7 @@ import BaseSpinner from '../../ui/BaseSpinner.vue';
 import { Plus, Trash2, Edit2, Check, X, RefreshCw } from 'lucide-vue-next';
 import { fetchOpenAIModels } from '../../../api/openai';
 import { fetchAvailableModels } from '../../../api/gemini';
+import { fetchHermesModels } from '../../../api/hermes';
 
 const config = useConfigStore();
 
@@ -33,7 +34,8 @@ const newProvider = ref<Partial<CustomProvider>>({
 
 const providerTypeOptions = [
   { value: 'openai', label: 'OpenAI Compatible' },
-  { value: 'gemini', label: 'Gemini Compatible' }
+  { value: 'gemini', label: 'Gemini Compatible' },
+  { value: 'hermes', label: 'Hermes Agent' }
 ];
 
 // Open a blank add form.
@@ -50,6 +52,22 @@ const cancelEditing = () => {
   saveError.value = '';
 };
 
+const baseUrlPlaceholder = computed(() => {
+  if (newProvider.value.type === 'hermes') return 'https://your-hermes-server.com/v1 or http://127.0.0.1:8642/v1';
+  if (newProvider.value.type === 'gemini') return 'https://generativelanguage.googleapis.com/v1beta';
+  return 'https://api.openai.com/v1';
+});
+
+const namePlaceholder = computed(() => {
+  if (newProvider.value.type === 'hermes') return 'e.g. Hermes Agent or Cloud Hermes';
+  return 'e.g. Groq, OpenRouter, Together AI';
+});
+
+const apiKeyPlaceholder = computed(() => {
+  if (newProvider.value.type === 'hermes') return 'sk-... / API_SERVER_KEY (if enabled on server)';
+  return 'sk-...';
+});
+
 // Parse the custom-headers JSON string into an object, throwing on invalid/non-object input.
 const parseCustomHeaders = (headersStr?: string): Record<string, string> | undefined => {
   if (!headersStr || !headersStr.trim()) return undefined;
@@ -64,11 +82,13 @@ const parseCustomHeaders = (headersStr?: string): Record<string, string> | undef
   }
 };
 
-// Fetch the available model names for a provider, dispatching to the OpenAI or Gemini API.
+// Fetch the available model names for a provider, dispatching to OpenAI, Gemini, or Hermes API.
 const fetchModelsForProvider = async (providerType: string, apiKey: string, baseUrl: string, customHeaders?: string) => {
   const headersObj = parseCustomHeaders(customHeaders);
   if (providerType === 'openai') {
     return await fetchOpenAIModels(apiKey, baseUrl, headersObj);
+  } else if (providerType === 'hermes') {
+    return await fetchHermesModels(apiKey, baseUrl, headersObj);
   } else {
     const models = await fetchAvailableModels(apiKey, baseUrl, headersObj);
     return models.map(m => m.name.replace('models/', ''));
@@ -77,7 +97,7 @@ const fetchModelsForProvider = async (providerType: string, apiKey: string, base
 
 // Validate, fetch the model list, then add or update the provider in the config store.
 const saveProvider = async () => {
-  if (!newProvider.value.name || !newProvider.value.baseUrl || !newProvider.value.apiKey) {
+  if (!newProvider.value.name || !newProvider.value.baseUrl) {
     return;
   }
   
@@ -87,7 +107,7 @@ const saveProvider = async () => {
   try {
     const fetchedModels = await fetchModelsForProvider(
       newProvider.value.type as string,
-      newProvider.value.apiKey,
+      newProvider.value.apiKey || '',
       newProvider.value.baseUrl,
       newProvider.value.customHeaders
     );
@@ -160,7 +180,7 @@ const deleteProvider = (id: string) => {
       <div v-for="provider in config.customProviders" :key="provider.id" class="provider-card">
         <div class="provider-info">
           <div class="provider-name">{{ provider.name }}</div>
-          <div class="provider-type">{{ provider.type === 'openai' ? 'OpenAI' : 'Gemini' }} API ({{ provider.models?.split(',').length || 0 }} models)</div>
+          <div class="provider-type">{{ provider.type === 'hermes' ? 'Hermes Agent' : (provider.type === 'openai' ? 'OpenAI' : 'Gemini') }} ({{ provider.models?.split(',').length || 0 }} models)</div>
         </div>
         <div class="provider-actions">
           <BaseButton variant="ghost" size="icon" @click="refreshModels(provider)" :disabled="isSaving" title="Refresh models">
@@ -185,7 +205,7 @@ const deleteProvider = (id: string) => {
       <div class="form-title">{{ editingId ? 'Edit Provider' : 'Add Provider' }}</div>
       
       <div class="form-fields">
-        <BaseInput v-model="newProvider.name" label="Provider Name" placeholder="e.g. Groq" />
+        <BaseInput v-model="newProvider.name" label="Provider Name" :placeholder="namePlaceholder" />
         
         <BaseDropdown
           v-model="newProvider.type"
@@ -193,11 +213,11 @@ const deleteProvider = (id: string) => {
           label="API Type"
         />
         
-        <BaseInput v-model="newProvider.baseUrl" label="Base URL" placeholder="https://api.groq.com/openai/v1" />
+        <BaseInput v-model="newProvider.baseUrl" label="Base URL" :placeholder="baseUrlPlaceholder" />
         
-        <BaseInput v-model="newProvider.apiKey" type="password" label="API Key" placeholder="sk-..." />
+        <BaseInput v-model="newProvider.apiKey" type="password" label="API Key" :placeholder="apiKeyPlaceholder" />
         
-        <BaseTextarea v-model="newProvider.customHeaders" label="Custom Headers (JSON)" placeholder='{"X-My-Header": "value"}' />
+        <BaseTextarea v-model="newProvider.customHeaders" label="Custom Headers (JSON)" placeholder='{"X-Hermes-Session-Key": "my-session"}' />
       </div>
 
       <div v-if="saveError" class="error-text">
@@ -208,7 +228,7 @@ const deleteProvider = (id: string) => {
         <BaseButton variant="secondary" size="sm" @click="cancelEditing" :disabled="isSaving">
           <X :size="14" /> Cancel
         </BaseButton>
-        <BaseButton variant="primary" size="sm" @click="saveProvider" :disabled="!newProvider.name || !newProvider.baseUrl || !newProvider.apiKey || isSaving">
+        <BaseButton variant="primary" size="sm" @click="saveProvider" :disabled="!newProvider.name || !newProvider.baseUrl || isSaving">
           <BaseSpinner v-if="isSaving" size="sm" color="var(--color-on-accent)" />
           <Check v-else :size="14" /> Save
         </BaseButton>

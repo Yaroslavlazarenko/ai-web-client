@@ -31,7 +31,7 @@ const LS_TITLE_MODEL = 'gemini_title_model';
 export interface CustomProvider {
     id: string;
     name: string;
-    type: 'gemini' | 'openai';
+    type: 'gemini' | 'openai' | 'hermes';
     baseUrl: string;
     apiKey: string;
     models: string; // comma separated list

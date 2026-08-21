@@ -17,6 +17,8 @@ import { useSessionStore } from './sessions';
 import { useStatsStore } from './stats';
 import { useAuthStore } from './auth';
 import { generateResponseStream } from '../api/gemini';
+import { generateOpenAIResponseStream } from '../api/openai';
+import { generateHermesResponseStream } from '../api/hermes';
 import type { Message } from '../types/chat';
 import * as db from '../utils/db';
 
@@ -226,15 +228,64 @@ export const useChatStore = defineStore('chat', () => {
 
             const modelId = config.titleModelId || config.selectedModelId;
 
-            const stream = generateResponseStream(
-                auth.apiKey,
-                auth.baseUrl,
-                dummyHistory,
-                modelId,
-                "You are an assistant that generates extremely concise chat titles.",
-                undefined,
-                0
-            );
+            let finalApiKey = auth.apiKey;
+            let finalBaseUrl = auth.baseUrl;
+            let finalModelId = modelId;
+            let providerType = 'gemini';
+            const customHeaders: Record<string, string> = {};
+
+            if (modelId && modelId.includes('::')) {
+                const [providerId, rawModelName] = modelId.split('::');
+                const provider = config.customProviders.find(p => p.id === providerId);
+                if (provider) {
+                    finalApiKey = provider.apiKey;
+                    finalBaseUrl = provider.baseUrl;
+                    finalModelId = rawModelName;
+                    providerType = provider.type;
+                    if (provider.customHeaders) {
+                        try {
+                            const parsed = JSON.parse(provider.customHeaders);
+                            Object.assign(customHeaders, parsed);
+                        } catch (e) {}
+                    }
+                }
+            }
+
+            let stream;
+            if (providerType === 'hermes') {
+                stream = generateHermesResponseStream(
+                    finalApiKey,
+                    finalBaseUrl,
+                    dummyHistory,
+                    finalModelId,
+                    "You are an assistant that generates extremely concise chat titles.",
+                    undefined,
+                    undefined,
+                    Object.keys(customHeaders).length > 0 ? customHeaders : undefined
+                );
+            } else if (providerType === 'openai') {
+                stream = generateOpenAIResponseStream(
+                    finalApiKey,
+                    finalBaseUrl,
+                    dummyHistory,
+                    finalModelId,
+                    "You are an assistant that generates extremely concise chat titles.",
+                    undefined,
+                    Object.keys(customHeaders).length > 0 ? customHeaders : undefined
+                );
+            } else {
+                stream = generateResponseStream(
+                    finalApiKey,
+                    finalBaseUrl,
+                    dummyHistory,
+                    finalModelId,
+                    "You are an assistant that generates extremely concise chat titles.",
+                    undefined,
+                    0,
+                    undefined,
+                    Object.keys(customHeaders).length > 0 ? customHeaders : undefined
+                );
+            }
 
             let generatedTitle = '';
             for await (const chunk of stream) {
