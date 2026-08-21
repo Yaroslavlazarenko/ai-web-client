@@ -18,7 +18,8 @@ import BaseSpinner from '../../ui/BaseSpinner.vue';
 import BaseSwitch from '../../ui/BaseSwitch.vue';
 import { 
   MoreVertical, Plus, Edit2, Sparkles, Star, Trash2, 
-  RotateCcw, FileText, Printer, Cloud, CheckCircle2, X, RefreshCw, Link, CloudOff, BookOpen 
+  RotateCcw, FileText, Printer, Cloud, CheckCircle2, X, RefreshCw, Link, CloudOff, BookOpen, Archive,
+  Folder, FolderPlus, Check, ChevronRight 
 } from 'lucide-vue-next';
 
 const chat = useChatStore();
@@ -139,6 +140,30 @@ const handleEnterReadMode = () => {
   showMenu.value = false;
 };
 
+const handleOpenBackup = (tab: 'export' | 'import' = 'export') => {
+  ui.openBackupModal(tab);
+  showMenu.value = false;
+};
+
+const showCategoryMenu = ref(false);
+
+const currentCategory = computed(() => {
+  if (!chat.currentSession?.categoryId) return null;
+  return sessionStore.categories.find(c => c.id === chat.currentSession?.categoryId) || null;
+});
+
+const handleSetCategory = async (catId: string | null) => {
+  if (chat.currentSessionId) {
+    await sessionStore.setSessionCategory(chat.currentSessionId, catId);
+    showCategoryMenu.value = false;
+  }
+};
+
+const handleOpenNewCategory = () => {
+  ui.openCategoryModal(null);
+  showMenu.value = false;
+};
+
 const isFavorite = computed(() => {
   return chat.currentSession?.isFavorite || false;
 });
@@ -185,6 +210,46 @@ const isFavorite = computed(() => {
               <small>{{ isFavorite ? 'Unpin chat' : 'Pin to top' }}</small>
             </div>
           </button>
+
+          <!-- Move to Folder Option -->
+          <div class="category-menu-group">
+            <button class="menu-item" @click="showCategoryMenu = !showCategoryMenu">
+              <Folder :size="16" :style="currentCategory ? { color: currentCategory.color } : {}" />
+              <div class="item-text">
+                <span>{{ currentCategory ? currentCategory.name : 'Move to Folder' }}</span>
+                <small>{{ currentCategory ? 'Change folder' : 'No folder' }}</small>
+              </div>
+              <ChevronRight :size="14" class="submenu-chevron" :class="{ open: showCategoryMenu }" />
+            </button>
+
+            <div v-if="showCategoryMenu" class="header-category-submenu">
+              <button 
+                class="submenu-btn"
+                :class="{ active: !chat.currentSession.categoryId }"
+                @click="handleSetCategory(null)"
+              >
+                <span>No folder (Root)</span>
+                <Check v-if="!chat.currentSession.categoryId" :size="13" />
+              </button>
+
+              <button 
+                v-for="cat in sessionStore.categories"
+                :key="cat.id"
+                class="submenu-btn"
+                :class="{ active: chat.currentSession.categoryId === cat.id }"
+                @click="handleSetCategory(cat.id)"
+              >
+                <span class="color-dot" :style="{ backgroundColor: cat.color || 'var(--accent-color)' }" />
+                <span class="cat-name">{{ cat.name }}</span>
+                <Check v-if="chat.currentSession.categoryId === cat.id" :size="13" />
+              </button>
+
+              <button class="submenu-btn create-cat-btn" @click="handleOpenNewCategory">
+                <FolderPlus :size="13" />
+                <span>+ New Folder...</span>
+              </button>
+            </div>
+          </div>
 
           <!-- Read mode (ONLY on mobile devices in the dropdown menu) -->
           <button v-if="isMobile" class="menu-item" @click="handleEnterReadMode">
@@ -321,6 +386,14 @@ const isFavorite = computed(() => {
           <div class="menu-header" style="text-align: center; padding: 0.5rem 0; font-size: 0.65rem;">Chat is empty</div>
         </template>
 
+        <div class="menu-divider"></div>
+
+        <!-- SECTION: FULL BACKUP & RESTORE ARCHIVE -->
+        <button class="menu-item highlight-item" @click="handleOpenBackup('export')">
+          <Archive :size="16" />
+          <div class="item-text"><span>Backup & Restore</span><small>Export / import archive</small></div>
+        </button>
+
       </div>
     </Transition>
   </div>
@@ -439,6 +512,74 @@ const isFavorite = computed(() => {
     height: 0.0625rem; 
     background: var(--color-border); 
     margin: 0.25rem 0; 
+  }
+
+  .category-menu-group {
+    display: flex;
+    flex-direction: column;
+
+    .submenu-chevron {
+      color: var(--color-text-muted);
+      transition: transform 0.2s ease;
+      &.open {
+        transform: rotate(90deg);
+      }
+    }
+
+    .header-category-submenu {
+      display: flex;
+      flex-direction: column;
+      gap: 0.125rem;
+      padding: 0.25rem;
+      margin: 0.125rem 0.25rem 0.375rem;
+      background: var(--color-background-soft);
+      border-radius: var(--radius-md);
+
+      .submenu-btn {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.375rem 0.5rem;
+        background: transparent;
+        border: none;
+        border-radius: var(--radius-sm);
+        color: var(--color-text-primary);
+        font-size: 0.75rem;
+        cursor: pointer;
+        text-align: left;
+        transition: all var(--transition-normal);
+
+        &:hover {
+          background: var(--color-card);
+        }
+
+        &.active {
+          color: var(--accent-color);
+          font-weight: 600;
+        }
+
+        .color-dot {
+          width: 0.45rem;
+          height: 0.45rem;
+          border-radius: var(--radius-round);
+          flex-shrink: 0;
+        }
+
+        .cat-name {
+          flex: 1;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        &.create-cat-btn {
+          color: var(--accent-color);
+          border-top: 0.0625rem solid var(--color-border);
+          margin-top: 0.125rem;
+          padding-top: 0.375rem;
+        }
+      }
+    }
   }
 }
 </style>

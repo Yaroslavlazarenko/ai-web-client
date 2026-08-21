@@ -1,16 +1,19 @@
 <script setup lang="ts">
 /**
  * SidebarStorage — footer panel of the left sidebar showing IndexedDB (chats) and
- * localStorage (config) usage as progress bars, with buttons to wipe all chats or reset
- * all settings. Usage figures come from the useStorageStats composable.
+ * localStorage (config) usage as progress bars, with buttons to export, import, wipe all chats or reset
+ * all settings, and a dedicated button to open the full Backup & Restore modal.
  */
-import { watch } from 'vue';
+import { ref, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useChatStore } from '../../../stores/chat';
 import { useAuthStore } from '../../../stores/auth';
 import { useUIStore } from '../../../stores/ui';
 import { useStorageStats } from '../../../composables/useStorageStats';
+import { exportChatsArchive, exportLocalStorageArchive } from '../../../utils/backup';
 import BaseButton from '../../ui/BaseButton.vue';
+import BaseSpinner from '../../ui/BaseSpinner.vue';
+import { Download, Upload, Trash2, Archive } from 'lucide-vue-next';
 
 const chat = useChatStore();
 const auth = useAuthStore();
@@ -20,14 +23,48 @@ const route = useRoute();
 
 const { lsUsage, dbUsage, formatBytes, updateStorageStats } = useStorageStats();
 
+const isExportingChats = ref(false);
+const isExportingLS = ref(false);
+
 // Update the stats when the number of chats changes
 watch(() => chat.sessions.length, () => updateStorageStats());
 
+const handleExportChats = async () => {
+  if (chat.sessions.length === 0) return;
+  isExportingChats.value = true;
+  try {
+    await exportChatsArchive();
+  } catch (err: any) {
+    ui.showError(`Failed to export chats: ${err.message || err}`);
+  } finally {
+    isExportingChats.value = false;
+  }
+};
+
+const handleExportLS = async () => {
+  isExportingLS.value = true;
+  try {
+    await exportLocalStorageArchive(true);
+  } catch (err: any) {
+    ui.showError(`Failed to export settings: ${err.message || err}`);
+  } finally {
+    isExportingLS.value = false;
+  }
+};
+
+const handleOpenImport = () => {
+  ui.openBackupModal('import');
+};
+
+const handleOpenBackupModal = () => {
+  ui.openBackupModal('export');
+};
+
 // Delete every chat session after confirmation, then refresh stats and route home.
-const handleClearChats = () => {
+const handleClearChats = async () => {
   if (chat.sessions.length === 0) return;
   if (confirm('Are you sure you want to delete ALL chats? This action cannot be undone.')) {
-    chat.sessions.forEach(s => chat.deleteSession(s.id));
+    await chat.clearAllSessions();
     updateStorageStats();
     if (route.name !== 'chat') router.push({ name: 'chat' });
     if (window.innerWidth < 768) ui.closeAll();
@@ -50,8 +87,35 @@ const handleClearConfig = () => {
         <span class="storage-label">Database (Chats)</span>
         <div class="storage-actions">
           <span class="storage-value">{{ formatBytes(dbUsage.used) }} / {{ dbUsage.total ? formatBytes(dbUsage.total) : '∞' }}</span>
-          <BaseButton class="clear-storage-btn" @click="handleClearChats" :disabled="chat.sessions.length === 0" title="Delete all chats">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+          
+          <!-- Export Chats Archive -->
+          <BaseButton 
+            class="storage-icon-btn" 
+            @click="handleExportChats" 
+            :disabled="chat.sessions.length === 0 || isExportingChats" 
+            title="Download archive of all chats (.zip)"
+          >
+            <BaseSpinner v-if="isExportingChats" size="sm" />
+            <Download v-else :size="13" />
+          </BaseButton>
+
+          <!-- Import Archive -->
+          <BaseButton 
+            class="storage-icon-btn" 
+            @click="handleOpenImport" 
+            title="Import chats from archive"
+          >
+            <Upload :size="13" />
+          </BaseButton>
+
+          <!-- Clear Chats -->
+          <BaseButton 
+            class="storage-icon-btn danger-hover" 
+            @click="handleClearChats" 
+            :disabled="chat.sessions.length === 0" 
+            title="Delete all chats"
+          >
+            <Trash2 :size="13" />
           </BaseButton>
         </div>
       </div>
@@ -66,8 +130,34 @@ const handleClearConfig = () => {
         <span class="storage-label">Local Store (Config)</span>
         <div class="storage-actions">
           <span class="storage-value">{{ formatBytes(lsUsage.used) }} / 5 MB</span>
-          <BaseButton class="clear-storage-btn" @click="handleClearConfig" title="Reset all settings">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+
+          <!-- Export Config Archive -->
+          <BaseButton 
+            class="storage-icon-btn" 
+            @click="handleExportLS" 
+            :disabled="isExportingLS" 
+            title="Download settings archive (.zip)"
+          >
+            <BaseSpinner v-if="isExportingLS" size="sm" />
+            <Download v-else :size="13" />
+          </BaseButton>
+
+          <!-- Import Config -->
+          <BaseButton 
+            class="storage-icon-btn" 
+            @click="handleOpenImport" 
+            title="Import settings from archive"
+          >
+            <Upload :size="13" />
+          </BaseButton>
+
+          <!-- Reset Config -->
+          <BaseButton 
+            class="storage-icon-btn danger-hover" 
+            @click="handleClearConfig" 
+            title="Reset all settings"
+          >
+            <Trash2 :size="13" />
           </BaseButton>
         </div>
       </div>
@@ -75,23 +165,125 @@ const handleClearConfig = () => {
         <div class="progress-fill ls-fill" :style="{ width: `${lsUsage.percent}%` }" :class="{ 'warning': lsUsage.percent > 80, 'danger': lsUsage.percent > 95 }"></div>
       </div>
     </div>
+
+    <!-- Full Backup & Restore Link/Button -->
+    <button class="backup-manage-btn" @click="handleOpenBackupModal" title="Full Backup & Restore">
+      <Archive :size="14" />
+      <span>Backup & Restore (Archive)</span>
+    </button>
   </div>
 </template>
 
 <style scoped lang="scss">
 .storage-panel {
-  flex-shrink: 0; padding: 1rem; background: color-mix(in srgb, var(--color-background-soft) 45%, transparent); border-top: 0.0625rem solid var(--color-border); display: flex; flex-direction: column; gap: 0.75rem;
+  flex-shrink: 0; 
+  padding: 0.875rem 1rem; 
+  background: color-mix(in srgb, var(--color-background-soft) 45%, transparent); 
+  border-top: 0.0625rem solid var(--color-border); 
+  display: flex; 
+  flex-direction: column; 
+  gap: 0.625rem;
+
   .storage-item {
-    display: flex; flex-direction: column; gap: 0.375rem;
+    display: flex; 
+    flex-direction: column; 
+    gap: 0.375rem;
+
     .storage-header {
-      display: flex; justify-content: space-between; align-items: center; font-size: 0.7rem;
-      .storage-label { color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.0313rem; font-weight: 600; }
-      .storage-actions { display: flex; align-items: center; gap: 0.5rem; .storage-value { color: var(--color-text-secondary); font-family: 'Fira Code', monospace; } }
-      .clear-storage-btn { width: 1.5rem !important; height: 1.5rem !important; background: transparent !important; border: none !important; padding: 0 !important; color: var(--color-text-muted) !important; &:hover:not(:disabled) { color: var(--color-error) !important; background: rgba(var(--accent-rgb), 0.1) !important; } &:disabled { opacity: 0.3 !important; } }
+      display: flex; 
+      justify-content: space-between; 
+      align-items: center; 
+      font-size: 0.7rem;
+
+      .storage-label { 
+        color: var(--color-text-muted); 
+        text-transform: uppercase; 
+        letter-spacing: 0.0313rem; 
+        font-weight: 600; 
+      }
+
+      .storage-actions { 
+        display: flex; 
+        align-items: center; 
+        gap: 0.375rem; 
+
+        .storage-value { 
+          color: var(--color-text-secondary); 
+          font-family: 'Fira Code', monospace; 
+          margin-right: 0.125rem;
+        } 
+      }
+
+      .storage-icon-btn { 
+        width: 1.375rem !important; 
+        height: 1.375rem !important; 
+        background: transparent !important; 
+        border: none !important; 
+        padding: 0 !important; 
+        color: var(--color-text-muted) !important; 
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--radius-sm);
+        transition: all var(--transition-normal);
+
+        &:hover:not(:disabled) { 
+          color: var(--color-text-primary) !important; 
+          background: var(--color-background-soft) !important; 
+        } 
+
+        &.danger-hover:hover:not(:disabled) {
+          color: var(--color-error) !important; 
+          background: rgba(var(--accent-rgb), 0.1) !important; 
+        }
+
+        &:disabled { 
+          opacity: 0.3 !important; 
+        } 
+      }
     }
+
     .progress-bar {
-      width: 100%; height: 0.375rem; background: var(--color-border); border-radius: var(--radius-sm); overflow: hidden;
-      .progress-fill { height: 100%; border-radius: var(--radius-sm); transition: width var(--transition-slow) ease, background-color 0.3s ease; &.db-fill { background-color: var(--accent-color); } &.ls-fill { background-color: #ce93d8; } &.warning { background-color: #fb8c00 !important; } &.danger { background-color: var(--color-error) !important; } }
+      width: 100%; 
+      height: 0.375rem; 
+      background: var(--color-border); 
+      border-radius: var(--radius-sm); 
+      overflow: hidden;
+
+      .progress-fill { 
+        height: 100%; 
+        border-radius: var(--radius-sm); 
+        transition: width var(--transition-slow) ease, background-color 0.3s ease; 
+
+        &.db-fill { background-color: var(--accent-color); } 
+        &.ls-fill { background-color: #ce93d8; } 
+        &.warning { background-color: #fb8c00 !important; } 
+        &.danger { background-color: var(--color-error) !important; } 
+      }
+    }
+  }
+
+  .backup-manage-btn {
+    margin-top: 0.125rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.4rem 0.625rem;
+    background: var(--color-card);
+    border: 0.0625rem solid var(--color-border);
+    border-radius: var(--radius-md);
+    color: var(--color-text-secondary);
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all var(--transition-normal);
+
+    &:hover {
+      background: var(--color-background-soft);
+      color: var(--color-text-primary);
+      border-color: rgba(var(--accent-rgb), 0.4);
     }
   }
 }

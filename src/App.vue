@@ -24,6 +24,8 @@ import SidebarLeft from './components/layout/sidebar-left/SidebarLeft.vue';
 import SubwaySurfersOverlay from './components/layout/SubwaySurfersOverlay.vue';
 import ApiKeyModal from './components/modals/ApiKeyModal.vue';
 import RenameSessionModal from './components/modals/RenameSessionModal.vue';
+import BackupModal from './components/modals/BackupModal.vue';
+import CategoryModal from './components/modals/CategoryModal.vue';
 
 import { printChat } from './utils/printService';
 import { useResizable } from './composables/useResizable';
@@ -340,6 +342,8 @@ onUnmounted(() => {
     }">
     <ApiKeyModal />
     <RenameSessionModal />
+    <BackupModal />
+    <CategoryModal />
 
     <BaseModal 
         :is-open="!!ui.errorMessage" 

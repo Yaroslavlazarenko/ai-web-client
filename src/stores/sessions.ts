@@ -16,7 +16,7 @@
 // Drive conflicts are resolved by timestamp (`driveModifiedTime`). See docs/STATE.md.
 import { defineStore } from 'pinia';
 import { ref, shallowRef, watch, computed, toRaw, triggerRef } from 'vue';
-import type { ChatSession, Attachment, Message } from '../types/chat';
+import type { ChatSession, Attachment, Message, ChatCategory } from '../types/chat';
 import * as db from '../utils/db';
 import { useAuthStore } from './auth';
 import { useUIStore } from './ui';
@@ -29,6 +29,8 @@ import { PDFDocument } from 'pdf-lib';
 
 export const useSessionStore = defineStore('sessions', () => {
     const sessions = shallowRef<ChatSession[]>([]);
+    const categories = ref<ChatCategory[]>([]);
+    const activeCategoryId = ref<string | null>(null);
     const isCloudSyncing = ref(false);
 
     const currentMessages = shallowRef<Message[]>([]);
@@ -472,11 +474,14 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
-    /** Load all sessions from IndexedDB into memory and open the last-active session.
+    /** Load all sessions and categories from IndexedDB into memory and open the last-active session.
      *  Called once at app startup (from App.vue). */
     async function initDB() {
         await db.requestPersistentStorage();
         const allData = await db.getAll<any>();
+        const savedCategories = await db.get<ChatCategory[]>('app_categories');
+        categories.value = Array.isArray(savedCategories) ? savedCategories : [];
+
         const loadedSessions: ChatSession[] = [];
 
         for (const item of allData) {
@@ -605,6 +610,7 @@ export const useSessionStore = defineStore('sessions', () => {
             id: crypto.randomUUID(),
             title: isNotes ? '📝 Notes' : 'New Chat',
             isNotes,
+            categoryId: (!isNotes && activeCategoryId.value) ? activeCategoryId.value : undefined,
             model: initialModel,
             systemInstruction,
             thinkingLevel,
@@ -628,6 +634,68 @@ export const useSessionStore = defineStore('sessions', () => {
         return newSession.id;
     }
 
+    // --- CATEGORIES MANAGEMENT ---
+
+    async function saveCategories() {
+        await db.set('app_categories', JSON.parse(JSON.stringify(categories.value)));
+    }
+
+    async function createCategory(name: string, color?: string): Promise<string> {
+        const id = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const newCategory: ChatCategory = {
+            id,
+            name: name.trim() || 'New Category',
+            color: color || '#3b82f6',
+            createdAt: Date.now()
+        };
+        categories.value.push(newCategory);
+        await saveCategories();
+        return id;
+    }
+
+    async function renameCategory(id: string, name: string, color?: string): Promise<void> {
+        const cat = categories.value.find(c => c.id === id);
+        if (cat) {
+            cat.name = name.trim() || cat.name;
+            if (color) cat.color = color;
+            await saveCategories();
+        }
+    }
+
+    async function deleteCategory(id: string): Promise<void> {
+        categories.value = categories.value.filter(c => c.id !== id);
+        await saveCategories();
+
+        let modified = false;
+        for (const session of sessions.value) {
+            if (session.categoryId === id) {
+                session.categoryId = undefined;
+                db.set(`session_${session.id}`, JSON.parse(JSON.stringify(session))).catch(() => {});
+                modified = true;
+            }
+        }
+        if (modified) {
+            sessions.value = [...sessions.value];
+        }
+
+        if (activeCategoryId.value === id) {
+            activeCategoryId.value = null;
+        }
+    }
+
+    async function setSessionCategory(sessionId: string, categoryId: string | null): Promise<void> {
+        const session = sessions.value.find(s => s.id === sessionId);
+        if (session) {
+            session.categoryId = categoryId ? categoryId : undefined;
+            sessions.value = [...sessions.value];
+            await db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session)));
+        }
+    }
+
+    function setActiveCategory(categoryId: string | null) {
+        activeCategoryId.value = categoryId;
+    }
+
     async function switchSession(id: string) {
         if (currentSessionId.value === id) return;
         forceSaveCurrentSession();
@@ -636,6 +704,11 @@ export const useSessionStore = defineStore('sessions', () => {
     }
 
     function deleteSession(id: string, localOnly: boolean = false) {
+        if (saveTimeouts.has(id)) {
+            clearTimeout(saveTimeouts.get(id)!);
+            saveTimeouts.delete(id);
+        }
+
         const index = sessions.value.findIndex(s => String(s.id) === String(id));
         if (index !== -1) {
             const fileIdToDelete = sessions.value[index].driveFileId;
@@ -644,23 +717,14 @@ export const useSessionStore = defineStore('sessions', () => {
             sessions.value = [...sessions.value];
 
             if (currentSessionId.value === id) {
-                if (saveTimeouts.has(id)) {
-                    clearTimeout(saveTimeouts.get(id)!);
-                    saveTimeouts.delete(id);
-                }
                 const nextId = sessions.value[0]?.id || null;
                 currentSessionId.value = nextId;
                 if (nextId) loadMessagesForSession(nextId);
                 else currentMessages.value = [];
-            } else {
-                if (saveTimeouts.has(id)) {
-                    clearTimeout(saveTimeouts.get(id)!);
-                    saveTimeouts.delete(id);
-                }
             }
 
-            db.remove(`session_${id}`);
-            db.deleteMessagesBySession(id);
+            db.remove(`session_${id}`).catch(console.error);
+            db.deleteMessagesBySession(id).catch(console.error);
 
             if (!localOnly) {
                 const auth = useAuthStore();
@@ -672,6 +736,37 @@ export const useSessionStore = defineStore('sessions', () => {
                     }).catch(() => {});
                 }
             }
+        }
+    }
+
+    /** Clear all chat sessions and messages permanently from memory, DB, and cloud. */
+    async function clearAllSessions(): Promise<void> {
+        // 1. Clear any pending debounced writes
+        saveTimeouts.forEach(t => clearTimeout(t));
+        saveTimeouts.clear();
+
+        const auth = useAuthStore();
+        const driveFilesToDelete = sessions.value
+            .map(s => s.driveFileId)
+            .filter((fileId): fileId is string => !!fileId);
+
+        // 2. Wipe memory state immediately
+        sessions.value = [];
+        currentSessionId.value = null;
+        currentMessages.value = [];
+
+        // 3. Clear IndexedDB
+        await db.clearAllChatData();
+
+        // 4. Delete drive files asynchronously in background
+        if (auth.googleToken && driveFilesToDelete.length > 0) {
+            auth.ensureValidToken().then(token => {
+                driveFilesToDelete.forEach(fileId => {
+                    deleteDriveFile(token, fileId).catch(err => {
+                        console.error("Failed to delete chat from Google Drive:", err);
+                    });
+                });
+            }).catch(() => {});
         }
     }
 
@@ -846,8 +941,9 @@ export const useSessionStore = defineStore('sessions', () => {
     }
 
     return {
-        sessions, currentSessionId, currentSession, currentMessages, isLoaded,
-        initDB, createSession, switchSession, deleteSession, touchSession, toggleCloudSync,
+        sessions, categories, activeCategoryId, currentSessionId, currentSession, currentMessages, isLoaded,
+        initDB, createSession, switchSession, deleteSession, clearAllSessions, touchSession, toggleCloudSync,
+        createCategory, renameCategory, deleteCategory, setSessionCategory, setActiveCategory,
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,
         updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
         clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive, isSessionSaving, getOrCreateNotesSession,

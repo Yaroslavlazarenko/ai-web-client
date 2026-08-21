@@ -120,6 +120,42 @@ export async function getAll<T>(): Promise<T[]> {
 
 // --- messages store ---
 
+/** Return every message in the `messages` store across all sessions. */
+export async function getAllMessages(): Promise<any[]> {
+    const db = await getDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(MSG_STORE_NAME, 'readonly');
+        const req = tx.objectStore(MSG_STORE_NAME).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+    });
+}
+
+/** Clear all sessions (session_* keys in keyval store) and all messages from IndexedDB. */
+export async function clearAllChatData(): Promise<void> {
+    const db = await getDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction([STORE_NAME, MSG_STORE_NAME], 'readwrite');
+        const keyvalStore = tx.objectStore(STORE_NAME);
+        const msgStore = tx.objectStore(MSG_STORE_NAME);
+
+        const req = keyvalStore.openCursor();
+        req.onsuccess = (e: any) => {
+            const cursor = e.target.result;
+            if (cursor) {
+                if (typeof cursor.key === 'string' && cursor.key.startsWith('session_')) {
+                    cursor.delete();
+                }
+                cursor.continue();
+            }
+        };
+
+        msgStore.clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+
 /** Insert or update a single message (proxies stripped before write). */
 export async function putMessage(msg: any): Promise<void> {
     const db = await getDB();

@@ -2,9 +2,9 @@
 <script setup lang="ts">
 /**
  * SidebarSessions — the virtualized (TanStack) list of chat sessions in the left sidebar.
- * Handles selecting/switching sessions, favorite toggling, per-session Drive sync badges,
- * the long-press/right-click action menu (rename, auto-title, link/unlink Drive, delete),
- * desktop hover tooltips, and click ripples. Backed by the chat/sessions/ui/auth stores.
+ * Handles selecting/switching sessions, favorite toggling, category filtering & drag-and-drop moving,
+ * per-session Drive sync badges, the long-press/right-click action menu (rename, auto-title, move to folder,
+ * link/unlink Drive, delete), desktop hover tooltips, and click ripples. Backed by the chat/sessions/ui/auth stores.
  */
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
@@ -19,7 +19,10 @@ import { getMessagesBySession } from '../../../utils/db';
 import BaseButton from '../../ui/BaseButton.vue';
 import ConfirmButton from '../../ui/ConfirmButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Edit2, Sparkles, X, Star, NotebookPen, Cloud, CloudOff } from 'lucide-vue-next';
+import { 
+  Edit2, Sparkles, X, Star, NotebookPen, Cloud, CloudOff, 
+  Folder, FolderPlus, Check, ChevronRight, Plus 
+} from 'lucide-vue-next';
 
 // Receive the tab state from SidebarLeft
 const props = defineProps<{
@@ -50,13 +53,37 @@ onUnmounted(() => {
   window.removeEventListener('resize', checkMobile);
 });
 
-// Sessions to render, narrowed to favorites when that tab is active.
-const filteredSessions = computed(() => {
-  if (props.activeTab === 'favorites') {
-    return chat.sessions.filter(s => s.isFavorite);
-  }
-  return chat.sessions;
+// Category lookup helper
+const getCategoryById = (catId?: string) => {
+  if (!catId) return null;
+  return sessionStore.categories.find(c => c.id === catId) || null;
+};
+
+const activeCategory = computed(() => {
+  if (!sessionStore.activeCategoryId) return null;
+  return sessionStore.categories.find(c => c.id === sessionStore.activeCategoryId) || null;
 });
+
+// Sessions to render, narrowed to favorites or active category.
+const filteredSessions = computed(() => {
+  let list = chat.sessions;
+  if (props.activeTab === 'favorites') {
+    list = list.filter(s => s.isFavorite);
+  }
+  if (sessionStore.activeCategoryId) {
+    list = list.filter(s => s.categoryId === sessionStore.activeCategoryId);
+  }
+  return list;
+});
+
+// --- DRAG AND DROP ---
+const onDragStart = (e: DragEvent, session: any) => {
+  if (e.dataTransfer) {
+    e.dataTransfer.setData('text/plain', session.id);
+    e.dataTransfer.setData('sessionId', session.id);
+    e.dataTransfer.effectAllowed = 'move';
+  }
+};
 
 // --- RIPPLE ANIMATION (RIPPLE EFFECT) ---
 const createRipple = (e: MouseEvent | TouchEvent) => {
@@ -83,10 +110,8 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
   circle.style.top = `${clientY - rect.top - radius}px`;
   circle.classList.add('ripple');
 
-  // If a ripple already exists, we could remove it (to avoid spamming the DOM), but layering looks nicer
   target.appendChild(circle);
 
-  // Remove the element after the animation finishes
   setTimeout(() => {
     circle.remove();
   }, 600);
@@ -95,6 +120,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 // --- POPUP MENU (Long Press / Right Click) ---
 const activeMenuSession = ref<any>(null);
 const activeMenuFullTitle = ref('');
+const showCategorySubmenu = ref(false);
 let pressTimer: ReturnType<typeof setTimeout> | null = null;
 let isLongPressing = false;
 
@@ -104,6 +130,7 @@ const onTouchStart = (e: TouchEvent, session: any) => {
   handleMouseLeave();
 
   isLongPressing = false;
+  showCategorySubmenu.value = false;
   pressTimer = setTimeout(async () => {
     isLongPressing = true;
     activeMenuSession.value = session;
@@ -127,12 +154,13 @@ const onTouchEnd = () => { if (pressTimer) clearTimeout(pressTimer); };
 
 // Desktop right-click opens the same action menu.
 const onContextMenu = (e: MouseEvent, session: any) => {
-  createRipple(e); // Trigger ripple on right click
+  createRipple(e);
+  showCategorySubmenu.value = false;
   activeMenuSession.value = session;
   activeMenuFullTitle.value = session.title;
 };
 
-// --- RENAMING INSIDE THE SIDEBAR ---
+// --- RENAMING & ACTIONS INSIDE THE SIDEBAR ---
 
 const startEdit = (session: any) => {
   activeMenuSession.value = null;
@@ -144,14 +172,32 @@ const triggerGenerate = async (session: any) => {
   await chat.generateChatTitle(session.id);
 };
 
+const handleMoveSessionToCategory = async (catId: string | null) => {
+  if (!activeMenuSession.value) return;
+  await sessionStore.setSessionCategory(activeMenuSession.value.id, catId);
+  activeMenuSession.value = null;
+  showCategorySubmenu.value = false;
+};
+
+const handleOpenCreateCategoryFromMenu = () => {
+  activeMenuSession.value = null;
+  ui.openCategoryModal(null);
+};
+
 // Click on a session: switch to it (ignored if this was actually a long-press), navigate, close on mobile.
 const handleSessionClickWrapper = (e: MouseEvent, session: any) => {
-  createRipple(e); // Trigger ripple on left click
+  createRipple(e);
   if (isLongPressing) {
     isLongPressing = false;
     return;
   }
   chat.switchSession(session.id);
+  if (route.name !== 'chat') router.push({ name: 'chat' });
+  if (window.innerWidth < 768) ui.closeAll();
+};
+
+const handleCreateChatInFolder = () => {
+  chat.createNewChat();
   if (route.name !== 'chat') router.push({ name: 'chat' });
   if (window.innerWidth < 768) ui.closeAll();
 };
@@ -162,7 +208,6 @@ const fullTitle = ref('');
 const tooltipPos = ref({ top: 0, left: 0 });
 let hoverTimer: ReturnType<typeof setTimeout> | null = null;
 
-// Desktop hover: after a delay, show a positioned tooltip with the full session title/date.
 const handleMouseEnter = (e: MouseEvent, session: any) => {
   if (isTouchMode.value) return;
 
@@ -201,13 +246,12 @@ const handleScroll = () => {
 };
 
 // --- VIRTUALIZATION OF THE SESSION LIST ---
-// Only render the rows currently in view (plus overscan) for performance on long lists.
 const containerRef = ref<HTMLDivElement | null>(null);
 
 const virtualizerOptions = computed(() => ({
   count: filteredSessions.value.length,
   getScrollElement: () => containerRef.value,
-  estimateSize: () => 48,
+  estimateSize: () => 50,
   overscan: 10,
 }));
 
@@ -222,11 +266,51 @@ const measureElement = (el: Element | unknown | null) => {
 
 <template>
   <nav class="sessions-nav">
+    <!-- Active Folder Banner -->
+    <div 
+      v-if="activeCategory" 
+      class="active-folder-banner" 
+      :style="{ borderColor: activeCategory.color || 'var(--accent-color)' }"
+    >
+      <div class="folder-title">
+        <span class="folder-dot" :style="{ backgroundColor: activeCategory.color || 'var(--accent-color)' }"></span>
+        <span class="folder-name">{{ activeCategory.name }}</span>
+        <span class="folder-count">({{ filteredSessions.length }})</span>
+      </div>
+      <div class="folder-banner-actions">
+        <button 
+          class="folder-action-btn" 
+          @click="ui.openCategoryModal(activeCategory)" 
+          title="Edit folder"
+        >
+          <Edit2 :size="12" />
+        </button>
+        <button 
+          class="folder-action-btn" 
+          @click="sessionStore.setActiveCategory(null)" 
+          title="Show all chats"
+        >
+          <X :size="12" />
+        </button>
+      </div>
+    </div>
+
     <div ref="containerRef" class="sessions-scroll-area" @scroll.passive="handleScroll">
+      <!-- Empty states -->
       <div v-if="filteredSessions.length === 0" class="empty-nav">
-        {{ activeTab === 'favorites' ? 'No favorite chats yet' : 'No chats yet' }}
+        <div v-if="activeCategory" class="empty-folder-content">
+          <p>No chats in "{{ activeCategory.name }}"</p>
+          <BaseButton variant="primary" class="create-chat-folder-btn" @click="handleCreateChatInFolder">
+            <Plus :size="14" />
+            <span>New Chat Here</span>
+          </BaseButton>
+        </div>
+        <div v-else>
+          {{ activeTab === 'favorites' ? 'No favorite chats yet' : 'No chats yet' }}
+        </div>
       </div>
 
+      <!-- Virtualized list -->
       <div v-else class="virtual-list-inner" :style="{ height: `${totalSize}px`, position: 'relative', width: '100%' }">
         <div
             v-for="virtualRow in virtualItems"
@@ -245,6 +329,8 @@ const measureElement = (el: Element | unknown | null) => {
               class="session-item"
               :class="{ 'is-active': chat.currentSessionId === filteredSessions[virtualRow.index].id }"
               :title="(!hoveredSession && !isTouchMode) ? filteredSessions[virtualRow.index].title : ''"
+              draggable="true"
+              @dragstart="onDragStart($event, filteredSessions[virtualRow.index])"
               @touchstart="onTouchStart($event, filteredSessions[virtualRow.index])"
               @touchmove="onTouchMove"
               @touchend="onTouchEnd"
@@ -304,21 +390,18 @@ const measureElement = (el: Element | unknown | null) => {
                       }"
                   />
                   
-                  <!-- Cloud with a checkmark (saved) -->
                   <div v-if="filteredSessions[virtualRow.index].driveFileId && filteredSessions[virtualRow.index].isCloudSynced" class="cloud-badge-sidebar success-badge-sidebar">
                     <svg width="4" height="4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="5">
                       <polyline points="20 6 9 17 4 12"></polyline>
                     </svg>
                   </div>
 
-                  <!-- Cloud with a floppy disk (modified) -->
                   <div v-else-if="filteredSessions[virtualRow.index].driveFileId && !filteredSessions[virtualRow.index].isCloudSynced" class="cloud-badge-sidebar save-badge-sidebar">
                     <svg width="4" height="4" viewBox="0 0 24 24" fill="currentColor" stroke="none">
                       <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm5 10v-6H7v6h10z"/>
                     </svg>
                   </div>
 
-                  <!-- Cloud with a plus sign (not in the cloud) -->
                   <div v-else class="cloud-badge-sidebar not-uploaded-badge-sidebar">
                     <svg width="4" height="4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4">
                       <path d="M12 5v14M5 12h14"/>
@@ -329,7 +412,20 @@ const measureElement = (el: Element | unknown | null) => {
             </div>
 
             <div class="session-info">
-              <span class="session-title">{{ filteredSessions[virtualRow.index].title }}</span>
+              <div class="title-row">
+                <span class="session-title">{{ filteredSessions[virtualRow.index].title }}</span>
+                <!-- Category badge if in All view -->
+                <span 
+                  v-if="!sessionStore.activeCategoryId && filteredSessions[virtualRow.index].categoryId && getCategoryById(filteredSessions[virtualRow.index].categoryId)" 
+                  class="category-tag-chip"
+                  :style="{ 
+                    color: getCategoryById(filteredSessions[virtualRow.index].categoryId)?.color || 'var(--accent-color)',
+                    background: `color-mix(in srgb, ${getCategoryById(filteredSessions[virtualRow.index].categoryId)?.color || 'var(--accent-color)'} 12%, transparent)`
+                  }"
+                >
+                  {{ getCategoryById(filteredSessions[virtualRow.index].categoryId)?.name }}
+                </span>
+              </div>
               <span class="session-meta">{{ filteredSessions[virtualRow.index].messageCount || 0 }} msgs • {{ formatBytes(filteredSessions[virtualRow.index].sizeBytes || 0, 1) }}</span>
             </div>
 
@@ -364,6 +460,43 @@ const measureElement = (el: Element | unknown | null) => {
               <Edit2 :size="18" /> Rename Chat
             </button>
 
+            <!-- MOVE TO FOLDER / CATEGORY -->
+            <div class="category-menu-section">
+              <button class="menu-btn category-trigger" @click="showCategorySubmenu = !showCategorySubmenu">
+                <Folder :size="18" />
+                <span>Move to Folder</span>
+                <ChevronRight :size="16" class="chevron-icon" :class="{ open: showCategorySubmenu }" />
+              </button>
+
+              <div v-if="showCategorySubmenu" class="category-submenu">
+                <button 
+                  class="submenu-item"
+                  :class="{ active: !activeMenuSession.categoryId }"
+                  @click="handleMoveSessionToCategory(null)"
+                >
+                  <span class="item-name">Root / No Folder</span>
+                  <Check v-if="!activeMenuSession.categoryId" :size="14" />
+                </button>
+
+                <button 
+                  v-for="cat in sessionStore.categories"
+                  :key="cat.id"
+                  class="submenu-item"
+                  :class="{ active: activeMenuSession.categoryId === cat.id }"
+                  @click="handleMoveSessionToCategory(cat.id)"
+                >
+                  <span class="color-dot" :style="{ backgroundColor: cat.color || 'var(--accent-color)' }" />
+                  <span class="item-name">{{ cat.name }}</span>
+                  <Check v-if="activeMenuSession.categoryId === cat.id" :size="14" />
+                </button>
+
+                <button class="submenu-item create-new-cat" @click="handleOpenCreateCategoryFromMenu">
+                  <FolderPlus :size="14" />
+                  <span>+ New Folder...</span>
+                </button>
+              </div>
+            </div>
+
             <button class="menu-btn" @click="triggerGenerate(activeMenuSession)" :disabled="chat.isGeneratingTitle">
               <BaseSpinner v-if="chat.isGeneratingTitle" size="sm" />
               <Sparkles v-else :size="18" />
@@ -375,7 +508,7 @@ const measureElement = (el: Element | unknown | null) => {
               {{ activeMenuSession.isFavorite ? 'Remove from Favorites' : 'Add to Favorites' }}
             </button>
 
-            <!-- Link to Drive for unsynced sessions (if Google Drive is connected) -->
+            <!-- Link to Drive for unsynced sessions -->
             <button v-if="auth.googleToken && !activeMenuSession.driveFileId" class="menu-btn" @click="sessionStore.forceSyncToDrive(activeMenuSession.id); activeMenuSession = null">
               <Cloud :size="18" /> Link to Drive
             </button>
@@ -419,13 +552,90 @@ const measureElement = (el: Element | unknown | null) => {
 .sessions-nav {
   flex: 1; display: flex; flex-direction: column; min-height: 0;
 
+  .active-folder-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.375rem 0.75rem;
+    margin: 0 0.625rem 0.5rem;
+    background: color-mix(in srgb, var(--color-background-soft) 80%, transparent);
+    border-left: 0.1875rem solid var(--accent-color);
+    border-radius: var(--radius-sm);
+
+    .folder-title {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--color-text-primary);
+
+      .folder-dot {
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: var(--radius-round);
+        flex-shrink: 0;
+      }
+
+      .folder-count {
+        font-size: 0.7rem;
+        color: var(--color-text-muted);
+        font-family: 'Fira Code', monospace;
+      }
+    }
+
+    .folder-banner-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+
+      .folder-action-btn {
+        background: transparent;
+        border: none;
+        padding: 0.125rem;
+        color: var(--color-text-muted);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        border-radius: var(--radius-sm);
+        transition: all var(--transition-normal);
+
+        &:hover {
+          color: var(--color-text-primary);
+          background: var(--color-background-soft);
+        }
+      }
+    }
+  }
+
   .sessions-scroll-area {
     flex: 1; overflow-y: auto; padding: 0 0.625rem;
     scrollbar-width: thin; scrollbar-color: var(--color-border) transparent;
     &::-webkit-scrollbar { width: 0.25rem; }
     &::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: var(--radius-lg); &:hover { background: var(--color-border-hover); } }
 
-    .empty-nav { padding: 1.25rem; text-align: center; color: var(--color-text-muted); font-size: 0.85rem; font-style: italic; }
+    .empty-nav { 
+      padding: 1.5rem 1rem; 
+      text-align: center; 
+      color: var(--color-text-muted); 
+      font-size: 0.85rem; 
+      font-style: italic; 
+
+      .empty-folder-content {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.75rem;
+        font-style: normal;
+
+        p { margin: 0; }
+
+        .create-chat-folder-btn {
+          font-size: 0.8rem;
+          padding: 0.375rem 0.75rem;
+        }
+      }
+    }
 
     .session-item {
       position: relative;
@@ -433,20 +643,18 @@ const measureElement = (el: Element | unknown | null) => {
       border-radius: var(--radius-lg); cursor: pointer; margin-bottom: 0.125rem;
       transition: background var(--transition-normal); border: 0.0625rem solid transparent;
       user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-      overflow: hidden; /* Important for hiding the edges of the ripple */
+      overflow: hidden;
 
-      /* Ripple styles (via :deep, since it's generated in JS) */
       &:deep(.ripple) {
         position: absolute;
         border-radius: var(--radius-round);
         transform: scale(0);
         animation: ripple-effect 0.6s linear;
-        background: rgba(var(--accent-rgb), 0.25); /* Ripple color is now the accent color */
+        background: rgba(var(--accent-rgb), 0.25);
         pointer-events: none;
         z-index: 1;
       }
 
-      /* Raise the content above the ripple */
       > * {
         position: relative;
         z-index: 2;
@@ -505,7 +713,7 @@ const measureElement = (el: Element | unknown | null) => {
         }
 
         &.save-badge-sidebar {
-          background: #e67e22; /* Floppy disk (orange) */
+          background: #e67e22;
         }
 
         &.not-uploaded-badge-sidebar {
@@ -559,10 +767,32 @@ const measureElement = (el: Element | unknown | null) => {
       .session-info {
         flex: 1; min-width: 0; display: flex; flex-direction: column; margin-top: 0.125rem;
 
-        .session-title { font-size: 0.85rem; color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+        .title-row {
+          display: flex;
+          align-items: center;
+          gap: 0.375rem;
+          min-width: 0;
+        }
 
-        .session-title-input {
-          width: 100%; background: var(--color-background); border: 0.0625rem solid var(--accent-color); color: var(--color-text-primary); font-size: 0.85rem; padding: 0.125rem 0.375rem; border-radius: var(--radius-sm); outline: none; font-family: inherit;
+        .session-title { 
+          font-size: 0.85rem; 
+          color: var(--color-text-primary); 
+          white-space: nowrap; 
+          overflow: hidden; 
+          text-overflow: ellipsis; 
+          font-weight: 500; 
+          flex: 1;
+        }
+
+        .category-tag-chip {
+          font-size: 0.625rem;
+          font-weight: 600;
+          padding: 0.0625rem 0.3125rem;
+          border-radius: var(--radius-round);
+          white-space: nowrap;
+          max-width: 5rem;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
 
         .session-meta { font-size: 0.7rem; color: var(--color-text-muted); font-family: 'Fira Code', monospace; margin-top: 0.125rem; }
@@ -631,6 +861,79 @@ const measureElement = (el: Element | unknown | null) => {
     &:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
     svg { color: var(--accent-color); }
     &.cancel { margin-top: 0.5rem; background: transparent; color: var(--color-error); justify-content: center; svg { color: var(--color-error); } &:hover { background: rgba(var(--accent-rgb), 0.1); } }
+
+    &.category-trigger {
+      .chevron-icon {
+        margin-left: auto;
+        color: var(--color-text-muted);
+        transition: transform 0.2s ease;
+        &.open {
+          transform: rotate(90deg);
+        }
+      }
+    }
+  }
+
+  .category-menu-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+
+    .category-submenu {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      padding: 0.375rem;
+      background: var(--color-background-soft);
+      border-radius: var(--radius-lg);
+      margin-top: -0.25rem;
+
+      .submenu-item {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 0.75rem;
+        background: transparent;
+        border: none;
+        border-radius: var(--radius-md);
+        color: var(--color-text-primary);
+        font-size: 0.85rem;
+        cursor: pointer;
+        text-align: left;
+        transition: all var(--transition-normal);
+
+        &:hover {
+          background: var(--color-card);
+        }
+
+        &.active {
+          background: var(--color-card);
+          color: var(--accent-color);
+          font-weight: 600;
+        }
+
+        .color-dot {
+          width: 0.5rem;
+          height: 0.5rem;
+          border-radius: var(--radius-round);
+          flex-shrink: 0;
+        }
+
+        .item-name {
+          flex: 1;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        &.create-new-cat {
+          border-top: 0.0625rem solid var(--color-border);
+          margin-top: 0.25rem;
+          padding-top: 0.5rem;
+          color: var(--accent-color);
+        }
+      }
+    }
   }
 }
 

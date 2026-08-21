@@ -344,6 +344,45 @@ export const useUIStore = defineStore('ui', () => {
         customThemes.value = customThemes.value.filter(t => t.id !== id);
     };
 
+    /** Re-read theme and appearance settings from localStorage and apply them */
+    const reloadFromLocalStorage = () => {
+        const savedMode = localStorage.getItem('gemini_ui_theme_mode');
+        const legacyDark = localStorage.getItem('gemini_ui_theme');
+        if (savedMode === 'light' || savedMode === 'dark' || savedMode === 'system') {
+            themeMode.value = savedMode;
+        } else if (legacyDark !== null) {
+            themeMode.value = legacyDark === 'true' ? 'dark' : 'light';
+        }
+
+        const savedLight = localStorage.getItem('gemini_ui_light_settings');
+        if (savedLight) {
+            try {
+                lightSettings.value = { ...defaultLightSettings, ...JSON.parse(savedLight) };
+            } catch {}
+        }
+
+        const savedDark = localStorage.getItem('gemini_ui_dark_settings');
+        if (savedDark) {
+            try {
+                darkSettings.value = { ...defaultDarkSettings, ...JSON.parse(savedDark) };
+            } catch {}
+        }
+
+        const savedCustom = localStorage.getItem('gemini_ui_custom_themes');
+        if (savedCustom) {
+            try {
+                customThemes.value = JSON.parse(savedCustom);
+            } catch {}
+        }
+
+        const savedGlass = localStorage.getItem('gemini_ui_glassmorphism');
+        if (savedGlass !== null) {
+            isGlassmorphismEnabled.value = savedGlass === 'true';
+        }
+
+        applyFullTheme();
+    };
+
     // --- MODALS ---
     const viewingFile = ref<Attachment | null>(null);
     const fullScreenImage = ref<Attachment | null>(null);
@@ -351,12 +390,26 @@ export const useUIStore = defineStore('ui', () => {
     const editingImageFile = ref<Attachment | null>(null);
     const isLinkModalOpen = ref(false);
     const isChatFilesModalOpen = ref(false);
+    const isBackupModalOpen = ref(false);
+    const backupModalTab = ref<'export' | 'import'>('export');
+    const isCategoryModalOpen = ref(false);
+    const editingCategory = ref<any | null>(null);
     const renamingSessionId = ref<string | null>(null);
     const isPrinting = ref(false);
     const errorMessage = ref<string | null>(null);
     const onFileSave = ref<((content: string, regenerate: boolean) => void) | null>(null);
     const onImageSave = ref<((content: string) => void) | null>(null);
     const onLinkAttach = ref<((data: any) => void) | null>(null);
+
+    const openBackupModal = (tab: 'export' | 'import' = 'export') => {
+        backupModalTab.value = tab;
+        isBackupModalOpen.value = true;
+    };
+
+    const openCategoryModal = (cat?: any | null) => {
+        editingCategory.value = cat ? { ...cat } : null;
+        isCategoryModalOpen.value = true;
+    };
 
     const showError = (msg: string) => { errorMessage.value = msg; };
 
@@ -423,11 +476,11 @@ export const useUIStore = defineStore('ui', () => {
     return {
         isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, subwaySurfersSpeed, themeMode, isDark, accentColor, customColors, customThemes,
         leftSidebarWidth, rightSidebarWidth, isDraggingLeft, isDraggingRight, isClickSuppressed, suppressNextClick,
-        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isChatFilesModalOpen, renamingSessionId, isPrinting, errorMessage,
+        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isChatFilesModalOpen, isBackupModalOpen, backupModalTab, isCategoryModalOpen, editingCategory, renamingSessionId, isPrinting, errorMessage,
         onFileSave, onImageSave, onLinkAttach,
-        showError, viewMedia, openFileEditor, openImageEditor, openLinkModal,
+        showError, viewMedia, openFileEditor, openImageEditor, openLinkModal, openBackupModal, openCategoryModal,
         toggleLeft, toggleRight, closeAll, updateCustomColor, resetToDefaults,
-        saveCurrentAsTheme, applyCustomTheme, deleteTheme,
+        saveCurrentAsTheme, applyCustomTheme, deleteTheme, applyFullTheme, reloadFromLocalStorage,
         currentSettings, lightSettings, darkSettings,
         isReadMode, isBackgroundLight, isGlassmorphismEnabled, isHapticFeedbackEnabled
     };
