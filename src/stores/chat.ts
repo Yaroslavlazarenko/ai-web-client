@@ -261,6 +261,8 @@ export const useChatStore = defineStore('chat', () => {
     return {
         // Sessions
         sessions: computed(() => sessionStore.sessions),
+        categories: computed(() => sessionStore.categories),
+        activeCategoryId: computed(() => sessionStore.activeCategoryId),
         currentSessionId: computed(() => sessionStore.currentSessionId),
         currentSession: computed(() => sessionStore.currentSession),
         messages: computed(() => sessionStore.currentMessages),
@@ -282,6 +284,11 @@ export const useChatStore = defineStore('chat', () => {
         switchSession: sessionStore.switchSession,
         deleteSession: sessionStore.deleteSession,
         clearAllSessions: sessionStore.clearAllSessions,
+        createCategory: sessionStore.createCategory,
+        renameCategory: sessionStore.renameCategory,
+        deleteCategory: sessionStore.deleteCategory,
+        setSessionCategory: sessionStore.setSessionCategory,
+        setActiveCategory: sessionStore.setActiveCategory,
         nextSession: sessionStore.nextSession,
         prevSession: sessionStore.prevSession,
         toggleCloudSync: sessionStore.toggleCloudSync,

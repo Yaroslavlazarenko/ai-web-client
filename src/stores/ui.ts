@@ -392,6 +392,8 @@ export const useUIStore = defineStore('ui', () => {
     const isChatFilesModalOpen = ref(false);
     const isBackupModalOpen = ref(false);
     const backupModalTab = ref<'export' | 'import'>('export');
+    const isCategoryModalOpen = ref(false);
+    const editingCategory = ref<any | null>(null);
     const renamingSessionId = ref<string | null>(null);
     const isPrinting = ref(false);
     const errorMessage = ref<string | null>(null);
@@ -402,6 +404,11 @@ export const useUIStore = defineStore('ui', () => {
     const openBackupModal = (tab: 'export' | 'import' = 'export') => {
         backupModalTab.value = tab;
         isBackupModalOpen.value = true;
+    };
+
+    const openCategoryModal = (cat?: any | null) => {
+        editingCategory.value = cat ? { ...cat } : null;
+        isCategoryModalOpen.value = true;
     };
 
     const showError = (msg: string) => { errorMessage.value = msg; };
@@ -469,9 +476,9 @@ export const useUIStore = defineStore('ui', () => {
     return {
         isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, subwaySurfersSpeed, themeMode, isDark, accentColor, customColors, customThemes,
         leftSidebarWidth, rightSidebarWidth, isDraggingLeft, isDraggingRight, isClickSuppressed, suppressNextClick,
-        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isChatFilesModalOpen, isBackupModalOpen, backupModalTab, renamingSessionId, isPrinting, errorMessage,
+        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isChatFilesModalOpen, isBackupModalOpen, backupModalTab, isCategoryModalOpen, editingCategory, renamingSessionId, isPrinting, errorMessage,
         onFileSave, onImageSave, onLinkAttach,
-        showError, viewMedia, openFileEditor, openImageEditor, openLinkModal, openBackupModal,
+        showError, viewMedia, openFileEditor, openImageEditor, openLinkModal, openBackupModal, openCategoryModal,
         toggleLeft, toggleRight, closeAll, updateCustomColor, resetToDefaults,
         saveCurrentAsTheme, applyCustomTheme, deleteTheme, applyFullTheme, reloadFromLocalStorage,
         currentSettings, lightSettings, darkSettings,

@@ -7,6 +7,7 @@
  */
 import { ref } from 'vue';
 import SidebarHeader from './SidebarHeader.vue';
+import SidebarCategories from './SidebarCategories.vue';
 import SidebarSessions from './SidebarSessions.vue';
 import SidebarStorage from './SidebarStorage.vue';
 import SidebarSearch from './SidebarSearch.vue';
@@ -37,11 +38,8 @@ const activeTab = ref<'all' | 'favorites'>('all'); // Tabs state lives here now
         </BaseInput>
       </div>
 
-      <!-- Tabs (Recent / Favorites) -->
-      <div class="nav-tabs">
-        <button :class="{ active: activeTab === 'all' }" @click="activeTab = 'all'">Recent</button>
-        <button :class="{ active: activeTab === 'favorites' }" @click="activeTab = 'favorites'">Favorites</button>
-      </div>
+      <!-- Unified Categories / Tabs Row (All, Favorites, Folders, + New) -->
+      <SidebarCategories v-model:active-tab="activeTab" />
 
       <!-- Toggling between the chat list / search results (passing the active tab) -->
       <SidebarSearch v-if="searchQuery.trim()" :query="searchQuery" :active-tab="activeTab" />
@@ -95,19 +93,6 @@ const activeTab = ref<'all' | 'favorites'>('all'); // Tabs state lives here now
   :deep(.input-wrapper) {
     background: var(--color-card);
     border-color: var(--color-border);
-  }
-}
-
-.nav-tabs {
-  display: flex; gap: 0.5rem; padding: 0 1rem 0.625rem;
-  button {
-    background: none; border: 0.0625rem solid transparent; color: var(--color-text-muted); font-size: 0.75rem; text-transform: uppercase; font-weight: 800; letter-spacing: 0.0313rem; cursor: pointer; padding: 0.25rem 0.5rem; border-radius: var(--radius-md); transition: all var(--transition-normal);
-    &.active {
-      color: var(--color-text-primary);
-      background: var(--color-active-item-bg);
-      border-color: var(--color-border);
-    }
-    &:hover:not(.active) { color: var(--color-text-primary); background: var(--color-background-soft); border-color: var(--color-border); }
   }
 }
 </style>

@@ -76,10 +76,20 @@ export interface Message {
     rawParts?: any[];
 }
 
+/** A conversation category / folder. */
+export interface ChatCategory {
+    id: string;
+    name: string;
+    color?: string;
+    createdAt: number;
+    isCollapsed?: boolean;
+}
+
 /** A conversation: its config, sync state, draft, and accumulated metrics. */
 export interface ChatSession {
     id: string;
     title: string;
+    categoryId?: string;
     isFavorite?: boolean;
     /** The special read-only "Notes" session, which ignores config auto-sync. */
     isNotes?: boolean;

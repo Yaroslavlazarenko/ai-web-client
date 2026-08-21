@@ -27,6 +27,7 @@ export interface BackupManifest {
 export interface ParsedBackup {
     manifest?: Partial<BackupManifest>;
     chats: ChatBundle[];
+    categories?: any[];
     localStorageData: Record<string, string>;
 }
 
@@ -193,12 +194,15 @@ export async function exportFullBackupArchive(onProgress?: ProgressCallback): Pr
     // 3. Chats
     const chatsFolder = zip.folder('chats');
     if (chatsFolder) {
+        const categories = (await db.get<any[]>('app_categories')) || [];
+        chatsFolder.file('categories.json', JSON.stringify(categories, null, 2));
+
         const sessionsMeta = chats.map(c => c.session);
         chatsFolder.file('sessions.json', JSON.stringify(sessionsMeta, null, 2));
         chatsFolder.file('all_chats.json', JSON.stringify(chats));
 
         for (const chat of chats) {
-            const safeTitle = (chat.session.title || 'chat').replace(/[\/?%*:|"<>]/g, '_').slice(0, 50);
+            const safeTitle = (chat.session.title || 'chat').replace(/[\\/?%*:|"<>]/g, '_').slice(0, 50);
             chatsFolder.file(`${chat.session.id}_${safeTitle}.json`, JSON.stringify(chat));
         }
     }
@@ -273,12 +277,15 @@ export async function exportChatsArchive(onProgress?: ProgressCallback): Promise
 
     const chatsFolder = zip.folder('chats');
     if (chatsFolder) {
+        const categories = (await db.get<any[]>('app_categories')) || [];
+        chatsFolder.file('categories.json', JSON.stringify(categories, null, 2));
+
         const sessionsMeta = chats.map(c => c.session);
         chatsFolder.file('sessions.json', JSON.stringify(sessionsMeta, null, 2));
         chatsFolder.file('all_chats.json', JSON.stringify(chats));
 
         for (const chat of chats) {
-            const safeTitle = (chat.session.title || 'chat').replace(/[\/?%*:|"<>]/g, '_').slice(0, 50);
+            const safeTitle = (chat.session.title || 'chat').replace(/[\\/?%*:|"<>]/g, '_').slice(0, 50);
             chatsFolder.file(`${chat.session.id}_${safeTitle}.json`, JSON.stringify(chat));
         }
     }
@@ -430,6 +437,7 @@ async function parseZipBackup(file: File, onProgress?: ProgressCallback): Promis
 
     let manifest: Partial<BackupManifest> | undefined = undefined;
     let localStorageData: Record<string, string> = {};
+    let categories: any[] | undefined = undefined;
     const chatMap = new Map<string, ChatBundle>();
 
     // 1. Read manifest if present
@@ -440,6 +448,20 @@ async function parseZipBackup(file: File, onProgress?: ProgressCallback): Promis
             manifest = JSON.parse(manifestText);
         } catch (e) {
             console.warn('Failed to parse manifest.json from ZIP', e);
+        }
+    }
+
+    // Read categories if present
+    const catFile = zip.file('chats/categories.json') || zip.file('categories.json');
+    if (catFile) {
+        try {
+            const catText = await catFile.async('text');
+            const parsedCats = JSON.parse(catText);
+            if (Array.isArray(parsedCats)) {
+                categories = parsedCats;
+            }
+        } catch (e) {
+            console.warn('Failed to parse categories.json from ZIP', e);
         }
     }
 
@@ -546,6 +568,7 @@ async function parseZipBackup(file: File, onProgress?: ProgressCallback): Promis
     return {
         manifest,
         chats: Array.from(chatMap.values()),
+        categories,
         localStorageData
     };
 }
@@ -563,10 +586,12 @@ async function parseJsonBackup(file: File, onProgress?: ProgressCallback): Promi
 
     let manifest: Partial<BackupManifest> | undefined = undefined;
     let localStorageData: Record<string, string> = {};
+    let categories: any[] | undefined = undefined;
     const chats: ChatBundle[] = [];
 
     if (parsed && typeof parsed === 'object') {
         if (parsed.manifest) manifest = parsed.manifest;
+        if (parsed.categories && Array.isArray(parsed.categories)) categories = parsed.categories;
         if (parsed.localStorageData && typeof parsed.localStorageData === 'object') {
             localStorageData = parsed.localStorageData;
         }
@@ -625,6 +650,7 @@ async function parseJsonBackup(file: File, onProgress?: ProgressCallback): Promi
     return {
         manifest,
         chats,
+        categories,
         localStorageData
     };
 }
@@ -640,7 +666,7 @@ export async function restoreBackupData(
     let localStorageKeysRestored = 0;
 
     // 1. Restore Chats
-    if (options.restoreChats && parsed.chats.length > 0) {
+    if (options.restoreChats && (parsed.chats.length > 0 || (parsed.categories && parsed.categories.length > 0))) {
         if (options.chatMergeMode === 'replace') {
             onProgress?.({
                 stage: 'restoring_db',
@@ -649,6 +675,20 @@ export async function restoreBackupData(
             });
             await sleep(10);
             await db.clearAllChatData();
+        }
+
+        // Restore Categories if present
+        if (parsed.categories && Array.isArray(parsed.categories)) {
+            if (options.chatMergeMode === 'replace') {
+                await db.set('app_categories', parsed.categories);
+            } else {
+                const existing = (await db.get<any[]>('app_categories')) || [];
+                const existingMap = new Map(existing.map(c => [c.id, c]));
+                for (const cat of parsed.categories) {
+                    existingMap.set(cat.id, cat);
+                }
+                await db.set('app_categories', Array.from(existingMap.values()));
+            }
         }
 
         const totalChats = parsed.chats.length;
