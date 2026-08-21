@@ -13,6 +13,7 @@ import { useConfigStore } from '../../stores/config';
 import { useUIStore } from '../../stores/ui';
 import { fetchOpenAIModels } from '../../api/openai';
 import { fetchAvailableModels } from '../../api/gemini';
+import { fetchHermesModels } from '../../api/hermes';
 
 import BaseSpinner from '../ui/BaseSpinner.vue';
 import BaseButton from '../ui/BaseButton.vue';
@@ -79,6 +80,8 @@ const refreshCustomProvider = async (providerId: string) => {
     let fetchedModels: string[];
     if (provider.type === 'openai') {
       fetchedModels = await fetchOpenAIModels(provider.apiKey, provider.baseUrl, headers);
+    } else if (provider.type === 'hermes') {
+      fetchedModels = await fetchHermesModels(provider.apiKey, provider.baseUrl, headers);
     } else {
       const models = await fetchAvailableModels(provider.apiKey, provider.baseUrl, headers);
       fetchedModels = models.map(m => m.name.replace('models/', ''));

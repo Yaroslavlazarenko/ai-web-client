@@ -90,8 +90,8 @@ export function useTokenCounter() {
                 }
             }
 
-            // For OpenAI-compatible models use only the local count, without any API requests
-            if (providerType === 'openai') {
+            // For OpenAI- and Hermes-compatible models use only the local count, without any API requests
+            if (providerType === 'openai' || providerType === 'hermes') {
                 let localTotal = 0;
                 if (sysPrompt) {
                     localTotal += estimateTextTokensFast(sysPrompt);
