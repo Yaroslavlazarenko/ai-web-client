@@ -281,6 +281,7 @@ export const useChatStore = defineStore('chat', () => {
         },
         switchSession: sessionStore.switchSession,
         deleteSession: sessionStore.deleteSession,
+        clearAllSessions: sessionStore.clearAllSessions,
         nextSession: sessionStore.nextSession,
         prevSession: sessionStore.prevSession,
         toggleCloudSync: sessionStore.toggleCloudSync,

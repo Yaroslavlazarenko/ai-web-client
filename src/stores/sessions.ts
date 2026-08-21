@@ -636,6 +636,11 @@ export const useSessionStore = defineStore('sessions', () => {
     }
 
     function deleteSession(id: string, localOnly: boolean = false) {
+        if (saveTimeouts.has(id)) {
+            clearTimeout(saveTimeouts.get(id)!);
+            saveTimeouts.delete(id);
+        }
+
         const index = sessions.value.findIndex(s => String(s.id) === String(id));
         if (index !== -1) {
             const fileIdToDelete = sessions.value[index].driveFileId;
@@ -644,23 +649,14 @@ export const useSessionStore = defineStore('sessions', () => {
             sessions.value = [...sessions.value];
 
             if (currentSessionId.value === id) {
-                if (saveTimeouts.has(id)) {
-                    clearTimeout(saveTimeouts.get(id)!);
-                    saveTimeouts.delete(id);
-                }
                 const nextId = sessions.value[0]?.id || null;
                 currentSessionId.value = nextId;
                 if (nextId) loadMessagesForSession(nextId);
                 else currentMessages.value = [];
-            } else {
-                if (saveTimeouts.has(id)) {
-                    clearTimeout(saveTimeouts.get(id)!);
-                    saveTimeouts.delete(id);
-                }
             }
 
-            db.remove(`session_${id}`);
-            db.deleteMessagesBySession(id);
+            db.remove(`session_${id}`).catch(console.error);
+            db.deleteMessagesBySession(id).catch(console.error);
 
             if (!localOnly) {
                 const auth = useAuthStore();
@@ -672,6 +668,37 @@ export const useSessionStore = defineStore('sessions', () => {
                     }).catch(() => {});
                 }
             }
+        }
+    }
+
+    /** Clear all chat sessions and messages permanently from memory, DB, and cloud. */
+    async function clearAllSessions(): Promise<void> {
+        // 1. Clear any pending debounced writes
+        saveTimeouts.forEach(t => clearTimeout(t));
+        saveTimeouts.clear();
+
+        const auth = useAuthStore();
+        const driveFilesToDelete = sessions.value
+            .map(s => s.driveFileId)
+            .filter((fileId): fileId is string => !!fileId);
+
+        // 2. Wipe memory state immediately
+        sessions.value = [];
+        currentSessionId.value = null;
+        currentMessages.value = [];
+
+        // 3. Clear IndexedDB
+        await db.clearAllChatData();
+
+        // 4. Delete drive files asynchronously in background
+        if (auth.googleToken && driveFilesToDelete.length > 0) {
+            auth.ensureValidToken().then(token => {
+                driveFilesToDelete.forEach(fileId => {
+                    deleteDriveFile(token, fileId).catch(err => {
+                        console.error("Failed to delete chat from Google Drive:", err);
+                    });
+                });
+            }).catch(() => {});
         }
     }
 
@@ -847,7 +874,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
     return {
         sessions, currentSessionId, currentSession, currentMessages, isLoaded,
-        initDB, createSession, switchSession, deleteSession, touchSession, toggleCloudSync,
+        initDB, createSession, switchSession, deleteSession, clearAllSessions, touchSession, toggleCloudSync,
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,
         updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
         clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive, isSessionSaving, getOrCreateNotesSession,

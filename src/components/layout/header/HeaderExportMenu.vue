@@ -18,7 +18,7 @@ import BaseSpinner from '../../ui/BaseSpinner.vue';
 import BaseSwitch from '../../ui/BaseSwitch.vue';
 import { 
   MoreVertical, Plus, Edit2, Sparkles, Star, Trash2, 
-  RotateCcw, FileText, Printer, Cloud, CheckCircle2, X, RefreshCw, Link, CloudOff, BookOpen 
+  RotateCcw, FileText, Printer, Cloud, CheckCircle2, X, RefreshCw, Link, CloudOff, BookOpen, Archive 
 } from 'lucide-vue-next';
 
 const chat = useChatStore();
@@ -136,6 +136,11 @@ const handleUnlinkFromDrive = () => {
 
 const handleEnterReadMode = () => {
   ui.isReadMode = true;
+  showMenu.value = false;
+};
+
+const handleOpenBackup = (tab: 'export' | 'import' = 'export') => {
+  ui.openBackupModal(tab);
   showMenu.value = false;
 };
 
@@ -320,6 +325,14 @@ const isFavorite = computed(() => {
         <template v-else>
           <div class="menu-header" style="text-align: center; padding: 0.5rem 0; font-size: 0.65rem;">Chat is empty</div>
         </template>
+
+        <div class="menu-divider"></div>
+
+        <!-- SECTION: FULL BACKUP & RESTORE ARCHIVE -->
+        <button class="menu-item highlight-item" @click="handleOpenBackup('export')">
+          <Archive :size="16" />
+          <div class="item-text"><span>Backup & Restore</span><small>Export / import archive</small></div>
+        </button>
 
       </div>
     </Transition>
