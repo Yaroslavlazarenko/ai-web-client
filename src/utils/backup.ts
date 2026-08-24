@@ -44,6 +44,12 @@ export interface RestoreResult {
     localStorageKeysRestored: number;
 }
 
+export interface ExportResult {
+    blob: Blob;
+    filename: string;
+    url: string;
+}
+
 export interface BackupProgress {
     stage: 'reading_db' | 'packaging' | 'compressing' | 'parsing_archive' | 'restoring_db' | 'restoring_ls' | 'done';
     message: string;
@@ -57,16 +63,37 @@ export type ProgressCallback = (progress: BackupProgress) => void;
 /** Helper to yield the main thread so browser UI can render updates */
 const sleep = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
 
-/** Helper to trigger a browser file download from a Blob */
-export function triggerDownloadBlob(blob: Blob, filename: string) {
+let activeDownloadUrl: string | null = null;
+
+/** Helper to trigger a browser file download from a Blob, returning the active ObjectURL */
+export function triggerDownloadBlob(blob: Blob, filename: string): string {
+    if (activeDownloadUrl) {
+        try { URL.revokeObjectURL(activeDownloadUrl); } catch (_) {}
+    }
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    activeDownloadUrl = url;
+
+    try {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.rel = 'noopener noreferrer';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+    } catch (e) {
+        console.warn('Auto download triggered exception:', e);
+    }
+
+    // Keep URL alive for 10 minutes so manual tap / share can still access the blob
+    setTimeout(() => {
+        if (activeDownloadUrl === url) {
+            URL.revokeObjectURL(url);
+            activeDownloadUrl = null;
+        }
+    }, 10 * 60 * 1000);
+
+    return url;
 }
 
 /** Format current timestamp into a filename-friendly string: YYYY-MM-DD_HH-mm */
@@ -280,11 +307,12 @@ export async function exportFullBackupArchive(onProgress?: ProgressCallback): Pr
     await sleep(10);
 
     const filename = `ai-client-full-backup_${getTimestampString()}.zip`;
-    triggerDownloadBlob(blob, filename);
+    const url = triggerDownloadBlob(blob, filename);
+    return { blob, filename, url };
 }
 
 /** Export archive of all chats only (IndexedDB) */
-export async function exportChatsArchive(onProgress?: ProgressCallback): Promise<void> {
+export async function exportChatsArchive(onProgress?: ProgressCallback): Promise<ExportResult> {
     onProgress?.({
         stage: 'reading_db',
         message: 'Starting chats backup export...',
@@ -341,11 +369,12 @@ export async function exportChatsArchive(onProgress?: ProgressCallback): Promise
     await sleep(10);
 
     const filename = `ai-client-chats_${getTimestampString()}.zip`;
-    triggerDownloadBlob(blob, filename);
+    const url = triggerDownloadBlob(blob, filename);
+    return { blob, filename, url };
 }
 
 /** Export archive/dump of localStorage only */
-export async function exportLocalStorageArchive(asZip = true, onProgress?: ProgressCallback): Promise<void> {
+export async function exportLocalStorageArchive(asZip = true, onProgress?: ProgressCallback): Promise<ExportResult> {
     onProgress?.({
         stage: 'packaging',
         message: 'Exporting configuration...',
@@ -358,9 +387,10 @@ export async function exportLocalStorageArchive(asZip = true, onProgress?: Progr
     if (!asZip) {
         const jsonStr = JSON.stringify(localStorageData, null, 2);
         const blob = new Blob([jsonStr], { type: 'application/json' });
-        triggerDownloadBlob(blob, `ai-client-settings_${getTimestampString()}.json`);
+        const filename = `ai-client-settings_${getTimestampString()}.json`;
+        const url = triggerDownloadBlob(blob, filename);
         onProgress?.({ stage: 'done', message: 'Download ready!', percent: 100 });
-        return;
+        return { blob, filename, url };
     }
 
     const zip = new JSZip();
@@ -409,7 +439,8 @@ export async function exportLocalStorageArchive(asZip = true, onProgress?: Progr
     await sleep(10);
 
     const filename = `ai-client-settings_${getTimestampString()}.zip`;
-    triggerDownloadBlob(blob, filename);
+    const url = triggerDownloadBlob(blob, filename);
+    return { blob, filename, url };
 }
 
 /** Parse an uploaded archive file (.zip or .json) into structured ParsedBackup */

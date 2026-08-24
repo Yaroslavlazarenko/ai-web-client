@@ -14,6 +14,7 @@ import {
   exportFullBackupArchive,
   exportChatsArchive,
   exportLocalStorageArchive,
+  triggerDownloadBlob,
   parseBackupFile,
   restoreBackupData,
   type ParsedBackup,
@@ -26,7 +27,7 @@ import BaseProgress from '../ui/BaseProgress.vue';
 import BaseSpinner from '../ui/BaseSpinner.vue';
 import { 
   Archive, Download, Upload, Database, Settings, 
-  CheckCircle2, AlertCircle, FileArchive, RefreshCw, Layers, Sparkles 
+  CheckCircle2, AlertCircle, FileArchive, RefreshCw, Layers, Sparkles, Share2, ExternalLink
 } from 'lucide-vue-next';
 
 const ui = useUIStore();
@@ -38,6 +39,43 @@ const activeTab = ref<'export' | 'import'>(ui.backupModalTab || 'export');
 
 // Progress tracking
 const activeProgress = ref<BackupProgress | null>(null);
+
+// Ready download card state (retains blob & url so manual tap always succeeds on mobile)
+const readyDownload = ref<{ url: string; filename: string; size: number; blob: Blob } | null>(null);
+
+const canShareFiles = computed(() => {
+  return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+});
+
+const formatBytes = (bytes: number) => {
+  if (!+bytes) return '0 B';
+  const k = 1024;
+  const sizes = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
+};
+
+const handleShareReadyDownload = async () => {
+  if (!readyDownload.value) return;
+  try {
+    const file = new File([readyDownload.value.blob], readyDownload.value.filename, {
+      type: 'application/zip'
+    });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({
+        files: [file],
+        title: readyDownload.value.filename
+      });
+    } else {
+      triggerDownloadBlob(readyDownload.value.blob, readyDownload.value.filename);
+    }
+  } catch (err: any) {
+    if (err.name !== 'AbortError') {
+      console.warn('Web share failed, falling back to direct download:', err);
+      triggerDownloadBlob(readyDownload.value.blob, readyDownload.value.filename);
+    }
+  }
+};
 
 // Export states
 const isExportingFull = ref(false);
@@ -70,57 +108,73 @@ const handleClose = () => {
   parseError.value = '';
   restoreSuccess.value = null;
   activeProgress.value = null;
+  readyDownload.value = null;
 };
 
 // Export handlers
 const handleExportFull = async () => {
   isExportingFull.value = true;
+  readyDownload.value = null;
   activeProgress.value = { stage: 'reading_db', message: 'Starting full backup...', percent: 0 };
   try {
-    await exportFullBackupArchive((prog) => {
+    const res = await exportFullBackupArchive((prog) => {
       activeProgress.value = prog;
     });
+    readyDownload.value = {
+      url: res.url,
+      filename: res.filename,
+      size: res.blob.size,
+      blob: res.blob
+    };
   } catch (err: any) {
     ui.showError(`Export failed: ${err.message || err}`);
   } finally {
-    setTimeout(() => {
-      isExportingFull.value = false;
-      activeProgress.value = null;
-    }, 1200);
+    isExportingFull.value = false;
+    activeProgress.value = null;
   }
 };
 
 const handleExportChats = async () => {
   isExportingChats.value = true;
+  readyDownload.value = null;
   activeProgress.value = { stage: 'reading_db', message: 'Starting chats backup...', percent: 0 };
   try {
-    await exportChatsArchive((prog) => {
+    const res = await exportChatsArchive((prog) => {
       activeProgress.value = prog;
     });
+    readyDownload.value = {
+      url: res.url,
+      filename: res.filename,
+      size: res.blob.size,
+      blob: res.blob
+    };
   } catch (err: any) {
     ui.showError(`Chats export failed: ${err.message || err}`);
   } finally {
-    setTimeout(() => {
-      isExportingChats.value = false;
-      activeProgress.value = null;
-    }, 1200);
+    isExportingChats.value = false;
+    activeProgress.value = null;
   }
 };
 
 const handleExportLS = async () => {
   isExportingLS.value = true;
+  readyDownload.value = null;
   activeProgress.value = { stage: 'packaging', message: 'Starting settings backup...', percent: 0 };
   try {
-    await exportLocalStorageArchive(true, (prog) => {
+    const res = await exportLocalStorageArchive(true, (prog) => {
       activeProgress.value = prog;
     });
+    readyDownload.value = {
+      url: res.url,
+      filename: res.filename,
+      size: res.blob.size,
+      blob: res.blob
+    };
   } catch (err: any) {
     ui.showError(`Settings export failed: ${err.message || err}`);
   } finally {
-    setTimeout(() => {
-      isExportingLS.value = false;
-      activeProgress.value = null;
-    }, 1200);
+    isExportingLS.value = false;
+    activeProgress.value = null;
   }
 };
 
@@ -284,6 +338,44 @@ const handleExecuteRestore = async () => {
 
         <!-- TAB 1: EXPORT -->
         <div v-if="activeTab === 'export'" class="tab-content export-tab">
+          <!-- Ready Download Banner (always works on mobile / Safari) -->
+          <div v-if="readyDownload" class="ready-download-banner">
+            <div class="banner-top">
+              <div class="banner-icon">
+                <CheckCircle2 :size="22" />
+              </div>
+              <div class="banner-info">
+                <span class="banner-title">Archive ready!</span>
+                <span class="banner-sub">
+                  <span class="file-name">{{ readyDownload.filename }}</span>
+                  <span class="file-size">• {{ formatBytes(readyDownload.size) }}</span>
+                </span>
+              </div>
+            </div>
+            <p class="banner-hint">
+              If download did not trigger automatically on your browser, tap below to save:
+            </p>
+            <div class="banner-actions">
+              <a 
+                :href="readyDownload.url" 
+                :download="readyDownload.filename"
+                class="direct-download-btn"
+              >
+                <Download :size="16" />
+                <span>Save to Device ({{ formatBytes(readyDownload.size) }})</span>
+              </a>
+              <BaseButton 
+                v-if="canShareFiles"
+                variant="ghost" 
+                @click="handleShareReadyDownload"
+                class="banner-share-btn"
+              >
+                <Share2 :size="16" />
+                <span>Share / Save to Files</span>
+              </BaseButton>
+            </div>
+          </div>
+
           <!-- Card 1: Full Backup -->
           <div class="backup-card highlight">
             <div class="card-icon-area">
@@ -627,6 +719,116 @@ const handleExecuteRestore = async () => {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+}
+
+.ready-download-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1.125rem;
+  background: color-mix(in srgb, #22c55e 12%, var(--color-card));
+  border: 0.0625rem solid rgba(34, 197, 94, 0.4);
+  border-radius: var(--radius-lg);
+  animation: fadeIn 0.25s ease-out;
+
+  .banner-top {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+
+    .banner-icon {
+      width: 2.25rem;
+      height: 2.25rem;
+      border-radius: var(--radius-md);
+      background: rgba(34, 197, 94, 0.18);
+      color: #22c55e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .banner-info {
+      display: flex;
+      flex-direction: column;
+      gap: 0.125rem;
+      overflow: hidden;
+
+      .banner-title {
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: #22c55e;
+      }
+
+      .banner-sub {
+        font-size: 0.8rem;
+        color: var(--color-text-secondary);
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        overflow: hidden;
+
+        .file-name {
+          text-overflow: ellipsis;
+          overflow: hidden;
+          white-space: nowrap;
+        }
+
+        .file-size {
+          flex-shrink: 0;
+          font-weight: 500;
+        }
+      }
+    }
+  }
+
+  .banner-hint {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+  }
+
+  .banner-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.625rem;
+    margin-top: 0.25rem;
+
+    .direct-download-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.625rem 1.125rem;
+      background: #22c55e;
+      color: #ffffff;
+      font-size: 0.85rem;
+      font-weight: 600;
+      border-radius: var(--radius-md);
+      text-decoration: none;
+      transition: all var(--transition-normal);
+      box-shadow: 0 0.125rem 0.375rem rgba(34, 197, 94, 0.3);
+
+      &:hover {
+        background: #16a34a;
+        transform: translateY(-0.0625rem);
+      }
+
+      &:active {
+        transform: translateY(0);
+      }
+    }
+
+    .banner-share-btn {
+      font-size: 0.85rem;
+    }
+  }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-0.25rem); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .backup-card {
