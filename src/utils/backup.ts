@@ -96,27 +96,16 @@ export function getLocalStorageDump(): Record<string, string> {
     return dump;
 }
 
-/** Fetch all sessions and all messages from IndexedDB in a single batch query */
+/** Fetch all sessions and messages from IndexedDB session-by-session to minimize heap memory */
 export async function getAllChatsData(onProgress?: ProgressCallback): Promise<ChatBundle[]> {
     onProgress?.({
         stage: 'reading_db',
         message: 'Reading database records...',
         percent: 10
     });
-    await sleep(10);
+    await sleep(5);
 
-    const [allData, allMessages] = await Promise.all([
-        db.getAll<any>(),
-        db.getAllMessages()
-    ]);
-
-    onProgress?.({
-        stage: 'reading_db',
-        message: 'Grouping messages by session...',
-        percent: 25
-    });
-    await sleep(10);
-
+    const allData = await db.getAll<any>();
     const sessions: ChatSession[] = [];
     for (const item of allData) {
         if (item && typeof item === 'object' && item.id && item.title) {
@@ -126,21 +115,21 @@ export async function getAllChatsData(onProgress?: ProgressCallback): Promise<Ch
         }
     }
 
-    const messagesBySession = new Map<string, Message[]>();
-    for (const msg of allMessages) {
-        if (msg && msg.sessionId) {
-            let list = messagesBySession.get(msg.sessionId);
-            if (!list) {
-                list = [];
-                messagesBySession.set(msg.sessionId, list);
-            }
-            list.push(msg);
-        }
-    }
-
     const bundles: ChatBundle[] = [];
-    for (const session of sessions) {
-        const msgs = messagesBySession.get(session.id) || [];
+    const totalSessions = sessions.length;
+    for (let i = 0; i < totalSessions; i++) {
+        const session = sessions[i];
+        if (i % 3 === 0) {
+            onProgress?.({
+                stage: 'reading_db',
+                message: `Reading chat (${i + 1}/${totalSessions})...`,
+                percent: Math.min(35, Math.round(10 + (i / Math.max(1, totalSessions)) * 25)),
+                current: i + 1,
+                total: totalSessions
+            });
+            await sleep(5);
+        }
+        const msgs = (await db.getMessagesBySession(session.id)) || [];
         msgs.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
         bundles.push({
             session,
@@ -151,27 +140,96 @@ export async function getAllChatsData(onProgress?: ProgressCallback): Promise<Ch
     return bundles;
 }
 
+/**
+ * Streams chat sessions one-by-one into JSZip without loading
+ * all messages and heavy Base64 attachments into memory simultaneously.
+ */
+async function streamChatsIntoZip(
+    zip: JSZip,
+    onProgress?: ProgressCallback,
+    progressStart = 10,
+    progressEnd = 50
+): Promise<{ sessions: ChatSession[]; messageCount: number }> {
+    onProgress?.({
+        stage: 'reading_db',
+        message: 'Fetching chat sessions...',
+        percent: progressStart
+    });
+    await sleep(5);
+
+    const allData = await db.getAll<any>();
+    const sessions: ChatSession[] = [];
+    for (const item of allData) {
+        if (item && typeof item === 'object' && item.id && item.title) {
+            const cleanSession = { ...item };
+            if ('messages' in cleanSession) delete cleanSession.messages;
+            sessions.push(cleanSession);
+        }
+    }
+
+    const chatsFolder = zip.folder('chats');
+    const categories = (await db.get<any[]>('app_categories')) || [];
+    if (chatsFolder) {
+        chatsFolder.file('categories.json', JSON.stringify(categories, null, 2));
+        chatsFolder.file('sessions.json', JSON.stringify(sessions, null, 2));
+    }
+
+    let messageCount = 0;
+    const totalSessions = sessions.length;
+
+    for (let i = 0; i < totalSessions; i++) {
+        const session = sessions[i];
+        const percent = Math.min(
+            progressEnd,
+            Math.round(progressStart + ((i + 1) / Math.max(1, totalSessions)) * (progressEnd - progressStart))
+        );
+
+        onProgress?.({
+            stage: 'packaging',
+            message: `Packaging chat (${i + 1}/${totalSessions}): "${session.title || 'Chat'}"`,
+            percent,
+            current: i + 1,
+            total: totalSessions
+        });
+
+        // Yield thread so GC can collect previous iteration objects
+        if (i % 2 === 0) await sleep(5);
+
+        // Fetch messages ONLY for this single session
+        const msgs = (await db.getMessagesBySession(session.id)) || [];
+        msgs.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+        messageCount += msgs.length;
+
+        if (chatsFolder) {
+            const safeTitle = (session.title || 'chat').replace(/[\\/?%*:|"<>]/g, '_').slice(0, 50);
+            const chatBundle = {
+                session,
+                messages: msgs
+            };
+            chatsFolder.file(`${session.id}_${safeTitle}.json`, JSON.stringify(chatBundle));
+        }
+    }
+
+    return {
+        sessions,
+        messageCount
+    };
+}
+
 /** Export full archive containing all chats (IndexedDB) and localStorage */
 export async function exportFullBackupArchive(onProgress?: ProgressCallback): Promise<void> {
     onProgress?.({
         stage: 'reading_db',
-        message: 'Reading chats and configuration...',
+        message: 'Starting full backup export...',
         percent: 5
     });
-    await sleep(10);
+    await sleep(5);
 
     const zip = new JSZip();
-    const chats = await getAllChatsData(onProgress);
     const localStorageData = getLocalStorageDump();
 
-    const totalMessages = chats.reduce((acc, c) => acc + (c.messages?.length || 0), 0);
-
-    onProgress?.({
-        stage: 'packaging',
-        message: `Packaging ${chats.length} chat(s) and ${totalMessages} message(s)...`,
-        percent: 40
-    });
-    await sleep(10);
+    // Stream chats one-by-one to avoid mobile out-of-memory
+    const { sessions, messageCount } = await streamChatsIntoZip(zip, onProgress, 10, 50);
 
     const manifest: BackupManifest = {
         version: 1,
@@ -179,8 +237,8 @@ export async function exportFullBackupArchive(onProgress?: ProgressCallback): Pr
         exportedAt: new Date().toISOString(),
         appName: 'ai-web-client',
         counts: {
-            sessions: chats.length,
-            messages: totalMessages,
+            sessions: sessions.length,
+            messages: messageCount,
             localStorageKeys: Object.keys(localStorageData).length
         }
     };
@@ -191,37 +249,21 @@ export async function exportFullBackupArchive(onProgress?: ProgressCallback): Pr
     // 2. LocalStorage
     zip.file('localStorage.json', JSON.stringify(localStorageData, null, 2));
 
-    // 3. Chats
-    const chatsFolder = zip.folder('chats');
-    if (chatsFolder) {
-        const categories = (await db.get<any[]>('app_categories')) || [];
-        chatsFolder.file('categories.json', JSON.stringify(categories, null, 2));
-
-        const sessionsMeta = chats.map(c => c.session);
-        chatsFolder.file('sessions.json', JSON.stringify(sessionsMeta, null, 2));
-        chatsFolder.file('all_chats.json', JSON.stringify(chats));
-
-        for (const chat of chats) {
-            const safeTitle = (chat.session.title || 'chat').replace(/[\\/?%*:|"<>]/g, '_').slice(0, 50);
-            chatsFolder.file(`${chat.session.id}_${safeTitle}.json`, JSON.stringify(chat));
-        }
-    }
-
     onProgress?.({
         stage: 'compressing',
         message: 'Building ZIP archive...',
-        percent: 50
+        percent: 55
     });
-    await sleep(10);
+    await sleep(5);
 
-    // Using STORE avoids heavy CPU compression freezes on large Base64 payloads and finishes in milliseconds
+    // Using STORE avoids heavy CPU compression freezes on large Base64 payloads and finishes quickly
     const blob = await zip.generateAsync(
         {
             type: 'blob',
             compression: 'STORE'
         },
         (metadata) => {
-            const calculatedPercent = Math.min(99, Math.round(50 + metadata.percent * 0.49));
+            const calculatedPercent = Math.min(99, Math.round(55 + metadata.percent * 0.44));
             onProgress?.({
                 stage: 'compressing',
                 message: `Building ZIP archive (${Math.round(metadata.percent)}%)...`,
@@ -245,21 +287,15 @@ export async function exportFullBackupArchive(onProgress?: ProgressCallback): Pr
 export async function exportChatsArchive(onProgress?: ProgressCallback): Promise<void> {
     onProgress?.({
         stage: 'reading_db',
-        message: 'Reading chats from database...',
+        message: 'Starting chats backup export...',
         percent: 5
     });
-    await sleep(10);
+    await sleep(5);
 
     const zip = new JSZip();
-    const chats = await getAllChatsData(onProgress);
-    const totalMessages = chats.reduce((acc, c) => acc + (c.messages?.length || 0), 0);
 
-    onProgress?.({
-        stage: 'packaging',
-        message: `Packaging ${chats.length} chat(s)...`,
-        percent: 40
-    });
-    await sleep(10);
+    // Stream chats one-by-one to avoid mobile out-of-memory
+    const { sessions, messageCount } = await streamChatsIntoZip(zip, onProgress, 10, 50);
 
     const manifest: BackupManifest = {
         version: 1,
@@ -267,35 +303,20 @@ export async function exportChatsArchive(onProgress?: ProgressCallback): Promise
         exportedAt: new Date().toISOString(),
         appName: 'ai-web-client',
         counts: {
-            sessions: chats.length,
-            messages: totalMessages,
+            sessions: sessions.length,
+            messages: messageCount,
             localStorageKeys: 0
         }
     };
 
     zip.file('manifest.json', JSON.stringify(manifest, null, 2));
 
-    const chatsFolder = zip.folder('chats');
-    if (chatsFolder) {
-        const categories = (await db.get<any[]>('app_categories')) || [];
-        chatsFolder.file('categories.json', JSON.stringify(categories, null, 2));
-
-        const sessionsMeta = chats.map(c => c.session);
-        chatsFolder.file('sessions.json', JSON.stringify(sessionsMeta, null, 2));
-        chatsFolder.file('all_chats.json', JSON.stringify(chats));
-
-        for (const chat of chats) {
-            const safeTitle = (chat.session.title || 'chat').replace(/[\\/?%*:|"<>]/g, '_').slice(0, 50);
-            chatsFolder.file(`${chat.session.id}_${safeTitle}.json`, JSON.stringify(chat));
-        }
-    }
-
     onProgress?.({
         stage: 'compressing',
         message: 'Building ZIP archive...',
-        percent: 50
+        percent: 55
     });
-    await sleep(10);
+    await sleep(5);
 
     const blob = await zip.generateAsync(
         {
@@ -303,7 +324,7 @@ export async function exportChatsArchive(onProgress?: ProgressCallback): Promise
             compression: 'STORE'
         },
         (metadata) => {
-            const calculatedPercent = Math.min(99, Math.round(50 + metadata.percent * 0.49));
+            const calculatedPercent = Math.min(99, Math.round(55 + metadata.percent * 0.44));
             onProgress?.({
                 stage: 'compressing',
                 message: `Building ZIP archive (${Math.round(metadata.percent)}%)...`,
@@ -520,7 +541,8 @@ async function parseZipBackup(file: File, onProgress?: ProgressCallback): Promis
                 !path.endsWith('manifest.json') && 
                 !path.endsWith('localStorage.json') && 
                 !path.endsWith('settings.json') && 
-                !path.endsWith('sessions.json');
+                !path.endsWith('sessions.json') &&
+                !path.endsWith('categories.json');
         });
 
         const totalEntries = fileEntries.length;
@@ -679,12 +701,13 @@ export async function restoreBackupData(
 
         // Restore Categories if present
         if (parsed.categories && Array.isArray(parsed.categories)) {
+            const cleanCategories = JSON.parse(JSON.stringify(parsed.categories));
             if (options.chatMergeMode === 'replace') {
-                await db.set('app_categories', parsed.categories);
+                await db.set('app_categories', cleanCategories);
             } else {
                 const existing = (await db.get<any[]>('app_categories')) || [];
                 const existingMap = new Map(existing.map(c => [c.id, c]));
-                for (const cat of parsed.categories) {
+                for (const cat of cleanCategories) {
                     existingMap.set(cat.id, cat);
                 }
                 await db.set('app_categories', Array.from(existingMap.values()));

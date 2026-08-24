@@ -74,12 +74,13 @@ export async function requestPersistentStorage() {
 
 // --- key-value store (sessions & config) ---
 
-/** Put a value under `key` in the `keyval` store. */
+/** Put a value under `key` in the `keyval` store (strips Vue reactivity proxies before write). */
 export async function set(key: string, val: any): Promise<void> {
     const db = await getDB();
     return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).put(val, key);
+        const cleanVal = val === undefined ? undefined : JSON.parse(JSON.stringify(val));
+        tx.objectStore(STORE_NAME).put(cleanVal, key);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
     });
