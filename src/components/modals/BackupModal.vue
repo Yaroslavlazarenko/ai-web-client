@@ -16,6 +16,7 @@ import {
   exportLocalStorageArchive,
   triggerDownloadBlob,
   isIOS,
+  isSafari,
   parseBackupFile,
   restoreBackupData,
   type ParsedBackup,
@@ -354,12 +355,12 @@ const handleExecuteRestore = async () => {
               </div>
             </div>
             <p class="banner-hint">
-              If download did not trigger automatically on your browser, tap below to save:
+              {{ isSafari() ? 'Safari requires a manual tap to save — use the button below:' : 'If download did not trigger automatically on your browser, tap below to save:' }}
             </p>
             <div class="banner-actions">
-              <BaseButton 
+              <BaseButton
                 v-if="isIOS() && canShareFiles"
-                variant="primary" 
+                variant="primary"
                 @click="handleShareReadyDownload"
                 class="banner-share-btn-primary"
               >
@@ -367,8 +368,8 @@ const handleExecuteRestore = async () => {
                 <span>Save to Files / Share ({{ formatBytes(readyDownload.size) }})</span>
               </BaseButton>
 
-              <a 
-                :href="readyDownload.url" 
+              <a
+                :href="readyDownload.url"
                 :download="readyDownload.filename"
                 class="direct-download-btn"
                 :class="{ secondary: isIOS() && canShareFiles }"
@@ -377,9 +378,9 @@ const handleExecuteRestore = async () => {
                 <span>{{ (isIOS() && canShareFiles) ? 'Direct Download' : `Save to Device (${formatBytes(readyDownload.size)})` }}</span>
               </a>
 
-              <BaseButton 
+              <BaseButton
                 v-if="!isIOS() && canShareFiles"
-                variant="ghost" 
+                variant="ghost"
                 @click="handleShareReadyDownload"
                 class="banner-share-btn"
               >

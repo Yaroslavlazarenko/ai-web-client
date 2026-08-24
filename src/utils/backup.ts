@@ -68,8 +68,18 @@ let activeDownloadUrl: string | null = null;
 /** Check if current device is running Apple iOS / iPadOS */
 export function isIOS(): boolean {
     if (typeof navigator === 'undefined') return false;
-    return /iPad|iPhone|iPod/.test(navigator.userAgent) || 
+    return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+/** Check if browser is Safari (desktop or mobile).
+ *  Desktop Safari also suffers from "WebKitBlobResource error 1" on programmatic
+ *  blob URL downloads, especially for large files. */
+export function isSafari(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    const ua = navigator.userAgent;
+    // Safari UA contains "Safari/" but not "Chrome/" or "Chromium/" (which also include "Safari/")
+    return /Safari\//.test(ua) && !/Chrome\//.test(ua) && !/Chromium\//.test(ua);
 }
 
 /** Helper to trigger a browser file download from a Blob, returning the active ObjectURL */
@@ -80,9 +90,10 @@ export function triggerDownloadBlob(blob: Blob, filename: string): string {
     const url = URL.createObjectURL(blob);
     activeDownloadUrl = url;
 
-    // On iOS Safari, programmatic a.click() on blob: URLs causes "WebKitBlobResource error 1".
-    // On iOS, the file must be saved via user interaction (Web Share API or manual tap).
-    if (!isIOS()) {
+    // On Safari (both iOS and desktop Mac), programmatic a.click() on blob: URLs
+    // causes "WebKitBlobResource error 1", especially for large files.
+    // The file must be saved via user interaction (manual tap on <a> link or Web Share API).
+    if (!isSafari()) {
         try {
             const a = document.createElement('a');
             a.href = url;
@@ -294,17 +305,21 @@ export async function exportFullBackupArchive(onProgress?: ProgressCallback): Pr
     });
     await sleep(5);
 
-    // Using STORE avoids heavy CPU compression freezes on large Base64 payloads and finishes quickly
+    // DEFLATE compression drastically reduces JSON-heavy archives (often 5-10x).
+    // This is critical for Safari which has a ~2 GB blob URL limit and fails with
+    // "WebKitBlobResource error 1" on larger files. generateAsync already yields
+    // to the event loop so UI stays responsive even with compression enabled.
     const blob = await zip.generateAsync(
         {
             type: 'blob',
-            compression: 'STORE'
+            compression: 'DEFLATE',
+            compressionOptions: { level: 6 }
         },
         (metadata) => {
             const calculatedPercent = Math.min(99, Math.round(55 + metadata.percent * 0.44));
             onProgress?.({
                 stage: 'compressing',
-                message: `Building ZIP archive (${Math.round(metadata.percent)}%)...`,
+                message: `Compressing ZIP archive (${Math.round(metadata.percent)}%)...`,
                 percent: calculatedPercent
             });
         }
@@ -360,13 +375,14 @@ export async function exportChatsArchive(onProgress?: ProgressCallback): Promise
     const blob = await zip.generateAsync(
         {
             type: 'blob',
-            compression: 'STORE'
+            compression: 'DEFLATE',
+            compressionOptions: { level: 6 }
         },
         (metadata) => {
             const calculatedPercent = Math.min(99, Math.round(55 + metadata.percent * 0.44));
             onProgress?.({
                 stage: 'compressing',
-                message: `Building ZIP archive (${Math.round(metadata.percent)}%)...`,
+                message: `Compressing ZIP archive (${Math.round(metadata.percent)}%)...`,
                 percent: calculatedPercent
             });
         }
@@ -430,13 +446,14 @@ export async function exportLocalStorageArchive(asZip = true, onProgress?: Progr
     const blob = await zip.generateAsync(
         {
             type: 'blob',
-            compression: 'STORE'
+            compression: 'DEFLATE',
+            compressionOptions: { level: 6 }
         },
         (metadata) => {
             const calculatedPercent = Math.min(99, Math.round(50 + metadata.percent * 0.49));
             onProgress?.({
                 stage: 'compressing',
-                message: `Building archive (${Math.round(metadata.percent)}%)...`,
+                message: `Compressing archive (${Math.round(metadata.percent)}%)...`,
                 percent: calculatedPercent
             });
         }
