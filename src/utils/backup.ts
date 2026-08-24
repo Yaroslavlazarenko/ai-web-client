@@ -65,6 +65,13 @@ const sleep = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
 
 let activeDownloadUrl: string | null = null;
 
+/** Check if current device is running Apple iOS / iPadOS */
+export function isIOS(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    return /iPad|iPhone|iPod/.test(navigator.userAgent) || 
+           (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
 /** Helper to trigger a browser file download from a Blob, returning the active ObjectURL */
 export function triggerDownloadBlob(blob: Blob, filename: string): string {
     if (activeDownloadUrl) {
@@ -73,25 +80,29 @@ export function triggerDownloadBlob(blob: Blob, filename: string): string {
     const url = URL.createObjectURL(blob);
     activeDownloadUrl = url;
 
-    try {
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        a.rel = 'noopener noreferrer';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-    } catch (e) {
-        console.warn('Auto download triggered exception:', e);
+    // On iOS Safari, programmatic a.click() on blob: URLs causes "WebKitBlobResource error 1".
+    // On iOS, the file must be saved via user interaction (Web Share API or manual tap).
+    if (!isIOS()) {
+        try {
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.rel = 'noopener noreferrer';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        } catch (e) {
+            console.warn('Auto download triggered exception:', e);
+        }
     }
 
-    // Keep URL alive for 10 minutes so manual tap / share can still access the blob
+    // Keep URL alive for 15 minutes so manual tap / share can still access the blob
     setTimeout(() => {
         if (activeDownloadUrl === url) {
             URL.revokeObjectURL(url);
             activeDownloadUrl = null;
         }
-    }, 10 * 60 * 1000);
+    }, 15 * 60 * 1000);
 
     return url;
 }

@@ -15,6 +15,7 @@ import {
   exportChatsArchive,
   exportLocalStorageArchive,
   triggerDownloadBlob,
+  isIOS,
   parseBackupFile,
   restoreBackupData,
   type ParsedBackup,
@@ -356,16 +357,28 @@ const handleExecuteRestore = async () => {
               If download did not trigger automatically on your browser, tap below to save:
             </p>
             <div class="banner-actions">
+              <BaseButton 
+                v-if="isIOS() && canShareFiles"
+                variant="primary" 
+                @click="handleShareReadyDownload"
+                class="banner-share-btn-primary"
+              >
+                <Share2 :size="16" />
+                <span>Save to Files / Share ({{ formatBytes(readyDownload.size) }})</span>
+              </BaseButton>
+
               <a 
                 :href="readyDownload.url" 
                 :download="readyDownload.filename"
                 class="direct-download-btn"
+                :class="{ secondary: isIOS() && canShareFiles }"
               >
                 <Download :size="16" />
-                <span>Save to Device ({{ formatBytes(readyDownload.size) }})</span>
+                <span>{{ (isIOS() && canShareFiles) ? 'Direct Download' : `Save to Device (${formatBytes(readyDownload.size)})` }}</span>
               </a>
+
               <BaseButton 
-                v-if="canShareFiles"
+                v-if="!isIOS() && canShareFiles"
                 variant="ghost" 
                 @click="handleShareReadyDownload"
                 class="banner-share-btn"
@@ -817,6 +830,30 @@ const handleExecuteRestore = async () => {
 
       &:active {
         transform: translateY(0);
+      }
+
+      &.secondary {
+        background: var(--color-background-soft);
+        color: var(--color-text-primary);
+        border: 0.0625rem solid var(--color-border);
+        box-shadow: none;
+
+        &:hover {
+          background: rgba(255, 255, 255, 0.08);
+          border-color: var(--color-text-secondary);
+        }
+      }
+    }
+
+    .banner-share-btn-primary {
+      font-size: 0.85rem;
+      font-weight: 600;
+      background: #22c55e;
+      color: #ffffff;
+      box-shadow: 0 0.125rem 0.375rem rgba(34, 197, 94, 0.3);
+
+      &:hover {
+        background: #16a34a;
       }
     }
 
