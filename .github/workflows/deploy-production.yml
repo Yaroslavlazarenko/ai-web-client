@@ -58,7 +58,7 @@ jobs:
             -H "Content-Type: application/json" \
             -H "X-Hub-Signature-256: sha256=${SIGNATURE}" \
             -d "$BODY" \
-            https://api.example.com/hooks/deploy-frontend)
+            ${{ secrets.DEPLOY_WEBHOOK_URL }})
           echo "Response code: $HTTP_CODE"
           cat /tmp/response.txt
           if [ "$HTTP_CODE" -ne 200 ]; then

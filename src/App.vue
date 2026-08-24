@@ -26,6 +26,7 @@ import ApiKeyModal from './components/modals/ApiKeyModal.vue';
 import RenameSessionModal from './components/modals/RenameSessionModal.vue';
 import BackupModal from './components/modals/BackupModal.vue';
 import CategoryModal from './components/modals/CategoryModal.vue';
+import MigrationBanner from './components/modals/MigrationBanner.vue';
 
 import { printChat } from './utils/printService';
 import { useResizable } from './composables/useResizable';
@@ -344,6 +345,7 @@ onUnmounted(() => {
     <RenameSessionModal />
     <BackupModal />
     <CategoryModal />
+    <MigrationBanner />
 
     <BaseModal 
         :is-open="!!ui.errorMessage" 
