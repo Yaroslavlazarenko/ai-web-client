@@ -88,21 +88,31 @@ export async function* generateOpenAIResponseStream(
             content.push({ type: 'text', text: msg.text });
         }
         
-        // Basic mapping for attachments (images)
+        // Mapping for attachments
         if (msg.attachments && msg.attachments.length > 0) {
             for (const att of msg.attachments) {
-                if (att.type === 'image' && att.content) {
+                if (att.gcsUri || att.url) {
+                    content.push({
+                        type: 'text',
+                        text: `\n\n[Attached File: ${att.name || 'file'}] Download link: ${att.gcsUri || att.url}`
+                    });
+                } else if (att.type === 'image' && att.content) {
                     content.push({
                         type: 'image_url',
                         image_url: {
-                            url: att.content // Assuming content is a data URL for images
+                            url: att.content.startsWith('data:') ? att.content : `data:${att.mimeType || 'image/jpeg'};base64,${att.content}`
                         }
                     });
                 } else if (att.type === 'quote') {
-                    const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
+                    const quoted = att.content ? att.content.split('\n').map(line => `> ${line}`).join('\n') : '';
                     content.push({
                         type: 'text',
                         text: `\n\n[Quoted Context]:\n${quoted}`
+                    });
+                } else if (att.type === 'text-file') {
+                    content.push({
+                        type: 'text',
+                        text: `\n\n[Attached File: ${att.name}]\n${att.content || ''}`
                     });
                 }
             }

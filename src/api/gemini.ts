@@ -24,12 +24,79 @@ let currentBaseUrl: string = '';
 let currentHeadersKey: string = '';
 
 /**
+ * Convert an attachment into Gemini Content parts.
+ *
+ * Rules:
+ * - `quote`: appended as blockquote text.
+ * - `text-file`: appended as text with name.
+ * - `gcsUri` / `url`: attached purely as a text download link (NO native fileData part,
+ *   as Gemini deprecated external fileData URIs, and NO inlineData base64).
+ * - `sandbox-link`: appended as text download link.
+ * - `content` (base64 / local media without cloud link): sent as `inlineData` for supported
+ *   media types (image, audio, video, pdf), or as a descriptive text line for others.
+ */
+function attachFileToGeminiParts(att: Attachment, parts: any[]) {
+    const ensureTextPart = () => {
+        let textPart = parts.find(p => p.text !== undefined);
+        if (!textPart) {
+            textPart = { text: '' };
+            parts.unshift(textPart);
+        }
+        return textPart;
+    };
+
+    if (att.type === 'quote') {
+        const quoted = att.content ? att.content.split('\n').map(line => `> ${line}`).join('\n') : '';
+        const textPart = ensureTextPart();
+        textPart.text += `\n\n[Quoted Context]:\n${quoted}`;
+    } else if (att.type === 'text-file') {
+        const textPart = ensureTextPart();
+        textPart.text += `\n\n[Attached File: ${att.name}]\n${att.content || ''}`;
+    } else if (att.gcsUri || att.url) {
+        const textPart = ensureTextPart();
+        const uri = att.gcsUri || att.url;
+        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] Download link: ${uri}`;
+    } else if (att.type === 'sandbox-link') {
+        const textPart = ensureTextPart();
+        const uri = att.gcsUri || att.url || 'Not available';
+        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] - This file is provided for sandbox usage. Download link: ${uri}`;
+    } else if (att.content) {
+        const mime = att.mimeType || '';
+        const isSupportedInlineMedia =
+            att.type === 'image' ||
+            att.type === 'pdf' ||
+            mime.startsWith('image/') ||
+            mime.startsWith('audio/') ||
+            mime.startsWith('video/') ||
+            mime === 'application/pdf';
+
+        if (isSupportedInlineMedia) {
+            let finalMime = mime;
+            if (!finalMime) {
+                if (att.type === 'image') finalMime = 'image/jpeg';
+                else if (att.type === 'pdf') finalMime = 'application/pdf';
+                else finalMime = 'application/octet-stream';
+            }
+            parts.push({
+                inlineData: {
+                    mimeType: finalMime,
+                    data: att.content
+                }
+            });
+        } else {
+            const textPart = ensureTextPart();
+            textPart.text += `\n\n[Attached File: ${att.name || 'file'}] (${att.mimeType || 'binary file'})`;
+        }
+    }
+}
+
+/**
  * Count the exact number of prompt tokens for a chat history plus an optional
  * in-progress user draft, using the Gemini `countTokens` endpoint.
  *
  * The history is rebuilt into Gemini `Content` parts; attachments are mapped by
  * type (quotes → blockquote text, text files → inline text, GCS/web files →
- * `fileData`, base64 media → `inlineData`). When a message has `rawParts` (a prior
+ * text link, base64 media → `inlineData`). When a message has `rawParts` (a prior
  * model turn), the original text/thought parts are dropped and the possibly-edited
  * `m.text` is re-appended, so user edits are respected and content isn't double-counted.
  *
@@ -80,66 +147,7 @@ export async function countTokens(
 
             if (m.attachments) {
                 m.attachments.forEach(att => {
-                    if (att.type === 'quote') {
-                        const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
-                        // Ensure there is a text part to append to if rawParts was used but didn't have one?
-                        // Usually attachments are on user messages which probably won't have rawParts.
-                        // If they do, we can safely append a text part or modify the first one.
-                        let textPart = parts.find(p => p.text !== undefined);
-                        if (!textPart) {
-                            textPart = { text: '' };
-                            parts.unshift(textPart);
-                        }
-                        textPart.text += `\n\n[Quoted Context]:\n${quoted}`;
-                    }
-                    else if (att.type === 'sandbox-link') {
-                        let textPart = parts.find(p => p.text !== undefined);
-                        if (!textPart) {
-                            textPart = { text: '' };
-                            parts.unshift(textPart);
-                        }
-                        const uri = att.gcsUri || att.url || 'Not available';
-                        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] - This file is provided for sandbox usage. Download link: ${uri}`;
-                    }
-                    else if (att.gcsUri) {
-                        parts.push({
-                            fileData: {
-                                fileUri: att.gcsUri,
-                                mimeType: att.mimeType || 'application/octet-stream'
-                            }
-                        });
-                        let textPart = parts.find(p => p.text !== undefined);
-                        if (!textPart) {
-                            textPart = { text: '' };
-                            parts.unshift(textPart);
-                        }
-                        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] can also be downloaded from: ${att.gcsUri}`;
-                    }
-                    else if (att.type === 'text-file') {
-                        let textPart = parts.find(p => p.text !== undefined);
-                        if (!textPart) {
-                            textPart = { text: '' };
-                            parts.unshift(textPart);
-                        }
-                        textPart.text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
-                    }
-                    else if (att.content && (['image', 'pdf', 'link'] as string[]).includes(att.type)) {
-                        parts.push({ inlineData: { mimeType: att.mimeType || 'application/octet-stream', data: att.content } });
-                    }
-                    else if (att.url) {
-                        parts.push({
-                            fileData: {
-                                fileUri: att.url,
-                                mimeType: att.mimeType || 'application/octet-stream'
-                            }
-                        });
-                        let textPart = parts.find(p => p.text !== undefined);
-                        if (!textPart) {
-                            textPart = { text: '' };
-                            parts.unshift(textPart);
-                        }
-                        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] can also be downloaded from: ${att.url}`;
-                    }
+                    attachFileToGeminiParts(att, parts);
                 });
             }
             return { role: m.role === 'user' ? 'user' : 'model', parts };
@@ -149,39 +157,7 @@ export async function countTokens(
         const userParts: any[] = [{ text: currentUserText || '' }];
         if (currentUserAttachments) {
             currentUserAttachments.forEach(att => {
-                if (att.type === 'quote') {
-                    const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
-                    userParts[0].text += `\n\n[Quoted Context]:\n${quoted}`;
-                }
-                else if (att.type === 'sandbox-link') {
-                    const uri = att.gcsUri || att.url || 'Not available';
-                    userParts[0].text += `\n\n[Attached File: ${att.name || 'file'}] - This file is provided for sandbox usage. Download link: ${uri}`;
-                }
-                else if (att.gcsUri) {
-                    userParts.push({
-                        fileData: {
-                            fileUri: att.gcsUri,
-                            mimeType: att.mimeType || 'application/octet-stream'
-                        }
-                    });
-                    userParts[0].text += `\n\n[Attached File: ${att.name || 'file'}] can also be downloaded from: ${att.gcsUri}`;
-                }
-                else if (att.type === 'text-file') {
-                    userParts[0].text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
-                }
-                else if (att.content && (['image', 'pdf', 'link'] as string[]).includes(att.type)) {
-                    userParts.push({ inlineData: { mimeType: att.mimeType || 'application/octet-stream', data: att.content } });
-                }
-                else if (att.url) {
-                    userParts.push({
-                        fileData: {
-                            fileUri: att.url,
-                            mimeType: att.mimeType || 'application/octet-stream'
-                        }
-                    });
-                    userParts[0].text += `\n\n[Attached File: ${att.name || 'file'}] can also be downloaded from: ${att.url}`;
-                }
-
+                attachFileToGeminiParts(att, userParts);
             });
         }
         contents.push({ role: 'user', parts: userParts });
@@ -307,49 +283,7 @@ export async function* generateResponseStream(
 
             if (m.attachments) {
                 m.attachments.forEach(att => {
-                    if (att.type === 'quote') {
-                        const quoted = att.content.split('\n').map(line => `> ${line}`).join('\n');
-                        let textPart = parts.find(p => p.text !== undefined);
-                        if (!textPart) {
-                            textPart = { text: '' };
-                            parts.unshift(textPart);
-                        }
-                        textPart.text += `\n\n[Quoted Context]:\n${quoted}`;
-                    } else if (att.type === 'sandbox-link') {
-                        let textPart = parts.find(p => p.text !== undefined);
-                        if (!textPart) {
-                            textPart = { text: '' };
-                            parts.unshift(textPart);
-                        }
-                        const uri = att.gcsUri || att.url || 'Not available';
-                        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] - This file is provided for sandbox usage. Download link: ${uri}`;
-                    } else if (att.gcsUri) {
-                        parts.push({ fileData: { fileUri: att.gcsUri, mimeType: att.mimeType || 'application/octet-stream' } });
-                        let textPart = parts.find(p => p.text !== undefined);
-                        if (!textPart) {
-                            textPart = { text: '' };
-                            parts.unshift(textPart);
-                        }
-                        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] can also be downloaded from: ${att.gcsUri}`;
-                    } else if (att.type === 'text-file') {
-                        let textPart = parts.find(p => p.text !== undefined);
-                        if (!textPart) {
-                            textPart = { text: '' };
-                            parts.unshift(textPart);
-                        }
-                        textPart.text += `\n\n[Attached File: ${att.name}]\n${att.content}`;
-                    } else if (att.content && (['image', 'pdf', 'link'] as string[]).includes(att.type)) {
-                        parts.push({ inlineData: { mimeType: att.mimeType || 'application/octet-stream', data: att.content } });
-                    }
- else if (att.url) {
-                        parts.push({ fileData: { fileUri: att.url, mimeType: att.mimeType || 'application/octet-stream' } });
-                        let textPart = parts.find(p => p.text !== undefined);
-                        if (!textPart) {
-                            textPart = { text: '' };
-                            parts.unshift(textPart);
-                        }
-                        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] can also be downloaded from: ${att.url}`;
-                    }
+                    attachFileToGeminiParts(att, parts);
                 });
             }
 

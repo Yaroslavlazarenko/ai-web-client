@@ -202,6 +202,33 @@ export function useAttachmentManager() {
         });
     };
 
+    const detectFileMimeType = (file: File): string => {
+        if (file.type) return file.type;
+        const name = file.name.toLowerCase();
+        if (name.endsWith('.pdf')) return 'application/pdf';
+        if (name.endsWith('.mp3')) return 'audio/mp3';
+        if (name.endsWith('.wav')) return 'audio/wav';
+        if (name.endsWith('.ogg')) return 'audio/ogg';
+        if (name.endsWith('.m4a')) return 'audio/m4a';
+        if (name.endsWith('.aac')) return 'audio/aac';
+        if (name.endsWith('.flac')) return 'audio/flac';
+        if (name.endsWith('.mp4')) return 'video/mp4';
+        if (name.endsWith('.webm')) return 'video/webm';
+        if (name.endsWith('.mov')) return 'video/quicktime';
+        if (name.endsWith('.avi')) return 'video/x-msvideo';
+        if (name.endsWith('.mkv')) return 'video/x-matroska';
+        if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'image/jpeg';
+        if (name.endsWith('.png')) return 'image/png';
+        if (name.endsWith('.webp')) return 'image/webp';
+        if (name.endsWith('.gif')) return 'image/gif';
+        if (name.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        if (name.endsWith('.doc')) return 'application/msword';
+        if (name.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        if (name.endsWith('.xls')) return 'application/vnd.ms-excel';
+        if (name.endsWith('.csv')) return 'text/csv';
+        return 'application/octet-stream';
+    };
+
     // For large binary files (video, audio, archives)
     const processBinaryFile = async (file: File, shouldUseGcs: boolean): Promise<Attachment> => {
         // Always read into base64 for local storage and recoverability
@@ -215,13 +242,14 @@ export function useAttachmentManager() {
         });
 
         const durationSeconds = await getMediaDuration(file);
+        const mimeType = detectFileMimeType(file);
 
         return {
             id: crypto.randomUUID(),
             name: file.name,
             content: content,
             type: 'sandbox-link',
-            mimeType: file.type || 'application/octet-stream',
+            mimeType,
             durationSeconds
         };
     };
@@ -398,11 +426,11 @@ export function useAttachmentManager() {
         // Track the current session's total size
         let currentSessionSize = sessionStore.currentSession?.sizeBytes || 0;
 
-        // Pre-process the file list (splitting large PDFs)
+        // Pre-process the file list (split large PDFs only when bucket upload is disabled)
         const processedFiles: File[] = [];
         for (const file of Array.from(files)) {
             const name = file.name.toLowerCase();
-            if ((file.type === 'application/pdf' || name.endsWith('.pdf')) && file.size > 15 * 1024 * 1024) {
+            if (!config.useGcsBucket && (file.type === 'application/pdf' || name.endsWith('.pdf')) && file.size > 15 * 1024 * 1024) {
                 const chunks = await splitPdf(file);
                 processedFiles.push(...chunks);
             } else {
@@ -425,21 +453,31 @@ export function useAttachmentManager() {
             // If it's a document but rawDocumentMode = true, treat it as binary (so it uploads to the cloud as a link)
             const isForcedBinary = config.rawDocumentMode && (isStrictExcel || isDocx);
             
-            const isBinary = isForcedBinary || file.type.startsWith('video/') || 
-                             file.type.startsWith('audio/') || 
-                             /\.(mp4|avi|mov|mp3|wav|ogg|zip|rar|7z|tar|gz|exe|dll|bin|iso|dmg|apk|msi|deb|rpm|7z)$/.test(name) ||
+            const isAudio = file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac|wma)$/i.test(name);
+            const isVideo = file.type.startsWith('video/') || /\.(mp4|avi|mov|mkv|webm|wmv|flv|3gp)$/i.test(name);
+            
+            const isBinary = isForcedBinary || isVideo || isAudio ||
+                             /\.(mp4|avi|mov|mkv|webm|wmv|flv|3gp|mp3|wav|ogg|m4a|aac|flac|zip|rar|7z|tar|gz|exe|dll|bin|iso|dmg|apk|msi|deb|rpm)$/i.test(name) ||
                              (file.size > 2 * 1024 * 1024 && !isImage && !isPdf && !isExcel && !isEpub); // Any large non-text file
 
             currentSessionSize += file.size;
             
             // Automatically switch to GCS for ALL non-text files (if enabled in settings)
-            // Ignore size limits (there used to be a 4.4MB threshold)
-            const shouldUseGcs = config.useGcsBucket && (isImage || isPdf || isBinary);
+            const shouldUseGcs = config.useGcsBucket && (isImage || isPdf || isBinary || isForcedBinary);
 
             try {
-                const maxSize = (isPdf || isImage) ? 50 * 1024 * 1024 : 100 * 1024 * 1024;
-                if (file.size > maxSize) {
-                    throw new Error(`File size limit exceeded. Max size for this file is ${maxSize / (1024 * 1024)}MB.`);
+                // When bucket is enabled, allow up to 100MB; when bucket is disabled, limit direct media transfers to 20MB
+                const maxDirectSize = 20 * 1024 * 1024; // 20 MB direct API payload limit
+                const maxGcsSize = 100 * 1024 * 1024; // 100 MB bucket limit
+                
+                if (shouldUseGcs) {
+                    if (file.size > maxGcsSize) {
+                        throw new Error(`File size limit exceeded. Max size for cloud upload is ${maxGcsSize / (1024 * 1024)}MB.`);
+                    }
+                } else {
+                    if (file.size > maxDirectSize && !isExcel && !isEpub && !isDocx) {
+                        throw new Error(`File size (${(file.size / (1024 * 1024)).toFixed(1)}MB) exceeds direct transfer limit (20MB). Enable "Bucket Upload" to upload larger files.`);
+                    }
                 }
 
                 const placeholderId = crypto.randomUUID();
@@ -493,29 +531,11 @@ export function useAttachmentManager() {
                         const isWordDoc = file.name?.toLowerCase().endsWith('.docx') || file.name?.toLowerCase().endsWith('.doc');
 
                         // IMPORTANT: Direct upload to Google Cloud Storage for Gemini
-                        if (shouldUseGcs && (['image', 'pdf', 'link', 'sandbox-link'].includes(attachment.type) || isWordDoc)) {
+                        if (shouldUseGcs && (['image', 'pdf', 'link', 'sandbox-link'].includes(attachment.type) || isWordDoc || isForcedBinary)) {
                             try {
-                                let fileToUpload = file;
-                                let contentType = file.type || 'application/octet-stream';
-
-                                // Set the correct MIME type for Office files if it's empty
-                                if (!contentType) {
-                                    if (file.name.toLowerCase().endsWith('.docx')) {
-                                        contentType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-                                    } else if (file.name.toLowerCase().endsWith('.doc')) {
-                                        contentType = 'application/msword';
-                                    }
-                                }
-
-                                let fileSize = file.size;
-                                
-                                if (attachment.type === 'image' && attachment.content) {
-                                    // Upload the OPTIMIZED version for the model (1080p) to the bucket
-                                    const optBlob = base64ToBlob(attachment.content, attachment.mimeType || 'image/jpeg');
-                                    fileToUpload = new File([optBlob], attachment.name, { type: attachment.mimeType || 'image/jpeg' });
-                                    contentType = fileToUpload.type;
-                                    fileSize = fileToUpload.size;
-                                }
+                                const fileToUpload = file;
+                                const contentType = attachment.mimeType || detectFileMimeType(file);
+                                const fileSize = file.size;
 
                                 const uniqueFilename = `${Date.now()}_${attachment.name || file.name}`;
                                 

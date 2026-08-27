@@ -90,7 +90,7 @@ export async function ensureGcsFilesExist(
         if (msg.attachments) {
             for (const att of msg.attachments) {
                 // Text files and quotes are sent inline; everything else goes to the bucket
-                if (['image', 'pdf', 'link'].includes(att.type)) {
+                if (att.type !== 'quote' && (att.type !== 'text-file' || att.gcsUri)) {
                     if (att.gcsUri) {
                         gcsUrisToCheck.add(att.gcsUri);
                         uriToAttachment.set(att.gcsUri, { msgId: msg.id, att });
@@ -138,8 +138,8 @@ export async function ensureGcsFilesExist(
                 if (att.type === 'text-file') {
                     mimeType = 'text/plain';
                     blob = new Blob([att.content], { type: mimeType });
-                } else if (['image', 'pdf', 'link'].includes(att.type)) {
-                    blob = base64ToBlob(att.content, mimeType);
+                } else if (att.originalContent || att.content) {
+                    blob = base64ToBlob(att.originalContent || att.content, mimeType);
                 } else {
                     throw new Error(`Unsupported recovery type: ${att.type}`);
                 }
