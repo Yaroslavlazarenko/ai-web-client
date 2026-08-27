@@ -515,7 +515,12 @@ export async function* generateHermesResponseStream(
 
         if (msg.attachments && msg.attachments.length > 0) {
             for (const att of msg.attachments) {
-                if (att.type === 'image' && att.content) {
+                if (att.gcsUri || att.url) {
+                    contentParts.push({
+                        type: 'text',
+                        text: `${NL}[Attached File: ${att.name || 'file'}] Download link: ${att.gcsUri || att.url}${NL}`
+                    });
+                } else if (att.type === 'image' && att.content) {
                     contentParts.push({
                         type: 'image_url',
                         image_url: { url: att.content }
