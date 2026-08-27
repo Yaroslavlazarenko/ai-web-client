@@ -91,17 +91,17 @@ export async function* generateOpenAIResponseStream(
         // Mapping for attachments
         if (msg.attachments && msg.attachments.length > 0) {
             for (const att of msg.attachments) {
-                if (att.gcsUri || att.url) {
-                    content.push({
-                        type: 'text',
-                        text: `\n\n[Attached File: ${att.name || 'file'}] Download link: ${att.gcsUri || att.url}`
-                    });
-                } else if (att.type === 'image' && att.content) {
+                if (att.type === 'image' && (att.content || att.url)) {
                     content.push({
                         type: 'image_url',
                         image_url: {
-                            url: att.content.startsWith('data:') ? att.content : `data:${att.mimeType || 'image/jpeg'};base64,${att.content}`
+                            url: att.content ? (att.content.startsWith('data:') ? att.content : `data:${att.mimeType || 'image/jpeg'};base64,${att.content}`) : att.url!
                         }
+                    });
+                } else if (att.gcsUri || (att.type === 'link' && att.url && !att.url.startsWith('data:'))) {
+                    content.push({
+                        type: 'text',
+                        text: `\n\n[Attached File: ${att.name || 'file'}] Download link: ${att.gcsUri || att.url}`
                     });
                 } else if (att.type === 'quote') {
                     const quoted = att.content ? att.content.split('\n').map(line => `> ${line}`).join('\n') : '';

@@ -52,13 +52,13 @@ function attachFileToGeminiParts(att: Attachment, parts: any[]) {
     } else if (att.type === 'text-file') {
         const textPart = ensureTextPart();
         textPart.text += `\n\n[Attached File: ${att.name}]\n${att.content || ''}`;
-    } else if (att.gcsUri || att.url) {
+    } else if (att.gcsUri || (att.type === 'link' && att.url && !att.url.startsWith('data:'))) {
         const textPart = ensureTextPart();
         const uri = att.gcsUri || att.url;
         textPart.text += `\n\n[Attached File: ${att.name || 'file'}] Download link: ${uri}`;
     } else if (att.type === 'sandbox-link') {
         const textPart = ensureTextPart();
-        const uri = att.gcsUri || att.url || 'Not available';
+        const uri = att.gcsUri || (att.url && !att.url.startsWith('data:') ? att.url : undefined) || 'Not available';
         textPart.text += `\n\n[Attached File: ${att.name || 'file'}] - This file is provided for sandbox usage. Download link: ${uri}`;
     } else if (att.content) {
         const mime = att.mimeType || '';

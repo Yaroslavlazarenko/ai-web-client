@@ -126,8 +126,7 @@ export function useAttachmentManager() {
                         content: base64String, // Compressed version
                         originalContent: originalBase64, // Original version for display
                         type: 'image',
-                        mimeType: 'image/jpeg',
-                        url: dataUrl
+                        mimeType: 'image/jpeg'
                     });
                 };
                 reader.readAsDataURL(file);
