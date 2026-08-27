@@ -88,49 +88,42 @@ export function useChatScroll(
     const handlePointerDown = () => { isPointerDown = true; };
     const handlePointerUp = () => { isPointerDown = false; };
 
-    /** Walk up from `el` to the container: return true if the scroll happened inside a
-     *  nested scrollable region (code block, table, thought box, <pre>/<code>/<textarea>,
-     *  or any element with its own overflow), so it shouldn't detach the chat from bottom. */
-    const isInsideScrollableSubElement = (el: HTMLElement | null): boolean => {
-        while (el && el !== containerRef.value) {
-            if (
-                el.classList.contains('thought-content') ||
-                el.classList.contains('live-preview-box') ||
-                el.classList.contains('code-scroll-container') ||
-                el.classList.contains('table-scroll-area') ||
-                el.tagName === 'PRE' ||
-                el.tagName === 'CODE' ||
-                el.tagName === 'TEXTAREA'
-            ) {
-                return true;
+    /** Walk up from `el` to the container: return true only if the scroll happened inside a
+     *  nested scrollable region (code block, table, thought box, live tool preview, etc.) that
+     *  can ACTUALLY still scroll in the requested direction. If the sub-element is already at
+     *  its boundary (e.g. at the top when swiping down), it allows detaching and scrolling the chat. */
+    const canScrollInDirection = (el: HTMLElement | null, direction: 'up' | 'down'): boolean => {
+        let curr: HTMLElement | null = el;
+        while (curr && curr !== containerRef.value) {
+            if (curr.scrollHeight > curr.clientHeight + 1) {
+                const style = window.getComputedStyle(curr);
+                const isScrollableY = style.overflowY === 'auto' || style.overflowY === 'scroll';
+                if (isScrollableY) {
+                    if (direction === 'up' && curr.scrollTop > 1) {
+                        return true;
+                    }
+                    if (direction === 'down' && curr.scrollTop + curr.clientHeight < curr.scrollHeight - 1) {
+                        return true;
+                    }
+                }
             }
-            
-            const style = window.getComputedStyle(el);
-            if (
-                (el.scrollHeight > el.clientHeight && (style.overflowY === 'auto' || style.overflowY === 'scroll')) ||
-                (el.scrollWidth > el.clientWidth && (style.overflowX === 'auto' || style.overflowX === 'scroll'))
-            ) {
-                return true;
-            }
-            
-            el = el.parentElement;
+            curr = curr.parentElement;
         }
         return false;
     };
 
     /** Detect genuine user intent to leave the bottom from raw input events: a wheel-up
-     *  or a downward touch-swipe (outside nested scrollables) clears `stickToBottom`.
+     *  or a downward touch-swipe (outside nested scrollables that can still scroll) clears `stickToBottom`.
      *  Synthetic events (`!isTrusted`) are ignored. */
     const handleInteraction = (e: Event) => {
         if (!e.isTrusted) return;
 
-        if (isInsideScrollableSubElement(e.target as HTMLElement)) {
-            return;
-        }
-
         if (e.type === 'wheel') {
-            if ((e as WheelEvent).deltaY < 0) {
-                stickToBottom.value = false;
+            const wheelEvent = e as WheelEvent;
+            if (wheelEvent.deltaY < 0) {
+                if (!canScrollInDirection(e.target as HTMLElement, 'up')) {
+                    stickToBottom.value = false;
+                }
             }
         } else if (e.type === 'touchstart') {
             lastTouchY = (e as TouchEvent).touches[0].clientY;
@@ -138,7 +131,9 @@ export function useChatScroll(
             const currentY = (e as TouchEvent).touches[0].clientY;
             // If swiping down (finger moves down, content scrolls up)
             if (currentY - lastTouchY > 2) {
-                stickToBottom.value = false;
+                if (!canScrollInDirection(e.target as HTMLElement, 'up')) {
+                    stickToBottom.value = false;
+                }
             }
             lastTouchY = currentY;
         }
@@ -317,6 +312,10 @@ export function useChatScroll(
                 const isScrollingUp = scrollTop < previousScrollTop;
                 // Guard against the system overscroll bounce on macOS/iOS
                 const isSystemBounce = previousScrollTop >= maxScroll - 1;
+
+                if (isScrollingUp && !isSystemBounce && (previousScrollTop - scrollTop > 3)) {
+                    window.dispatchEvent(new CustomEvent('chat-scrolled-up'));
+                }
 
                 if (stickToBottom.value) {
                     // Detach from the bottom only if the user PHYSICALLY scrolled up.

@@ -955,6 +955,7 @@ onUpdated(() => {
     gap: 0.75rem;
     max-height: 15rem;
     overflow-y: auto;
+    overscroll-behavior-y: auto;
     width: 100%;
     scrollbar-width: thin;
     scrollbar-color: var(--color-border-hover, #ccc) transparent;
@@ -984,6 +985,7 @@ onUpdated(() => {
     padding: 0.5rem;
     overflow-y: visible;
     overflow-x: auto;
+    overscroll-behavior-y: auto;
     max-height: none;
     box-sizing: border-box;
     scrollbar-width: thin;

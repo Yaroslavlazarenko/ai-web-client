@@ -64,6 +64,7 @@ interface GenerationState {
  *  pauses queue processing while the user edits it inline. */
 export interface QueuedItem {
     id: string;
+    sessionId: string;
     text: string;
     attachments?: Attachment[];
     useAltModel: boolean;
@@ -100,8 +101,15 @@ export function useChatGenerator(
 
     // sessionId → in-flight generation. Presence of a key means that session is busy.
     const activeGenerations = ref<Record<string, GenerationState>>({});
-    // Messages submitted while busy, sent one at a time (see checkAndProcessQueue).
-    const pendingQueue = ref<Array<QueuedItem>>([]);
+    // sessionId → list of queued items for that specific session.
+    const sessionQueues = ref<Record<string, Array<QueuedItem>>>({});
+
+    // The pending queue for the currently active session (reactive for the UI).
+    const pendingQueue = computed<Array<QueuedItem>>(() => {
+        const currentId = sessionStore.currentSessionId;
+        if (!currentId) return [];
+        return sessionQueues.value[currentId] || [];
+    });
 
     // Safety net: if the generating message gets dropped from the list (e.g. a list
     // re-assign during an async gap), re-append it so the loader/streaming stays visible.
@@ -118,6 +126,22 @@ export function useChatGenerator(
             }
         }
     });
+
+    // Clean up queues and active generations for deleted sessions
+    watch(() => sessionStore.sessions, (newSessions) => {
+        const sessionIds = new Set(newSessions.map(s => s.id));
+        for (const sid in sessionQueues.value) {
+            if (!sessionIds.has(sid)) {
+                delete sessionQueues.value[sid];
+            }
+        }
+        for (const sid in activeGenerations.value) {
+            if (!sessionIds.has(sid)) {
+                activeGenerations.value[sid]?.abortController?.abort();
+                delete activeGenerations.value[sid];
+            }
+        }
+    }, { deep: true });
 
     const isGenerating = computed(() => {
         if (!sessionStore.currentSessionId) return false;
@@ -139,10 +163,10 @@ export function useChatGenerator(
         return !!activeGenerations.value[sessionId];
     }
 
-    /** Abort the current session's generation: signal the AbortController, delete the
-     *  in-progress model message if it's still empty, and clear the pending queue. */
-    function stopGeneration() {
-        const targetId = sessionStore.currentSessionId;
+    /** Abort a session's generation: signal the AbortController, delete the
+     *  in-progress model message if it's still empty, and clear that session's queue. */
+    function stopGeneration(sessionId?: string) {
+        const targetId = sessionId || sessionStore.currentSessionId;
         if (!targetId) return;
 
         const genState = activeGenerations.value[targetId];
@@ -153,68 +177,95 @@ export function useChatGenerator(
             const isEmpty = !msg.text.trim() && (!msg.thought || !msg.thought.trim()) && (!msg.attachments || msg.attachments.length === 0);
 
             if (isEmpty) {
-                sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== msg.id);
+                if (sessionStore.currentSessionId === targetId) {
+                    sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== msg.id);
+                }
                 db.deleteMessage(msg.id).catch(console.error);
             }
 
             delete activeGenerations.value[targetId];
         }
 
-        // Clear the queue of pending messages on manual stop of generation
-        pendingQueue.value = [];
+        // Clear the queue of pending messages for this specific session on manual stop
+        if (sessionQueues.value[targetId]) {
+            delete sessionQueues.value[targetId];
+        }
     }
 
-    /** Drain one item from the queue, if it's safe to: nothing generating and nothing
-     *  being edited. Called after each generation finishes and after queue edits. */
-    function checkAndProcessQueue() {
-        if (isGenerating.value) return; // The AI is still generating, wait for it to finish
-        if (pendingQueue.value.length === 0) return; // Queue is empty
-        if (pendingQueue.value.some(item => item.isEditing)) return; // Something is being edited, wait
+    /** Drain one item from the session's queue, if it's safe to: nothing generating for
+     *  that session and nothing being edited. Called after generation finishes and after queue edits. */
+    function checkAndProcessQueue(sessionId?: string) {
+        const targetId = sessionId || sessionStore.currentSessionId;
+        if (!targetId) return;
 
-        // Send the first message from the queue!
-        const item = pendingQueue.value.shift();
+        if (activeGenerations.value[targetId]) return; // Still generating for this session
+        const queue = sessionQueues.value[targetId];
+        if (!queue || queue.length === 0) return; // Queue is empty
+        if (queue.some(item => item.isEditing)) return; // Something is being edited in this queue, wait
+
+        // Send the first message from this session's queue!
+        const item = queue.shift();
+        if (queue.length === 0) {
+            delete sessionQueues.value[targetId];
+        }
         if (item) {
             nextTick(() => {
-                sendMessage(item.text, item.attachments, item.useAltModel);
+                sendMessage(item.text, item.attachments, item.useAltModel, targetId);
             });
         }
     }
 
     // --- Inline editing of queued items (blocks queue processing while open) ---
 
+    function findQueuedItem(id: string): QueuedItem | undefined {
+        for (const sid in sessionQueues.value) {
+            const item = sessionQueues.value[sid]?.find(i => i.id === id);
+            if (item) return item;
+        }
+        return undefined;
+    }
+
     /** Put a queued item into edit mode (pauses queue draining). */
     function startEditQueuedItem(id: string) {
-        const item = pendingQueue.value.find(i => i.id === id);
+        const item = findQueuedItem(id);
         if (item) item.isEditing = true;
     }
 
     /** Discard the edit and resume queue processing. */
     function cancelEditQueuedItem(id: string) {
-        const item = pendingQueue.value.find(i => i.id === id);
-        if (item) item.isEditing = false;
-
-        // After canceling, check whether the queue can be processed
-        checkAndProcessQueue();
+        const item = findQueuedItem(id);
+        if (item) {
+            item.isEditing = false;
+            checkAndProcessQueue(item.sessionId);
+        }
     }
 
     /** Save the edited text and resume queue processing. */
     function saveEditQueuedItem(id: string, newText: string) {
-        const item = pendingQueue.value.find(i => i.id === id);
+        const item = findQueuedItem(id);
         if (item) {
             item.text = newText;
             item.isEditing = false;
+            checkAndProcessQueue(item.sessionId);
         }
-        
-        // After saving, check whether the queue can be processed
-        checkAndProcessQueue();
     }
 
     /** Remove a queued item and resume queue processing. */
     function deleteQueuedItem(id: string) {
-        pendingQueue.value = pendingQueue.value.filter(i => i.id !== id);
-
-        // After deleting, check whether the queue can be processed
-        checkAndProcessQueue();
+        for (const sid in sessionQueues.value) {
+            const queue = sessionQueues.value[sid];
+            if (queue) {
+                const idx = queue.findIndex(i => i.id === id);
+                if (idx !== -1) {
+                    queue.splice(idx, 1);
+                    if (queue.length === 0) {
+                        delete sessionQueues.value[sid];
+                    }
+                    checkAndProcessQueue(sid);
+                    break;
+                }
+            }
+        }
     }
 
     /**
@@ -688,8 +739,8 @@ export function useChatGenerator(
                 delete activeGenerations.value[targetSessionId];
             }
 
-            // Once generation finishes, check whether there are queued messages
-            checkAndProcessQueue();
+            // Once generation finishes, check whether there are queued messages for this session
+            checkAndProcessQueue(targetSessionId);
         }
     }
 
@@ -702,20 +753,32 @@ export function useChatGenerator(
      * session is a special case — messages are stored but never generated against.
      *
      * @param useAltModel Send with the configured alternate model (e.g. long-press-send).
+     * @param explicitSessionId Target a specific session instead of the current one.
      */
-    async function sendMessage(text: string, attachments?: Attachment[], useAltModel: boolean = false) {
-        let targetSessionId = sessionStore.currentSessionId;
+    async function sendMessage(
+        text: string, 
+        attachments?: Attachment[], 
+        useAltModel: boolean = false, 
+        explicitSessionId?: string
+    ) {
+        let targetSessionId = explicitSessionId || sessionStore.currentSessionId;
 
         if (targetSessionId && activeGenerations.value[targetSessionId]) {
-            // If the AI is busy generating, add the request to the queue!
-            pendingQueue.value.push({ 
+            // If the AI is busy generating for this session, add the request to this session's queue!
+            if (!sessionQueues.value[targetSessionId]) {
+                sessionQueues.value[targetSessionId] = [];
+            }
+            sessionQueues.value[targetSessionId].push({ 
                 id: crypto.randomUUID(),
+                sessionId: targetSessionId,
                 text, 
                 attachments, 
                 useAltModel,
                 isEditing: false
             });
-            callbacks.onPromptReset(); // Clear the input in the UI so the user can keep typing
+            if (!explicitSessionId || explicitSessionId === sessionStore.currentSessionId) {
+                callbacks.onPromptReset(); // Clear the input in the UI so the user can keep typing
+            }
             return;
         }
         if ((!text.trim() && (!attachments || attachments.length === 0))) return;
@@ -734,7 +797,13 @@ export function useChatGenerator(
         const session = sessionStore.sessions.find(s => s.id === targetSessionId);
         if (!session) return;
 
-        if (sessionStore.currentMessages.length === 0) {
+        const isCurrentSession = sessionStore.currentSessionId === targetSessionId;
+
+        const currentMsgCount = isCurrentSession 
+            ? sessionStore.currentMessages.length 
+            : (await db.getMessagesBySession(targetSessionId)).length;
+
+        if (currentMsgCount === 0) {
             const titleText = text || (attachments ? attachments[0].name : 'New Chat');
             session.title = titleText.length > 30 ? titleText.substring(0, 30) + '...' : titleText;
         }
@@ -752,12 +821,16 @@ export function useChatGenerator(
             timestamp: Date.now()
         };
 
-        // Add the message to the UI instantly (even if the files are still uploading)
-        sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg];
+        if (isCurrentSession) {
+            // Add the message to the UI instantly (even if the files are still uploading)
+            sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg];
+        }
         await db.putMessage(newMsg);
 
         config.recordModelUsage(session.model || config.selectedModelId);
-        callbacks.onPromptReset();
+        if (isCurrentSession) {
+            callbacks.onPromptReset();
+        }
 
         if (session.isNotes) {
             sessionStore.touchSession(session.id, false);
@@ -800,18 +873,20 @@ export function useChatGenerator(
             // Persist the message in the DB with the final URLs and the upload statuses removed
             await db.putMessage(newMsg);
             
-            const msgIndex = sessionStore.currentMessages.findIndex(m => m.id === newMsg.id);
-            if (msgIndex !== -1) {
-                const updatedMsgs = [...sessionStore.currentMessages];
-                // Create a new message object so Vue detects the prop change
-                updatedMsgs[msgIndex] = {
-                    ...updatedMsgs[msgIndex],
-                    attachments: resolvedAttachments
-                };
-                sessionStore.currentMessages = updatedMsgs;
-            } else {
-                // Fallback in case the array changed unexpectedly during the async wait
-                sessionStore.currentMessages = [...sessionStore.currentMessages];
+            if (sessionStore.currentSessionId === session.id) {
+                const msgIndex = sessionStore.currentMessages.findIndex(m => m.id === newMsg.id);
+                if (msgIndex !== -1) {
+                    const updatedMsgs = [...sessionStore.currentMessages];
+                    // Create a new message object so Vue detects the prop change
+                    updatedMsgs[msgIndex] = {
+                        ...updatedMsgs[msgIndex],
+                        attachments: resolvedAttachments
+                    };
+                    sessionStore.currentMessages = updatedMsgs;
+                } else {
+                    // Fallback in case the array changed unexpectedly during the async wait
+                    sessionStore.currentMessages = [...sessionStore.currentMessages];
+                }
             }
             
             if (!text.trim() && (!newMsg.attachments || newMsg.attachments.length === 0)) {
