@@ -318,6 +318,10 @@ export function useChatScroll(
                 // Guard against the system overscroll bounce on macOS/iOS
                 const isSystemBounce = previousScrollTop >= maxScroll - 1;
 
+                if (isScrollingUp && !isSystemBounce && (previousScrollTop - scrollTop > 3)) {
+                    window.dispatchEvent(new CustomEvent('chat-scrolled-up'));
+                }
+
                 if (stickToBottom.value) {
                     // Detach from the bottom only if the user PHYSICALLY scrolled up.
                     // During text generation scrollTop never decreases (it only grows),

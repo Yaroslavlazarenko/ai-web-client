@@ -5,7 +5,8 @@
  * Renders the optional custom background, the pending-send queue UI, and registers the
  * global (prop-less) modals. Reads UI/chat state from the `ui` and `chat` stores.
  */
-import { ref, reactive } from 'vue';
+import { ref, reactive, watch, onMounted, onUnmounted } from 'vue';
+import { ChevronUp, ChevronDown } from 'lucide-vue-next';
 import ChatHeader from './header/ChatHeader.vue';
 import ChatWindow from '../chat/ChatWindow.vue';
 import ChatInput from '../chat/input/ChatInput.vue';
@@ -21,6 +22,36 @@ import { useChatStore } from '../../stores/chat';
 
 const ui = useUIStore();
 const chat = useChatStore();
+
+// --- QUEUE EXPAND / COLLAPSE STATE ---
+const isQueueExpanded = ref(true);
+
+const toggleQueue = () => {
+  isQueueExpanded.value = !isQueueExpanded.value;
+};
+
+// When user scrolls up reading chat history, auto-collapse queue unless user is editing
+const handleScrollUp = () => {
+  const isAnyEditing = chat.pendingQueue?.some(i => i.isEditing);
+  if (isQueueExpanded.value && !isAnyEditing) {
+    isQueueExpanded.value = false;
+  }
+};
+
+// When new items are added to queue, expand it so user sees immediate feedback
+watch(() => chat.pendingQueue?.length || 0, (newLen, oldLen) => {
+  if (newLen > (oldLen || 0)) {
+    isQueueExpanded.value = true;
+  }
+});
+
+onMounted(() => {
+  window.addEventListener('chat-scrolled-up', handleScrollUp);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('chat-scrolled-up', handleScrollUp);
+});
 
 // --- MANAGING EDITING OF QUEUED MESSAGES ---
 // Local draft text per queued item, keyed by item id while it is being edited.
@@ -76,66 +107,82 @@ const cancelEdit = (id: string) => {
     >
       <div class="input-wrapper">
         <!-- MESSAGE SEND QUEUE -->
-        <div v-if="chat.pendingQueue && chat.pendingQueue.length > 0" class="pending-queue-container">
-          <div class="queue-header">
+        <div 
+          v-if="chat.pendingQueue && chat.pendingQueue.length > 0" 
+          class="pending-queue-container"
+          :class="{ 'is-collapsed': !isQueueExpanded }"
+        >
+          <div class="queue-header" @click="toggleQueue">
             <div class="queue-title">
+              <button 
+                class="queue-toggle-btn" 
+                :title="isQueueExpanded ? 'Collapse queue' : 'Expand queue'" 
+                @click.stop="toggleQueue"
+                type="button"
+              >
+                <ChevronDown v-if="isQueueExpanded" :size="14" />
+                <ChevronUp v-else :size="14" />
+              </button>
               <span class="pulse-dot"></span>
-              ⏳ Messages in Queue: {{ chat.pendingQueue.length }}
+              <span>Messages in Queue: {{ chat.pendingQueue.length }}</span>
             </div>
-            <button class="clear-queue-btn" @click="chat.stopGeneration()" title="Clear queue">
+            <button v-if="isQueueExpanded" class="clear-queue-btn" @click.stop="chat.stopGeneration()" title="Clear queue">
               Clear All
             </button>
           </div>
-          <div class="queue-items-list">
-            <div 
-              v-for="(item, index) in chat.pendingQueue" 
-              :key="item.id" 
-              class="queue-item"
-              :class="{ 'is-editing': item.isEditing }"
-            >
-              <div v-if="!item.isEditing" class="queue-item-content">
-                <span class="queue-badge">#{{ index + 1 }}</span>
-                <div class="queue-text">
-                  {{ item.text || '(Attachments only)' }}
-                  <span v-if="item.attachments && item.attachments.length > 0" class="queue-files-badge">
-                    📎 {{ item.attachments.length }} file(s)
-                  </span>
+
+          <Transition name="queue-expand">
+            <div v-if="isQueueExpanded" class="queue-items-list">
+              <div 
+                v-for="(item, index) in chat.pendingQueue" 
+                :key="item.id" 
+                class="queue-item"
+                :class="{ 'is-editing': item.isEditing }"
+              >
+                <div v-if="!item.isEditing" class="queue-item-content">
+                  <span class="queue-badge">#{{ index + 1 }}</span>
+                  <div class="queue-text">
+                    {{ item.text || '(Attachments only)' }}
+                    <span v-if="item.attachments && item.attachments.length > 0" class="queue-files-badge">
+                      📎 {{ item.attachments.length }} file(s)
+                    </span>
+                  </div>
+                  <div class="queue-item-actions">
+                    <button class="queue-action-btn edit" @click.stop="startEdit(item.id, item.text)" title="Edit">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                        <path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                      </svg>
+                    </button>
+                    <button class="queue-action-btn delete" @click.stop="chat.deleteQueuedItem(item.id)" title="Delete">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <polyline points="3 6 5 3 21 3 21 6"></polyline>
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                      </svg>
+                    </button>
+                  </div>
                 </div>
-                <div class="queue-item-actions">
-                  <button class="queue-action-btn edit" @click="startEdit(item.id, item.text)" title="Edit">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                      <path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-                    </svg>
-                  </button>
-                  <button class="queue-action-btn delete" @click="chat.deleteQueuedItem(item.id)" title="Delete">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                      <polyline points="3 6 5 3 21 3 21 6"></polyline>
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                    </svg>
-                  </button>
-                </div>
-              </div>
-              
-              <div v-else class="queue-item-edit-form">
-                <textarea 
-                  v-model="editTexts[item.id]" 
-                  class="queue-edit-textarea" 
-                  rows="2"
-                  @keydown.enter.exact.prevent="saveEdit(item.id)"
-                  @keydown.esc.prevent="cancelEdit(item.id)"
-                ></textarea>
-                <div class="queue-edit-actions">
-                  <button class="queue-edit-btn cancel" @click="cancelEdit(item.id)">
-                    Cancel (Esc)
-                  </button>
-                  <button class="queue-edit-btn save" @click="saveEdit(item.id)">
-                    Save (Enter)
-                  </button>
+                
+                <div v-else class="queue-item-edit-form" @click.stop>
+                  <textarea 
+                    v-model="editTexts[item.id]" 
+                    class="queue-edit-textarea" 
+                    rows="2"
+                    @keydown.enter.exact.prevent="saveEdit(item.id)"
+                    @keydown.esc.prevent="cancelEdit(item.id)"
+                  ></textarea>
+                  <div class="queue-edit-actions">
+                    <button class="queue-edit-btn cancel" @click.stop="cancelEdit(item.id)">
+                      Cancel (Esc)
+                    </button>
+                    <button class="queue-edit-btn save" @click.stop="saveEdit(item.id)">
+                      Save (Enter)
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          </Transition>
         </div>
 
         <ChatInput />
@@ -260,6 +307,17 @@ const cancelEdit = (id: string) => {
   gap: 0.625rem;
   animation: slide-up-queue 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
   overflow: hidden;
+  transition: all 0.25s ease;
+
+  &.is-collapsed {
+    padding: 0.4rem 0.75rem;
+    gap: 0;
+
+    .queue-header {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+  }
 
   .queue-header {
     display: flex;
@@ -267,6 +325,8 @@ const cancelEdit = (id: string) => {
     align-items: center;
     border-bottom: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.15);
     padding-bottom: 0.375rem;
+    cursor: pointer;
+    user-select: none;
 
     .queue-title {
       font-size: 0.75rem;
@@ -277,6 +337,27 @@ const cancelEdit = (id: string) => {
       display: flex;
       align-items: center;
       gap: 0.5rem;
+
+      .queue-toggle-btn {
+        background: rgba(var(--accent-rgb), 0.15);
+        color: var(--accent-color);
+        border: none;
+        border-radius: var(--radius-sm);
+        width: 1.25rem;
+        height: 1.25rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        padding: 0;
+        transition: all 0.2s ease;
+
+        &:hover {
+          background: var(--accent-color);
+          color: var(--color-on-accent, #fff);
+          transform: scale(1.08);
+        }
+      }
 
       .pulse-dot {
         width: 0.375rem;
@@ -302,6 +383,23 @@ const cancelEdit = (id: string) => {
         background-color: rgba(var(--color-error-rgb, 217, 48, 37), 0.1);
       }
     }
+  }
+
+  .queue-expand-enter-active,
+  .queue-expand-leave-active {
+    transition: all 0.25s ease-out;
+    max-height: 14rem;
+    opacity: 1;
+    overflow: hidden;
+  }
+
+  .queue-expand-enter-from,
+  .queue-expand-leave-to {
+    max-height: 0;
+    opacity: 0;
+    margin-top: 0;
+    padding-top: 0;
+    padding-bottom: 0;
   }
 
   .queue-items-list {
