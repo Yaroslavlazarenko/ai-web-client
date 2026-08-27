@@ -107,6 +107,32 @@ const handleRefresh = () => {
 
 const isRefreshing = computed(() => props.isLoading || isRefreshingProvider.value);
 
+const getModelUsage = (model: GeminiModel): number => {
+  if (config.modelUsageStats[model.name]) {
+    return config.modelUsageStats[model.name];
+  }
+  if (model.displayName && config.modelUsageStats[model.displayName]) {
+    return config.modelUsageStats[model.displayName];
+  }
+  const cleanName = model.name.replace(/^models\//, '');
+  if (config.modelUsageStats[cleanName]) {
+    return config.modelUsageStats[cleanName];
+  }
+  return 0;
+};
+
+const sortModelsByUsage = (modelsList: GeminiModel[]): GeminiModel[] => {
+  return [...modelsList].sort((a, b) => {
+    const usageA = getModelUsage(a);
+    const usageB = getModelUsage(b);
+
+    if (usageB !== usageA) {
+      return usageB - usageA;
+    }
+    return (a.displayName || a.name).localeCompare(b.displayName || b.name);
+  });
+};
+
 const currentProviderModels = computed(() => {
   let modelsToFilter: GeminiModel[] = [];
 
@@ -125,18 +151,19 @@ const currentProviderModels = computed(() => {
         });
       }
     });
-    modelsToFilter = [...props.models, ...customModelsList];
+    modelsToFilter = sortModelsByUsage([...props.models, ...customModelsList]);
   } else if (activeTab.value === 'google') {
-    modelsToFilter = props.models;
+    modelsToFilter = sortModelsByUsage(props.models);
   } else {
     // Find provider by ID
     const provider = config.customProviders.find(p => p.id === activeTab.value);
     if (provider && provider.models) {
-      modelsToFilter = provider.models.split(',').map(m => m.trim()).filter(Boolean).map(m => ({
+      const providerModels = provider.models.split(',').map(m => m.trim()).filter(Boolean).map(m => ({
         name: `${provider.id}::${m}`,
         displayName: m,
         description: `${provider.name} (${provider.type})`
       }));
+      modelsToFilter = sortModelsByUsage(providerModels);
     }
   }
 
