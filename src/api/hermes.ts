@@ -515,15 +515,16 @@ export async function* generateHermesResponseStream(
 
         if (msg.attachments && msg.attachments.length > 0) {
             for (const att of msg.attachments) {
-                if (att.gcsUri || att.url) {
+                if (att.type === 'image' && (att.content || att.url)) {
+                    const imgUrl = att.content ? (att.content.startsWith('data:') ? att.content : `data:${att.mimeType || 'image/jpeg'};base64,${att.content}`) : att.url!;
+                    contentParts.push({
+                        type: 'image_url',
+                        image_url: { url: imgUrl }
+                    });
+                } else if (att.gcsUri || (att.type === 'link' && att.url && !att.url.startsWith('data:'))) {
                     contentParts.push({
                         type: 'text',
                         text: `${NL}[Attached File: ${att.name || 'file'}] Download link: ${att.gcsUri || att.url}${NL}`
-                    });
-                } else if (att.type === 'image' && att.content) {
-                    contentParts.push({
-                        type: 'image_url',
-                        image_url: { url: att.content }
                     });
                 } else if (att.type === 'quote' && att.content) {
                     const quoteText = att.content.split(/\r?\n/).map(l => `> ${l}`).join(NL);
