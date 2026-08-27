@@ -57,7 +57,7 @@ const toggleBucketUpload = (e: MouseEvent | TouchEvent) => {
 
 <template>
   <div class="settings-group">
-    <label class="group-label">External File Storage</label>
+    <label class="group-label">File Storage & Sandbox</label>
     <div class="card-box interactive-card" @click="toggleBucketUpload">
       <div class="ripple-container"></div>
 
@@ -65,8 +65,8 @@ const toggleBucketUpload = (e: MouseEvent | TouchEvent) => {
         <div class="tool-info">
           <CloudUpload class="tool-icon" :size="18" />
           <div class="tool-text">
-            <span class="tool-title">Bucket Upload</span>
-            <span class="tool-desc">Upload non-text files to cloud</span>
+            <span class="tool-title">Cloud Bucket (Sandbox Links)</span>
+            <span class="tool-desc">Upload files to bucket as download links for sandbox</span>
           </div>
         </div>
         <BaseSwitch v-model="config.useGcsBucket" size="md" />
