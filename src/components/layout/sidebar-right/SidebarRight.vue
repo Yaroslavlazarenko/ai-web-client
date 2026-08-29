@@ -25,6 +25,7 @@ import PanelBucketUpload from './PanelBucketUpload.vue';
 import PanelEnvironment from './PanelEnvironment.vue';
 import PanelChatFiles from './PanelChatFiles.vue';
 import PanelSubwaySurfers from './PanelSubwaySurfers.vue';
+import PanelTts from './PanelTts.vue';
 
 import PanelCustomProviders from './PanelCustomProviders.vue';
 
@@ -123,6 +124,9 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
         <label class="group-label">Appearance</label>
         <ThemeSettings />
       </div>
+
+      <!-- Text-to-Speech (Edge TTS) -->
+      <PanelTts />
 
       <!-- Custom Providers -->
       <PanelCustomProviders />

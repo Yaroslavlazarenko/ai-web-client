@@ -8,10 +8,11 @@
  */
 import { inject, computed, ref, watch, onBeforeUnmount } from 'vue';
 import { useChatStore } from '../../../stores/chat';
+import { useTts } from '../../../composables/useTts';
 import { stripMarkdown } from '../../../utils/textUtils';
 import { printSingleMessageAsPdf } from '../../../utils/printService';
 
-import { NotebookPen, Copy, Edit2, GitBranch, RefreshCw, Trash2, Check, FileText, FileCode2, X, Sparkles } from 'lucide-vue-next';
+import { NotebookPen, Copy, Edit2, GitBranch, RefreshCw, Trash2, Check, FileText, FileCode2, X, Sparkles, Volume2, VolumeX, Loader2 } from 'lucide-vue-next';
 
 const props = defineProps<{
   isOpen: boolean; // Controls bottom-sheet visibility (the transition mounts/unmounts it)
@@ -24,11 +25,20 @@ const handleClose = () => {
 };
 
 const chat = useChatStore();
+const tts = useTts();
 
 const { messageId, isEditing, isTallEnough, startEdit } = inject<any>('messageContext');
 
 const message = computed(() => chat.messages.find(m => m.id === messageId));
 const isThisMessageGenerating = computed(() => chat.isGenerating && chat.messages.length > 0 && chat.messages[chat.messages.length - 1].id === messageId);
+const isThisMessagePlaying = computed(() => tts.currentMessageId.value === messageId && tts.isPlaying.value);
+const isThisMessageLoadingAudio = computed(() => tts.currentMessageId.value === messageId && tts.isLoading.value);
+
+const handleTts = () => {
+  if (!message.value) return;
+  tts.playMessage(messageId, message.value.text || '');
+  handleClose();
+};
 
 const copyState = ref<0 | 1 | 2 | 3>(0); // 0 = default, 1 = TXT, 2 = MD, 3 = PDF
 const notesState = ref(false);
@@ -177,7 +187,14 @@ const handleDelete = () => {
               <NotebookPen v-else :size="20" />
               <span>Save to Notes</span>
             </button>
-            
+
+            <button class="menu-item" @click="handleTts" :disabled="isThisMessageGenerating || !message?.text?.trim()">
+              <Loader2 v-if="isThisMessageLoadingAudio" :size="20" class="spin-icon" />
+              <VolumeX v-else-if="isThisMessagePlaying" :size="20" style="color: var(--accent-color);" />
+              <Volume2 v-else :size="20" />
+              <span>{{ isThisMessagePlaying ? 'Stop Speaking' : 'Read Aloud (TTS)' }}</span>
+            </button>
+
             <button class="menu-item" @click="handleCopyText">
               <Check v-if="copyState === 1" :size="20" style="color: var(--color-success);" />
               <Copy v-else :size="20" />
@@ -233,6 +250,15 @@ const handleDelete = () => {
 </template>
 
 <style scoped lang="scss">
+.spin-icon {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 .bottom-sheet-enter-active,
 .bottom-sheet-leave-active {
   transition: opacity 0.25s ease;
