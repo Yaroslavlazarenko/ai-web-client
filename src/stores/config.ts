@@ -25,6 +25,12 @@ const LS_THINKING_BUDGET = 'gemini_thinking_budget';
 const LS_CLOUD_SYNC_MODE = 'gemini_cloud_sync_mode';
 const LS_TITLE_MODEL = 'gemini_title_model';
 
+// Edge TTS settings
+const LS_TTS_VOICE = 'app_tts_voice';
+const LS_TTS_LANGUAGE = 'app_tts_language';
+const LS_TTS_RATE = 'app_tts_rate';
+const LS_TTS_PITCH = 'app_tts_pitch';
+
 /** A user-defined API provider. `models` is a comma-separated list and
  *  `customHeaders` is a JSON string — both are parsed at use sites. Providers are
  *  addressed in model ids as `${id}::${modelName}`. */
@@ -111,6 +117,17 @@ export const useConfigStore = defineStore('config', () => {
 
     const thinkingLevel = ref<'minimal'|'low'|'medium'|'high'>((localStorage.getItem(LS_THINKING_LEVEL) as any) || 'high');
     const thinkingBudget = ref<number>(Number(localStorage.getItem(LS_THINKING_BUDGET) || '-1'));
+
+    // Edge TTS settings (voice, language, rate/speed, pitch)
+    const ttsLanguage = ref(localStorage.getItem(LS_TTS_LANGUAGE) || 'auto');
+    const ttsVoice = ref(localStorage.getItem(LS_TTS_VOICE) || 'auto');
+    const ttsRate = ref(localStorage.getItem(LS_TTS_RATE) || '+0%');
+    const ttsPitch = ref(localStorage.getItem(LS_TTS_PITCH) || '+0Hz');
+
+    watch(ttsLanguage, (val) => localStorage.setItem(LS_TTS_LANGUAGE, val));
+    watch(ttsVoice, (val) => localStorage.setItem(LS_TTS_VOICE, val));
+    watch(ttsRate, (val) => localStorage.setItem(LS_TTS_RATE, val));
+    watch(ttsPitch, (val) => localStorage.setItem(LS_TTS_PITCH, val));
 
     // Watchers for auto-saving thinking settings
     watch(thinkingLevel, (val) => {
@@ -259,6 +276,10 @@ export const useConfigStore = defineStore('config', () => {
         thinkingBudget,
         useGcsBucket,
         rawDocumentMode,
+        ttsLanguage,
+        ttsVoice,
+        ttsRate,
+        ttsPitch,
 
         // Getters
         sortedModels,

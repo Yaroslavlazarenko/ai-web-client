@@ -9,14 +9,16 @@
  */
 import { ref, computed, inject, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../../stores/chat';
+import { useTts } from '../../../composables/useTts';
 import { stripMarkdown } from '../../../utils/textUtils';
 import { printSingleMessageAsPdf } from '../../../utils/printService';
 
 import BaseButton from '../../ui/BaseButton.vue';
 import ConfirmButton from '../../ui/ConfirmButton.vue';
-import { NotebookPen, Check, Link, FileText } from 'lucide-vue-next';
+import { NotebookPen, Check, Link, FileText, Volume2, VolumeX, Loader2 } from 'lucide-vue-next';
 
 const chat = useChatStore();
+const tts = useTts();
 
 const context = inject<any>('messageContext') || {};
 const messageId = context.messageId;
@@ -27,6 +29,13 @@ const showActions = context.showActions ?? ref(true);
 
 const message = computed(() => chat.messages.find(m => m.id === messageId));
 const isThisMessageGenerating = computed(() => chat.isGenerating && chat.messages.length > 0 && chat.messages[chat.messages.length - 1].id === messageId);
+const isThisMessagePlaying = computed(() => tts.currentMessageId.value === messageId && tts.isPlaying.value);
+const isThisMessageLoadingAudio = computed(() => tts.currentMessageId.value === messageId && tts.isLoading.value);
+
+const handleTtsToggle = () => {
+  if (!message.value) return;
+  tts.playMessage(messageId, message.value.text || '');
+};
 const isVerticalLayout = computed(() => {
   if (isTallEnough === undefined) return false;
   return typeof isTallEnough === 'object' && 'value' in isTallEnough ? isTallEnough.value : isTallEnough;
@@ -179,6 +188,19 @@ onUnmounted(() => {
       <NotebookPen v-else :size="14" />
     </BaseButton>
 
+    <!-- TTS READ ALOUD BUTTON -->
+    <BaseButton
+      class="action-btn tts-btn"
+      :class="{ 'is-active-tts': isThisMessagePlaying, 'is-loading-tts': isThisMessageLoadingAudio }"
+      @click="handleTtsToggle"
+      :disabled="isThisMessageGenerating || !message?.text?.trim()"
+      :title="isThisMessagePlaying ? 'Stop reading' : 'Read aloud (TTS)'"
+    >
+      <Loader2 v-if="isThisMessageLoadingAudio" :size="14" class="spin-icon" />
+      <VolumeX v-else-if="isThisMessagePlaying" :size="14" style="color: var(--accent-color);" />
+      <Volume2 v-else :size="14" />
+    </BaseButton>
+
     <!-- ULTRA-LIGHT BUTTON GROUP FOR CONVENIENT COPYING AND EXPORT -->
     <div 
       class="copy-button-group" 
@@ -300,6 +322,11 @@ onUnmounted(() => {
 <style lang="scss" scoped>
 @keyframes popIn { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-0.125rem); } 75% { transform: translateX(0.125rem); } }
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+.spin-icon {
+  animation: spin 1s linear infinite;
+}
 
 .action-buttons {
   display: flex; flex-direction: row; justify-content: flex-end; align-items: flex-start; gap: 0.375rem;
@@ -442,6 +469,14 @@ onUnmounted(() => {
   &.delete-btn {
     &:hover:not(:disabled) { color: var(--color-error) !important; border-color: var(--color-error) !important; }
     &.confirm-state:not(:disabled) { background: rgba(var(--accent-rgb), 0.2) !important; color: var(--color-error) !important; border-color: var(--color-error) !important; animation: shake 0.3s ease-in-out; }
+  }
+
+  &.tts-btn {
+    &.is-active-tts {
+      color: var(--accent-color) !important;
+      border-color: var(--accent-color) !important;
+      background: rgba(var(--accent-rgb), 0.15) !important;
+    }
   }
 
   @media (max-width: 48rem) {
