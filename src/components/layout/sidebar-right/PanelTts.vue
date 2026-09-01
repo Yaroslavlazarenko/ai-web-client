@@ -128,10 +128,7 @@ const handlePreviewVoice = () => {
 
 <template>
   <div class="settings-group">
-    <div class="header-with-badge">
-      <label class="group-label">Text-to-Speech (Edge TTS)</label>
-      <span class="badge-free">Free</span>
-    </div>
+    <label class="group-label">Text-to-Speech (Edge TTS)</label>
 
     <div class="card-box">
       <!-- Language Selection -->
@@ -200,19 +197,7 @@ const handlePreviewVoice = () => {
 
 <style scoped lang="scss">
 .settings-group { display: flex; flex-direction: column; }
-.header-with-badge { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem; }
-.group-label { font-size: 0.8rem; color: var(--color-text-muted); font-weight: 600; margin: 0; }
-.badge-free {
-  font-size: 0.65rem;
-  font-weight: 800;
-  color: var(--color-success, #10b981);
-  background: rgba(16, 185, 129, 0.12);
-  border: 1px solid rgba(16, 185, 129, 0.3);
-  padding: 0.1rem 0.35rem;
-  border-radius: var(--radius-sm);
-  text-transform: uppercase;
-  letter-spacing: 0.05rem;
-}
+.group-label { font-size: 0.8rem; color: var(--color-text-muted); font-weight: 600; margin: 0 0 0.5rem 0; }
 
 .card-box {
   background: var(--color-card);

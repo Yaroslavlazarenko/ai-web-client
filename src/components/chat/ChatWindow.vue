@@ -481,11 +481,11 @@ useEscapeKey(() => {
   }
 }
 .chat-window {
-  flex: 1; overflow-y: auto; display: flex; flex-direction: column; position: relative; padding-top: calc(var(--header-height) + 1.25rem); overflow-anchor: none; z-index: 1;
+  flex: 1; overflow-y: auto; overflow-x: auto; display: flex; flex-direction: column; position: relative; padding-top: calc(var(--header-height) + 1.25rem); overflow-anchor: none; z-index: 1;
   transition: padding-top 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
   scrollbar-width: thin;
   scrollbar-color: var(--color-border) transparent;
-  &::-webkit-scrollbar { width: 0.375rem; }
+  &::-webkit-scrollbar { width: 0.375rem; height: 0.375rem; }
   &::-webkit-scrollbar-track { background: transparent; }
   &::-webkit-scrollbar-thumb { background-color: var(--color-border); border-radius: var(--radius-lg); }
 
