@@ -360,6 +360,8 @@ export const useChatStore = defineStore('chat', () => {
         deleteMessage: messageManager.deleteMessage,
         updateAttachment: messageManager.updateAttachment,
         deleteAttachment: messageManager.deleteAttachment,
+        deleteToolCall: messageManager.deleteToolCall,
+        clearAllTools: messageManager.clearAllTools,
         clearChat: messageManager.clearChat,
         branchChat: messageManager.branchChat,
         clearDriveFileId: sessionStore.clearDriveFileId,
