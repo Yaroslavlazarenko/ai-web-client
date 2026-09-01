@@ -200,11 +200,135 @@ export function useMessageManager(
         updateSessionTokens();
     }
 
+    /**
+     * Remove a specific tool invocation (call and/or response) from a message.
+     * Cleans functionCall/functionResponse/executableCode/codeExecutionResult from rawParts
+     * and removes corresponding tool details from thought/thoughtHtml.
+     */
+    async function deleteToolCall(messageId: string, toolIdentifier: { toolName: string; rawPartIndices?: number[] }) {
+        if (!sessionStore.currentSession) return;
+
+        const newMsgs = [...sessionStore.currentMessages];
+        const msgIndex = newMsgs.findIndex(m => m.id === messageId);
+        if (msgIndex === -1) return;
+
+        const msg = newMsgs[msgIndex];
+        let updatedRawParts = msg.rawParts ? [...msg.rawParts] : undefined;
+        let updatedThought = msg.thought;
+        let updatedThoughtHtml = msg.thoughtHtml;
+
+        // 1. Clean rawParts
+        if (updatedRawParts && updatedRawParts.length > 0) {
+            if (toolIdentifier.rawPartIndices && toolIdentifier.rawPartIndices.length > 0) {
+                const indicesToRemove = new Set(toolIdentifier.rawPartIndices);
+                updatedRawParts = updatedRawParts.filter((_, idx) => !indicesToRemove.has(idx));
+            } else {
+                updatedRawParts = updatedRawParts.filter(p => {
+                    if (p.functionCall && p.functionCall.name === toolIdentifier.toolName) return false;
+                    if (p.functionResponse && p.functionResponse.name === toolIdentifier.toolName) return false;
+                    return true;
+                });
+            }
+            if (updatedRawParts.length === 0) updatedRawParts = undefined;
+        }
+
+        // 2. Clean thought
+        if (updatedThought) {
+            const escapedTool = toolIdentifier.toolName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const regexDetails = new RegExp(`<details class="(?:tool-call|tool-completed|tool-running)" data-tool="${escapedTool}">[\\s\\S]*?<\\/details>`, 'gi');
+            updatedThought = updatedThought.replace(regexDetails, '');
+
+            const regexLegacy = new RegExp(`> (?:⚙️ \\*\\*Using tool ${escapedTool}\\.\\.\\.\\*\\*|✅ \\*\\*Tool ${escapedTool} returned a result:\\*\\*)[\\s\\S]*?(?=(?:\\n\\n|> ⚙️|> ✅|$))`, 'gi');
+            updatedThought = updatedThought.replace(regexLegacy, '');
+
+            updatedThought = updatedThought.replace(/\n{3,}/g, '\n\n').trim();
+            if (!updatedThought) updatedThought = undefined;
+        }
+
+        // 3. Update thoughtHtml
+        if (updatedThought) {
+            updatedThoughtHtml = renderMarkdown(updatedThought);
+        } else {
+            updatedThoughtHtml = undefined;
+        }
+
+        const updatedMsg: Message = {
+            ...msg,
+            rawParts: updatedRawParts,
+            thought: updatedThought,
+            thoughtHtml: updatedThoughtHtml
+        };
+
+        newMsgs[msgIndex] = updatedMsg;
+        sessionStore.currentMessages = newMsgs;
+        await db.putMessage(updatedMsg);
+
+        sessionStore.touchSession(sessionStore.currentSession.id);
+        updateSessionTokens();
+    }
+
+    /**
+     * Remove all tool calls, function responses, and code execution blocks from all messages in the current session.
+     */
+    async function clearAllTools() {
+        if (!sessionStore.currentSession) return;
+        const sessionId = sessionStore.currentSession.id;
+
+        const newMsgs = [...sessionStore.currentMessages];
+        let changed = false;
+
+        for (let i = 0; i < newMsgs.length; i++) {
+            const msg = newMsgs[i];
+            let hasToolData = false;
+
+            let newRawParts = msg.rawParts;
+            if (newRawParts && newRawParts.length > 0) {
+                const filtered = newRawParts.filter(p => !p.functionCall && !p.functionResponse && !p.executableCode && !p.codeExecutionResult);
+                if (filtered.length !== newRawParts.length) {
+                    newRawParts = filtered.length > 0 ? filtered : undefined;
+                    hasToolData = true;
+                }
+            }
+
+            let newThought = msg.thought;
+            if (newThought && (newThought.includes('class="tool-') || newThought.includes('**Using tool') || newThought.includes('returned a result'))) {
+                newThought = newThought
+                    .replace(/<details class="(?:tool-call|tool-completed|tool-running)"[^>]*>[\s\S]*?<\/details>/gi, '')
+                    .replace(/<div class="tool-running"[^>]*>[\s\S]*?<\/div>/gi, '')
+                    .replace(/> (?:⚙️ \*\*Using tool .*?\.\.\.\*\*|✅ \*\*Tool .*? returned a result:\*\*)[\s\S]*?(?=(?:\n\n|> ⚙️|> ✅|$))/gi, '')
+                    .replace(/\n{3,}/g, '\n\n')
+                    .trim();
+                if (!newThought) newThought = undefined;
+                hasToolData = true;
+            }
+
+            if (hasToolData) {
+                changed = true;
+                const updatedMsg: Message = {
+                    ...msg,
+                    rawParts: newRawParts,
+                    thought: newThought,
+                    thoughtHtml: newThought ? renderMarkdown(newThought) : undefined
+                };
+                newMsgs[i] = updatedMsg;
+                await db.putMessage(updatedMsg);
+            }
+        }
+
+        if (changed) {
+            sessionStore.currentMessages = newMsgs;
+            sessionStore.touchSession(sessionId);
+            updateSessionTokens();
+        }
+    }
+
     return {
         editMessage,
         deleteMessage,
         updateAttachment,
         deleteAttachment,
+        deleteToolCall,
+        clearAllTools,
         clearChat,
         branchChat
     };
