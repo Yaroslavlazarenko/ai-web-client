@@ -3,9 +3,9 @@
  * MarkdownContent — renders a message body. For model messages it injects pre-rendered
  * markdown HTML (with syntax highlighting via useHighlight) plus the reasoning ThoughtBlock;
  * for user messages it shows plain text. Also handles in-content interactions: copy buttons
- * for code blocks and tables, copyable inline math, and full-screen image preview.
+ * for code blocks and tables, table width expansion/resizing, copyable inline math, and full-screen image preview.
  */
-import { ref } from 'vue';
+import { ref, onUnmounted } from 'vue';
 import ThoughtBlock from './ThoughtBlock.vue';
 import { useHighlight } from '../../../composables/chat/useHighlight';
 import { useUIStore } from '../../../stores/ui';
@@ -23,7 +23,116 @@ const uiStore = useUIStore();
 const rootRef = ref<HTMLElement | null>(null);
 useHighlight(rootRef, props.messageId);
 
-// Serialize a rendered HTML table to TSV (tab/newline-separated, with CSV-style quoting) for the copy button
+// Extract table cells as a clean 2D string matrix
+const extractTableData = (table: HTMLTableElement): string[][] => {
+  const rows = Array.from(table.querySelectorAll('tr'));
+  return rows.map(row => {
+    const cells = Array.from(row.querySelectorAll('th, td'));
+    return cells.map(cell => (cell.textContent || '').trim());
+  }).filter(row => row.length > 0);
+};
+
+// Serialize HTML table to clean, aligned Markdown format
+const extractTableToMarkdown = (table: HTMLTableElement): string => {
+  const data = extractTableData(table);
+  if (data.length === 0) return '';
+  const numCols = Math.max(...data.map(r => r.length));
+  if (numCols === 0) return '';
+
+  const colWidths: number[] = new Array(numCols).fill(3);
+  data.forEach(row => {
+    for (let c = 0; c < numCols; c++) {
+      const cellText = (row[c] || '').replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
+      if (cellText.length > colWidths[c]) {
+        colWidths[c] = cellText.length;
+      }
+    }
+  });
+
+  const lines: string[] = [];
+
+  // Header row
+  const headerRow = data[0] || [];
+  const headerCells: string[] = [];
+  for (let c = 0; c < numCols; c++) {
+    const text = (headerRow[c] || '').replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
+    headerCells.push(text.padEnd(colWidths[c], ' '));
+  }
+  lines.push(`| ${headerCells.join(' | ')} |`);
+
+  // Separator row
+  const sepCells = colWidths.map(w => '-'.repeat(Math.max(w, 3)));
+  lines.push(`| ${sepCells.join(' | ')} |`);
+
+  // Body rows
+  for (let r = 1; r < data.length; r++) {
+    const row = data[r] || [];
+    const rowCells: string[] = [];
+    for (let c = 0; c < numCols; c++) {
+      const text = (row[c] || '').replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
+      rowCells.push(text.padEnd(colWidths[c], ' '));
+    }
+    lines.push(`| ${rowCells.join(' | ')} |`);
+  }
+
+  return lines.join('\n');
+};
+
+// Serialize HTML table to Unicode box table (clean monospace frame)
+const extractTableToUnicode = (table: HTMLTableElement): string => {
+  const data = extractTableData(table);
+  if (data.length === 0) return '';
+  const numCols = Math.max(...data.map(r => r.length));
+  if (numCols === 0) return '';
+
+  const colWidths: number[] = new Array(numCols).fill(1);
+  data.forEach(row => {
+    for (let c = 0; c < numCols; c++) {
+      const cellText = (row[c] || '').replace(/\r?\n/g, ' ');
+      if (cellText.length > colWidths[c]) {
+        colWidths[c] = cellText.length;
+      }
+    }
+  });
+
+  const lines: string[] = [];
+
+  // Top border: ┌───┬───┐
+  const topBorder = '┌' + colWidths.map(w => '─'.repeat(w + 2)).join('┬') + '┐';
+  lines.push(topBorder);
+
+  // Header row
+  const headerRow = data[0] || [];
+  const headerCells: string[] = [];
+  for (let c = 0; c < numCols; c++) {
+    const text = (headerRow[c] || '').replace(/\r?\n/g, ' ');
+    headerCells.push(' ' + text.padEnd(colWidths[c], ' ') + ' ');
+  }
+  lines.push('│' + headerCells.join('│') + '│');
+
+  // Separator under header: ├───┼───┤
+  const midBorder = '├' + colWidths.map(w => '─'.repeat(w + 2)).join('┼') + '┤';
+  lines.push(midBorder);
+
+  // Data rows
+  for (let r = 1; r < data.length; r++) {
+    const row = data[r] || [];
+    const rowCells: string[] = [];
+    for (let c = 0; c < numCols; c++) {
+      const text = (row[c] || '').replace(/\r?\n/g, ' ');
+      rowCells.push(' ' + text.padEnd(colWidths[c], ' ') + ' ');
+    }
+    lines.push('│' + rowCells.join('│') + '│');
+  }
+
+  // Bottom border: └───┴───┘
+  const botBorder = '└' + colWidths.map(w => '─'.repeat(w + 2)).join('┴') + '┘';
+  lines.push(botBorder);
+
+  return lines.join('\n');
+};
+
+// Serialize a rendered HTML table to TSV (tab/newline-separated, with CSV-style quoting) for Excel/Sheets
 const extractTableToTSV = (table: HTMLTableElement): string => {
   const rows = Array.from(table.querySelectorAll('tr'));
   return rows.map(row => {
@@ -38,9 +147,226 @@ const extractTableToTSV = (table: HTMLTableElement): string => {
   }).join('\n');
 };
 
+// Render table directly to Canvas 2D and write PNG blob to system clipboard (tight crop without outer margins)
+const copyTableAsImage = async (table: HTMLTableElement, btn: HTMLElement) => {
+  try {
+    const data = extractTableData(table);
+    if (data.length === 0) return;
+
+    const numRows = data.length;
+    const numCols = Math.max(...data.map(r => r.length));
+    if (numCols === 0) return;
+
+    const isDark = document.documentElement.classList.contains('dark') ||
+                   !document.documentElement.classList.contains('light');
+
+    // Theme palette
+    const colors = {
+      cardBg: isDark ? '#16191f' : '#ffffff',
+      cardBorder: isDark ? '#2b303c' : '#e2e5eb',
+      headerBg: isDark ? '#1f242d' : '#f4f6f9',
+      rowAltBg: isDark ? '#1a1e26' : '#fafbfc',
+      textHeader: isDark ? '#ffffff' : '#0f1419',
+      textBody: isDark ? '#d1d5db' : '#27272a',
+      gridLines: isDark ? '#2b303c' : '#e2e5eb'
+    };
+
+    const fontHeader = '600 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    const fontBody = '400 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    const cellPaddingX = 14;
+    const rowHeight = 40;
+
+    // Temporary measuring canvas
+    const measureCanvas = document.createElement('canvas');
+    const measureCtx = measureCanvas.getContext('2d');
+    if (!measureCtx) throw new Error('Cannot get canvas 2d context');
+
+    // Measure column widths based on text content
+    const colWidths: number[] = new Array(numCols).fill(60);
+    for (let c = 0; c < numCols; c++) {
+      for (let r = 0; r < numRows; r++) {
+        const text = data[r]?.[c] || '';
+        measureCtx.font = r === 0 ? fontHeader : fontBody;
+        const textWidth = measureCtx.measureText(text).width;
+        colWidths[c] = Math.max(colWidths[c], Math.ceil(textWidth) + 2 * cellPaddingX);
+      }
+    }
+
+    const tableWidth = colWidths.reduce((a, b) => a + b, 0);
+    const tableHeight = numRows * rowHeight;
+
+    const scale = 2; // 2x Retina DPI
+    const canvas = document.createElement('canvas');
+    canvas.width = tableWidth * scale;
+    canvas.height = tableHeight * scale;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Cannot get canvas 2d context');
+
+    ctx.scale(scale, scale);
+
+    // 1. Draw table background
+    ctx.fillStyle = colors.cardBg;
+    ctx.fillRect(0, 0, tableWidth, tableHeight);
+
+    // 2. Draw header background
+    ctx.fillStyle = colors.headerBg;
+    ctx.fillRect(0, 0, tableWidth, rowHeight);
+
+    // 3. Draw rows, alternating backgrounds, borders and texts
+    let currentY = 0;
+    for (let r = 0; r < numRows; r++) {
+      const row = data[r] || [];
+      const isHeader = r === 0;
+
+      // Row alternating background for body
+      if (!isHeader && r % 2 === 0) {
+        ctx.fillStyle = colors.rowAltBg;
+        ctx.fillRect(0, currentY, tableWidth, rowHeight);
+      }
+
+      // Horizontal border below row
+      if (r < numRows - 1) {
+        ctx.beginPath();
+        ctx.strokeStyle = colors.gridLines;
+        ctx.lineWidth = 1;
+        ctx.moveTo(0, currentY + rowHeight);
+        ctx.lineTo(tableWidth, currentY + rowHeight);
+        ctx.stroke();
+      }
+
+      // Draw cell texts and vertical dividers
+      let currentX = 0;
+      for (let c = 0; c < numCols; c++) {
+        const text = row[c] || '';
+        const colWidth = colWidths[c];
+
+        // Vertical divider between columns
+        if (c > 0) {
+          ctx.beginPath();
+          ctx.strokeStyle = colors.gridLines;
+          ctx.lineWidth = 1;
+          ctx.moveTo(currentX, currentY);
+          ctx.lineTo(currentX, currentY + rowHeight);
+          ctx.stroke();
+        }
+
+        // Text
+        ctx.font = isHeader ? fontHeader : fontBody;
+        ctx.fillStyle = isHeader ? colors.textHeader : colors.textBody;
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, currentX + cellPaddingX, currentY + rowHeight / 2);
+
+        currentX += colWidth;
+      }
+
+      currentY += rowHeight;
+    }
+
+    // 4. Outer border
+    ctx.strokeStyle = colors.cardBorder;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, 0.5, tableWidth - 1, tableHeight - 1);
+
+    // 5. Export to PNG Blob and write to Clipboard
+    const blob = await new Promise<Blob | null>(res => canvas.toBlob(res, 'image/png'));
+    if (!blob) throw new Error('Canvas toBlob returned null');
+
+    if (navigator.clipboard && window.ClipboardItem) {
+      await navigator.clipboard.write([
+        new ClipboardItem({ 'image/png': blob })
+      ]);
+    } else {
+      await navigator.clipboard.writeText(extractTableToMarkdown(table));
+    }
+
+    btn.classList.add('copied');
+    setTimeout(() => btn.classList.remove('copied'), 2000);
+  } catch (err) {
+    console.error('Failed to copy table as image:', err);
+    const md = extractTableToMarkdown(table);
+    copyToClipboard(md, btn);
+  }
+};
+
+// Drag-to-resize table wrapper: dragging either edge smoothly expands the table while keeping it centered
+let activeResizeWrapper: HTMLElement | null = null;
+let activeSide: 'left' | 'right' = 'right';
+let startX = 0;
+let startWidth = 0;
+let parentWidth = 0;
+
+const onTableResizeMove = (e: MouseEvent) => {
+  if (!activeResizeWrapper) return;
+  const delta = activeSide === 'right' ? (e.clientX - startX) : (startX - e.clientX);
+  const minWidth = 280;
+  const newWidth = Math.max(minWidth, startWidth + 2 * delta);
+
+  if (newWidth <= parentWidth) {
+    activeResizeWrapper.style.maxWidth = '';
+    activeResizeWrapper.style.width = '';
+    activeResizeWrapper.style.marginLeft = '';
+    activeResizeWrapper.classList.remove('is-stretched');
+  } else {
+    activeResizeWrapper.style.maxWidth = 'none';
+    activeResizeWrapper.style.width = `${newWidth}px`;
+    activeResizeWrapper.style.marginLeft = `calc((100% - ${newWidth}px) / 2)`;
+    activeResizeWrapper.classList.add('is-stretched');
+  }
+};
+
+const onTableResizeEnd = () => {
+  if (activeResizeWrapper) {
+    activeResizeWrapper.classList.remove('is-resizing');
+    activeResizeWrapper = null;
+  }
+  document.body.style.cursor = '';
+  document.body.style.userSelect = '';
+  window.removeEventListener('mousemove', onTableResizeMove);
+  window.removeEventListener('mouseup', onTableResizeEnd);
+  window.dispatchEvent(new Event('resize'));
+};
+
+const initTableResize = (handle: HTMLElement, e: MouseEvent) => {
+  if (window.innerWidth < 768) return;
+  const wrapper = handle.closest('.table-wrapper') as HTMLElement | null;
+  if (!wrapper) return;
+
+  e.preventDefault();
+  e.stopPropagation();
+
+  window.dispatchEvent(new CustomEvent('pause-typewriter', { detail: 10000 }));
+
+  activeResizeWrapper = wrapper;
+  activeSide = (handle.getAttribute('data-side') as 'left' | 'right') || 'right';
+  startX = e.clientX;
+  startWidth = wrapper.getBoundingClientRect().width;
+  parentWidth = wrapper.parentElement?.clientWidth || startWidth;
+
+  wrapper.classList.add('is-resizing');
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+
+  window.addEventListener('mousemove', onTableResizeMove);
+  window.addEventListener('mouseup', onTableResizeEnd);
+};
+
+const resetTableWidth = (wrapper: HTMLElement) => {
+  wrapper.style.width = '';
+  wrapper.style.maxWidth = '';
+  wrapper.style.marginLeft = '';
+  wrapper.classList.remove('is-stretched');
+  window.dispatchEvent(new Event('resize'));
+};
+
+onUnmounted(() => {
+  if (activeResizeWrapper) {
+    onTableResizeEnd();
+  }
+});
+
 // Delegated click handler for the injected markdown: opens images full-screen and
-// services the various copy buttons (code, table, inline math). Pauses the typewriter
-// effect briefly so the copied node isn't re-rendered mid-interaction.
+// services the various copy buttons (code, table, inline math) and resize handle drag.
 const handleContentClick = (event: MouseEvent) => {
   const target = event.target as HTMLElement;
 
@@ -59,18 +385,28 @@ const handleContentClick = (event: MouseEvent) => {
     return;
   }
 
+  const resizeHandle = target.closest('.table-resize-handle') as HTMLElement | null;
+  if (resizeHandle) {
+    initTableResize(resizeHandle, event);
+    return;
+  }
+
   const btn = target.closest('.copy-btn') as HTMLElement;
   if (btn) {
     event.stopPropagation();
     window.dispatchEvent(new CustomEvent('pause-typewriter', { detail: 1500 }));
 
-    if (btn.classList.contains('copy-table-btn')) {
-      const table = btn.closest('.table-wrapper')?.querySelector('table');
-      if (table) {
-        const tsv = extractTableToTSV(table);
-        copyToClipboard(tsv, btn);
+    const table = btn.closest('.table-wrapper')?.querySelector('table');
+    if (table) {
+      if (btn.classList.contains('copy-table-img-btn')) {
+        copyTableAsImage(table, btn);
+        return;
       }
-      return;
+      if (btn.classList.contains('copy-table-text-btn') || btn.classList.contains('copy-table-md-btn') || btn.classList.contains('copy-table-btn')) {
+        const text = extractTableToMarkdown(table);
+        copyToClipboard(text, btn);
+        return;
+      }
     }
 
     const code = btn.getAttribute('data-clipboard-code');
@@ -84,6 +420,19 @@ const handleContentClick = (event: MouseEvent) => {
     window.dispatchEvent(new CustomEvent('pause-typewriter', { detail: 1000 }));
     const code = math.getAttribute('data-clipboard-code');
     if (code) copyToClipboard(decodeURIComponent(code), math, true);
+  }
+};
+
+const handleContentDblClick = (event: MouseEvent) => {
+  const target = event.target as HTMLElement;
+  const resizeHandle = target.closest('.table-resize-handle') as HTMLElement | null;
+  if (resizeHandle) {
+    event.preventDefault();
+    event.stopPropagation();
+    const wrapper = resizeHandle.closest('.table-wrapper') as HTMLElement | null;
+    if (wrapper) {
+      resetTableWidth(wrapper);
+    }
   }
 };
 
@@ -105,7 +454,7 @@ const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) 
 </script>
 
 <template>
-  <div class="content-body" @mousedown="handleContentClick">
+  <div class="content-body" @mousedown="handleContentClick" @dblclick="handleContentDblClick">
     <ThoughtBlock v-if="thoughtHtml" :thought-html="thoughtHtml" :thought="thought" :message-id="messageId" />
     <div ref="rootRef" class="message-text-content">
       <div v-if="role === 'model'" class="markdown-body" v-html="html"></div>
@@ -236,6 +585,19 @@ mark.search-highlight {
     .table-wrapper {
       margin: 1.125rem 0;
       max-width: 100%;
+      position: relative;
+      transition: width var(--transition-normal) cubic-bezier(0.2, 0, 0, 1), margin-left var(--transition-normal) cubic-bezier(0.2, 0, 0, 1);
+
+      &.is-resizing {
+        transition: none !important;
+        user-select: none;
+      }
+
+      &.is-stretched {
+        max-width: none !important;
+        position: relative;
+        z-index: 3;
+      }
     }
 
     .table-scroll-area {
@@ -322,7 +684,74 @@ mark.search-highlight {
       white-space: nowrap;
     }
 
-    /* --- CODE COPY BUTTON --- */
+    .table-resize-handle {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 0.875rem;
+      cursor: col-resize;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 5;
+      touch-action: none;
+      opacity: 0;
+      transition: opacity var(--transition-normal) ease, background-color var(--transition-fast) ease;
+
+      &.handle-left {
+        left: 0;
+        border-top-left-radius: var(--radius-xl);
+        border-bottom-left-radius: var(--radius-xl);
+      }
+
+      &.handle-right {
+        right: 0;
+        border-top-right-radius: var(--radius-xl);
+        border-bottom-right-radius: var(--radius-xl);
+      }
+
+      .resize-handle-line {
+        width: 0.1875rem;
+        height: 2rem;
+        border-radius: var(--radius-round);
+        background: var(--color-border-hover);
+        transition: background-color var(--transition-fast) ease, height var(--transition-fast) ease;
+      }
+
+      &:hover .resize-handle-line,
+      .table-wrapper.is-resizing & .resize-handle-line {
+        background: var(--accent-color);
+        height: 3.5rem;
+      }
+
+      &:hover,
+      .table-wrapper.is-resizing & {
+        background: rgba(var(--accent-rgb), 0.08);
+      }
+    }
+
+    .table-wrapper:hover .table-resize-handle,
+    .table-wrapper.is-resizing .table-resize-handle {
+      opacity: 1;
+    }
+
+    @media (max-width: 48rem) {
+      .table-resize-handle {
+        display: none !important;
+      }
+    }
+
+    .table-copy-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      margin-left: auto;
+
+      .copy-btn {
+        margin-left: 0;
+      }
+    }
+
     .copy-btn {
       margin-left: auto;
       background: transparent;

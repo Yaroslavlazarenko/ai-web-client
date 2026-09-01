@@ -75,27 +75,52 @@ md.renderer.rules.table_open = function(tokens, idx, options, env, self) {
         <div class="code-wrapper table-wrapper">
             <div class="code-header">
                 <span class="code-lang">Table</span>
-                <button class="copy-btn copy-table-btn" title="Copy as TSV (for Excel/Sheets)">
-                    <span class="copy-default">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <span class="copy-text">Copy</span>
-                    </span>
-                    <span class="copy-success">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
-                        <span>Copied!</span>
-                    </span>
-                </button>
+                <div class="table-copy-actions">
+                    <button class="copy-btn copy-table-img-btn" title="Copy as Image (PNG)" type="button">
+                        <span class="copy-default">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                                <polyline points="21 15 16 10 5 21"></polyline>
+                            </svg>
+                            <span class="copy-text">Image</span>
+                        </span>
+                        <span class="copy-success">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="20 6 9 17 4 12"></polyline>
+                            </svg>
+                            <span>Copied!</span>
+                        </span>
+                    </button>
+                    <button class="copy-btn copy-table-text-btn" title="Copy as Text" type="button">
+                        <span class="copy-default">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                            </svg>
+                            <span class="copy-text">Text</span>
+                        </span>
+                        <span class="copy-success">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="20 6 9 17 4 12"></polyline>
+                            </svg>
+                            <span>Copied!</span>
+                        </span>
+                    </button>
+                </div>
             </div>
             <div class="table-scroll-area">` + defaultTableOpen(tokens, idx, options, env, self);
 };
 
 md.renderer.rules.table_close = function(tokens, idx, options, env, self) {
-    return defaultTableClose(tokens, idx, options, env, self) + `</div></div>`;
+    return defaultTableClose(tokens, idx, options, env, self) + `</div>
+        <div class="table-resize-handle handle-left" data-side="left" title="Drag to resize table (double-click to reset)">
+            <div class="resize-handle-line"></div>
+        </div>
+        <div class="table-resize-handle handle-right" data-side="right" title="Drag to resize table (double-click to reset)">
+            <div class="resize-handle-line"></div>
+        </div>
+    </div>`;
 };
 
 const defaultFenceRender = md.renderer.rules.fence;
