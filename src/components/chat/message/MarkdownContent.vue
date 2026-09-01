@@ -268,16 +268,25 @@ const copyTableAsImage = async (table: HTMLTableElement, btn: HTMLElement) => {
     ctx.lineWidth = 1;
     ctx.strokeRect(0.5, 0.5, tableWidth - 1, tableHeight - 1);
 
-    // 5. Export to PNG Blob and write to Clipboard
-    const blob = await new Promise<Blob | null>(res => canvas.toBlob(res, 'image/png'));
-    if (!blob) throw new Error('Canvas toBlob returned null');
+    // 5. Create Blob Promise and write to Clipboard synchronously during user gesture (Required by Safari/WebKit)
+    const blobPromise = new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((b) => {
+        if (b) resolve(b);
+        else reject(new Error('Canvas toBlob failed'));
+      }, 'image/png');
+    });
 
-    if (navigator.clipboard && window.ClipboardItem) {
-      await navigator.clipboard.write([
-        new ClipboardItem({ 'image/png': blob })
-      ]);
+    if (navigator.clipboard && typeof window.ClipboardItem !== 'undefined') {
+      try {
+        const clipboardItem = new ClipboardItem({ 'image/png': blobPromise });
+        await navigator.clipboard.write([clipboardItem]);
+      } catch (clipErr) {
+        const b = await blobPromise;
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]);
+      }
     } else {
-      await navigator.clipboard.writeText(extractTableToMarkdown(table));
+      await copyToClipboard(extractTableToMarkdown(table), btn);
+      return;
     }
 
     btn.classList.add('copied');
@@ -285,7 +294,7 @@ const copyTableAsImage = async (table: HTMLTableElement, btn: HTMLElement) => {
   } catch (err) {
     console.error('Failed to copy table as image:', err);
     const md = extractTableToMarkdown(table);
-    copyToClipboard(md, btn);
+    await copyToClipboard(md, btn);
   }
 };
 
@@ -365,8 +374,63 @@ onUnmounted(() => {
   }
 });
 
+const copyTextFallback = (text: string): boolean => {
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    textarea.style.top = '-9999px';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    const success = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return success;
+  } catch (e) {
+    return false;
+  }
+};
+
+const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) => {
+  let copied = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    }
+  } catch (err) {
+    copied = copyTextFallback(text);
+  }
+
+  if (!copied) {
+    copied = copyTextFallback(text);
+  }
+
+  if (copied) {
+    if (isInline) {
+      el.classList.add('math-copied-success');
+      setTimeout(() => el.classList.remove('math-copied-success'), 1000);
+    } else {
+      el.classList.add('copied');
+      setTimeout(() => el.classList.remove('copied'), 2000);
+    }
+  }
+};
+
+// Delegated mousedown handler: handles table resize handle drag start immediately on mousedown
+const handleContentMouseDown = (event: MouseEvent) => {
+  const target = event.target as HTMLElement;
+  const resizeHandle = target.closest('.table-resize-handle') as HTMLElement | null;
+  if (resizeHandle) {
+    initTableResize(resizeHandle, event);
+  }
+};
+
 // Delegated click handler for the injected markdown: opens images full-screen and
-// services the various copy buttons (code, table, inline math) and resize handle drag.
+// services the various copy buttons (code, table, inline math) on trusted click gestures.
 const handleContentClick = (event: MouseEvent) => {
   const target = event.target as HTMLElement;
 
@@ -382,12 +446,6 @@ const handleContentClick = (event: MouseEvent) => {
         type: 'image'
       };
     }
-    return;
-  }
-
-  const resizeHandle = target.closest('.table-resize-handle') as HTMLElement | null;
-  if (resizeHandle) {
-    initTableResize(resizeHandle, event);
     return;
   }
 
@@ -435,26 +493,10 @@ const handleContentDblClick = (event: MouseEvent) => {
     }
   }
 };
-
-const copyToClipboard = async (text: string, el: HTMLElement, isInline = false) => {
-  try {
-    await navigator.clipboard.writeText(text);
-
-    if (isInline) {
-      el.classList.add('math-copied-success');
-      setTimeout(() => el.classList.remove('math-copied-success'), 1000);
-    } else {
-      el.classList.add('copied');
-      setTimeout(() => el.classList.remove('copied'), 2000);
-    }
-  } catch (err) {
-    console.error('Failed to copy content:', err);
-  }
-};
 </script>
 
 <template>
-  <div class="content-body" @mousedown="handleContentClick" @dblclick="handleContentDblClick">
+  <div class="content-body" @click="handleContentClick" @mousedown="handleContentMouseDown" @dblclick="handleContentDblClick">
     <ThoughtBlock v-if="thoughtHtml" :thought-html="thoughtHtml" :thought="thought" :message-id="messageId" />
     <div ref="rootRef" class="message-text-content">
       <div v-if="role === 'model'" class="markdown-body" v-html="html"></div>
