@@ -682,45 +682,49 @@ export function useChatGenerator(
                 }
             }
 
-            if (isEmpty && (isAborted || hasError)) {
-                if (sessionStore.currentSessionId === targetSessionId) {
-                    sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== newMsg.id);
-                }
-                await db.deleteMessage(newMsg.id);
-            } else {
-                newMsg.generationTime = Date.now() - startTime;
-
-                await db.putMessage(newMsg);
-                sessionStore.touchSession(targetSessionId, false);
-
-                if (!isAborted && !hasError) {
-                    // --- RICH HAPTIC CLICK AT THE END OF A SUCCESSFUL GENERATION (LIKE A FINAL FULL STOP) ---
-                    if (ui.isHapticFeedbackEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
-                        navigator.vibrate(40); // A rich closing vibration of 40 milliseconds
+            try {
+                if (isEmpty && (isAborted || hasError)) {
+                    if (sessionStore.currentSessionId === targetSessionId) {
+                        sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== newMsg.id);
                     }
+                    await db.deleteMessage(newMsg.id);
+                } else {
+                    newMsg.generationTime = Date.now() - startTime;
 
-                    if (finalUsage) {
-                        // historyTokens = full conversation size after this turn (prompt +
-                        // response). billedInput/billedOutput split it for cost (tool tokens
-                        // count as input, thought tokens as output).
-                        const historyTokens = finalUsage.historyPrompt + finalUsage.historyResponse;
-                        const billedInput = finalUsage.historyPrompt + finalUsage.toolTokens;
-                        const billedOutput = finalUsage.historyResponse + finalUsage.thoughtTokens; // In Gemini the response tokens already include the thought tokens, so we don't add them into historyTokens again!
-                        const cachedTokens = (finalUsage as any).cachedPromptTokens || 0;
+                    await db.putMessage(newMsg);
+                    sessionStore.touchSession(targetSessionId, false);
 
-                        callbacks.onTokensUpdate(targetSessionId, historyTokens, billedInput, billedOutput, newUserTokens, cachedTokens);
-                        
-                        // Retroactively calibrate text-attachment token estimates
-                        if (sessionStore.currentSessionId === targetSessionId) {
-                            const { useChatStore } = await import('../../stores/chat');
-                            useChatStore().calibrateSessionTokens(finalUsage.historyPrompt);
+                    if (!isAborted && !hasError) {
+                        // --- RICH HAPTIC CLICK AT THE END OF A SUCCESSFUL GENERATION (LIKE A FINAL FULL STOP) ---
+                        if (ui.isHapticFeedbackEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
+                            navigator.vibrate(40); // A rich closing vibration of 40 milliseconds
                         }
-                    } else {
-                        if (sessionStore.currentSessionId === targetSessionId) {
-                            callbacks.onTokensRefresh();
+
+                        if (finalUsage) {
+                            // historyTokens = full conversation size after this turn (prompt +
+                            // response). billedInput/billedOutput split it for cost (tool tokens
+                            // count as input, thought tokens as output).
+                            const historyTokens = finalUsage.historyPrompt + finalUsage.historyResponse;
+                            const billedInput = finalUsage.historyPrompt + finalUsage.toolTokens;
+                            const billedOutput = finalUsage.historyResponse + finalUsage.thoughtTokens; // In Gemini the response tokens already include the thought tokens, so we don't add them into historyTokens again!
+                            const cachedTokens = (finalUsage as any).cachedPromptTokens || 0;
+
+                            callbacks.onTokensUpdate(targetSessionId, historyTokens, billedInput, billedOutput, newUserTokens, cachedTokens);
+                            
+                            // Retroactively calibrate text-attachment token estimates
+                            if (sessionStore.currentSessionId === targetSessionId) {
+                                const { useChatStore } = await import('../../stores/chat');
+                                useChatStore().calibrateSessionTokens(finalUsage.historyPrompt);
+                            }
+                        } else {
+                            if (sessionStore.currentSessionId === targetSessionId) {
+                                callbacks.onTokensRefresh();
+                            }
                         }
                     }
                 }
+            } catch (persistErr) {
+                console.error('Error persisting message in DB during generation finalization:', persistErr);
             }
 
             if (sessionStore.currentSessionId === targetSessionId) {
@@ -764,22 +768,30 @@ export function useChatGenerator(
         let targetSessionId = explicitSessionId || sessionStore.currentSessionId;
 
         if (targetSessionId && activeGenerations.value[targetSessionId]) {
-            // If the AI is busy generating for this session, add the request to this session's queue!
-            if (!sessionQueues.value[targetSessionId]) {
-                sessionQueues.value[targetSessionId] = [];
+            const currentGen = activeGenerations.value[targetSessionId];
+            const isStale = (currentGen.runId === '0' && Date.now() - currentGen.startTime > 30000);
+            if (isStale) {
+                console.warn(`[useChatGenerator] Cleaning up stale generation run for session ${targetSessionId}`);
+                currentGen.abortController?.abort();
+                delete activeGenerations.value[targetSessionId];
+            } else {
+                // If the AI is busy generating for this session, add the request to this session's queue!
+                if (!sessionQueues.value[targetSessionId]) {
+                    sessionQueues.value[targetSessionId] = [];
+                }
+                sessionQueues.value[targetSessionId].push({ 
+                    id: crypto.randomUUID(),
+                    sessionId: targetSessionId,
+                    text, 
+                    attachments, 
+                    useAltModel,
+                    isEditing: false
+                });
+                if (!explicitSessionId || explicitSessionId === sessionStore.currentSessionId) {
+                    callbacks.onPromptReset(); // Clear the input in the UI so the user can keep typing
+                }
+                return;
             }
-            sessionQueues.value[targetSessionId].push({ 
-                id: crypto.randomUUID(),
-                sessionId: targetSessionId,
-                text, 
-                attachments, 
-                useAltModel,
-                isEditing: false
-            });
-            if (!explicitSessionId || explicitSessionId === sessionStore.currentSessionId) {
-                callbacks.onPromptReset(); // Clear the input in the UI so the user can keep typing
-            }
-            return;
         }
         if ((!text.trim() && (!attachments || attachments.length === 0))) return;
 
@@ -825,7 +837,15 @@ export function useChatGenerator(
             // Add the message to the UI instantly (even if the files are still uploading)
             sessionStore.currentMessages = [...sessionStore.currentMessages, newMsg];
         }
-        await db.putMessage(newMsg);
+
+        try {
+            await db.putMessage(newMsg);
+        } catch (dbErr) {
+            console.error('Failed to persist user message to IndexedDB initially:', dbErr);
+            setTimeout(() => {
+                db.putMessage(newMsg).catch(e => console.error('Background message persist retry failed:', e));
+            }, 500);
+        }
 
         config.recordModelUsage(session.model || config.selectedModelId);
         if (isCurrentSession) {
@@ -871,7 +891,11 @@ export function useChatGenerator(
             newMsg.attachments = resolvedAttachments;
             
             // Persist the message in the DB with the final URLs and the upload statuses removed
-            await db.putMessage(newMsg);
+            try {
+                await db.putMessage(newMsg);
+            } catch (dbErr) {
+                console.error('Failed to update message with resolved attachments in IndexedDB:', dbErr);
+            }
             
             if (sessionStore.currentSessionId === session.id) {
                 const msgIndex = sessionStore.currentMessages.findIndex(m => m.id === newMsg.id);

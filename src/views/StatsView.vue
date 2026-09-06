@@ -15,6 +15,7 @@ import {
   Plus, Edit3, Check, Settings2, Trash2 
 } from 'lucide-vue-next';
 import { getCustomPricing, type ModelPricing } from '../utils/pricing';
+import { formatModelDisplayName } from '../utils/modelUtils';
 
 // --- Imports for the chart (Line Chart) ---
 import { Line } from 'vue-chartjs';
@@ -490,7 +491,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
                   </thead>
                   <tbody>
                   <tr v-for="(modelData, modelName) in day.data.models" :key="modelName">
-                    <td class="model-name-col" style="font-weight: 600;">{{ modelName }}</td>
+                    <td class="model-name-col" style="font-weight: 600;">{{ formatModelDisplayName(modelName as string) }}</td>
                     <td class="num-col text-dim" style="vertical-align: middle;">{{ modelData.requests || 0 }}</td>
                     <td class="num-col text-dim">
                       <div style="font-weight: 500; color: var(--color-text-primary);">{{ modelData.input > 0 ? formatCost(modelData.input) : '—' }}</div>
@@ -621,7 +622,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
                 <tbody>
                   <tr v-for="modelId in allModelsList" :key="modelId" :class="{ 'editing-row': editingModelId === modelId }">
                     <td class="model-name-col font-bold">
-                      <div class="model-id-label" style="font-size: 0.95rem; color: var(--color-text-primary);">{{ modelId }}</div>
+                      <div class="model-id-label" style="font-size: 0.95rem; color: var(--color-text-primary);">{{ formatModelDisplayName(modelId) }}</div>
                       <div v-if="hasCustomPricing(modelId)" class="pricing-badge custom">Pricing Set</div>
                       <div v-else class="pricing-badge warning">No pricing set (Tokens only)</div>
                     </td>

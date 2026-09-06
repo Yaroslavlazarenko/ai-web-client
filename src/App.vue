@@ -29,6 +29,7 @@ import CategoryModal from './components/modals/CategoryModal.vue';
 
 import { printChat } from './utils/printService';
 import { useResizable } from './composables/useResizable';
+import { ensureDBConnection, closeDB } from './utils/db';
 
 const sessionStore = useSessionStore();
 const auth = useAuthStore();
@@ -271,6 +272,20 @@ const handleSidebarTouchEnd = () => {
   isSidebarSwipeCandidate = false;
 };
 
+const handleVisibilityOrResume = () => {
+  if (document.visibilityState === 'visible') {
+    ensureDBConnection().catch(err => console.warn('Failed to reconnect IndexedDB on resume:', err));
+  }
+};
+
+const handlePageShow = (e: PageTransitionEvent) => {
+  // e.persisted is true when restored from mobile bfcache (iOS Safari / Android Chrome)
+  if (e.persisted) {
+    closeDB();
+  }
+  ensureDBConnection().catch(err => console.warn('Failed to ensure IndexedDB on pageshow:', err));
+};
+
 onMounted(async () => {
   await sessionStore.initDB();
   if (auth.apiKey) config.refreshModels();
@@ -281,6 +296,11 @@ onMounted(async () => {
   window.addEventListener('touchstart', handleSidebarTouchStart, { passive: false });
   window.addEventListener('touchmove', handleSidebarTouchMove, { passive: false });
   window.addEventListener('touchend', handleSidebarTouchEnd, { passive: true });
+
+  // Re-establish IndexedDB when unlocking the phone or returning to tab
+  document.addEventListener('visibilitychange', handleVisibilityOrResume);
+  window.addEventListener('pageshow', handlePageShow);
+  window.addEventListener('focus', handleVisibilityOrResume);
 
   window.addEventListener('afterprint', () => {
     ui.isPrinting = false;
@@ -324,6 +344,11 @@ onUnmounted(() => {
   window.removeEventListener('touchstart', handleSidebarTouchStart);
   window.removeEventListener('touchmove', handleSidebarTouchMove);
   window.removeEventListener('touchend', handleSidebarTouchEnd);
+
+  // Tear down connection lifecycle listeners
+  document.removeEventListener('visibilitychange', handleVisibilityOrResume);
+  window.removeEventListener('pageshow', handlePageShow);
+  window.removeEventListener('focus', handleVisibilityOrResume);
 });
 </script>
 

@@ -105,7 +105,7 @@ export const useStatsStore = defineStore('stats', () => {
         dayObj.cachedTokens = (dayObj.cachedTokens || 0) + (cost.cachedTokens || 0);
 
         // 4. Add to the specific model's bucket within this day
-        const cleanModelId = modelId.replace('models/', '');
+        const cleanModelId = (modelId.includes('::') ? modelId.split('::')[1] : modelId).replace('models/', '');
         if (!dayObj.models[cleanModelId]) {
             dayObj.models[cleanModelId] = { 
                 total: 0, 
@@ -205,28 +205,28 @@ export const useStatsStore = defineStore('stats', () => {
     /** Remove a model entirely: drop its custom pricing, delete its entries from
      *  every day (and empty days), then recompute totals. */
     function deleteModelStats(modelId: string) {
-        const cleanId = modelId.replace('models/', '');
+        const cleanId = (modelId.includes('::') ? modelId.split('::')[1] : modelId).replace('models/', '');
 
         // 1. Remove from custom pricing, if present
         const saved = localStorage.getItem('gemini_custom_model_pricing');
         if (saved) {
             try {
                 const custom = JSON.parse(saved);
-                if (custom[modelId]) {
-                    delete custom[modelId];
-                    localStorage.setItem('gemini_custom_model_pricing', JSON.stringify(custom));
-                }
+                delete custom[modelId];
+                delete custom[cleanId];
+                localStorage.setItem('gemini_custom_model_pricing', JSON.stringify(custom));
             } catch (e) {}
         }
 
         // 2. Remove the model from every day in dailyStats
         for (const today in dailyStats.value) {
             const dayObj = dailyStats.value[today];
-            if (dayObj.models && dayObj.models[cleanId]) {
+            if (dayObj.models) {
                 delete dayObj.models[cleanId];
+                delete dayObj.models[modelId];
             }
             // If no models remain for this day, drop the whole day
-            if (Object.keys(dayObj.models).length === 0) {
+            if (Object.keys(dayObj.models || {}).length === 0) {
                 delete dailyStats.value[today];
             }
         }

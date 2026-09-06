@@ -8,7 +8,7 @@
  */
 import { computed, watch } from 'vue';
 import { useConfigStore } from '../../../stores/config';
-import { getModelCapabilities, getAllowedThinkingLevels } from "../../../utils/modelUtils";
+import { getModelCapabilities, getAllowedThinkingLevels, formatModelDisplayName } from "../../../utils/modelUtils";
 
 import BaseDropdown from '../../ui/BaseDropdown.vue';
 import BaseCheckbox from '../../ui/BaseCheckbox.vue';
@@ -43,7 +43,7 @@ const isDynamicBudget = computed({
 
       <!-- v3+ models (Levels) -->
       <div v-if="modelCaps.thinkingType === 'level'">
-        <p class="tool-desc mb-3">Controls depth of thought for <b>{{ config.selectedModelId.split('/').pop() }}</b>.</p>
+        <p class="tool-desc mb-3">Controls depth of thought for <b>{{ formatModelDisplayName(config.selectedModelId) }}</b>.</p>
         <BaseDropdown v-model="config.thinkingLevel" :options="availableThinkingLevels" :disabled="config.isBanana" />
       </div>
 
