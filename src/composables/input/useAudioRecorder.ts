@@ -1,6 +1,6 @@
 // useAudioRecorder — real-time speech-to-text over a WebSocket. Captures microphone
 // audio, resamples any browser sample rate down to 16kHz mono via an AudioWorklet PCM
-// processor (linear interpolation), streams ~50ms buffers to the transcription backend,
+// processor (linear interpolation), streams ~250ms buffers to the transcription backend,
 // exposes an RMS `volume` for the live waveform, surfaces partial/committed transcripts,
 // and gracefully closes the session (commit → drain → close). Handles webkit-prefixed APIs.
 import { ref } from 'vue';
@@ -26,6 +26,24 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
     let sessionReady = false;
 
     let totalBytesSent = 0;
+    let accumulatedBuffers: ArrayBuffer[] = [];
+    let accumulatedLength = 0;
+
+    const flushAccumulatedAudio = (targetWs: WebSocket | null) => {
+        if (targetWs && targetWs.readyState === WebSocket.OPEN && accumulatedLength > 0) {
+            const combined = new Uint8Array(accumulatedLength);
+            let offset = 0;
+            for (const b of accumulatedBuffers) {
+                combined.set(new Uint8Array(b), offset);
+                offset += b.byteLength;
+            }
+            targetWs.send(combined.buffer);
+            totalBytesSent += accumulatedLength;
+
+            accumulatedBuffers = [];
+            accumulatedLength = 0;
+        }
+    };
 
     const getBaseUrl = () => {
         let base = import.meta.env.VITE_UTILS_API_BASE_URL;
@@ -46,6 +64,8 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
         partialText.value = '';
         volume.value = 0;
         totalBytesSent = 0;
+        accumulatedBuffers = [];
+        accumulatedLength = 0;
         sessionReady = false;
 
         // Show spinner immediately so the user knows something is happening
@@ -174,8 +194,6 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
                 sampleRate: audioContext.sampleRate
             }
         });
-        let accumulatedBuffers: ArrayBuffer[] = [];
-        let accumulatedLength = 0;
 
         workletNode.port.onmessage = (event) => {
             const { buffer, volume: vol } = event.data;
@@ -185,19 +203,9 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
                 accumulatedBuffers.push(buffer);
                 accumulatedLength += buffer.byteLength;
 
-                // Send consolidated audio every ~50ms (at 16kHz 16-bit mono PCM: 16000 samples/sec * 2 bytes/sample * 0.05 sec = 1600 bytes)
-                if (accumulatedLength >= 1600) {
-                    const combined = new Uint8Array(accumulatedLength);
-                    let offset = 0;
-                    for (const b of accumulatedBuffers) {
-                        combined.set(new Uint8Array(b), offset);
-                        offset += b.byteLength;
-                    }
-                    ws.send(combined.buffer);
-                    totalBytesSent += accumulatedLength;
-
-                    accumulatedBuffers = [];
-                    accumulatedLength = 0;
+                // Send consolidated audio every ~250ms (at 16kHz 16-bit mono PCM: 16000 samples/sec * 2 bytes/sample * 0.25 sec = 8000 bytes)
+                if (accumulatedLength >= 8000) {
+                    flushAccumulatedAudio(ws);
                 }
             }
         };
@@ -243,12 +251,15 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
             stream = null;
         }
 
-        // Close the WebSocket — send a commit command first so the server flushes
-        // any remaining buffered audio, then wait briefly for final transcripts.
+        // Close the WebSocket — flush any remaining buffered audio, then send a commit command
+        // first so the server processes trailing audio, then wait briefly for final transcripts.
         const wsRef = ws;
         ws = null;
         if (wsRef) {
             if (wsRef.readyState === WebSocket.OPEN) {
+                // Send trailing audio that hasn't reached the 1-second threshold yet
+                flushAccumulatedAudio(wsRef);
+
                 // Send commit to flush remaining audio on the server side
                 try {
                     wsRef.send(JSON.stringify({ action: 'commit' }));
