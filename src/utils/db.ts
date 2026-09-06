@@ -17,9 +17,19 @@ const VERSION = 2; // bumped for the messages-store migration
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
-/** Open (once) and memoize the IndexedDB connection, running schema migrations in
- *  `onupgradeneeded` and handling block/version-change events. */
-function getDB(): Promise<IDBDatabase> {
+/** Close any active database connection and reset the memoized connection promise. */
+export function closeDB() {
+    if (dbPromise) {
+        dbPromise.then(db => {
+            try { db.close(); } catch (e) {}
+        }).catch(() => {});
+        dbPromise = null;
+    }
+}
+
+/** Open and memoize the IndexedDB connection, running schema migrations in
+ *  `onupgradeneeded` and handling block/version-change/close events. */
+export function getDB(): Promise<IDBDatabase> {
     if (dbPromise) return dbPromise;
 
     dbPromise = new Promise((resolve, reject) => {
@@ -51,6 +61,11 @@ function getDB(): Promise<IDBDatabase> {
                 dbPromise = null;
             };
 
+            // Mobile browsers / OS sleep disconnects: clear cached promise so subsequent operations reconnect
+            db.onclose = () => {
+                dbPromise = null;
+            };
+
             resolve(db);
         };
 
@@ -61,6 +76,48 @@ function getDB(): Promise<IDBDatabase> {
     });
 
     return dbPromise;
+}
+
+/** Verify that the IndexedDB connection is alive; if closed or broken, re-establish it. */
+export async function ensureDBConnection(): Promise<void> {
+    try {
+        if (!dbPromise) {
+            await getDB();
+            return;
+        }
+        const db = await dbPromise;
+        // Test if the connection is still alive by creating a lightweight transaction
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        tx.abort();
+    } catch (e) {
+        console.warn('[IndexedDB] Connection lost or invalid, re-establishing:', e);
+        closeDB();
+        await getDB();
+    }
+}
+
+/**
+ * Execute an operation on IDBDatabase with automatic retry and reconnection
+ * if the database was closed or disconnected in the background.
+ */
+async function withDB<T>(operation: (db: IDBDatabase) => Promise<T>, isRetry = false): Promise<T> {
+    try {
+        const db = await getDB();
+        return await operation(db);
+    } catch (err: any) {
+        const isConnectionError =
+            err?.name === 'InvalidStateError' ||
+            err?.message?.includes('closing') ||
+            err?.message?.includes('closed') ||
+            err?.message?.includes('database connection');
+
+        if (!isRetry && isConnectionError) {
+            console.warn('[IndexedDB] Connection dropped or invalid state, reconnecting and retrying operation...', err);
+            closeDB();
+            return withDB(operation, true);
+        }
+        throw err;
+    }
 }
 
 /** Ask the browser to mark storage as persistent so the DB isn't evicted under
@@ -76,66 +133,68 @@ export async function requestPersistentStorage() {
 
 /** Put a value under `key` in the `keyval` store (strips Vue reactivity proxies before write). */
 export async function set(key: string, val: any): Promise<void> {
-    const db = await getDB();
-    return new Promise((resolve, reject) => {
+    return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         const cleanVal = val === undefined ? undefined : JSON.parse(JSON.stringify(val));
         tx.objectStore(STORE_NAME).put(cleanVal, key);
         tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-    });
+        tx.onerror = () => reject(tx.error || new Error('Failed to set key in IndexedDB'));
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted in set'));
+    }));
 }
 
 /** Get the value stored under `key`, or `undefined` if absent. */
 export async function get<T>(key: string): Promise<T | undefined> {
-    const db = await getDB();
-    return new Promise((resolve, reject) => {
+    return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readonly');
         const req = tx.objectStore(STORE_NAME).get(key);
         req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-    });
+        req.onerror = () => reject(req.error || new Error('Failed to get key from IndexedDB'));
+        tx.onerror = () => reject(tx.error || new Error('Transaction error in get'));
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted in get'));
+    }));
 }
 
 /** Delete the entry stored under `key`. */
 export async function remove(key: string): Promise<void> {
-    const db = await getDB();
-    return new Promise((resolve, reject) => {
+    return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         tx.objectStore(STORE_NAME).delete(key);
         tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-    });
+        tx.onerror = () => reject(tx.error || new Error('Failed to remove key from IndexedDB'));
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted in remove'));
+    }));
 }
 
 /** Return every value in the `keyval` store (used to load all sessions). */
 export async function getAll<T>(): Promise<T[]> {
-    const db = await getDB();
-    return new Promise((resolve, reject) => {
+    return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readonly');
         const req = tx.objectStore(STORE_NAME).getAll();
         req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-    });
+        req.onerror = () => reject(req.error || new Error('Failed to getAll from IndexedDB'));
+        tx.onerror = () => reject(tx.error || new Error('Transaction error in getAll'));
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted in getAll'));
+    }));
 }
 
 // --- messages store ---
 
 /** Return every message in the `messages` store across all sessions. */
 export async function getAllMessages(): Promise<any[]> {
-    const db = await getDB();
-    return new Promise((resolve, reject) => {
+    return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readonly');
         const req = tx.objectStore(MSG_STORE_NAME).getAll();
         req.onsuccess = () => resolve(req.result || []);
-        req.onerror = () => reject(req.error);
-    });
+        req.onerror = () => reject(req.error || new Error('Failed to getAllMessages'));
+        tx.onerror = () => reject(tx.error || new Error('Transaction error in getAllMessages'));
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted in getAllMessages'));
+    }));
 }
 
 /** Clear all sessions (session_* keys in keyval store) and all messages from IndexedDB. */
 export async function clearAllChatData(): Promise<void> {
-    const db = await getDB();
-    return new Promise((resolve, reject) => {
+    return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction([STORE_NAME, MSG_STORE_NAME], 'readwrite');
         const keyvalStore = tx.objectStore(STORE_NAME);
         const msgStore = tx.objectStore(MSG_STORE_NAME);
@@ -153,28 +212,28 @@ export async function clearAllChatData(): Promise<void> {
 
         msgStore.clear();
         tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-    });
+        tx.onerror = () => reject(tx.error || new Error('Transaction error in clearAllChatData'));
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted in clearAllChatData'));
+    }));
 }
 
 /** Insert or update a single message (proxies stripped before write). */
 export async function putMessage(msg: any): Promise<void> {
-    const db = await getDB();
-    return new Promise((resolve, reject) => {
+    return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
         // Strip Vue proxies before writing
         const cleanMsg = JSON.parse(JSON.stringify(msg));
         tx.objectStore(MSG_STORE_NAME).put(cleanMsg);
         tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-    });
+        tx.onerror = () => reject(tx.error || new Error('Failed to put message in IndexedDB'));
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted in putMessage'));
+    }));
 }
 
 /** Get all messages for a session via the `sessionId` index, sorted by timestamp
  *  (IndexedDB doesn't guarantee insertion order). */
 export async function getMessagesBySession(sessionId: string): Promise<any[]> {
-    const db = await getDB();
-    return new Promise((resolve, reject) => {
+    return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readonly');
         const store = tx.objectStore(MSG_STORE_NAME);
         const index = store.index('sessionId');
@@ -182,56 +241,57 @@ export async function getMessagesBySession(sessionId: string): Promise<any[]> {
 
         req.onsuccess = () => {
             // Sort by timestamp, since IndexedDB doesn't guarantee order
-            const msgs = req.result.sort((a, b) => a.timestamp - b.timestamp);
+            const msgs = (req.result || []).sort((a: any, b: any) => a.timestamp - b.timestamp);
             resolve(msgs);
         };
-        req.onerror = () => reject(req.error);
-    });
+        req.onerror = () => reject(req.error || new Error('Failed to get messages by session'));
+        tx.onerror = () => reject(tx.error || new Error('Transaction error in getMessagesBySession'));
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted in getMessagesBySession'));
+    }));
 }
 
 // --- bulk operations: one transaction instead of N round-trips ---
 
 /** Insert/update many messages in a single transaction. */
 export async function putMessagesBulk(messages: any[]): Promise<void> {
-    const db = await getDB();
-    return new Promise((resolve, reject) => {
+    return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
         const store = tx.objectStore(MSG_STORE_NAME);
         // Add all messages within a single transaction
         messages.forEach(msg => store.put(JSON.parse(JSON.stringify(msg))));
         tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-    });
+        tx.onerror = () => reject(tx.error || new Error('Transaction error in putMessagesBulk'));
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted in putMessagesBulk'));
+    }));
 }
 
 /** Delete many messages by id in a single transaction. */
 export async function deleteMessagesBulk(messageIds: string[]): Promise<void> {
-    const db = await getDB();
-    return new Promise((resolve, reject) => {
+    return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
         const store = tx.objectStore(MSG_STORE_NAME);
         messageIds.forEach(id => store.delete(id));
         tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-    });
+        tx.onerror = () => reject(tx.error || new Error('Transaction error in deleteMessagesBulk'));
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted in deleteMessagesBulk'));
+    }));
 }
 
 /** Delete a single message by id. */
 export async function deleteMessage(messageId: string): Promise<void> {
-    const db = await getDB();
-    return new Promise((resolve, reject) => {
+    return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
         tx.objectStore(MSG_STORE_NAME).delete(messageId);
         tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-    });
+        tx.onerror = () => reject(tx.error || new Error('Failed to delete message'));
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted in deleteMessage'));
+    }));
 }
 
 /** Delete every message belonging to a session (used when a chat is deleted),
  *  walking the `sessionId` index with a cursor. */
 export async function deleteMessagesBySession(sessionId: string): Promise<void> {
-    const db = await getDB();
-    return new Promise((resolve, reject) => {
+    return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
         const store = tx.objectStore(MSG_STORE_NAME);
         const index = store.index('sessionId');
@@ -246,15 +306,16 @@ export async function deleteMessagesBySession(sessionId: string): Promise<void> 
                 resolve(); // Done
             }
         };
-        req.onerror = () => reject(tx.error);
-    });
+        req.onerror = () => reject(req.error || new Error('Cursor error in deleteMessagesBySession'));
+        tx.onerror = () => reject(tx.error || new Error('Transaction error in deleteMessagesBySession'));
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted in deleteMessagesBySession'));
+    }));
 }
 
 /** Full-scan search across all messages, matching `query` (case-insensitive) in the
  *  message text or thought, newest first. Used by the global session search. */
 export async function searchMessages(query: string): Promise<any[]> {
-    const db = await getDB();
-    return new Promise((resolve, reject) => {
+    return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readonly');
         const store = tx.objectStore(MSG_STORE_NAME);
         const req = store.openCursor();
@@ -276,6 +337,8 @@ export async function searchMessages(query: string): Promise<any[]> {
                 resolve(results.sort((a, b) => b.timestamp - a.timestamp));
             }
         };
-        req.onerror = () => reject(tx.error);
-    });
+        req.onerror = () => reject(req.error || new Error('Cursor error in searchMessages'));
+        tx.onerror = () => reject(tx.error || new Error('Transaction error in searchMessages'));
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted in searchMessages'));
+    }));
 }

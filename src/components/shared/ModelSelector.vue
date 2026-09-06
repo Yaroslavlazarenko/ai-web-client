@@ -14,6 +14,7 @@ import { useUIStore } from '../../stores/ui';
 import { fetchOpenAIModels } from '../../api/openai';
 import { fetchAvailableModels } from '../../api/gemini';
 import { fetchHermesModels } from '../../api/hermes';
+import { formatModelDisplayName } from '../../utils/modelUtils';
 
 import BaseSpinner from '../ui/BaseSpinner.vue';
 import BaseButton from '../ui/BaseButton.vue';
@@ -186,15 +187,22 @@ const selectedModelData = computed(() => {
   if (currentVal && currentVal.includes('::')) {
     const [providerId, modelName] = currentVal.split('::');
     const provider = config.customProviders.find(p => p.id === providerId);
-    if (provider) {
-      return {
-        name: currentVal,
-        displayName: modelName,
-        description: `${provider.name} (${provider.type})`
-      };
-    }
+    return {
+      name: currentVal,
+      displayName: modelName,
+      description: provider ? `${provider.name} (${provider.type})` : 'Custom Provider'
+    };
   }
-  return props.models.find(m => m.name === props.modelValue);
+  const found = props.models.find(m => m.name === props.modelValue);
+  if (found) return found;
+  if (props.modelValue) {
+    return {
+      name: props.modelValue,
+      displayName: formatModelDisplayName(props.modelValue),
+      description: ''
+    };
+  }
+  return undefined;
 });
 
 const toggleDropdown = () => {
@@ -213,7 +221,7 @@ const selectModel = (name: string) => {
 
 // Copy function using useClipboard
 const copyModelId = (name: string) => {
-  const cleanName = name.replace('models/', '');
+  const cleanName = formatModelDisplayName(name);
   // Pass the text to copy and the original ID (for highlighting)
   copy(cleanName, name);
 };
@@ -407,7 +415,7 @@ const onTouchEnd = () => {
               </div>
 
               <div class="option-sub">
-                <div class="option-id">{{ model.name.replace('models/', '') }}</div>
+                <div class="option-id">{{ formatModelDisplayName(model.name) }}</div>
 
                 <div
                     class="copy-id-btn"

@@ -28,6 +28,19 @@ export const ALL_THINKING_LEVELS: ThinkingLevelOption[] = [
 ];
 
 /**
+ * Strips provider GUID prefix (e.g. `uuid::modelName` -> `modelName`)
+ * and Google `models/` prefix for clean UI display.
+ */
+export function formatModelDisplayName(modelId?: string): string {
+    if (!modelId) return '';
+    let clean = modelId;
+    if (clean.includes('::')) {
+        clean = clean.split('::')[1] || clean;
+    }
+    return clean.replace(/^models\//, '');
+}
+
+/**
  * Returns the list of available Thinking Levels for a specific model
  * based on the official compatibility table.
  */

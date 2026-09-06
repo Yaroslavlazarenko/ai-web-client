@@ -60,7 +60,8 @@ export function calculateCost(
     outputTokens: number,      // candidatesTokenCount from the API
     cachedTokens: number       // cachedContentTokenCount from the API
 ): CostBreakdown {
-    const normalizedId = modelId.replace('models/', '').toLowerCase();
+    const rawModelId = modelId.includes('::') ? (modelId.split('::')[1] || modelId) : modelId;
+    const normalizedId = rawModelId.replace('models/', '').toLowerCase();
 
     // Look up the rate in the user-defined prices from localStorage
     const customPricing = getCustomPricing();
