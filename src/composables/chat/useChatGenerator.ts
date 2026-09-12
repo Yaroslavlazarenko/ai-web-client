@@ -324,6 +324,7 @@ export function useChatGenerator(
         let targetThought = '';
         let isAnimating = false;
         let animationFrameId: number = 0;
+        let lastThoughtRenderTime = 0;
         let finalUsage: any = undefined;
         let hasError = false;
 
@@ -396,16 +397,26 @@ export function useChatGenerator(
 
                 const currentThoughtLen = newMsg.thought?.length || 0;
                 if (currentThoughtLen < targetThought.length) {
-                    const diff = targetThought.length - currentThoughtLen;
-                    const charsToAdd = Math.max(1, Math.ceil(diff / 4));
-                    newMsg.thought = (newMsg.thought || '') + targetThought.substring(currentThoughtLen, currentThoughtLen + charsToAdd);
+                    const hasToolBlocks = targetThought.includes('<details class="tool-') || targetThought.includes('<div class="tool-');
+                    if (hasToolBlocks) {
+                        newMsg.thought = targetThought;
+                    } else {
+                        const diff = targetThought.length - currentThoughtLen;
+                        const charsToAdd = Math.max(1, Math.ceil(diff / 4));
+                        newMsg.thought = (newMsg.thought || '') + targetThought.substring(currentThoughtLen, currentThoughtLen + charsToAdd);
+                    }
                     addedChars = true;
 
-                    try {
-                        const thoughtFenceMatches = newMsg.thought.match(/^[ \t]*`{3,}/gm);
-                        const isThoughtCodeBlockOpen = thoughtFenceMatches ? thoughtFenceMatches.length % 2 !== 0 : false;
-                        newMsg.thoughtHtml = renderMarkdown(newMsg.thought, { isCodeBlockOpen: isThoughtCodeBlockOpen });
-                    } catch (e) {}
+                    const now = performance.now();
+                    const isFullyCaughtUp = (newMsg.thought?.length || 0) >= targetThought.length;
+                    if (now - lastThoughtRenderTime > 120 || isFullyCaughtUp) {
+                        lastThoughtRenderTime = now;
+                        try {
+                            const thoughtFenceMatches = newMsg.thought.match(/^[ \t]*`{3}/gm);
+                            const isThoughtCodeBlockOpen = thoughtFenceMatches ? thoughtFenceMatches.length % 2 !== 0 : false;
+                            newMsg.thoughtHtml = renderMarkdown(newMsg.thought, { isCodeBlockOpen: isThoughtCodeBlockOpen });
+                        } catch (e) {}
+                    }
                 }
 
                 // --- PRECISE HAPTIC CLICK ON EVERY TYPED CHARACTER (LIKE A TYPEWRITER) ---

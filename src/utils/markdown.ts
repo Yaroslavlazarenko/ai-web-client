@@ -34,6 +34,11 @@ const md = new MarkdownIt({
             languageToUse = 'xml';
         }
 
+        // Fast-path for very large code blocks (>50k chars) to avoid freezing highlight.js
+        if (str.length > 50000) {
+            return `<pre class="hljs"><code>${md.utils.escapeHtml(str)}</code></pre>`;
+        }
+
         if (languageToUse && hljs.getLanguage(languageToUse)) {
             try {
                 const highlighted = hljs.highlight(str, { language: languageToUse, ignoreIllegals: true }).value;
