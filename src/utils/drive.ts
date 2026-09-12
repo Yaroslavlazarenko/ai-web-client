@@ -89,9 +89,10 @@ export async function getOrCreateAppFolder(token: string): Promise<string> {
  *  otherwise POST into `folderId` (create). Returns the file id. Distinguishes rate
  *  limits from access errors so the caller doesn't unlink on a transient 403/429. */
 export async function saveChatToDrive(token: string, folderId: string, fileId: string | undefined, title: string, chatData: any): Promise<string> {
+    const cleanTitle = title.trim().toLowerCase() === 'categories' ? `${title} (chat)` : title;
     const metadata = fileId
-        ? { name: `${title}.json` }
-        : { name: `${title}.json`, parents: [folderId] };
+        ? { name: `${cleanTitle}.json` }
+        : { name: `${cleanTitle}.json`, parents: [folderId] };
 
     const url = fileId ? `${UPLOAD_API}/${fileId}?uploadType=multipart` : `${UPLOAD_API}?uploadType=multipart`;
     const method = fileId ? 'PATCH' : 'POST';
@@ -135,6 +136,77 @@ export async function saveChatToDrive(token: string, folderId: string, fileId: s
 
     const data = await res.json();
     return data.id;
+}
+
+/** Upload categories as a multipart JSON file: PATCH if `fileId` is given (update),
+ *  otherwise POST into `folderId` (create). Returns the file id. */
+export async function saveCategoriesToDrive(token: string, folderId: string, fileId: string | undefined, categoriesData: any): Promise<string> {
+    const fileName = 'categories.json';
+    const metadata = fileId
+        ? { name: fileName }
+        : { name: fileName, parents: [folderId] };
+
+    const url = fileId ? `${UPLOAD_API}/${fileId}?uploadType=multipart` : `${UPLOAD_API}?uploadType=multipart`;
+    const method = fileId ? 'PATCH' : 'POST';
+
+    const boundary = '-------gemini_chat_boundary_314159265358979323846';
+    const delimiter = `\r\n--${boundary}\r\n`;
+    const closeDelimiter = `\r\n--${boundary}--`;
+
+    const bodyData =
+        delimiter +
+        'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
+        JSON.stringify(metadata) +
+        delimiter +
+        'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
+        JSON.stringify(categoriesData) +
+        closeDelimiter;
+
+    const res = await fetch(url, {
+        method,
+        headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': `multipart/related; boundary=${boundary}`
+        },
+        body: bodyData
+    });
+
+    if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        console.error(`Google API Upload Categories Error (Status: ${res.status}):`, errData);
+
+        if (res.status === 401) throw new Error('401_UNAUTHORIZED');
+
+        const isRateLimit = res.status === 429 || (res.status === 403 && errData.error?.errors?.[0]?.reason?.toLowerCase().includes('rate'));
+
+        if (!isRateLimit && [400, 403, 404].includes(res.status)) {
+            throw new Error('FILE_INACCESSIBLE');
+        }
+
+        throw new Error('Failed to save categories to Google Drive');
+    }
+
+    const data = await res.json();
+    return data.id;
+}
+
+/** Load categories JSON file content from Drive by `fileId`. */
+export async function loadCategoriesFromDrive(token: string, fileId: string): Promise<any> {
+    const cacheBuster = `_t=${Date.now()}`;
+    const url = `${DRIVE_API}/${fileId}?alt=media&${cacheBuster}`;
+    const res = await fetch(url, {
+        headers: {
+            'Authorization': `Bearer ${token}`
+        }
+    });
+
+    if (!res.ok) {
+        if (res.status === 401) throw new Error('401_UNAUTHORIZED');
+        if ([400, 403, 404].includes(res.status)) throw new Error('FILE_INACCESSIBLE');
+        throw new Error('Failed to load categories from Google Drive');
+    }
+
+    return await res.json();
 }
 
 /**

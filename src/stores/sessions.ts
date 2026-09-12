@@ -21,7 +21,7 @@ import * as db from '../utils/db';
 import { useAuthStore } from './auth';
 import { useUIStore } from './ui';
 import type { CostBreakdown } from '../utils/pricing';
-import { getOrCreateAppFolder, saveChatToDrive, loadChatFromDrive, deleteDriveFile, listDriveFiles, downloadChatsBatch } from '../utils/drive';
+import { getOrCreateAppFolder, saveChatToDrive, loadChatFromDrive, deleteDriveFile, listDriveFiles, downloadChatsBatch, saveCategoriesToDrive, loadCategoriesFromDrive } from '../utils/drive';
 
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 
@@ -32,6 +32,14 @@ export const useSessionStore = defineStore('sessions', () => {
     const categories = ref<ChatCategory[]>([]);
     const activeCategoryId = ref<string | null>(null);
     const isCloudSyncing = ref(false);
+
+    // Google Drive sync state for categories/folders
+    const categoriesDriveFileId = ref<string | null>(null);
+    const categoriesDriveModifiedTime = ref<number>(0);
+    const categoriesLastSyncTime = ref<number>(0);
+    const categoriesLastLocalEditTime = ref<number>(0);
+    const isCategoriesSaving = ref(false);
+    let categoriesSyncTimeout: ReturnType<typeof setTimeout> | null = null;
 
     const currentMessages = shallowRef<Message[]>([]);
     const currentSessionId = ref<string | null>(localStorage.getItem(LS_CURRENT_ID_KEY));
@@ -204,7 +212,90 @@ export const useSessionStore = defineStore('sessions', () => {
             }
 
             const remoteFiles = await listDriveFiles(token, driveFolderIdCache);
-            const remoteDriveIds = new Set(remoteFiles.map((f: any) => f.id));
+
+            // --- CATEGORIES SYNC ---
+            const categoryRemoteFile = remoteFiles.find((f: any) =>
+                (categoriesDriveFileId.value && f.id === categoriesDriveFileId.value) || f.name === 'categories.json'
+            );
+
+            if (categoryRemoteFile) {
+                categoriesDriveFileId.value = categoryRemoteFile.id;
+                const remoteCatTime = new Date(categoryRemoteFile.modifiedTime).getTime();
+                const isRecentlyModifiedLocally = categoriesDriveModifiedTime.value > Date.now();
+
+                if (remoteCatTime > categoriesLastSyncTime.value && !isRecentlyModifiedLocally) {
+                    try {
+                        const catData = await loadCategoriesFromDrive(token, categoryRemoteFile.id);
+                        let remoteCats: ChatCategory[] = [];
+                        if (Array.isArray(catData)) {
+                            remoteCats = catData;
+                        } else if (catData && Array.isArray(catData.categories)) {
+                            remoteCats = catData.categories;
+                        }
+
+                        if (Array.isArray(remoteCats)) {
+                            if (categoriesLastLocalEditTime.value > categoriesLastSyncTime.value) {
+                                // Concurrent edits: merge remote and local
+                                const localMap = new Map(categories.value.map(c => [c.id, c]));
+                                const mergedMap = new Map<string, ChatCategory>();
+                                for (const rCat of remoteCats) {
+                                    if (!rCat || !rCat.id) continue;
+                                    const lCat = localMap.get(rCat.id);
+                                    if (lCat && (lCat.updatedAt || lCat.createdAt || 0) > (rCat.updatedAt || rCat.createdAt || 0)) {
+                                        mergedMap.set(lCat.id, lCat);
+                                    } else {
+                                        mergedMap.set(rCat.id, rCat);
+                                    }
+                                }
+                                for (const lCat of categories.value) {
+                                    if (!mergedMap.has(lCat.id) && (lCat.createdAt || 0) > remoteCatTime) {
+                                        mergedMap.set(lCat.id, lCat);
+                                    }
+                                }
+                                categories.value = Array.from(mergedMap.values());
+                                await saveCategories();
+                                await forceSyncCategoriesToDrive();
+                            } else {
+                                // Clean remote update: adopt remote categories
+                                categories.value = remoteCats;
+                                categoriesDriveModifiedTime.value = Date.now() + 60000;
+                                categoriesLastSyncTime.value = Date.now();
+                                await saveCategories();
+                                await saveCategoriesMeta();
+
+                                // Clean up categoryId on local sessions if a category was deleted remotely
+                                const validCatIds = new Set(categories.value.map(c => c.id));
+                                let sessionsChanged = false;
+                                for (const s of sessions.value) {
+                                    if (s.categoryId && !validCatIds.has(s.categoryId)) {
+                                        s.categoryId = undefined;
+                                        db.set(`session_${s.id}`, JSON.parse(JSON.stringify(s))).catch(() => {});
+                                        sessionsChanged = true;
+                                    }
+                                }
+                                if (sessionsChanged) {
+                                    sessions.value = [...sessions.value];
+                                    if (typeof triggerRef === 'function') triggerRef(sessions);
+                                }
+                                if (activeCategoryId.value && !validCatIds.has(activeCategoryId.value)) {
+                                    activeCategoryId.value = null;
+                                }
+                            }
+                        }
+                    } catch (catErr) {
+                        console.error('Failed to sync categories from Drive:', catErr);
+                    }
+                } else if (categories.value.length > 0 && categoriesLastLocalEditTime.value > remoteCatTime && !isRecentlyModifiedLocally) {
+                    forceSyncCategoriesToDrive().catch(() => {});
+                }
+            } else if (categories.value.length > 0) {
+                // No categories file on Drive yet, upload local categories
+                forceSyncCategoriesToDrive().catch(() => {});
+            }
+
+            // Exclude categories.json from chat files processing
+            const chatRemoteFiles = remoteFiles.filter((f: any) => f.id !== categoryRemoteFile?.id && f.name !== 'categories.json');
+            const remoteDriveIds = new Set(chatRemoteFiles.map((f: any) => f.id));
             const currentUserEmail = auth.googleEmail;
 
             sessions.value.forEach(s => {
@@ -226,7 +317,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
             const filesToDownload = [];
 
-            for (const remoteFile of remoteFiles) {
+            for (const remoteFile of chatRemoteFiles) {
                 const localSession = sessions.value.find(s => s.driveFileId === remoteFile.id);
                 if (!localSession) {
                     filesToDownload.push(remoteFile);
@@ -319,6 +410,11 @@ export const useSessionStore = defineStore('sessions', () => {
 
     window.addEventListener('beforeunload', () => {
         forceSaveCurrentSession();
+        if (categoriesSyncTimeout) {
+            clearTimeout(categoriesSyncTimeout);
+            categoriesSyncTimeout = null;
+        }
+        saveCategories().catch(() => {});
         saveTimeouts.forEach((_, id) => {
             const session = sessions.value.find(s => s.id === id);
             if (session) {
@@ -482,6 +578,14 @@ export const useSessionStore = defineStore('sessions', () => {
         const savedCategories = await db.get<ChatCategory[]>('app_categories');
         categories.value = Array.isArray(savedCategories) ? savedCategories : [];
 
+        const catMeta = await db.get<any>('app_categories_drive_meta');
+        if (catMeta) {
+            categoriesDriveFileId.value = catMeta.driveFileId || null;
+            categoriesDriveModifiedTime.value = catMeta.driveModifiedTime || 0;
+            categoriesLastSyncTime.value = catMeta.lastSyncTime || 0;
+            categoriesLastLocalEditTime.value = catMeta.lastLocalEditTime || 0;
+        }
+
         const loadedSessions: ChatSession[] = [];
 
         for (const item of allData) {
@@ -640,16 +744,90 @@ export const useSessionStore = defineStore('sessions', () => {
         await db.set('app_categories', JSON.parse(JSON.stringify(categories.value)));
     }
 
+    async function saveCategoriesMeta() {
+        await db.set('app_categories_drive_meta', {
+            driveFileId: categoriesDriveFileId.value,
+            driveModifiedTime: categoriesDriveModifiedTime.value,
+            lastSyncTime: categoriesLastSyncTime.value,
+            lastLocalEditTime: categoriesLastLocalEditTime.value
+        });
+    }
+
+    function triggerCategoriesCloudSync() {
+        const auth = useAuthStore();
+        if (!auth.googleToken) return;
+
+        if (categoriesSyncTimeout) {
+            clearTimeout(categoriesSyncTimeout);
+        }
+        categoriesSyncTimeout = setTimeout(() => {
+            forceSyncCategoriesToDrive().catch(() => {});
+        }, 1500);
+    }
+
+    async function forceSyncCategoriesToDrive(): Promise<string | null> {
+        const auth = useAuthStore();
+        if (!auth.googleToken || isCategoriesSaving.value) return null;
+
+        isCategoriesSaving.value = true;
+        try {
+            const token = await auth.ensureValidToken();
+            if (!driveFolderIdCache) {
+                driveFolderIdCache = await getOrCreateAppFolder(token);
+            }
+
+            const payload = {
+                isCategoryFile: true,
+                categories: JSON.parse(JSON.stringify(categories.value)),
+                modifiedAt: Date.now()
+            };
+
+            // Set optimistic timestamp buffer to prevent immediate pull collision
+            categoriesDriveModifiedTime.value = Date.now() + 60000;
+            categoriesLastSyncTime.value = Date.now();
+            await saveCategoriesMeta();
+
+            const fileId = await saveCategoriesToDrive(
+                token,
+                driveFolderIdCache,
+                categoriesDriveFileId.value || undefined,
+                payload
+            );
+
+            if (categoriesDriveFileId.value !== fileId) {
+                categoriesDriveFileId.value = fileId;
+                await saveCategoriesMeta();
+            }
+            return fileId;
+        } catch (e: any) {
+            console.error('Google Drive Categories Sync Error:', e);
+            if (e.message === '401_UNAUTHORIZED') {
+                auth.logoutGoogle();
+            } else if (e.message === 'FILE_INACCESSIBLE') {
+                categoriesDriveFileId.value = null;
+                await saveCategoriesMeta();
+            }
+            return null;
+        } finally {
+            isCategoriesSaving.value = false;
+        }
+    }
+
     async function createCategory(name: string, color?: string): Promise<string> {
-        const id = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const now = Date.now();
+        const id = `cat_${now}_${Math.random().toString(36).slice(2, 7)}`;
         const newCategory: ChatCategory = {
             id,
             name: name.trim() || 'New Category',
             color: color || '#3b82f6',
-            createdAt: Date.now()
+            createdAt: now,
+            updatedAt: now
         };
         categories.value.push(newCategory);
         await saveCategories();
+        categoriesLastLocalEditTime.value = now;
+        await saveCategoriesMeta();
+        triggerCategoriesCloudSync();
         return id;
     }
 
@@ -658,13 +836,22 @@ export const useSessionStore = defineStore('sessions', () => {
         if (cat) {
             cat.name = name.trim() || cat.name;
             if (color) cat.color = color;
+            const now = Date.now();
+            cat.updatedAt = now;
             await saveCategories();
+            categoriesLastLocalEditTime.value = now;
+            await saveCategoriesMeta();
+            triggerCategoriesCloudSync();
         }
     }
 
     async function deleteCategory(id: string): Promise<void> {
         categories.value = categories.value.filter(c => c.id !== id);
         await saveCategories();
+        const now = Date.now();
+        categoriesLastLocalEditTime.value = now;
+        await saveCategoriesMeta();
+        triggerCategoriesCloudSync();
 
         let modified = false;
         for (const session of sessions.value) {
@@ -672,10 +859,14 @@ export const useSessionStore = defineStore('sessions', () => {
                 session.categoryId = undefined;
                 db.set(`session_${session.id}`, JSON.parse(JSON.stringify(session))).catch(() => {});
                 modified = true;
+                if (session.driveFileId) {
+                    triggerCloudSync(session.id);
+                }
             }
         }
         if (modified) {
             sessions.value = [...sessions.value];
+            if (typeof triggerRef === 'function') triggerRef(sessions);
         }
 
         if (activeCategoryId.value === id) {
@@ -688,7 +879,9 @@ export const useSessionStore = defineStore('sessions', () => {
         if (session) {
             session.categoryId = categoryId ? categoryId : undefined;
             sessions.value = [...sessions.value];
+            if (typeof triggerRef === 'function') triggerRef(sessions);
             await db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session)));
+            triggerCloudSync(sessionId);
         }
     }
 
@@ -947,6 +1140,7 @@ export const useSessionStore = defineStore('sessions', () => {
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,
         updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
         clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive, isSessionSaving, getOrCreateNotesSession,
-        toggleFavorite, unlinkFromDrive, pullingSessions, pullSessionFromDrive
+        toggleFavorite, unlinkFromDrive, pullingSessions, pullSessionFromDrive,
+        forceSyncCategoriesToDrive, triggerCategoriesCloudSync, isCategoriesSaving
     };
 });
