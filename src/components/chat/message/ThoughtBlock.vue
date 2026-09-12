@@ -26,12 +26,26 @@ const isThisMessageGenerating = computed(() => {
 });
 
 const detailsRef = ref<HTMLDetailsElement | null>(null);
+const isOpen = ref(false);
+
+const onRootToggle = (event: Event) => {
+  if (event.target === detailsRef.value) {
+    isOpen.value = detailsRef.value?.open || false;
+  }
+};
+
+const toggleDetails = () => {
+  if (detailsRef.value) {
+    detailsRef.value.open = !detailsRef.value.open;
+    isOpen.value = detailsRef.value.open;
+  }
+};
 
 // Preserve inner details state during updates
 const innerDetailsStates = ref<boolean[]>([]);
 
 onBeforeUpdate(() => {
-  if (detailsRef.value) {
+  if (detailsRef.value && isOpen.value) {
     const detailsElements = detailsRef.value.querySelectorAll('.thought-content details');
     innerDetailsStates.value = Array.from(detailsElements).map(el => (el as HTMLDetailsElement).open);
   }
@@ -39,7 +53,7 @@ onBeforeUpdate(() => {
 
 const handleToggle = (event: Event) => {
   const target = event.target as HTMLDetailsElement;
-  if (target.tagName === 'DETAILS' && detailsRef.value) {
+  if (target.tagName === 'DETAILS' && detailsRef.value && isOpen.value) {
     const detailsElements = Array.from(detailsRef.value.querySelectorAll('.thought-content details'));
     const index = detailsElements.indexOf(target);
     if (index !== -1) {
@@ -53,22 +67,23 @@ const processedHtmlText = ref('');
 // Post-process the raw thought HTML before injecting it: pair each tool-call with its
 // matching tool-completed block (hiding the call and folding its parameters into the
 // result), and restore the open/closed state of any inner <details> across re-renders.
-watch(() => props.thoughtHtml, (newHtml) => {
-  if (!newHtml) {
+// Executed lazily ONLY when the thought block is actually open.
+function updateProcessedHtml() {
+  if (!isOpen.value || !props.thoughtHtml) {
     processedHtmlText.value = '';
     return;
   }
-  
+
   const parser = new DOMParser();
-  const doc = parser.parseFromString(newHtml, 'text/html');
-  
+  const doc = parser.parseFromString(props.thoughtHtml, 'text/html');
+
   const allToolBlocks = doc.querySelectorAll('.tool-call, .tool-running, .tool-completed');
   const pendingCalls = new Map<string, HTMLElement[]>();
 
   allToolBlocks.forEach(el => {
     const tool = el.getAttribute('data-tool');
     if (!tool) return;
-    
+
     if (el.classList.contains('tool-call') || el.classList.contains('tool-running')) {
       if (!pendingCalls.has(tool)) pendingCalls.set(tool, []);
       pendingCalls.get(tool)!.push(el as HTMLElement);
@@ -77,7 +92,7 @@ watch(() => props.thoughtHtml, (newHtml) => {
       if (calls && calls.length > 0) {
         const callEl = calls.shift()!;
         callEl.style.display = 'none';
-        
+
         const callContent = callEl.querySelector('.tool-content');
         if (callContent && !el.hasAttribute('data-merged')) {
            const completedContent = el.querySelector('.tool-content');
@@ -85,12 +100,12 @@ watch(() => props.thoughtHtml, (newHtml) => {
               const argsHeader = doc.createElement('div');
               argsHeader.innerHTML = '<span style="opacity:0.7;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Parameters</span>';
               argsHeader.style.marginBottom = '0.5rem';
-              
+
               const clone = callContent.cloneNode(true) as HTMLElement;
               clone.style.padding = '0';
               clone.style.background = 'transparent';
               clone.style.marginBottom = '1rem';
-              
+
               const resHeader = doc.createElement('div');
               resHeader.innerHTML = '<span style="opacity:0.7;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Result</span>';
               resHeader.style.marginBottom = '0.5rem';
@@ -98,7 +113,7 @@ watch(() => props.thoughtHtml, (newHtml) => {
               completedContent.insertBefore(resHeader, completedContent.firstChild);
               completedContent.insertBefore(clone, resHeader);
               completedContent.insertBefore(argsHeader, clone);
-              
+
               el.setAttribute('data-merged', 'true');
            }
         }
@@ -115,13 +130,16 @@ watch(() => props.thoughtHtml, (newHtml) => {
   });
 
   processedHtmlText.value = doc.body.innerHTML;
-}, { immediate: true });
+}
 
-const toggleDetails = () => {
-  if (detailsRef.value) {
-    detailsRef.value.open = !detailsRef.value.open;
+watch([() => props.thoughtHtml, isOpen], ([newHtml, open]) => {
+  if (!open || !newHtml) {
+    // Release DOM and large HTML string memory when closed
+    processedHtmlText.value = '';
+    return;
   }
-};
+  updateProcessedHtml();
+}, { immediate: true });
 
 // Parse the raw thought text into an ordered list of tool invocations and their running/completed status
 const toolStates = computed(() => {
@@ -191,32 +209,37 @@ const feedTools = computed(() => {
 // nested JSON strings) and decode escaped \n/\t/quotes; fall back to plain unescaping if not JSON.
 const tryFormatAndUnescape = (text: string): string => {
   if (!text) return '';
-  const trimmed = text.trim();
+  const MAX_LEN = 8000;
+  const isTruncated = text.length > MAX_LEN;
+  const sample = isTruncated ? text.slice(0, MAX_LEN) : text;
+  const trimmed = sample.trim();
   
   // 1. Try to deserialize as JSON
   try {
     const parsed = JSON.parse(trimmed);
     
     // Recursively walk the tree, format nested JSON strings, and decode escaped characters
-    const walk = (obj: any): any => {
+    const walk = (obj: any, depth = 0): any => {
+      if (depth > 6) return obj;
       if (typeof obj === 'string') {
         const strTrimmed = obj.trim();
         // If it's a nested JSON string, parse it recursively
         if ((strTrimmed.startsWith('{') && strTrimmed.endsWith('}')) || (strTrimmed.startsWith('[') && strTrimmed.endsWith(']'))) {
           try {
-            return walk(JSON.parse(strTrimmed));
+            return walk(JSON.parse(strTrimmed), depth + 1);
           } catch (e) {}
         }
         // Decode standard sequences like \n and \t for nicer output
         return obj.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
       }
       if (Array.isArray(obj)) {
-        return obj.map(walk);
+        return obj.slice(0, 50).map(item => walk(item, depth + 1));
       }
       if (obj !== null && typeof obj === 'object') {
         const res: any = {};
-        for (const key in obj) {
-          res[key] = walk(obj[key]);
+        const keys = Object.keys(obj).slice(0, 50);
+        for (const key of keys) {
+          res[key] = walk(obj[key], depth + 1);
         }
         return res;
       }
@@ -225,30 +248,38 @@ const tryFormatAndUnescape = (text: string): string => {
     
     const walked = walk(parsed);
     const jsonStr = JSON.stringify(walked, null, 2);
-    // Decode escaped newlines and tabs back for nice display inside the <pre> tag
-    return jsonStr.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+    const formatted = jsonStr.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+    return isTruncated ? formatted + '\n... (truncated for preview)' : formatted;
   } catch (e) {
     // If it's not valid JSON, just nicely decode escaped line breaks and tabs in the text
-    return trimmed
+    const formatted = trimmed
       .replace(/\\n/g, '\n')
       .replace(/\\t/g, '\t')
       .replace(/\\"/g, '"')
       .replace(/\\\\/g, '\\');
+    return isTruncated ? formatted + '\n... (truncated for preview)' : formatted;
   }
 };
 
 // Extract the most recent tool block for the live preview box: its name, status, the
 // input parameters, and (if finished) the returned result.
 const activeToolPreview = computed(() => {
-  if (!props.thoughtHtml) return null;
+  // Only calculate live tool preview for the ONE message actively generating
+  if (!isThisMessageGenerating.value || !props.thoughtHtml) return null;
   
+  // Fast slice: find the last tool block instead of parsing entire multi-tool HTML document
+  const lastToolIdx = Math.max(
+    props.thoughtHtml.lastIndexOf('<details class="tool-completed"'),
+    props.thoughtHtml.lastIndexOf('<details class="tool-call"')
+  );
+  if (lastToolIdx === -1) return null;
+
   const parser = new DOMParser();
-  const doc = parser.parseFromString(props.thoughtHtml, 'text/html');
-  const allToolBlocks = doc.querySelectorAll('.tool-call, .tool-completed');
-  if (allToolBlocks.length === 0) return null;
+  const lastBlockHtml = props.thoughtHtml.slice(lastToolIdx);
+  const doc = parser.parseFromString(lastBlockHtml, 'text/html');
+  const lastBlock = doc.querySelector('.tool-call, .tool-completed');
+  if (!lastBlock) return null;
   
-  // Find the very last tool block
-  const lastBlock = allToolBlocks[allToolBlocks.length - 1];
   const toolName = lastBlock.getAttribute('data-tool') || 'Unknown Tool';
   const isCompleted = lastBlock.classList.contains('tool-completed');
   
@@ -257,12 +288,13 @@ const activeToolPreview = computed(() => {
   
   if (isCompleted) {
     // If execution finished, find the matching tool-call block to grab the parameters
-    const callBlock = Array.from(allToolBlocks)
-      .reverse()
-      .find(el => el.classList.contains('tool-call') && el.getAttribute('data-tool') === toolName);
-      
-    if (callBlock) {
-      const codeEl = callBlock.querySelector('.tool-content pre code');
+    const callSnippet = `<details class="tool-call" data-tool="${toolName}">`;
+    const callIndex = props.thoughtHtml.lastIndexOf(callSnippet, lastToolIdx);
+    if (callIndex !== -1) {
+      const callEndIndex = props.thoughtHtml.indexOf('</details>', callIndex);
+      const callSlice = props.thoughtHtml.slice(callIndex, callEndIndex !== -1 ? callEndIndex + 10 : callIndex + 6000);
+      const callDoc = parser.parseFromString(callSlice, 'text/html');
+      const codeEl = callDoc.querySelector('.tool-content pre code');
       parameters = codeEl ? codeEl.textContent || '' : '';
     }
     
@@ -354,7 +386,7 @@ onUpdated(() => {
   <div class="thought-block">
     <div class="left-click-area" @click="toggleDetails" @mousedown.prevent title="Toggle reasoning"></div>
     <div class="right-click-area" @click="toggleDetails" @mousedown.prevent title="Toggle reasoning"></div>
-    <details ref="detailsRef">
+    <details ref="detailsRef" @toggle="onRootToggle">
       <summary>
         <div class="summary-feed-container">
           <TransitionGroup name="feed-list" tag="div" class="feed-list-wrapper" v-if="groupedTools.length > 0">
@@ -413,6 +445,7 @@ onUpdated(() => {
         <ChevronRight :size="16" class="chevron-icon" />
       </summary>
       <div 
+        v-if="isOpen"
         ref="contentRef" 
         class="thought-content markdown-body" 
         v-html="processedHtmlText" 
@@ -654,6 +687,8 @@ onUpdated(() => {
   }
 
   details.tool-completed, details.tool-call {
+    content-visibility: auto;
+    contain-intrinsic-size: 0 45px;
     background: transparent;
     border: none;
     border-radius: 0;
