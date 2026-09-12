@@ -82,6 +82,7 @@ export interface ChatCategory {
     name: string;
     color?: string;
     createdAt: number;
+    updatedAt?: number;
     isCollapsed?: boolean;
 }
 

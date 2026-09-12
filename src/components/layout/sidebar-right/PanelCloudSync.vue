@@ -127,7 +127,7 @@ const displayedEmail = computed(() => {
           <!-- The only spinner: spins while downloading chats or during a background token refresh -->
           <button
               class="sync-now-btn"
-              title="Pull latest chats from Google Drive"
+              title="Pull latest chats and folders from Google Drive"
               :disabled="sessionStore.isCloudSyncing || auth.isGoogleSyncing"
               @click="sessionStore.syncAllFromDrive()"
           >
