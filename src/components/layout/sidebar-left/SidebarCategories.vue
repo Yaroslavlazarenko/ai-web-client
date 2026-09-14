@@ -84,8 +84,8 @@ const handleDropOnCategory = async (e: DragEvent, catId: string | null) => {
 </script>
 
 <template>
-  <div class="unified-bubbles-container">
-    <div class="bubbles-scroll-track">
+  <div class="unified-bubbles-container" data-no-swipe="true">
+    <div class="bubbles-scroll-track" data-no-swipe="true">
       <!-- 1. "ALL" Bubble -->
       <button 
         class="bubble-item-btn" 
@@ -178,6 +178,8 @@ const handleDropOnCategory = async (e: DragEvent, catId: string | null) => {
     overflow-x: auto;
     padding: 0.375rem 0.25rem 0.375rem;
     scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
     &::-webkit-scrollbar { display: none; }
   }
 

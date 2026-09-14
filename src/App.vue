@@ -193,9 +193,37 @@ let sidebarTouchStartX = 0;
 let sidebarTouchStartY = 0;
 let isSidebarSwipeCandidate = false;
 
+const isHorizontalScrollable = (target: EventTarget | null): boolean => {
+  let curr = target as HTMLElement | null;
+  while (curr && curr !== document.body && curr !== document.documentElement) {
+    if (
+      curr.hasAttribute?.('data-no-swipe') ||
+      curr.classList?.contains('bubbles-scroll-track') ||
+      curr.classList?.contains('unified-bubbles-container')
+    ) {
+      return true;
+    }
+    const style = window.getComputedStyle(curr);
+    if ((style.overflowX === 'auto' || style.overflowX === 'scroll') && curr.scrollWidth > curr.clientWidth) {
+      return true;
+    }
+    curr = curr.parentElement;
+  }
+  return false;
+};
+
 const handleSidebarTouchStart = (e: TouchEvent) => {
   if (window.innerWidth >= 768) return;
   if (!ui.isLeftSidebarOpen && !ui.isRightSidebarOpen) return;
+
+  const target = e.target as HTMLElement | null;
+
+  // Never intercept touch or swipe gestures when touching inside horizontally scrollable areas
+  // (e.g. the folder bubbles list), allowing users to smoothly browse folders on phones.
+  if (isHorizontalScrollable(target)) {
+    isSidebarSwipeCandidate = false;
+    return;
+  }
 
   const touch = e.touches[0];
   sidebarTouchStartX = touch.clientX;
@@ -210,7 +238,6 @@ const handleSidebarTouchStart = (e: TouchEvent) => {
     }
   }
   
-  const target = e.target as HTMLElement;
   if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
     // If the swipe starts from the very left edge, still allow closing (the system "Back" gesture zone)
     if (touch.clientX >= 35) {
@@ -225,6 +252,12 @@ const handleSidebarTouchStart = (e: TouchEvent) => {
 const handleSidebarTouchMove = (e: TouchEvent) => {
   if (window.innerWidth >= 768 || !isSidebarSwipeCandidate) return;
   if (!ui.isLeftSidebarOpen && !ui.isRightSidebarOpen) return;
+
+  const target = e.target as HTMLElement | null;
+  if (isHorizontalScrollable(target)) {
+    isSidebarSwipeCandidate = false;
+    return;
+  }
 
   const touch = e.touches[0];
   const deltaX = touch.clientX - sidebarTouchStartX;
