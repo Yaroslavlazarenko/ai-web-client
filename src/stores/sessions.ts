@@ -63,13 +63,13 @@ export const useSessionStore = defineStore('sessions', () => {
         return !!savingSessions.value[id];
     }
 
-    /** Debounced (~2 s) cloud sync for a session, if it has cloud-sync enabled.
+    /** Debounced (~2 s) cloud sync for a session, if it has cloud-sync enabled or is linked to Drive.
      *  Coalesces rapid edits into a single Drive upload. */
     function triggerCloudSync(sessionId: string) {
         if (!isLoaded.value) return;
 
         const session = sessions.value.find(s => s.id === sessionId);
-        if (!session || !session.cloudSync) return;
+        if (!session || (!session.cloudSync && !session.driveFileId)) return;
 
         if (cloudSyncTimeouts.has(sessionId)) {
             clearTimeout(cloudSyncTimeouts.get(sessionId)!);
@@ -128,6 +128,10 @@ export const useSessionStore = defineStore('sessions', () => {
             if (session.driveFileId !== fileId) {
                 session.driveFileId = fileId;
                 session.driveOwnerEmail = auth.googleEmail;
+            }
+
+            if (session.categoryId && categories.value.length > 0) {
+                triggerCategoriesCloudSync();
             }
 
             // Replace the session object with a new one so Vue reliably detects the change in v-for
@@ -214,16 +218,20 @@ export const useSessionStore = defineStore('sessions', () => {
             const remoteFiles = await listDriveFiles(token, driveFolderIdCache);
 
             // --- CATEGORIES SYNC ---
-            const categoryRemoteFile = remoteFiles.find((f: any) =>
+            const allCatFiles = remoteFiles.filter((f: any) =>
                 (categoriesDriveFileId.value && f.id === categoriesDriveFileId.value) || f.name === 'categories.json'
             );
+            const categoryRemoteFile = allCatFiles.length > 0
+                ? allCatFiles.sort((a: any, b: any) => new Date(b.modifiedTime).getTime() - new Date(a.modifiedTime).getTime())[0]
+                : null;
 
             if (categoryRemoteFile) {
                 categoriesDriveFileId.value = categoryRemoteFile.id;
                 const remoteCatTime = new Date(categoryRemoteFile.modifiedTime).getTime();
                 const isRecentlyModifiedLocally = categoriesDriveModifiedTime.value > Date.now();
 
-                if (remoteCatTime > categoriesLastSyncTime.value && !isRecentlyModifiedLocally) {
+                // Pull if remote file is newer, or if we have zero local categories, or if sync time mismatch
+                if ((remoteCatTime > categoriesLastSyncTime.value || categories.value.length === 0) && !isRecentlyModifiedLocally) {
                     try {
                         const catData = await loadCategoriesFromDrive(token, categoryRemoteFile.id);
                         let remoteCats: ChatCategory[] = [];
@@ -233,8 +241,8 @@ export const useSessionStore = defineStore('sessions', () => {
                             remoteCats = catData.categories;
                         }
 
-                        if (Array.isArray(remoteCats)) {
-                            if (categoriesLastLocalEditTime.value > categoriesLastSyncTime.value) {
+                        if (Array.isArray(remoteCats) && remoteCats.length > 0) {
+                            if (categoriesLastLocalEditTime.value > categoriesLastSyncTime.value && categories.value.length > 0) {
                                 // Concurrent edits: merge remote and local
                                 const localMap = new Map(categories.value.map(c => [c.id, c]));
                                 const mergedMap = new Map<string, ChatCategory>();
@@ -248,7 +256,7 @@ export const useSessionStore = defineStore('sessions', () => {
                                     }
                                 }
                                 for (const lCat of categories.value) {
-                                    if (!mergedMap.has(lCat.id) && (lCat.createdAt || 0) > remoteCatTime) {
+                                    if (!mergedMap.has(lCat.id)) {
                                         mergedMap.set(lCat.id, lCat);
                                     }
                                 }
@@ -258,28 +266,10 @@ export const useSessionStore = defineStore('sessions', () => {
                             } else {
                                 // Clean remote update: adopt remote categories
                                 categories.value = remoteCats;
-                                categoriesDriveModifiedTime.value = Date.now() + 60000;
-                                categoriesLastSyncTime.value = Date.now();
+                                categoriesDriveModifiedTime.value = remoteCatTime;
+                                categoriesLastSyncTime.value = remoteCatTime;
                                 await saveCategories();
                                 await saveCategoriesMeta();
-
-                                // Clean up categoryId on local sessions if a category was deleted remotely
-                                const validCatIds = new Set(categories.value.map(c => c.id));
-                                let sessionsChanged = false;
-                                for (const s of sessions.value) {
-                                    if (s.categoryId && !validCatIds.has(s.categoryId)) {
-                                        s.categoryId = undefined;
-                                        db.set(`session_${s.id}`, JSON.parse(JSON.stringify(s))).catch(() => {});
-                                        sessionsChanged = true;
-                                    }
-                                }
-                                if (sessionsChanged) {
-                                    sessions.value = [...sessions.value];
-                                    if (typeof triggerRef === 'function') triggerRef(sessions);
-                                }
-                                if (activeCategoryId.value && !validCatIds.has(activeCategoryId.value)) {
-                                    activeCategoryId.value = null;
-                                }
                             }
                         }
                     } catch (catErr) {
@@ -294,7 +284,11 @@ export const useSessionStore = defineStore('sessions', () => {
             }
 
             // Exclude categories.json from chat files processing
-            const chatRemoteFiles = remoteFiles.filter((f: any) => f.id !== categoryRemoteFile?.id && f.name !== 'categories.json');
+            const chatRemoteFiles = remoteFiles.filter((f: any) =>
+                f.id !== categoryRemoteFile?.id &&
+                f.name !== 'categories.json' &&
+                !f.name.endsWith('categories.json')
+            );
             const remoteDriveIds = new Set(chatRemoteFiles.map((f: any) => f.id));
             const currentUserEmail = auth.googleEmail;
 
@@ -342,11 +336,24 @@ export const useSessionStore = defineStore('sessions', () => {
                 for (const { fileId, chatData } of downloadedChats) {
                     if (chatData && chatData.session) {
                         const sData = chatData.session;
+                        const remoteFileObj = chatRemoteFiles.find((f: any) => f.id === fileId);
 
                         sData.driveFileId = fileId;
                         sData.driveOwnerEmail = currentUserEmail;
                         sData.isCloudSynced = true;
-                        sData.driveModifiedTime = Date.now() + 60000;
+                        sData.cloudSync = true;
+                        sData.driveModifiedTime = remoteFileObj ? new Date(remoteFileObj.modifiedTime).getTime() : Date.now();
+
+                        // If session belongs to a category by categoryId, ensure the category exists locally
+                        if (sData.categoryId && !categories.value.some(c => c.id === sData.categoryId)) {
+                            categories.value.push({
+                                id: sData.categoryId,
+                                name: 'Folder',
+                                color: '#3b82f6',
+                                createdAt: sData.createdAt || Date.now()
+                            });
+                            await saveCategories();
+                        }
 
                         const existingIndex = sessions.value.findIndex(s => s.id === sData.id);
 
@@ -485,8 +492,20 @@ export const useSessionStore = defineStore('sessions', () => {
                     ...session,
                     ...chatData.session,
                     id: session.id, // keep the local ID
-                    driveFileId: session.driveFileId // keep the file ID
+                    driveFileId: session.driveFileId, // keep the file ID
+                    cloudSync: true
                 };
+
+                // If session belongs to a category by categoryId, ensure the category exists locally
+                if (updatedSession.categoryId && !categories.value.some(c => c.id === updatedSession.categoryId)) {
+                    categories.value.push({
+                        id: updatedSession.categoryId,
+                        name: 'Folder',
+                        color: '#3b82f6',
+                        createdAt: updatedSession.createdAt || Date.now()
+                    });
+                    await saveCategories();
+                }
                 
                 await db.set(`session_${session.id}`, updatedSession);
                 await db.deleteMessagesBySession(session.id);
@@ -787,6 +806,19 @@ export const useSessionStore = defineStore('sessions', () => {
             categoriesLastSyncTime.value = Date.now();
             await saveCategoriesMeta();
 
+            // Look for existing categories.json on Drive before creating a duplicate
+            if (!categoriesDriveFileId.value) {
+                try {
+                    const remoteFiles = await listDriveFiles(token, driveFolderIdCache);
+                    const existingCatFile = remoteFiles.find((f: any) => f.name === 'categories.json');
+                    if (existingCatFile) {
+                        categoriesDriveFileId.value = existingCatFile.id;
+                    }
+                } catch {
+                    // Ignore error and proceed
+                }
+            }
+
             const fileId = await saveCategoriesToDrive(
                 token,
                 driveFolderIdCache,
@@ -882,6 +914,9 @@ export const useSessionStore = defineStore('sessions', () => {
             if (typeof triggerRef === 'function') triggerRef(sessions);
             await db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session)));
             triggerCloudSync(sessionId);
+            if (categoryId) {
+                triggerCategoriesCloudSync();
+            }
         }
     }
 

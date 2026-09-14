@@ -31,11 +31,12 @@ export async function getUserEmail(token: string): Promise<string | null> {
 /** List the JSON chat files in the app folder (id, name, modifiedTime). Throws
  *  `401_UNAUTHORIZED` if the token is rejected. */
 export async function listDriveFiles(token: string, folderId: string) {
-    const query = encodeURIComponent(`'${folderId}' in parents and trashed=false and mimeType='application/json'`);
+    const query = encodeURIComponent(`'${folderId}' in parents and trashed=false and mimeType != 'application/vnd.google-apps.folder'`);
     const fields = encodeURIComponent('files(id,name,modifiedTime)');
+    const orderBy = encodeURIComponent('modifiedTime desc');
     
-    // Cache-busting guard against PWA caching (the _t timestamp param below)
-    const url = `${DRIVE_API}?q=${query}&fields=${fields}&_t=${Date.now()}`;
+    // Cache-busting guard against PWA caching (the _t timestamp param below), pageSize=1000 to avoid truncating chat files
+    const url = `${DRIVE_API}?q=${query}&fields=${fields}&orderBy=${orderBy}&pageSize=1000&_t=${Date.now()}`;
     const res = await fetch(url, {
         headers: { 
             'Authorization': `Bearer ${token}`
@@ -91,8 +92,8 @@ export async function getOrCreateAppFolder(token: string): Promise<string> {
 export async function saveChatToDrive(token: string, folderId: string, fileId: string | undefined, title: string, chatData: any): Promise<string> {
     const cleanTitle = title.trim().toLowerCase() === 'categories' ? `${title} (chat)` : title;
     const metadata = fileId
-        ? { name: `${cleanTitle}.json` }
-        : { name: `${cleanTitle}.json`, parents: [folderId] };
+        ? { name: `${cleanTitle}.json`, mimeType: 'application/json' }
+        : { name: `${cleanTitle}.json`, parents: [folderId], mimeType: 'application/json' };
 
     const url = fileId ? `${UPLOAD_API}/${fileId}?uploadType=multipart` : `${UPLOAD_API}?uploadType=multipart`;
     const method = fileId ? 'PATCH' : 'POST';
@@ -143,8 +144,8 @@ export async function saveChatToDrive(token: string, folderId: string, fileId: s
 export async function saveCategoriesToDrive(token: string, folderId: string, fileId: string | undefined, categoriesData: any): Promise<string> {
     const fileName = 'categories.json';
     const metadata = fileId
-        ? { name: fileName }
-        : { name: fileName, parents: [folderId] };
+        ? { name: fileName, mimeType: 'application/json' }
+        : { name: fileName, parents: [folderId], mimeType: 'application/json' };
 
     const url = fileId ? `${UPLOAD_API}/${fileId}?uploadType=multipart` : `${UPLOAD_API}?uploadType=multipart`;
     const method = fileId ? 'PATCH' : 'POST';
