@@ -5,6 +5,7 @@
 import { useChatStore } from '../../stores/chat';
 import { printChat } from '../../utils/printService';
 import { stripMarkdown } from '../../utils/textUtils';
+import { getAttachmentMeta } from '../../utils/attachmentUtils';
 
 export function useChatExport() {
     const chat = useChatStore();
@@ -63,8 +64,9 @@ export function useChatExport() {
 
             if (m.attachments?.length) {
                 m.attachments.forEach(att => {
-                    if (format === 'md') content += `> 📎 Attached: *${att.name}*\n`;
-                    else content += `[Attachment: ${att.name}]\n`;
+                    const meta = getAttachmentMeta(att);
+                    if (format === 'md') content += `> 📎 Attached: *${att.name}* (${meta.label} • ${meta.formattedSize})\n`;
+                    else content += `[Attachment: ${att.name} (${meta.label} • ${meta.formattedSize})]\n`;
                 });
                 content += '\n';
             }

@@ -222,9 +222,16 @@ export function useAttachmentManager() {
         if (name.endsWith('.gif')) return 'image/gif';
         if (name.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
         if (name.endsWith('.doc')) return 'application/msword';
+        if (name.endsWith('.ppt')) return 'application/vnd.ms-powerpoint';
+        if (name.endsWith('.pptx')) return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
         if (name.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
         if (name.endsWith('.xls')) return 'application/vnd.ms-excel';
         if (name.endsWith('.csv')) return 'text/csv';
+        if (name.endsWith('.zip')) return 'application/zip';
+        if (name.endsWith('.rar')) return 'application/x-rar-compressed';
+        if (name.endsWith('.7z')) return 'application/x-7z-compressed';
+        if (name.endsWith('.tar')) return 'application/x-tar';
+        if (name.endsWith('.gz') || name.endsWith('.tgz')) return 'application/gzip';
         return 'application/octet-stream';
     };
 
@@ -419,6 +426,20 @@ export function useAttachmentManager() {
         }
     };
 
+    const checkIsBinaryBuffer = async (file: File): Promise<boolean> => {
+        try {
+            const slice = file.slice(0, 4096);
+            const buffer = await slice.arrayBuffer();
+            const bytes = new Uint8Array(buffer);
+            for (let i = 0; i < bytes.length; i++) {
+                if (bytes[i] === 0) return true;
+            }
+            return false;
+        } catch {
+            return false;
+        }
+    };
+
     const addFiles = async (files: FileList | File[]) => {
         const API_BASE = import.meta.env.VITE_UTILS_API_BASE_URL;
 
@@ -445,6 +466,7 @@ export function useAttachmentManager() {
             // When Sandbox mode (rawDocumentMode) is on, we send docx and xlsx unparsed (as binaries)
             const isStrictExcel = /\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name);
             const isDocx = name.endsWith('.docx');
+            const isDoc = /\.(doc|dot)$/.test(name);
             
             const isExcel = !config.rawDocumentMode && (isStrictExcel || name.endsWith('.csv'));
             const isEpub = name.endsWith('.epub');
@@ -452,12 +474,20 @@ export function useAttachmentManager() {
             // If it's a document but rawDocumentMode = true, treat it as binary (so it uploads to the cloud as a link)
             const isForcedBinary = config.rawDocumentMode && (isStrictExcel || isDocx);
             
-            const isAudio = file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac|wma)$/i.test(name);
+            const isAudio = file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac|wma|opus)$/i.test(name);
             const isVideo = file.type.startsWith('video/') || /\.(mp4|avi|mov|mkv|webm|wmv|flv|3gp)$/i.test(name);
+            const isArchive = file.type === 'application/zip' || file.type === 'application/x-rar-compressed' ||
+                              /\.(zip|rar|7z|tar|gz|bz2|xz|tgz|7zip|iso|dmg)$/i.test(name);
             
-            const isBinary = isForcedBinary || isVideo || isAudio ||
-                             /\.(mp4|avi|mov|mkv|webm|wmv|flv|3gp|mp3|wav|ogg|m4a|aac|flac|zip|rar|7z|tar|gz|exe|dll|bin|iso|dmg|apk|msi|deb|rpm)$/i.test(name) ||
+            let isBinary = isForcedBinary || isVideo || isAudio || isArchive || isDoc ||
+                             /\.(mp4|avi|mov|mkv|webm|wmv|flv|3gp|mp3|wav|ogg|m4a|aac|flac|wma|opus|zip|rar|7z|tar|gz|bz2|xz|tgz|7zip|iso|dmg|apk|exe|dll|bin|msi|deb|rpm|wasm|dat|sqlite|db|so|dylib|doc|dot|ppt|pps|pot)$/i.test(name) ||
                              (file.size > 2 * 1024 * 1024 && !isImage && !isPdf && !isExcel && !isEpub); // Any large non-text file
+
+            if (!isBinary && !isImage && !isPdf && !isExcel && !isDocx && !isEpub) {
+                if (await checkIsBinaryBuffer(file)) {
+                    isBinary = true;
+                }
+            }
 
             currentSessionSize += file.size;
             
@@ -483,7 +513,7 @@ export function useAttachmentManager() {
                 let placeholderType: any = 'text-file';
                 if (isImage) placeholderType = 'image';
                 else if (isPdf) placeholderType = 'pdf';
-                else if (isBinary) placeholderType = 'link';
+                else if (isBinary) placeholderType = 'sandbox-link';
                 
                 const placeholder: Attachment = {
                     id: placeholderId,

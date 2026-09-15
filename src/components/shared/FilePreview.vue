@@ -7,13 +7,14 @@
 // Props: file — the Attachment to render; mode — 'draft' (composer) or 'message'.
 import { ref, computed, onMounted, onUnmounted, watch, inject } from 'vue';
 import type { Attachment } from '../../types/chat';
+import { getAttachmentMeta, downloadAttachment } from '../../utils/attachmentUtils';
 
 import BaseButton from '../ui/BaseButton.vue';
 import ConfirmButton from '../ui/ConfirmButton.vue';
 import {
   FileText, FileCode, FileSpreadsheet, FileCheck,
   Presentation, BookOpen, FileBox, Eye, Edit2,
-  Maximize2, Trash2, Link, Quote, FileVideo, FileAudio, FileArchive, Loader2
+  Maximize2, Trash2, Link, Quote, FileVideo, FileAudio, FileArchive, Loader2, Download
 } from 'lucide-vue-next';
 
 export interface AttachmentContext {
@@ -32,52 +33,48 @@ const props = withDefaults(defineProps<{
 
 const context = inject<AttachmentContext>('attachmentContext');
 
-const fileLabel = computed(() => {
-  if (props.file.type === 'quote') return 'Quoted Text';
-  if (props.file.type === 'link') return 'Cloud Link';
-  if (props.file.type === 'image') return 'Image';
-  if (props.file.type === 'pdf') return 'PDF Document';
-  const mime = props.file.mimeType || '';
-  if (mime.startsWith('video/')) return 'Video File';
-  if (mime.startsWith('audio/')) return 'Audio File';
-  if (mime === 'application/zip' || mime === 'application/x-rar-compressed') return 'Archive';
-  const name = props.file.name.toLowerCase();
-  if (name.endsWith('.csv')) return 'CSV Table';
-  if (/\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name)) return 'Spreadsheet';
-  if (name.endsWith('.pptx')) return 'Presentation';
-  if (name.endsWith('.epub')) return 'E-Book';
-  if (name.endsWith('.docx')) return 'Word Document';
-  return 'Text File';
-});
+const meta = computed(() => getAttachmentMeta(props.file));
+
+const fileLabel = computed(() => meta.value.label);
 
 const fileIconComponent = computed(() => {
   if (props.file.type === 'quote') return Quote;
   if (props.file.type === 'link') return Link;
-  const name = props.file.name.toLowerCase();
-  if (props.file.type === 'pdf' || name.endsWith('.pdf')) return FileBox;
-  const mime = props.file.mimeType || '';
-  if (mime.startsWith('video/')) return FileVideo;
-  if (mime.startsWith('audio/')) return FileAudio;
-  if (mime === 'application/zip' || mime === 'application/x-rar-compressed') return FileArchive;
-  if (/\.(xlsx|xlsm|xlsb|xls|ods|csv)$/.test(name)) return FileSpreadsheet;
-  if (name.endsWith('.docx')) return FileCheck;
-  if (name.endsWith('.pptx')) return Presentation;
+  if (props.file.type === 'pdf' || (props.file.name || '').toLowerCase().endsWith('.pdf')) return FileBox;
+  if (meta.value.isVideo) return FileVideo;
+  if (meta.value.isAudio) return FileAudio;
+  if (meta.value.isArchive) return FileArchive;
+  if (meta.value.isSpreadsheet) return FileSpreadsheet;
+  if (meta.value.isWord) return FileCheck;
+  if (meta.value.isPresentation) return Presentation;
+  const name = (props.file.name || '').toLowerCase();
   if (name.endsWith('.epub')) return BookOpen;
-  if (/\.(js|ts|vue|py|json|html|css|cpp|c|java)$/.test(name)) return FileCode;
+  if (/\.(js|ts|vue|py|json|html|css|cpp|c|java|go|rs|php|rb|sh|sql)$/.test(name)) return FileCode;
   return FileText;
 });
 
-const formattedSize = computed(() => {
-  if (props.file.type === 'quote') return `${props.file.content.length} chars`;
-  if (!props.file.content) return 'Remote';
-  const len = props.file.content.length;
-  const bytes = (props.file.type === 'image' || props.file.type === 'pdf') ? len * 0.75 : len;
-  if (bytes < 1024) return bytes.toFixed(0) + ' B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+const formattedSize = computed(() => meta.value.formattedSize);
+
+const canEdit = computed(() => {
+  if (props.file.type === 'image' || props.file.type === 'quote') return true;
+  if (props.file.type === 'text-file') {
+    return !meta.value.isBinary && !meta.value.isWord && !meta.value.isPdf && !meta.value.isArchive;
+  }
+  return false;
 });
+
+const canExpand = computed(() => {
+  if (props.mode !== 'draft') return false;
+  if (props.file.type === 'quote') return true;
+  if (props.file.type === 'text-file') {
+    return !meta.value.isBinary && !meta.value.isWord && !meta.value.isPdf && !meta.value.isArchive;
+  }
+  return false;
+});
+
+const handleDownload = () => {
+  downloadAttachment(props.file);
+};
 
 const objectUrl = ref('');
 const loadPreview = async () => {
@@ -145,14 +142,21 @@ const handleView = () => {
       </BaseButton>
 
       <BaseButton
-          v-if="['text-file', 'image', 'quote'].includes(file.type)"
+          v-if="mode === 'message' && file.type !== 'quote' && file.type !== 'link'"
+          variant="ghost" size="icon" @click="handleDownload" title="Download"
+      >
+        <Download :size="16" />
+      </BaseButton>
+
+      <BaseButton
+          v-if="canEdit"
           variant="ghost" size="icon" @click="context?.edit(file)" title="Edit"
       >
         <Edit2 :size="16" />
       </BaseButton>
 
       <BaseButton
-          v-if="mode === 'draft' && (file.type === 'text-file' || file.type === 'quote')"
+          v-if="canExpand"
           variant="ghost" size="icon" @click="context?.expand?.(file.id)" title="Expand to text"
       >
         <Maximize2 :size="16" />

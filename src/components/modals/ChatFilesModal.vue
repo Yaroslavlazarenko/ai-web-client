@@ -20,6 +20,7 @@ import { Trash2, ArrowRightCircle, ArrowUpDown, Eye,
   Wrench, Terminal, Cpu, Sparkles, CheckCheck, ChevronDown, ChevronUp, Copy
 } from 'lucide-vue-next';
 import type { Attachment, Message } from '../../types/chat';
+import { getAttachmentMeta, getAttachmentByteSize } from '../../utils/attachmentUtils';
 
 export interface ToolHistoryItem {
   id: string;
@@ -60,35 +61,22 @@ const expandedToolId = ref<string | null>(null);
 
 // Human-readable type label derived from the attachment's type, MIME and filename extension.
 const getFileLabel = (att: Attachment) => {
-  if (att.type === 'quote') return 'Quoted Text';
-  if (att.type === 'link') return 'Cloud Link';
-  if (att.type === 'image') return 'Image';
-  if (att.type === 'pdf') return 'PDF Document';
-  const mime = att.mimeType || '';
-  if (mime.startsWith('video/')) return 'Video File';
-  if (mime.startsWith('audio/')) return 'Audio File';
-  if (mime === 'application/zip' || mime === 'application/x-rar-compressed') return 'Archive';
-  const name = att.name.toLowerCase();
-  if (name.endsWith('.csv')) return 'CSV Table';
-  if (/\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name)) return 'Spreadsheet';
-  if (name.endsWith('.pptx')) return 'Presentation';
-  if (name.endsWith('.epub')) return 'E-Book';
-  if (name.endsWith('.docx')) return 'Word Document';
-  return 'Text File';
+  return getAttachmentMeta(att).label;
 };
 
 // Pick a lucide icon component matching the attachment kind.
 const getFileIcon = (att: Attachment) => {
   if (att.type === 'quote') return Quote;
   if (att.type === 'link') return Link;
-  if (att.type === 'pdf') return FileText;
-  const mime = att.mimeType || '';
-  if (mime.startsWith('video/')) return FileVideo;
-  if (mime.startsWith('audio/')) return FileAudio;
-  if (mime === 'application/zip' || mime === 'application/x-rar-compressed') return FileArchive;
+  const meta = getAttachmentMeta(att);
+  if (meta.isPdf) return FileBox;
+  if (meta.isVideo) return FileVideo;
+  if (meta.isAudio) return FileAudio;
+  if (meta.isArchive) return FileArchive;
+  if (meta.isSpreadsheet) return FileSpreadsheet;
+  if (meta.isWord) return FileCheck;
+  if (meta.isPresentation) return Presentation;
   const name = att.name.toLowerCase();
-  if (name.endsWith('.csv') || /\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name)) return FileSpreadsheet;
-  if (name.endsWith('.pptx')) return Presentation;
   if (name.endsWith('.epub')) return BookOpen;
   if (name.match(/\.(ts|js|json|html|css|scss|py|go|rs|java|cpp|c|h|md)$/)) return FileCode;
   return FileText;
@@ -96,10 +84,7 @@ const getFileIcon = (att: Attachment) => {
 
 // Best-effort byte size: prefer stored sizeBytes, else estimate from content length.
 const getAttachmentBytes = (att: Attachment) => {
-  if (att.sizeBytes) return att.sizeBytes;
-  const len = att.content?.length || 0;
-  if (!len) return 0;
-  return (att.type === 'image' || att.type === 'pdf') ? len * 0.75 : len;
+  return getAttachmentByteSize(att);
 };
 
 // Estimate token cost for text files when no API token count is known.
