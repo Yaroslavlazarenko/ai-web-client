@@ -79,7 +79,7 @@ const handleExportPdf = () => {
   if (!message.value) return;
   if (copyResetTimer) clearTimeout(copyResetTimer);
   try {
-    printSingleMessageAsPdf(message.value.html || `<p>${message.value.text}</p>`);
+    printSingleMessageAsPdf(message.value.html || `<p>${message.value.text}</p>`, message.value.attachments);
     copyState.value = 3; // PDF Exported
     copyResetTimer = setTimeout(() => { copyState.value = 0; }, 2000);
   } catch (err) {
