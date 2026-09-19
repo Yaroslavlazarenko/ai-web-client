@@ -66,7 +66,7 @@ export const useSessionStore = defineStore('sessions', () => {
     /** Debounced (~2 s) cloud sync for a session, if it has cloud-sync enabled or is linked to Drive.
      *  Coalesces rapid edits into a single Drive upload. */
     function triggerCloudSync(sessionId: string) {
-        if (!isLoaded.value) return;
+        if (!isLoaded.value || isCloudSyncing.value) return;
 
         const session = sessions.value.find(s => s.id === sessionId);
         if (!session || (!session.cloudSync && !session.driveFileId)) return;
@@ -90,7 +90,7 @@ export const useSessionStore = defineStore('sessions', () => {
      */
     async function forceSyncToDrive(sessionId: string) {
         const auth = useAuthStore();
-        if (!auth.googleToken) return;
+        if (!auth.googleToken || isCloudSyncing.value) return;
 
         const session = sessions.value.find(s => s.id === sessionId);
         if (!session) return;
@@ -207,6 +207,14 @@ export const useSessionStore = defineStore('sessions', () => {
 
         isCloudSyncing.value = true;
         try {
+            // Cancel any pending debounced syncs so background tasks do not race with pull
+            if (categoriesSyncTimeout) {
+                clearTimeout(categoriesSyncTimeout);
+                categoriesSyncTimeout = null;
+            }
+            cloudSyncTimeouts.forEach((timeout) => clearTimeout(timeout));
+            cloudSyncTimeouts.clear();
+
             await new Promise(resolve => setTimeout(resolve, 600));
 
             const token = await auth.ensureValidToken();
@@ -264,7 +272,7 @@ export const useSessionStore = defineStore('sessions', () => {
                                 await saveCategories();
                                 await forceSyncCategoriesToDrive();
                             } else {
-                                // Clean remote update: adopt remote categories
+                                // Clean remote update: adopt remote categories (folders created first)
                                 categories.value = remoteCats;
                                 categoriesDriveModifiedTime.value = remoteCatTime;
                                 categoriesLastSyncTime.value = remoteCatTime;
@@ -299,6 +307,35 @@ export const useSessionStore = defineStore('sessions', () => {
                 }
             });
 
+            // If remote file has appProperties.categoryId, apply it to the local session so chats land in their folders
+            let appPropsCategoryUpdated = false;
+            for (const remoteFile of chatRemoteFiles) {
+                const remoteCatId = remoteFile.appProperties?.categoryId;
+                if (remoteCatId) {
+                    const localSession = sessions.value.find(s => s.driveFileId === remoteFile.id);
+                    if (localSession && localSession.categoryId !== remoteCatId) {
+                        localSession.categoryId = remoteCatId;
+                        await db.set(`session_${localSession.id}`, JSON.parse(JSON.stringify(localSession)));
+                        appPropsCategoryUpdated = true;
+
+                        // Ensure category exists locally
+                        if (!categories.value.some(c => c.id === remoteCatId)) {
+                            categories.value.push({
+                                id: remoteCatId,
+                                name: 'Folder',
+                                color: '#3b82f6',
+                                createdAt: Date.now()
+                            });
+                            await saveCategories();
+                        }
+                    }
+                }
+            }
+            if (appPropsCategoryUpdated) {
+                sessions.value = [...sessions.value];
+                if (typeof triggerRef === 'function') triggerRef(sessions);
+            }
+
             const ghostSessions = sessions.value.filter(s => {
                 // If the file was just uploaded (or modified locally), don't treat it as a ghost right away
                 const isRecentlyModified = s.driveModifiedTime && s.driveModifiedTime > Date.now();
@@ -319,7 +356,8 @@ export const useSessionStore = defineStore('sessions', () => {
                     const remoteTime = new Date(remoteFile.modifiedTime).getTime();
                     const localKnownTime = localSession.driveModifiedTime || (localSession.lastMessageAt + 60000);
 
-                    if (remoteTime > localKnownTime) {
+                    // Download if remote is newer, OR if local session has no category and remote file didn't report one in appProperties
+                    if (remoteTime > localKnownTime || (!localSession.categoryId && !remoteFile.appProperties?.categoryId)) {
                         filesToDownload.push(remoteFile);
                     }
                 }
@@ -774,7 +812,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
     function triggerCategoriesCloudSync() {
         const auth = useAuthStore();
-        if (!auth.googleToken) return;
+        if (!auth.googleToken || isCloudSyncing.value) return;
 
         if (categoriesSyncTimeout) {
             clearTimeout(categoriesSyncTimeout);
@@ -786,7 +824,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
     async function forceSyncCategoriesToDrive(): Promise<string | null> {
         const auth = useAuthStore();
-        if (!auth.googleToken || isCategoriesSaving.value) return null;
+        if (!auth.googleToken || isCategoriesSaving.value || isCloudSyncing.value) return null;
 
         isCategoriesSaving.value = true;
         try {
@@ -914,9 +952,6 @@ export const useSessionStore = defineStore('sessions', () => {
             if (typeof triggerRef === 'function') triggerRef(sessions);
             await db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session)));
             triggerCloudSync(sessionId);
-            if (categoryId) {
-                triggerCategoriesCloudSync();
-            }
         }
     }
 
