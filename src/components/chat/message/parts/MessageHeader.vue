@@ -14,7 +14,7 @@ defineProps<{
 <template>
   <div class="header-row">
     <MessageAvatar :role="role" class="mobile-avatar" />
-    <span class="role-name">{{ role === 'user' ? 'You' : 'Gemini' }}</span>
+    <span class="role-name">{{ role === 'user' ? 'You' : 'Model' }}</span>
 
     <span v-if="role === 'model' && generationTime" class="generation-time">
       {{ (generationTime / 1000).toFixed(1) }}s

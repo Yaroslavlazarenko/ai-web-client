@@ -32,7 +32,7 @@ export async function getUserEmail(token: string): Promise<string | null> {
  *  `401_UNAUTHORIZED` if the token is rejected. */
 export async function listDriveFiles(token: string, folderId: string) {
     const query = encodeURIComponent(`'${folderId}' in parents and trashed=false and mimeType != 'application/vnd.google-apps.folder'`);
-    const fields = encodeURIComponent('files(id,name,modifiedTime)');
+    const fields = encodeURIComponent('files(id,name,modifiedTime,appProperties)');
     const orderBy = encodeURIComponent('modifiedTime desc');
     
     // Cache-busting guard against PWA caching (the _t timestamp param below), pageSize=1000 to avoid truncating chat files
@@ -91,9 +91,12 @@ export async function getOrCreateAppFolder(token: string): Promise<string> {
  *  limits from access errors so the caller doesn't unlink on a transient 403/429. */
 export async function saveChatToDrive(token: string, folderId: string, fileId: string | undefined, title: string, chatData: any): Promise<string> {
     const cleanTitle = title.trim().toLowerCase() === 'categories' ? `${title} (chat)` : title;
-    const metadata = fileId
-        ? { name: `${cleanTitle}.json`, mimeType: 'application/json' }
-        : { name: `${cleanTitle}.json`, parents: [folderId], mimeType: 'application/json' };
+    const appProps: Record<string, string> = {
+        categoryId: chatData.session?.categoryId ? String(chatData.session.categoryId) : ''
+    };
+    const metadata: any = fileId
+        ? { name: `${cleanTitle}.json`, mimeType: 'application/json', appProperties: appProps }
+        : { name: `${cleanTitle}.json`, parents: [folderId], mimeType: 'application/json', appProperties: appProps };
 
     const url = fileId ? `${UPLOAD_API}/${fileId}?uploadType=multipart` : `${UPLOAD_API}?uploadType=multipart`;
     const method = fileId ? 'PATCH' : 'POST';

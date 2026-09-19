@@ -82,17 +82,15 @@ const handleNewChat = () => {
         <MessageSquarePlus :size="18" />
       </BaseButton>
 
-      <!-- SMART, ULTRA-LIGHTWEIGHT INDICATOR AND CLOUD BUTTON (GOOGLE DRIVE) -->
+      <!-- SMART, ULTRA-LIGHTWEIGHT INDICATOR (GOOGLE DRIVE) -->
       <div v-if="auth.googleToken && chat.currentSession && chat.currentSession.driveFileId" class="header-cloud-indicator">
-        <button
-            class="cloud-status-btn"
-            :disabled="sessionStore.isSessionSaving(chat.currentSessionId)"
-            @click="sessionStore.forceSyncToDrive(chat.currentSessionId!)"
+        <div
+            class="cloud-status-indicator"
             :title="
               sessionStore.isSessionSaving(chat.currentSessionId) ? 'Saving to Google Drive...' :
-              !chat.currentSession.driveFileId ? 'Not saved in cloud. Click to upload.' :
+              !chat.currentSession.driveFileId ? 'Not saved in cloud' :
               chat.currentSession.isCloudSynced ? 'Fully Synced with Google Drive' : 
-              'Unsaved changes. Click to sync now (Ctrl+S)'
+              'Unsaved changes'
             "
         >
           <BaseSpinner
@@ -132,7 +130,7 @@ const handleNewChat = () => {
               </svg>
             </div>
           </div>
-        </button>
+        </div>
       </div>
 
       <!-- Read mode button — hidden on mobile (available in the export menu) -->
@@ -194,14 +192,14 @@ const handleNewChat = () => {
 .toggle-sidebar-btn { background: transparent !important; border: none !important; color: var(--color-text-muted) !important; padding: 0.5rem !important; border-radius: 0.5rem !important; width: auto; height: auto; &:hover { background: var(--color-background-soft) !important; color: var(--color-text-primary) !important; } }
 .typing-indicator { font-size: 0.8rem; color: var(--color-text-muted); font-style: italic; white-space: nowrap; }
 
-/* --- STYLES FOR THE INTERACTIVE CLOUD BUTTON --- */
+/* --- STYLES FOR THE CLOUD INDICATOR --- */
 .header-cloud-indicator {
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.cloud-status-btn {
+.cloud-status-indicator {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -210,18 +208,9 @@ const handleNewChat = () => {
   background: transparent;
   border: none;
   border-radius: var(--radius-md);
-  cursor: pointer;
+  cursor: default;
+  user-select: none;
   color: var(--color-text-muted);
-  transition: all var(--transition-normal);
-
-  &:hover:not(:disabled) {
-    background: var(--color-background-soft);
-    color: var(--color-text-primary);
-  }
-
-  &:disabled {
-    cursor: default;
-  }
 
   .cloud-sync-spinner {
     color: var(--accent-color);

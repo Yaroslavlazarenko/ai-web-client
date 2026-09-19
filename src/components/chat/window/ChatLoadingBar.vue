@@ -35,7 +35,7 @@ onUnmounted(() => {
   <div class="loading-bar">
     <div class="loading-content">
       <BaseSpinner size="sm" style="color: var(--accent-color);" />
-      <span class="loading-text">Gemini is typing...</span>
+      <span class="loading-text">Model is typing...</span>
       <span class="live-timer">{{ (liveTimerMs / 1000).toFixed(1) }}s</span>
     </div>
   </div>
