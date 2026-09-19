@@ -71,8 +71,6 @@ const handleNewChat = () => {
     </div>
 
     <div class="header-right">
-      <div v-if="chat.isGenerating" class="typing-indicator mobile-hide">Thinking...</div>
-
       <!-- Button to create a new chat in the header -->
       <BaseButton 
         class="toggle-sidebar-btn new-chat-header-btn" 
@@ -190,7 +188,6 @@ const handleNewChat = () => {
 .header-right { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
 
 .toggle-sidebar-btn { background: transparent !important; border: none !important; color: var(--color-text-muted) !important; padding: 0.5rem !important; border-radius: 0.5rem !important; width: auto; height: auto; &:hover { background: var(--color-background-soft) !important; color: var(--color-text-primary) !important; } }
-.typing-indicator { font-size: 0.8rem; color: var(--color-text-muted); font-style: italic; white-space: nowrap; }
 
 /* --- STYLES FOR THE CLOUD INDICATOR --- */
 .header-cloud-indicator {
