@@ -105,7 +105,11 @@ export const useChatStore = defineStore('chat', () => {
         if (newId && sessionStore.currentSession) {
             // Skip syncing settings if this is the system "Notes" session
             if (!sessionStore.currentSession.isNotes) {
-                config.selectedModelId = sessionStore.currentSession.model || '';
+                if (sessionStore.currentSession.model) {
+                    config.selectedModelId = sessionStore.currentSession.model;
+                } else if (config.selectedModelId) {
+                    sessionStore.currentSession.model = config.selectedModelId;
+                }
                 config.systemPrompt = sessionStore.currentSession.systemInstruction || '';
 
                 config.thinkingLevel = sessionStore.currentSession.thinkingLevel || 'high';
@@ -120,6 +124,7 @@ export const useChatStore = defineStore('chat', () => {
     watch(() => config.thinkingLevel, (newVal) => {
         if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && sessionStore.currentSession.thinkingLevel !== newVal) {
             sessionStore.currentSession.thinkingLevel = newVal;
+            sessionStore.currentSession.isCloudSynced = false;
             sessionStore.triggerSave(sessionStore.currentSession.id);
             sessionStore.triggerCloudSync(sessionStore.currentSession.id);
         }
@@ -128,6 +133,7 @@ export const useChatStore = defineStore('chat', () => {
     watch(() => config.thinkingBudget, (newVal) => {
         if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && sessionStore.currentSession.thinkingBudget !== newVal) {
             sessionStore.currentSession.thinkingBudget = newVal;
+            sessionStore.currentSession.isCloudSynced = false;
             sessionStore.triggerSave(sessionStore.currentSession.id);
             sessionStore.triggerCloudSync(sessionStore.currentSession.id);
         }
@@ -137,6 +143,7 @@ export const useChatStore = defineStore('chat', () => {
     watch(() => config.selectedModelId, (newModel) => {
         if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && newModel && sessionStore.currentSession.model !== newModel) {
             sessionStore.currentSession.model = newModel;
+            sessionStore.currentSession.isCloudSynced = false;
             sessionStore.triggerSave(sessionStore.currentSession.id);
             sessionStore.triggerCloudSync(sessionStore.currentSession.id);
         }
@@ -146,6 +153,7 @@ export const useChatStore = defineStore('chat', () => {
     watch(() => config.systemPrompt, (newPrompt) => {
         if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && sessionStore.currentSession.systemInstruction !== newPrompt) {
             sessionStore.currentSession.systemInstruction = newPrompt;
+            sessionStore.currentSession.isCloudSynced = false;
             sessionStore.triggerSave(sessionStore.currentSession.id);
             sessionStore.triggerCloudSync(sessionStore.currentSession.id);
         }
@@ -329,7 +337,7 @@ export const useChatStore = defineStore('chat', () => {
             return sessionStore.createSession(
                 modelId, config.systemPrompt,
                 config.thinkingLevel, config.thinkingBudget,
-                config.cloudSyncMode === 'auto', false
+                false, false
             );
         },
         switchSession: sessionStore.switchSession,

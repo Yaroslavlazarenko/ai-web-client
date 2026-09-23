@@ -89,7 +89,7 @@ export async function getOrCreateAppFolder(token: string): Promise<string> {
 /** Upload a chat as a multipart JSON file: PATCH if `fileId` is given (update),
  *  otherwise POST into `folderId` (create). Returns the file id. Distinguishes rate
  *  limits from access errors so the caller doesn't unlink on a transient 403/429. */
-export async function saveChatToDrive(token: string, folderId: string, fileId: string | undefined, title: string, chatData: any): Promise<string> {
+export async function saveChatToDrive(token: string, folderId: string, fileId: string | undefined, title: string, chatData: any): Promise<{ id: string; modifiedTime?: string }> {
     const cleanTitle = title.trim().toLowerCase() === 'categories' ? `${title} (chat)` : title;
     const appProps: Record<string, string> = {
         categoryId: chatData.session?.categoryId ? String(chatData.session.categoryId) : ''
@@ -98,7 +98,9 @@ export async function saveChatToDrive(token: string, folderId: string, fileId: s
         ? { name: `${cleanTitle}.json`, mimeType: 'application/json', appProperties: appProps }
         : { name: `${cleanTitle}.json`, parents: [folderId], mimeType: 'application/json', appProperties: appProps };
 
-    const url = fileId ? `${UPLOAD_API}/${fileId}?uploadType=multipart` : `${UPLOAD_API}?uploadType=multipart`;
+    const url = fileId
+        ? `${UPLOAD_API}/${fileId}?uploadType=multipart&fields=id,modifiedTime`
+        : `${UPLOAD_API}?uploadType=multipart&fields=id,modifiedTime`;
     const method = fileId ? 'PATCH' : 'POST';
 
     const boundary = '-------gemini_chat_boundary_314159265358979323846';
@@ -139,7 +141,7 @@ export async function saveChatToDrive(token: string, folderId: string, fileId: s
     }
 
     const data = await res.json();
-    return data.id;
+    return { id: data.id, modifiedTime: data.modifiedTime };
 }
 
 /** Upload categories as a multipart JSON file: PATCH if `fileId` is given (update),

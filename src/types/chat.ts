@@ -122,6 +122,8 @@ export interface ChatSession {
     sizeBytes?: number;
     /** Whether auto cloud-sync is enabled for this session. */
     cloudSync?: boolean;
+    /** Whether auto cloud-sync was explicitly toggled by the user for this session. */
+    cloudSyncExplicit?: boolean;
     unreadCount?: number;
     lastPromptTokens?: number;
     savedCostUSD?: number;
