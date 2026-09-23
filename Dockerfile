@@ -1,28 +1,30 @@
-FROM node:20-alpine AS build-stage
+# 1. Собираем JS нативно на процессоре раннера (amd64) без тормозящей эмуляции QEMU
+FROM --platform=$BUILDPLATFORM node:20-alpine AS build-stage
 
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm install
+# npm ci в CI работает быстрее и строже, чем npm install
+RUN npm ci
 
-COPY . .
-
-# Build args for Vite env variables
+# Аргументы окружения для сборщика Vite
 ARG VITE_GEMINI_API_BASE_URL
 ARG VITE_PROXY_API_BASE_URL
 ARG VITE_UTILS_API_BASE_URL
 ARG VITE_GOOGLE_API_KEY
 ARG VITE_METRICS_API_BASE_URL
 
-# Pass them to the environment so Vite can pick them up
 ENV VITE_GEMINI_API_BASE_URL=$VITE_GEMINI_API_BASE_URL
 ENV VITE_PROXY_API_BASE_URL=$VITE_PROXY_API_BASE_URL
 ENV VITE_UTILS_API_BASE_URL=$VITE_UTILS_API_BASE_URL
 ENV VITE_GOOGLE_API_KEY=$VITE_GOOGLE_API_KEY
 ENV VITE_METRICS_API_BASE_URL=$VITE_METRICS_API_BASE_URL
 
+COPY . .
+
 RUN npm run build
 
+# 2. Финальный образ Nginx (автоматически создастся и под amd64, и под arm64)
 FROM nginx:stable-alpine
 
 COPY --from=build-stage /app/dist /usr/share/nginx/html
