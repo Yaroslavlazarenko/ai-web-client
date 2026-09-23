@@ -15,6 +15,7 @@ import MessageMediaViewer from '../modals/MessageMediaViewer.vue';
 import FileEditorModal from '../modals/FileEditorModal.vue';
 import ImageEditorModal from '../modals/ImageEditorModal.vue';
 import AttachLinkModal from '../modals/AttachLinkModal.vue';
+import CameraModal from '../modals/CameraModal.vue';
 import ChatFilesModal from '../modals/ChatFilesModal.vue';
 import SubwaySurfersOverlay from './SubwaySurfersOverlay.vue';
 import { useUIStore } from '../../stores/ui';
@@ -194,6 +195,7 @@ const cancelEdit = (id: string) => {
     <FileEditorModal />
     <ImageEditorModal />
     <AttachLinkModal />
+    <CameraModal />
     <ChatFilesModal />
   </section>
 </template>

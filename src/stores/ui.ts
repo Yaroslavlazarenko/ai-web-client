@@ -389,6 +389,7 @@ export const useUIStore = defineStore('ui', () => {
     const editingFile = ref<Attachment | null>(null);
     const editingImageFile = ref<Attachment | null>(null);
     const isLinkModalOpen = ref(false);
+    const isCameraModalOpen = ref(false);
     const isChatFilesModalOpen = ref(false);
     const isBackupModalOpen = ref(false);
     const backupModalTab = ref<'export' | 'import'>('export');
@@ -400,6 +401,7 @@ export const useUIStore = defineStore('ui', () => {
     const onFileSave = ref<((content: string, regenerate: boolean) => void) | null>(null);
     const onImageSave = ref<((content: string) => void) | null>(null);
     const onLinkAttach = ref<((data: any) => void) | null>(null);
+    const onCameraCapture = ref<((files: File[]) => void) | null>(null);
 
     const openBackupModal = (tab: 'export' | 'import' = 'export') => {
         backupModalTab.value = tab;
@@ -468,6 +470,10 @@ export const useUIStore = defineStore('ui', () => {
         isLinkModalOpen.value = true;
         onLinkAttach.value = onAttach;
     };
+    const openCameraModal = (onCapture: (files: File[]) => void) => {
+        isCameraModalOpen.value = true;
+        onCameraCapture.value = onCapture;
+    };
 
     const toggleLeft = () => { isLeftSidebarOpen.value = !isLeftSidebarOpen.value; };
     const toggleRight = () => { isRightSidebarOpen.value = !isRightSidebarOpen.value; };
@@ -476,9 +482,9 @@ export const useUIStore = defineStore('ui', () => {
     return {
         isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, subwaySurfersSpeed, themeMode, isDark, accentColor, customColors, customThemes,
         leftSidebarWidth, rightSidebarWidth, isDraggingLeft, isDraggingRight, isClickSuppressed, suppressNextClick,
-        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isChatFilesModalOpen, isBackupModalOpen, backupModalTab, isCategoryModalOpen, editingCategory, renamingSessionId, isPrinting, errorMessage,
-        onFileSave, onImageSave, onLinkAttach,
-        showError, viewMedia, openFileEditor, openImageEditor, openLinkModal, openBackupModal, openCategoryModal,
+        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isCameraModalOpen, isChatFilesModalOpen, isBackupModalOpen, backupModalTab, isCategoryModalOpen, editingCategory, renamingSessionId, isPrinting, errorMessage,
+        onFileSave, onImageSave, onLinkAttach, onCameraCapture,
+        showError, viewMedia, openFileEditor, openImageEditor, openLinkModal, openCameraModal, openBackupModal, openCategoryModal,
         toggleLeft, toggleRight, closeAll, updateCustomColor, resetToDefaults,
         saveCurrentAsTheme, applyCustomTheme, deleteTheme, applyFullTheme, reloadFromLocalStorage,
         currentSettings, lightSettings, darkSettings,
