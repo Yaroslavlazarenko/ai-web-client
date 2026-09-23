@@ -20,6 +20,7 @@ import type { ChatSession, Attachment, Message, ChatCategory } from '../types/ch
 import * as db from '../utils/db';
 import { useAuthStore } from './auth';
 import { useUIStore } from './ui';
+import { useConfigStore } from './config';
 import type { CostBreakdown } from '../utils/pricing';
 import { getOrCreateAppFolder, saveChatToDrive, loadChatFromDrive, deleteDriveFile, listDriveFiles, downloadChatsBatch, saveCategoriesToDrive, loadCategoriesFromDrive } from '../utils/drive';
 import {
