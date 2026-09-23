@@ -63,13 +63,20 @@ export const useSessionStore = defineStore('sessions', () => {
         return !!savingSessions.value[id];
     }
 
-    /** Debounced (~2 s) cloud sync for a session, if it has cloud-sync enabled or is linked to Drive.
+    /** Debounced (~2 s) cloud sync for a session, if it has cloud-sync enabled.
      *  Coalesces rapid edits into a single Drive upload. */
     function triggerCloudSync(sessionId: string) {
         if (!isLoaded.value || isCloudSyncing.value) return;
 
         const session = sessions.value.find(s => s.id === sessionId);
-        if (!session || (!session.cloudSync && !session.driveFileId)) return;
+        if (!session) return;
+
+        const config = useConfigStore();
+        const isAutoSyncEnabled = config.cloudSyncMode === 'auto'
+            ? session.cloudSync !== false
+            : !!session.cloudSync;
+
+        if (!isAutoSyncEnabled) return;
 
         if (cloudSyncTimeouts.has(sessionId)) {
             clearTimeout(cloudSyncTimeouts.get(sessionId)!);
@@ -114,10 +121,26 @@ export const useSessionStore = defineStore('sessions', () => {
             session.driveModifiedTime = Date.now() + 60000;
             session.isCloudSynced = true; // Set optimistically before exporting
 
+            // By default, auto-sync toggle remains OFF when uploading to cloud unless explicitly turned on
+            if (!session.cloudSyncExplicit) {
+                session.cloudSync = false;
+            }
+
+            // Sync active config to session before exporting to Google Drive
+            const config = useConfigStore();
+            if (sessionId === currentSessionId.value && !session.isNotes) {
+                if (config.selectedModelId) session.model = config.selectedModelId;
+                if (config.systemPrompt !== undefined) session.systemInstruction = config.systemPrompt;
+                if (config.thinkingLevel !== undefined) session.thinkingLevel = config.thinkingLevel;
+                if (config.thinkingBudget !== undefined) session.thinkingBudget = config.thinkingBudget;
+            } else if (!session.model && config.selectedModelId) {
+                session.model = config.selectedModelId;
+            }
+
             const messages = await db.getMessagesBySession(sessionId);
             const exportData = { session, messages };
 
-            const fileId = await saveChatToDrive(
+            const { id: fileId, modifiedTime } = await saveChatToDrive(
                 token,
                 driveFolderIdCache,
                 session.driveFileId,
@@ -128,6 +151,12 @@ export const useSessionStore = defineStore('sessions', () => {
             if (session.driveFileId !== fileId) {
                 session.driveFileId = fileId;
                 session.driveOwnerEmail = auth.googleEmail;
+            }
+
+            if (modifiedTime) {
+                session.driveModifiedTime = Math.max(new Date(modifiedTime).getTime(), Date.now());
+            } else {
+                session.driveModifiedTime = Date.now() + 60000;
             }
 
             if (session.categoryId && categories.value.length > 0) {
@@ -354,10 +383,10 @@ export const useSessionStore = defineStore('sessions', () => {
                     filesToDownload.push(remoteFile);
                 } else {
                     const remoteTime = new Date(remoteFile.modifiedTime).getTime();
-                    const localKnownTime = localSession.driveModifiedTime || (localSession.lastMessageAt + 60000);
+                    const localKnownTime = Math.max(localSession.driveModifiedTime || 0, localSession.lastMessageAt || 0);
 
-                    // Download if remote is newer, OR if local session has no category and remote file didn't report one in appProperties
-                    if (remoteTime > localKnownTime || (!localSession.categoryId && !remoteFile.appProperties?.categoryId)) {
+                    // Download if remote is strictly newer than both our last recorded sync and latest local message/activity
+                    if (remoteTime > localKnownTime) {
                         filesToDownload.push(remoteFile);
                     }
                 }
@@ -375,12 +404,35 @@ export const useSessionStore = defineStore('sessions', () => {
                     if (chatData && chatData.session) {
                         const sData = chatData.session;
                         const remoteFileObj = chatRemoteFiles.find((f: any) => f.id === fileId);
+                        const existingIndex = sessions.value.findIndex(s => s.id === sData.id || s.driveFileId === fileId);
+
+                        if (existingIndex !== -1) {
+                            const existing = sessions.value[existingIndex];
+                            const remoteDataTime = sData.lastMessageAt || (remoteFileObj ? new Date(remoteFileObj.modifiedTime).getTime() : 0);
+                            const localTime = existing.lastMessageAt || 0;
+
+                            // Protection: do not overwrite local session if it has unsaved changes that are newer or equal to remote data
+                            if (!existing.isCloudSynced && localTime >= remoteDataTime) {
+                                console.warn(`[Sync] Skipping download overwrite for session "${existing.title}": local has newer unsaved changes.`);
+                                continue;
+                            }
+                        }
 
                         sData.driveFileId = fileId;
                         sData.driveOwnerEmail = currentUserEmail;
                         sData.isCloudSynced = true;
-                        sData.cloudSync = true;
                         sData.driveModifiedTime = remoteFileObj ? new Date(remoteFileObj.modifiedTime).getTime() : Date.now();
+
+                        if (existingIndex !== -1) {
+                            const existing = sessions.value[existingIndex];
+                            sData.cloudSync = existing.cloudSyncExplicit
+                                ? !!existing.cloudSync
+                                : false;
+                            sData.cloudSyncExplicit = existing.cloudSyncExplicit;
+                        } else {
+                            sData.cloudSync = false;
+                            sData.cloudSyncExplicit = false;
+                        }
 
                         // If session belongs to a category by categoryId, ensure the category exists locally
                         if (sData.categoryId && !categories.value.some(c => c.id === sData.categoryId)) {
@@ -392,8 +444,6 @@ export const useSessionStore = defineStore('sessions', () => {
                             });
                             await saveCategories();
                         }
-
-                        const existingIndex = sessions.value.findIndex(s => s.id === sData.id);
 
                         await db.set(`session_${sData.id}`, sData);
                         if (chatData.messages && chatData.messages.length > 0) {
@@ -422,6 +472,14 @@ export const useSessionStore = defineStore('sessions', () => {
 
                 if (currentChatNeedsRefresh && currentSessionId.value) {
                     await loadMessagesForSession(currentSessionId.value);
+                    const currentSessionObj = sessions.value.find(s => s.id === currentSessionId.value);
+                    if (currentSessionObj && !currentSessionObj.isNotes && currentSessionObj.model) {
+                        const config = useConfigStore();
+                        config.selectedModelId = currentSessionObj.model;
+                        if (currentSessionObj.systemInstruction !== undefined) config.systemPrompt = currentSessionObj.systemInstruction;
+                        if (currentSessionObj.thinkingLevel !== undefined) config.thinkingLevel = currentSessionObj.thinkingLevel;
+                        if (currentSessionObj.thinkingBudget !== undefined) config.thinkingBudget = currentSessionObj.thinkingBudget;
+                    }
                 }
             }
         } catch (e: any) {
@@ -531,7 +589,12 @@ export const useSessionStore = defineStore('sessions', () => {
                     ...chatData.session,
                     id: session.id, // keep the local ID
                     driveFileId: session.driveFileId, // keep the file ID
-                    cloudSync: true
+                    cloudSync: session.cloudSyncExplicit
+                        ? !!session.cloudSync
+                        : false,
+                    cloudSyncExplicit: session.cloudSyncExplicit,
+                    isCloudSynced: true,
+                    driveModifiedTime: Date.now()
                 };
 
                 // If session belongs to a category by categoryId, ensure the category exists locally
@@ -557,9 +620,19 @@ export const useSessionStore = defineStore('sessions', () => {
                     sessions.value[index] = updatedSession;
                 }
                 
-                // If this is the current session, reload its messages
+                // If this is the current session, reload its messages and synchronize config
                 if (currentSessionId.value === sessionId) {
                     await loadMessagesForSession(sessionId);
+                    const config = useConfigStore();
+                    if (!updatedSession.isNotes && updatedSession.model) {
+                        config.selectedModelId = updatedSession.model;
+                        if (updatedSession.systemInstruction !== undefined) config.systemPrompt = updatedSession.systemInstruction;
+                        if (updatedSession.thinkingLevel !== undefined) config.thinkingLevel = updatedSession.thinkingLevel;
+                        if (updatedSession.thinkingBudget !== undefined) config.thinkingBudget = updatedSession.thinkingBudget;
+                    } else if (config.selectedModelId && !updatedSession.model) {
+                        updatedSession.model = config.selectedModelId;
+                        db.set(`session_${session.id}`, updatedSession).catch(() => {});
+                    }
                 }
             }
         } catch (e: any) {
@@ -648,7 +721,9 @@ export const useSessionStore = defineStore('sessions', () => {
         for (const item of allData) {
             if (item && typeof item === 'object' && item.id && item.title) {
                 if ('messages' in item) delete item.messages;
-                if (item.cloudSync === undefined) item.cloudSync = false;
+                if (!item.cloudSyncExplicit) {
+                    item.cloudSync = false;
+                }
                 loadedSessions.push(item);
             }
         }
@@ -664,10 +739,22 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
+    watch(() => useConfigStore().cloudSyncMode, (newMode) => {
+        sessions.value.forEach(s => {
+            if (!s.cloudSyncExplicit) {
+                s.cloudSync = newMode === 'auto';
+                db.set(`session_${s.id}`, JSON.parse(JSON.stringify(s))).catch(() => {});
+            }
+        });
+        sessions.value = [...sessions.value];
+        if (typeof triggerRef === 'function') triggerRef(sessions);
+    });
+
     function toggleCloudSync(sessionId: string) {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session) {
             session.cloudSync = !session.cloudSync;
+            session.cloudSyncExplicit = true;
             db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(console.error);
             sessions.value = [...sessions.value];
 
@@ -767,12 +854,17 @@ export const useSessionStore = defineStore('sessions', () => {
     ): string {
         forceSaveCurrentSession();
 
+        const config = useConfigStore();
+        const effectiveModel = (!isNotes && (!initialModel || initialModel === 'notes'))
+            ? config.selectedModelId
+            : initialModel;
+
         const newSession: ChatSession = {
             id: crypto.randomUUID(),
             title: isNotes ? '📝 Notes' : 'New Chat',
             isNotes,
             categoryId: (!isNotes && activeCategoryId.value) ? activeCategoryId.value : undefined,
-            model: initialModel,
+            model: effectiveModel,
             systemInstruction,
             thinkingLevel,
             thinkingBudget,
@@ -948,6 +1040,8 @@ export const useSessionStore = defineStore('sessions', () => {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session) {
             session.categoryId = categoryId ? categoryId : undefined;
+            session.isCloudSynced = false;
+            session.lastMessageAt = Date.now();
             sessions.value = [...sessions.value];
             if (typeof triggerRef === 'function') triggerRef(sessions);
             await db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session)));
@@ -1040,6 +1134,14 @@ export const useSessionStore = defineStore('sessions', () => {
         if (session) {
             session.lastMessageAt = Date.now();
             session.isCloudSynced = false; // Mark that there are unsaved changes
+
+            if (sessionId === currentSessionId.value && !session.isNotes) {
+                const config = useConfigStore();
+                if (config.selectedModelId) session.model = config.selectedModelId;
+                if (config.systemPrompt !== undefined) session.systemInstruction = config.systemPrompt;
+                if (config.thinkingLevel !== undefined) session.thinkingLevel = config.thinkingLevel;
+                if (config.thinkingBudget !== undefined) session.thinkingBudget = config.thinkingBudget;
+            }
             
             const index = sessions.value.findIndex(s => s.id === sessionId);
             if (index !== -1) {
@@ -1119,6 +1221,7 @@ export const useSessionStore = defineStore('sessions', () => {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session && session.cloudSync !== enabled) {
             session.cloudSync = enabled;
+            session.cloudSyncExplicit = true;
 
             const index = sessions.value.findIndex(s => s.id === sessionId);
             if (index !== -1) {

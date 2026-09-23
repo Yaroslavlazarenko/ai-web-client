@@ -30,6 +30,8 @@ const handleSave = () => {
     const session = sessionStore.sessions.find(s => s.id === ui.renamingSessionId);
     if (session) {
       session.title = title.substring(0, 50);
+      session.lastMessageAt = Date.now();
+      session.isCloudSynced = false;
       sessionStore.triggerSave(session.id);
       sessionStore.triggerCloudSync(session.id);
     }

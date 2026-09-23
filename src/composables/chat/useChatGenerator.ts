@@ -468,7 +468,15 @@ export function useChatGenerator(
             const mcp = useMcpStore();
             const customHeaders: Record<string, string> = {};
 
-            const modelIdToUse = useAltModel ? config.altModelId : (session.model || config.selectedModelId);
+            const isCurrentSessionForGen = targetSessionId === sessionStore.currentSessionId;
+            const modelIdToUse = useAltModel
+                ? config.altModelId
+                : ((isCurrentSessionForGen && config.selectedModelId) ? config.selectedModelId : (session.model || config.selectedModelId));
+
+            if (isCurrentSessionForGen && config.selectedModelId && session.model !== config.selectedModelId) {
+                session.model = config.selectedModelId;
+            }
+
             const thinkingLevelToUse = useAltModel ? config.altThinkingLevel : (session.thinkingLevel ?? config.thinkingLevel);
             const thinkingBudgetToUse = useAltModel ? config.altThinkingBudget : (session.thinkingBudget ?? config.thinkingBudget);
 
@@ -812,7 +820,7 @@ export function useChatGenerator(
                 config.systemPrompt,
                 config.thinkingLevel,
                 config.thinkingBudget,
-                config.cloudSyncMode === 'auto',
+                false,
                 false
             );
         }
