@@ -124,18 +124,14 @@ export const useChatStore = defineStore('chat', () => {
     watch(() => config.thinkingLevel, (newVal) => {
         if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && sessionStore.currentSession.thinkingLevel !== newVal) {
             sessionStore.currentSession.thinkingLevel = newVal;
-            sessionStore.currentSession.isCloudSynced = false;
-            sessionStore.triggerSave(sessionStore.currentSession.id);
-            sessionStore.triggerCloudSync(sessionStore.currentSession.id);
+            sessionStore.touchSession(sessionStore.currentSession.id);
         }
     });
 
     watch(() => config.thinkingBudget, (newVal) => {
         if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && sessionStore.currentSession.thinkingBudget !== newVal) {
             sessionStore.currentSession.thinkingBudget = newVal;
-            sessionStore.currentSession.isCloudSynced = false;
-            sessionStore.triggerSave(sessionStore.currentSession.id);
-            sessionStore.triggerCloudSync(sessionStore.currentSession.id);
+            sessionStore.touchSession(sessionStore.currentSession.id);
         }
     });
 
@@ -143,9 +139,7 @@ export const useChatStore = defineStore('chat', () => {
     watch(() => config.selectedModelId, (newModel) => {
         if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && newModel && sessionStore.currentSession.model !== newModel) {
             sessionStore.currentSession.model = newModel;
-            sessionStore.currentSession.isCloudSynced = false;
-            sessionStore.triggerSave(sessionStore.currentSession.id);
-            sessionStore.triggerCloudSync(sessionStore.currentSession.id);
+            sessionStore.touchSession(sessionStore.currentSession.id);
         }
     });
 
@@ -153,9 +147,7 @@ export const useChatStore = defineStore('chat', () => {
     watch(() => config.systemPrompt, (newPrompt) => {
         if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && sessionStore.currentSession.systemInstruction !== newPrompt) {
             sessionStore.currentSession.systemInstruction = newPrompt;
-            sessionStore.currentSession.isCloudSynced = false;
-            sessionStore.triggerSave(sessionStore.currentSession.id);
-            sessionStore.triggerCloudSync(sessionStore.currentSession.id);
+            sessionStore.touchSession(sessionStore.currentSession.id);
         }
     });
 
