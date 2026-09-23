@@ -9,7 +9,7 @@ import { ref, computed, watch, nextTick, onUnmounted } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseButton from '../ui/BaseButton.vue';
-import { X } from 'lucide-vue-next';
+import { X, RotateCw } from 'lucide-vue-next';
 
 const ui = useUIStore();
 
@@ -27,9 +27,23 @@ const selectedDeviceId = ref<string>('');
 const error = ref<string>('');
 const isLoading = ref(false);
 const photos = ref<CapturedPhoto[]>([]);
+const rotation = ref(0);
 let nextId = 0;
 
 const photoCount = computed(() => photos.value.length);
+
+function rotateView() {
+  rotation.value = (rotation.value + 90) % 360;
+}
+
+const videoTransform = computed(() => {
+  const r = rotation.value;
+  if (r === 0) return 'none';
+  // At 90°/270° the video is taller than wide relative to the 16:9 container,
+  // so scale it down by the aspect-ratio ratio (9/16) to fit without overflow.
+  const scale = (r === 90 || r === 270) ? 9 / 16 : 1;
+  return `rotate(${r}deg) scale(${scale})`;
+});
 
 async function loadDevices() {
   try {
@@ -118,12 +132,22 @@ function capturePhoto() {
   const canvas = canvasRef.value;
   if (!video || !canvas || !stream.value) return;
 
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const r = rotation.value;
+  const swapped = r === 90 || r === 270;
+
+  canvas.width = swapped ? vh : vw;
+  canvas.height = swapped ? vw : vh;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  ctx.drawImage(video, 0, 0);
+  ctx.save();
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate((r * Math.PI) / 180);
+  ctx.drawImage(video, -vw / 2, -vh / 2);
+  ctx.restore();
+
   const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
 
   canvas.toBlob(blob => {
@@ -160,6 +184,7 @@ function closeModal() {
   error.value = '';
   selectedDeviceId.value = '';
   devices.value = [];
+  rotation.value = 0;
   nextId = 0;
   ui.isCameraModalOpen = false;
 }
@@ -203,7 +228,21 @@ onUnmounted(() => {
 
         <!-- Viewfinder -->
         <div class="viewfinder">
-          <video ref="videoRef" autoplay playsinline muted class="camera-video" />
+          <video
+            ref="videoRef"
+            autoplay playsinline muted
+            class="camera-video"
+            :style="{ transform: videoTransform }"
+          />
+
+          <button
+            v-if="stream && !error && !isLoading"
+            class="rotate-btn"
+            @click="rotateView"
+            title="Rotate 90°"
+          >
+            <RotateCw :size="18" />
+          </button>
 
           <div v-if="error" class="viewfinder-overlay">
             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
@@ -298,6 +337,28 @@ onUnmounted(() => {
   height: 100%;
   object-fit: contain;
   display: block;
+  transition: transform 0.3s ease;
+}
+
+.rotate-btn {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background var(--transition-normal);
+  z-index: 1;
+
+  &:hover { background: rgba(0, 0, 0, 0.8); }
 }
 
 .viewfinder-overlay {
