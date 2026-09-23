@@ -83,6 +83,15 @@ const handleOpenLinkModal = () => {
   });
 };
 
+const handleOpenCameraModal = () => {
+  ui.openCameraModal(async (files: File[]) => {
+    const dt = new DataTransfer();
+    for (const file of files) dt.items.add(file);
+    await addFiles(dt.files);
+    nextTick(() => textareaRef.value?.focus());
+  });
+};
+
 let scrollLockId: number | null = null;
 let scrollUnlockTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -334,6 +343,7 @@ provide('chatInputContext', {
   triggerImageInput,
   triggerCameraInput,
   handleOpenLinkModal,
+  handleOpenCameraModal,
   handleToggleMic,
   handleSend,
   stopGeneration: () => chat.stopGeneration()

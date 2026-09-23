@@ -21,7 +21,7 @@ const config = useConfigStore();
 // Destructure directly! Since we passed a plain object of Refs, they stay reactive.
 const {
   attachments, canSend, isDraining, isRecording, isTranscribing, volume,
-  triggerFileInput, triggerImageInput, triggerCameraInput, handleOpenLinkModal, handleToggleMic, handleSend, stopGeneration
+  triggerFileInput, triggerImageInput, triggerCameraInput, handleOpenLinkModal, handleOpenCameraModal, handleToggleMic, handleSend, stopGeneration
 } = inject<any>('chatInputContext');
 
 const isMac = ref(false);
@@ -406,6 +406,13 @@ const triggerAltGen = () => {
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
           <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+        </svg>
+      </BaseButton>
+
+      <BaseButton class="action-icon-btn mobile-hide" @click="handleOpenCameraModal" title="Take Photo (Continuity Camera)">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+          <circle cx="12" cy="13" r="4"></circle>
         </svg>
       </BaseButton>
 
