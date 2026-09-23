@@ -22,6 +22,12 @@ import { useAuthStore } from './auth';
 import { useUIStore } from './ui';
 import type { CostBreakdown } from '../utils/pricing';
 import { getOrCreateAppFolder, saveChatToDrive, loadChatFromDrive, deleteDriveFile, listDriveFiles, downloadChatsBatch, saveCategoriesToDrive, loadCategoriesFromDrive } from '../utils/drive';
+import {
+    serializeSessionAppProperties,
+    shouldDownloadRemoteFile,
+    mergeMessagesById,
+    mergeSessionMetadata
+} from '../services/syncEngine';
 
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 
@@ -137,15 +143,21 @@ export const useSessionStore = defineStore('sessions', () => {
                 session.model = config.selectedModelId;
             }
 
+            // Ensure version is tracked
+            session.version = session.version || 1;
+            session.driveVersion = session.version;
+
             const messages = await db.getMessagesBySession(sessionId);
             const exportData = { session, messages };
+            const appProps = serializeSessionAppProperties(session, messages.length);
 
             const { id: fileId, modifiedTime } = await saveChatToDrive(
                 token,
                 driveFolderIdCache,
                 session.driveFileId,
                 session.title || 'Untitled Chat',
-                exportData
+                exportData,
+                appProps
             );
 
             if (session.driveFileId !== fileId) {
@@ -379,16 +391,8 @@ export const useSessionStore = defineStore('sessions', () => {
 
             for (const remoteFile of chatRemoteFiles) {
                 const localSession = sessions.value.find(s => s.driveFileId === remoteFile.id);
-                if (!localSession) {
+                if (shouldDownloadRemoteFile(localSession, remoteFile)) {
                     filesToDownload.push(remoteFile);
-                } else {
-                    const remoteTime = new Date(remoteFile.modifiedTime).getTime();
-                    const localKnownTime = Math.max(localSession.driveModifiedTime || 0, localSession.lastMessageAt || 0);
-
-                    // Download if remote is strictly newer than both our last recorded sync and latest local message/activity
-                    if (remoteTime > localKnownTime) {
-                        filesToDownload.push(remoteFile);
-                    }
                 }
             }
 
@@ -406,58 +410,52 @@ export const useSessionStore = defineStore('sessions', () => {
                         const remoteFileObj = chatRemoteFiles.find((f: any) => f.id === fileId);
                         const existingIndex = sessions.value.findIndex(s => s.id === sData.id || s.driveFileId === fileId);
 
-                        if (existingIndex !== -1) {
-                            const existing = sessions.value[existingIndex];
-                            const remoteDataTime = sData.lastMessageAt || (remoteFileObj ? new Date(remoteFileObj.modifiedTime).getTime() : 0);
-                            const localTime = existing.lastMessageAt || 0;
-
-                            // Protection: do not overwrite local session if it has unsaved changes that are newer or equal to remote data
-                            if (!existing.isCloudSynced && localTime >= remoteDataTime) {
-                                console.warn(`[Sync] Skipping download overwrite for session "${existing.title}": local has newer unsaved changes.`);
-                                continue;
-                            }
-                        }
-
-                        sData.driveFileId = fileId;
-                        sData.driveOwnerEmail = currentUserEmail;
-                        sData.isCloudSynced = true;
-                        sData.driveModifiedTime = remoteFileObj ? new Date(remoteFileObj.modifiedTime).getTime() : Date.now();
+                        let finalSession: ChatSession;
 
                         if (existingIndex !== -1) {
                             const existing = sessions.value[existingIndex];
-                            sData.cloudSync = existing.cloudSyncExplicit
-                                ? !!existing.cloudSync
-                                : false;
-                            sData.cloudSyncExplicit = existing.cloudSyncExplicit;
+                            finalSession = mergeSessionMetadata(existing, sData, fileId);
                         } else {
-                            sData.cloudSync = false;
-                            sData.cloudSyncExplicit = false;
+                            finalSession = {
+                                ...sData,
+                                driveFileId: fileId,
+                                driveOwnerEmail: currentUserEmail,
+                                isCloudSynced: true,
+                                version: sData.version || 1,
+                                driveVersion: sData.version || 1,
+                                cloudSync: false,
+                                cloudSyncExplicit: false,
+                                driveModifiedTime: remoteFileObj ? new Date(remoteFileObj.modifiedTime).getTime() : Date.now()
+                            };
                         }
 
                         // If session belongs to a category by categoryId, ensure the category exists locally
-                        if (sData.categoryId && !categories.value.some(c => c.id === sData.categoryId)) {
+                        if (finalSession.categoryId && !categories.value.some(c => c.id === finalSession.categoryId)) {
                             categories.value.push({
-                                id: sData.categoryId,
+                                id: finalSession.categoryId,
                                 name: 'Folder',
                                 color: '#3b82f6',
-                                createdAt: sData.createdAt || Date.now()
+                                createdAt: finalSession.createdAt || Date.now()
                             });
                             await saveCategories();
                         }
 
-                        await db.set(`session_${sData.id}`, sData);
-                        if (chatData.messages && chatData.messages.length > 0) {
-                            await db.deleteMessagesBySession(sData.id);
-                            await db.putMessagesBulk(chatData.messages);
+                        // Non-destructive message merge: preserve any local-only messages
+                        const localMessages = await db.getMessagesBySession(finalSession.id);
+                        const mergedMessages = mergeMessagesById(localMessages, chatData.messages || []);
+
+                        await db.set(`session_${finalSession.id}`, finalSession);
+                        if (mergedMessages.length > 0) {
+                            await db.putMessagesBulk(mergedMessages);
                         }
 
                         if (existingIndex === -1) {
-                            newSessions.push(sData);
+                            newSessions.push(finalSession);
                         } else {
-                            sessions.value[existingIndex] = sData;
+                            sessions.value[existingIndex] = finalSession;
                             sessions.value = [...sessions.value]; 
                             triggerRef(sessions);
-                            if (currentSessionId.value === sData.id) {
+                            if (currentSessionId.value === finalSession.id) {
                                 currentChatNeedsRefresh = true;
                             }
                         }
@@ -583,19 +581,8 @@ export const useSessionStore = defineStore('sessions', () => {
             
             // If the data was fetched successfully
             if (chatData && chatData.session && chatData.messages) {
-                // Update the session (except for the local IDs)
-                const updatedSession = {
-                    ...session,
-                    ...chatData.session,
-                    id: session.id, // keep the local ID
-                    driveFileId: session.driveFileId, // keep the file ID
-                    cloudSync: session.cloudSyncExplicit
-                        ? !!session.cloudSync
-                        : false,
-                    cloudSyncExplicit: session.cloudSyncExplicit,
-                    isCloudSynced: true,
-                    driveModifiedTime: Date.now()
-                };
+                const updatedSession = mergeSessionMetadata(session, chatData.session, session.driveFileId);
+                updatedSession.driveModifiedTime = Date.now();
 
                 // If session belongs to a category by categoryId, ensure the category exists locally
                 if (updatedSession.categoryId && !categories.value.some(c => c.id === updatedSession.categoryId)) {
@@ -607,13 +594,14 @@ export const useSessionStore = defineStore('sessions', () => {
                     });
                     await saveCategories();
                 }
+
+                // Non-destructive message merge: preserve any local-only messages
+                const localMessages = await db.getMessagesBySession(session.id);
+                const updatedRemoteMessages = chatData.messages.map((m: any) => ({ ...m, sessionId: session.id }));
+                const mergedMessages = mergeMessagesById(localMessages, updatedRemoteMessages);
                 
                 await db.set(`session_${session.id}`, updatedSession);
-                await db.deleteMessagesBySession(session.id);
-                
-                // Assign the messages the correct local session id
-                const updatedMessages = chatData.messages.map((m: any) => ({ ...m, sessionId: session.id }));
-                await db.putMessagesBulk(updatedMessages);
+                await db.putMessagesBulk(mergedMessages);
 
                 const index = sessions.value.findIndex(s => s.id === sessionId);
                 if (index !== -1) {
@@ -717,20 +705,44 @@ export const useSessionStore = defineStore('sessions', () => {
         }
 
         const loadedSessions: ChatSession[] = [];
+        const sessionsToPersistMigration: ChatSession[] = [];
 
         for (const item of allData) {
             if (item && typeof item === 'object' && item.id && item.title) {
                 if ('messages' in item) delete item.messages;
-                if (!item.cloudSyncExplicit) {
+                let needsMigration = false;
+
+                if (!item.cloudSyncExplicit && item.cloudSync !== false) {
                     item.cloudSync = false;
+                    needsMigration = true;
                 }
+                if (!item.version) {
+                    item.version = 1;
+                    needsMigration = true;
+                }
+                if (!item.driveVersion && item.driveFileId) {
+                    item.driveVersion = 1;
+                    needsMigration = true;
+                }
+
                 loadedSessions.push(item);
+
+                if (needsMigration) {
+                    sessionsToPersistMigration.push(item);
+                }
             }
         }
 
         sessions.value = loadedSessions;
         sortSessions();
         isLoaded.value = true;
+
+        // Persist all migrated sessions to IndexedDB immediately in background
+        if (sessionsToPersistMigration.length > 0) {
+            Promise.all(sessionsToPersistMigration.map(s => 
+                db.set(`session_${s.id}`, JSON.parse(JSON.stringify(s)))
+            )).catch(err => console.warn('Failed to persist session migrations:', err));
+        }
 
         if (currentSessionId.value) {
             const exists = sessions.value.find(s => s.id === currentSessionId.value);
@@ -1133,6 +1145,7 @@ export const useSessionStore = defineStore('sessions', () => {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session) {
             session.lastMessageAt = Date.now();
+            session.version = (session.version || 0) + 1;
             session.isCloudSynced = false; // Mark that there are unsaved changes
 
             if (sessionId === currentSessionId.value && !session.isNotes) {

@@ -89,10 +89,18 @@ export async function getOrCreateAppFolder(token: string): Promise<string> {
 /** Upload a chat as a multipart JSON file: PATCH if `fileId` is given (update),
  *  otherwise POST into `folderId` (create). Returns the file id. Distinguishes rate
  *  limits from access errors so the caller doesn't unlink on a transient 403/429. */
-export async function saveChatToDrive(token: string, folderId: string, fileId: string | undefined, title: string, chatData: any): Promise<{ id: string; modifiedTime?: string }> {
+export async function saveChatToDrive(
+    token: string,
+    folderId: string,
+    fileId: string | undefined,
+    title: string,
+    chatData: any,
+    customAppProps?: Record<string, string>
+): Promise<{ id: string; modifiedTime?: string }> {
     const cleanTitle = title.trim().toLowerCase() === 'categories' ? `${title} (chat)` : title;
     const appProps: Record<string, string> = {
-        categoryId: chatData.session?.categoryId ? String(chatData.session.categoryId) : ''
+        categoryId: chatData.session?.categoryId ? String(chatData.session.categoryId) : '',
+        ...(customAppProps || {})
     };
     const metadata: any = fileId
         ? { name: `${cleanTitle}.json`, mimeType: 'application/json', appProperties: appProps }

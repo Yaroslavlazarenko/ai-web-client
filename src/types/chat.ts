@@ -114,6 +114,10 @@ export interface ChatSession {
     driveOwnerEmail?: string;
     /** Exact time of the last Drive sync — the conflict-resolution key. */
     driveModifiedTime?: number;
+    /** Monotonic local revision counter, incremented on every local edit. */
+    version?: number;
+    /** Last known revision synced to/from Google Drive. */
+    driveVersion?: number;
     // --- Unsent draft ---
     draftText?: string;
     draftAttachments?: Attachment[];

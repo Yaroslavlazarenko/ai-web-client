@@ -33,10 +33,7 @@ const saveTitle = () => {
   const newTitle = editTitleText.value.trim();
   if (newTitle) {
     chat.currentSession.title = newTitle.substring(0, 50);
-    chat.currentSession.lastMessageAt = Date.now();
-    chat.currentSession.isCloudSynced = false;
-    sessionStore.triggerSave(chat.currentSession.id);
-    sessionStore.triggerCloudSync(chat.currentSession.id); // <--- Added to sync the rename immediately
+    sessionStore.touchSession(chat.currentSession.id);
   }
   isEditingTitle.value = false;
 };
