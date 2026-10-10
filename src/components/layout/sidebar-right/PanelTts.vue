@@ -252,8 +252,8 @@ const handlePreviewVoice = () => {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  background: var(--color-background-soft) !important;
-  border: 1px solid var(--color-border) !important;
+  background: var(--color-input) !important;
+  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) !important;
 
   &:hover {
     background: var(--color-border) !important;

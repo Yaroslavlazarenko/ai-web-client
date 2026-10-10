@@ -205,17 +205,16 @@ const displayedEmail = computed(() => {
   align-items: center;
   justify-content: center;
   gap: 0.625rem;
-  background: linear-gradient(135deg, var(--color-card) 0%, var(--color-border) 100%);
-  border: 0.0625rem solid var(--color-border);
+  background: var(--color-input);
+  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3);
   color: var(--color-text-primary);
-  padding: 0.75rem 1rem;
+  padding: 0.625rem 1rem;
   border-radius: var(--radius-lg);
   font-family: inherit;
   font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-  box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.2);
+  transition: all var(--transition-normal) ease;
   position: relative;
   overflow: hidden;
 
@@ -232,15 +231,9 @@ const displayedEmail = computed(() => {
   span { z-index: 1; letter-spacing: 0.0187rem; }
 
   &:hover:not(:disabled) {
+    background: var(--color-border);
     border-color: var(--color-text-muted);
-    transform: translateY(-0.125rem);
-    box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.3);
     &::before { opacity: 1; }
-  }
-
-  &:active:not(:disabled) {
-    transform: translateY(0);
-    box-shadow: 0 0.25rem 0.625rem rgba(0, 0, 0, 0.2);
   }
 
   &.is-loading {
