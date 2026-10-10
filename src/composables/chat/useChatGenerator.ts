@@ -973,11 +973,12 @@ export function useChatGenerator(
         _executeAI(sessionStore.currentSession.id, undefined, useAltModel);
     }
 
-    /** Convenience: retry from the last message in the current session. */
-    function retryLastMessage() {
+    /** Convenience: retry from the last message in the current session, optionally
+     *  with the alternative model. */
+    function retryLastMessage(useAltModel: boolean = false) {
         if (!sessionStore.currentSession || isGenerating.value || sessionStore.currentMessages.length === 0) return;
         const lastMsg = sessionStore.currentMessages[sessionStore.currentMessages.length - 1];
-        retry(lastMsg.id);
+        retry(lastMsg.id, useAltModel);
     }
 
     return {

@@ -173,6 +173,13 @@ const handleShortcuts = (e: KeyboardEvent) => {
     if (router.currentRoute.value.name !== 'chat') router.push('/');
     return;
   }
+  // Alt/Option+Shift+R: regenerate the last response with the alternative model
+  if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && code === 'KeyR') {
+    e.preventDefault();
+    chat.retryLastMessage(true);
+    if (router.currentRoute.value.name !== 'chat') router.push('/');
+    return;
+  }
   if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
     if (code === 'KeyW') {
       e.preventDefault();
