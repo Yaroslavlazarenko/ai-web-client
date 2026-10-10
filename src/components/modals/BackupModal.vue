@@ -100,7 +100,8 @@ const chatMergeMode = ref<'merge' | 'replace'>('merge');
 const restoreLocalStorage = ref(true);
 const localStorageMergeMode = ref<'merge' | 'replace'>('merge');
 
-const totalChatsCount = computed(() => sessionStore.sessions.length);
+// Temporary / Btw chats live only in memory and are never backed up
+const totalChatsCount = computed(() => sessionStore.sessions.filter(s => !s.isTemporary).length);
 
 const handleClose = () => {
   if (isAnyExporting.value || isRestoring.value) return; // Prevent accidental close while working

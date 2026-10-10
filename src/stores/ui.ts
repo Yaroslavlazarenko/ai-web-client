@@ -56,9 +56,6 @@ export const useUIStore = defineStore('ui', () => {
     const isDraggingLeft = ref(false);
     const isDraggingRight = ref(false);
 
-    // --- OVERLAY CLICK GUARD ---
-    // Briefly suppresses message-tap menu after an overlay is dismissed,
-    // so the same click/tap doesn't open the mobile action sheet.
     // True as soon as the composer has text or attachments (set without the draft-save
     // debounce), so "is the current chat still empty?" checks don't lag behind typing.
     const composerHasContent = ref(false);
@@ -67,6 +64,9 @@ export const useUIStore = defineStore('ui', () => {
     // component) so new chats created while "Favorites" is open can be favorited.
     const sidebarTab = ref<'all' | 'favorites'>('all');
 
+    // --- OVERLAY CLICK GUARD ---
+    // Briefly suppresses message-tap menu after an overlay is dismissed,
+    // so the same click/tap doesn't open the mobile action sheet.
     const _clickSuppressedUntil = ref(0);
     const isClickSuppressed = () => Date.now() < _clickSuppressedUntil.value;
     const suppressNextClick = () => { _clickSuppressedUntil.value = Date.now() + 350; };

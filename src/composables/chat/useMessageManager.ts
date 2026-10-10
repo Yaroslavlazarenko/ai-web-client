@@ -127,20 +127,6 @@ export function useMessageManager(
         }
     }
 
-    /** Wipe all messages from the current session, reset its title and token count. */
-    async function clearChat() {
-        if (sessionStore.currentSession) {
-            const id = sessionStore.currentSession.id;
-            sessionStore.currentMessages = [];
-            sessionStore.currentSession.title = 'New Chat';
-            sessionStore.updateSessionTokenCount(id, 0);
-            sessionStore.touchSession(id);
-
-            await db.deleteMessagesBySession(id);
-            updateSessionTokens();
-        }
-    }
-
     /**
      * Fork the conversation at `messageId` into a new session: deep-copy the history
      * up to and including that message with fresh ids, then record bidirectional
@@ -338,7 +324,6 @@ export function useMessageManager(
         deleteAttachment,
         deleteToolCall,
         clearAllTools,
-        clearChat,
         branchChat
     };
 }

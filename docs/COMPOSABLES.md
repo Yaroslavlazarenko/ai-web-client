@@ -48,7 +48,7 @@ Session/prompt token counting and calibration. See
 ### useMessageManager
 CRUD over messages and attachments. `editMessage(id, newText, newAttachments?)`
 (re-renders Markdown for model messages), `deleteMessage(id)`,
-`deleteAttachment(messageId, attachmentId)`, `updateAttachment(...)`, `clearChat()`,
+`deleteAttachment(messageId, attachmentId)`, `updateAttachment(...)`,
 `branchChat(messageId)`. Branching deep-clones history up to a message into a new
 session and records bidirectional links (`branchedFrom` / `branchedTo`). All
 mutations recreate arrays/objects to trigger Vue reactivity and `touch` the session.
