@@ -86,9 +86,10 @@ export const useChatStore = defineStore('chat', () => {
 
             sessionStore.updateSessionTokenCount(sessionId, historyTokens);
         },
-        onPromptReset: () => {
+        onPromptReset: (sentTokens?: number) => {
             if (sessionStore.currentSessionId) {
-                const optimisticTotal = tokenCounter.totalSessionTokens.value + tokenCounter.promptTokens.value;
+                // Prefer the sent message's own estimate: the draft count lags typing by ~500ms
+                const optimisticTotal = tokenCounter.totalSessionTokens.value + (sentTokens ?? tokenCounter.promptTokens.value);
                 tokenCounter.totalSessionTokens.value = optimisticTotal;
                 sessionStore.updateSessionTokenCount(sessionStore.currentSessionId, optimisticTotal);
             }

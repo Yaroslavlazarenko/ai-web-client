@@ -75,7 +75,8 @@ export interface QueuedItem {
  * @param callbacks Injected by the chat store to keep this composable store-agnostic:
  *   - `onTokensUpdate` — after a successful generation, deliver exact usage so the store
  *     records cost (stats + session) and the live token total.
- *   - `onPromptReset` — clear the composer input (called the instant a send is accepted).
+ *   - `onPromptReset` — clear the composer input (called the instant a send is accepted);
+ *     receives the sent message's token estimate when known.
  *   - `onTokensRefresh` — recount tokens when the API returned no usage metadata.
  *   - `estimateMessageTokens` — local estimate for the outgoing user message.
  */
@@ -89,7 +90,7 @@ export function useChatGenerator(
             newUserTokens: number,
             cachedTokens?: number
         ) => void;
-        onPromptReset: () => void;
+        onPromptReset: (sentTokens?: number) => void;
         onTokensRefresh: () => void;
         estimateMessageTokens: (text: string, attachments?: Attachment[]) => number;
     }
@@ -880,7 +881,7 @@ export function useChatGenerator(
 
         config.recordModelUsage(session.model || config.selectedModelId);
         if (isCurrentSession) {
-            callbacks.onPromptReset();
+            callbacks.onPromptReset(newUserInputTokens);
         }
 
         if (session.isNotes) {
