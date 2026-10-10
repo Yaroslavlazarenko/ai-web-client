@@ -253,8 +253,8 @@ const isFavorite = computed(() => {
             </div>
           </button>
 
-          <!-- SECTION: GOOGLE DRIVE SYNC SETTINGS -->
-          <template v-if="auth.googleToken">
+          <!-- SECTION: GOOGLE DRIVE SYNC SETTINGS (never for temporary chats) -->
+          <template v-if="auth.googleToken && !chat.currentSession.isTemporary">
             <!-- Enabling/disabling auto-sync -->
             <button class="menu-item" @click.stop="handleToggleCloudSync(!chat.currentSession.cloudSync)">
               <BaseSwitch 

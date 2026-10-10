@@ -94,6 +94,9 @@ export interface ChatSession {
     isFavorite?: boolean;
     /** The special read-only "Notes" session, which ignores config auto-sync. */
     isNotes?: boolean;
+    /** Temporary (incognito) chat: kept in memory only — never written to IndexedDB or
+     *  Drive, and gone after a page reload. See utils/temporaryChats.ts. */
+    isTemporary?: boolean;
     model: string;
     systemInstruction?: string;
     thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high';

@@ -21,7 +21,7 @@ import ConfirmButton from '../../ui/ConfirmButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
 import { 
   Edit2, Sparkles, X, Star, NotebookPen, Cloud, CloudOff, 
-  Folder, FolderPlus, Check, ChevronRight, Plus 
+  Folder, FolderPlus, Check, ChevronRight, Plus, HatGlasses 
 } from 'lucide-vue-next';
 
 // Receive the tab state from SidebarLeft
@@ -355,6 +355,12 @@ const measureElement = (el: Element | unknown | null) => {
                   <svg v-if="chat.isSessionGenerating(filteredSessions[virtualRow.index].id)" class="chat-icon spinner-mini" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
                   </svg>
+
+                  <HatGlasses
+                      v-else-if="filteredSessions[virtualRow.index].isTemporary"
+                      class="chat-icon default-icon"
+                      :size="16"
+                  />
 
                   <NotebookPen
                       v-else-if="filteredSessions[virtualRow.index].isNotes"

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /**
- * SidebarHeader — the top of the left sidebar: app logo plus the Notes, New Chat, and
- * mobile-close buttons. Uses the chat store (new chat / notes) and ui store (close on mobile).
+ * SidebarHeader — the top of the left sidebar: app logo plus the Notes, New Temporary
+ * Chat, New Chat, and mobile-close buttons. Uses the chat store (new chat / notes) and ui store (close on mobile).
  */
 import { useRouter, useRoute } from 'vue-router';
 import { useChatStore } from '../../../stores/chat';
 import { useUIStore } from '../../../stores/ui';
 import BaseButton from '../../ui/BaseButton.vue';
-import { NotebookPen } from 'lucide-vue-next';
+import { NotebookPen, HatGlasses } from 'lucide-vue-next';
 
 const chat = useChatStore();
 const ui = useUIStore();
@@ -17,6 +17,13 @@ const route = useRoute();
 // Create a chat, navigate to the chat route if elsewhere, and collapse sidebars on mobile.
 const handleNewChat = () => {
   chat.createNewChat();
+  if (route.name !== 'chat') router.push({ name: 'chat' });
+  if (window.innerWidth < 768) ui.closeAll();
+};
+
+// Same as above, but the chat is temporary (in-memory only, never saved).
+const handleNewTemporaryChat = () => {
+  chat.createTemporaryChat();
   if (route.name !== 'chat') router.push({ name: 'chat' });
   if (window.innerWidth < 768) ui.closeAll();
 };
@@ -33,6 +40,10 @@ const handleNewChat = () => {
     <div class="action-buttons-group">
       <BaseButton class="new-chat-btn" @click="chat.openNotes" title="Open Notes">
         <NotebookPen :size="18" stroke-width="2.5" />
+      </BaseButton>
+
+      <BaseButton class="new-chat-btn" @click="handleNewTemporaryChat" title="New Temporary Chat — not saved (Ctrl + Alt + Shift + N)">
+        <HatGlasses :size="18" stroke-width="2.25" />
       </BaseButton>
 
       <BaseButton class="new-chat-btn" @click="handleNewChat" title="New Chat (Ctrl + Alt + N)">

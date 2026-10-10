@@ -310,12 +310,12 @@ export const useChatStore = defineStore('chat', () => {
         }
     }
 
-    // Start a new chat. It lands where the user is: in
+    // Start a new regular or temporary (incognito) chat. It lands where the user is: in
     // the active folder (handled by createSession), and favorited if the sidebar shows
     // Favorites. Don't pile up empty chats: if this place (folder / Favorites / no folder)
-    // already has an empty chat (no messages, nothing typed), switch to
+    // already has an empty chat of the same kind (no messages, nothing typed), switch to
     // it instead. Each place keeps its own empty chat.
-    const startNewChat = (): string => {
+    const startNewChat = (temporary: boolean): string => {
         const ui = useUIStore();
         const inFavorites = ui.sidebarTab === 'favorites';
         const markFavorite = (id: string) => {
@@ -323,7 +323,7 @@ export const useChatStore = defineStore('chat', () => {
             if (inFavorites && s && !s.isFavorite) sessionStore.toggleFavorite(id);
         };
 
-        const emptySession = sessionStore.findEmptySession(ui.composerHasContent, {
+        const emptySession = sessionStore.findEmptySession(ui.composerHasContent, temporary, {
             categoryId: sessionStore.activeCategoryId,
             favorite: inFavorites
         });
@@ -347,7 +347,7 @@ export const useChatStore = defineStore('chat', () => {
         const newId = sessionStore.createSession(
             modelId, config.systemPrompt,
             config.thinkingLevel, config.thinkingBudget,
-            false, false
+            false, false, temporary
         );
         markFavorite(newId);
         return newId;
@@ -361,7 +361,8 @@ export const useChatStore = defineStore('chat', () => {
         currentSessionId: computed(() => sessionStore.currentSessionId),
         currentSession: computed(() => sessionStore.currentSession),
         messages: computed(() => sessionStore.currentMessages),
-        createNewChat: () => startNewChat(),
+        createNewChat: () => startNewChat(false),
+        createTemporaryChat: () => startNewChat(true),
         switchSession: sessionStore.switchSession,
         deleteSession: sessionStore.deleteSession,
         clearAllSessions: sessionStore.clearAllSessions,

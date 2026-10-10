@@ -22,6 +22,7 @@ import { useAuthStore } from './auth';
 import { useUIStore } from './ui';
 import { useConfigStore } from './config';
 import type { CostBreakdown } from '../utils/pricing';
+import { registerTemporarySession, forgetTemporarySession, isTemporarySession } from '../utils/temporaryChats';
 import { getOrCreateAppFolder, saveChatToDrive, loadChatFromDrive, deleteDriveFile, listDriveFiles, downloadChatsBatch, saveCategoriesToDrive, loadCategoriesFromDrive } from '../utils/drive';
 import {
     serializeSessionAppProperties,
@@ -107,7 +108,7 @@ export const useSessionStore = defineStore('sessions', () => {
         if (!auth.googleToken || isCloudSyncing.value) return;
 
         const session = sessions.value.find(s => s.id === sessionId);
-        if (!session) return;
+        if (!session || session.isTemporary) return; // temporary chats never leave memory
 
         if (savingSessions.value[sessionId]) {
             pendingSyncs.add(sessionId);
@@ -863,7 +864,8 @@ export const useSessionStore = defineStore('sessions', () => {
         thinkingLevel: 'minimal' | 'low' | 'medium' | 'high' = 'high',
         thinkingBudget: number = -1,
         cloudSync: boolean = false,
-        isNotes: boolean = false
+        isNotes: boolean = false,
+        isTemporary: boolean = false
     ): string {
         forceSaveCurrentSession();
 
@@ -874,6 +876,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
         const newSession: ChatSession = {
             id: crypto.randomUUID(),
+            isTemporary: isTemporary || undefined,
             title: isNotes ? '📝 Notes' : 'New Chat',
             isNotes,
             categoryId: (!isNotes && activeCategoryId.value) ? activeCategoryId.value : undefined,
@@ -889,6 +892,9 @@ export const useSessionStore = defineStore('sessions', () => {
             sizeBytes: 0,
             isFavorite: false
         };
+
+        // Register before any save so the db layer keeps it in memory only
+        if (isTemporary) registerTemporarySession(newSession.id);
 
         sessions.value = [...sessions.value, newSession];
         sortSessions();
@@ -1095,6 +1101,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
             db.remove(`session_${id}`).catch(console.error);
             db.deleteMessagesBySession(id).catch(console.error);
+            forgetTemporarySession(id);
 
             if (!localOnly) {
                 const auth = useAuthStore();
@@ -1191,7 +1198,7 @@ export const useSessionStore = defineStore('sessions', () => {
     }
 
     /** Find an existing empty chat to reuse instead of creating another one. Each place
-     *  has its own: only chats in the same
+     *  has its own: only chats of the same kind (`temporary` or regular) in the same
      *  `scope` match — the same folder (`categoryId`, null = no folder) and the same
      *  favorite state (the Favorites tab counts as its own place).
      *  Empty = no messages and nothing typed/attached in its composer. For the current
@@ -1199,10 +1206,12 @@ export const useSessionStore = defineStore('sessions', () => {
      *  Sessions with an unknown `messageCount` (older data) are never treated as empty. */
     function findEmptySession(
         currentComposerHasContent: boolean,
+        temporary: boolean,
         scope: { categoryId: string | null; favorite: boolean }
     ): ChatSession | null {
         const isSameKind = (s: ChatSession) =>
             !s.isNotes &&
+            !!s.isTemporary === temporary &&
             (s.categoryId || null) === scope.categoryId &&
             !!s.isFavorite === scope.favorite;
         const current = sessions.value.find(s => s.id === currentSessionId.value);
@@ -1297,6 +1306,7 @@ export const useSessionStore = defineStore('sessions', () => {
     }
 
     watch(currentSessionId, (newId) => {
+        if (newId && isTemporarySession(newId)) return; // keep the last regular chat for reload
         if (newId) localStorage.setItem(LS_CURRENT_ID_KEY, newId);
         else localStorage.removeItem(LS_CURRENT_ID_KEY);
     });

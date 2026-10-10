@@ -160,6 +160,13 @@ const handleShortcuts = (e: KeyboardEvent) => {
     printChat(chat.messages, chat.currentSession?.title);
     return;
   }
+  // Must come before the plain new-chat check below, which doesn't look at Shift
+  if ((e.ctrlKey || e.metaKey) && e.altKey && e.shiftKey && code === 'KeyN') {
+    e.preventDefault();
+    chat.createTemporaryChat();
+    if (router.currentRoute.value.name !== 'chat') router.push('/');
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.altKey && code === 'KeyN') {
     e.preventDefault();
     chat.createNewChat();
