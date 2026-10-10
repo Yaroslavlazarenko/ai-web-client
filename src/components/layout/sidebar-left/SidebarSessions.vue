@@ -514,12 +514,12 @@ const measureElement = (el: Element | unknown | null) => {
               {{ activeMenuSession.isFavorite ? 'Remove from Favorites' : 'Add to Favorites' }}
             </button>
 
-            <!-- Link to Drive for unsynced sessions -->
-            <button v-if="auth.googleToken && !activeMenuSession.driveFileId" class="menu-btn" @click="sessionStore.forceSyncToDrive(activeMenuSession.id); activeMenuSession = null">
+            <!-- Link to Drive for unsynced sessions (never for temporary chats) -->
+            <button v-if="auth.googleToken && !activeMenuSession.driveFileId && !activeMenuSession.isTemporary" class="menu-btn" @click="sessionStore.forceSyncToDrive(activeMenuSession.id); activeMenuSession = null">
               <Cloud :size="18" /> Link to Drive
             </button>
 
-            <button v-if="activeMenuSession.driveFileId || activeMenuSession.isCloudSynced || activeMenuSession.cloudSync" class="menu-btn" @click="sessionStore.unlinkFromDrive(activeMenuSession.id); activeMenuSession = null">
+            <button v-if="!activeMenuSession.isTemporary && (activeMenuSession.driveFileId || activeMenuSession.isCloudSynced || activeMenuSession.cloudSync)" class="menu-btn" @click="sessionStore.unlinkFromDrive(activeMenuSession.id); activeMenuSession = null">
               <CloudOff :size="18" /> Unlink from Drive
             </button>
 

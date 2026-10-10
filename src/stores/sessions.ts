@@ -755,7 +755,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
     watch(() => useConfigStore().cloudSyncMode, (newMode) => {
         sessions.value.forEach(s => {
-            if (!s.cloudSyncExplicit) {
+            if (!s.cloudSyncExplicit && !s.isTemporary) { // temporary chats never sync
                 s.cloudSync = newMode === 'auto';
                 db.set(`session_${s.id}`, JSON.parse(JSON.stringify(s))).catch(() => {});
             }
