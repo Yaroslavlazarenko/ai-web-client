@@ -16,48 +16,27 @@
  * edit · Alt+R regenerates the last answer · Alt+Shift+R with the alternative model.
  */
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
-import { useChatStore } from '../../stores/chat';
-import { useSessionStore } from '../../stores/sessions';
-import { useConfigStore } from '../../stores/config';
-import * as db from '../../utils/db';
+import { useBtwChat } from '../../composables/chat/useBtwChat';
+import { useEscapeKey } from '../../composables/useEscapeKey';
 import { formatModelDisplayName } from '../../utils/modelUtils';
 import type { Attachment, Message, QuoteSource } from '../../types/chat';
 import MarkdownContent from './message/MarkdownContent.vue';
 import { MessageCircleQuestion, X, Quote, ArrowUp, Square, Copy, Check, RotateCw, Pencil } from 'lucide-vue-next';
 
-const chat = useChatStore();
-const sessionStore = useSessionStore();
-const config = useConfigStore();
+const btw = useBtwChat();
+const { sessionId, historyCount, isGenerating, liveMessage, visibleMessages, isWaitingForFirstToken } = btw;
 
-const sessionId = ref<string | null>(null);
-const historyCount = ref(0);             // copied source messages (not shown in the window)
-const messages = ref<Message[]>([]);     // the side chat's own messages
 const pendingQuotes = ref<Attachment[]>([]);
 const input = ref('');
 const isOpening = ref(false);
 const editingMessageId = ref<string | null>(null); // own question being edited (ArrowUp)
 const copiedMessageId = ref<string | null>(null);
+const hasFocusWithin = ref(false);
 
-const windowRef = ref<HTMLElement | null>(null);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const listRef = ref<HTMLElement | null>(null);
 
-const session = computed(() => sessionStore.sessions.find(s => s.id === sessionId.value) || null);
-const modelLabel = computed(() => formatModelDisplayName(session.value?.model || config.selectedModelId || ''));
-const isGenerating = computed(() => !!sessionId.value && chat.isSessionGenerating(sessionId.value));
-const liveMessage = computed(() => (sessionId.value ? chat.getGeneratingMessage(sessionId.value) : null));
-
-// Stored messages plus the in-flight (streaming) one
-const visibleMessages = computed(() => {
-  const list = [...messages.value];
-  const live = liveMessage.value;
-  if (live && !list.some(m => m.id === live.id)) list.push(live);
-  return list;
-});
-const isWaitingForFirstToken = computed(() => {
-  const live = liveMessage.value;
-  return isGenerating.value && (!live || (!live.text && !live.thought));
-});
+const modelLabel = computed(() => formatModelDisplayName(btw.modelId.value));
 
 const quotePreview = (text: string) => {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -71,14 +50,7 @@ const makeQuote = (text: string, source: QuoteSource | null): Attachment => ({
   quoteSource: source || undefined
 });
 
-// --- Messages ---
-
-/** Re-read the side chat's messages (they live in the in-memory temporary store). */
-const reload = async () => {
-  if (!sessionId.value) return;
-  const all = await db.getMessagesBySession(sessionId.value);
-  messages.value = all.slice(historyCount.value);
-};
+// --- Scrolling ---
 
 const isNearBottom = () => {
   const el = listRef.value;
@@ -88,13 +60,10 @@ const scrollToBottom = () => nextTick(() => {
   if (listRef.value) listRef.value.scrollTop = listRef.value.scrollHeight;
 });
 
-// Generation start stores the user message, generation end the final answer
-watch(isGenerating, async () => {
-  const stick = isNearBottom();
-  await reload();
-  if (stick) scrollToBottom();
+// Follow new messages and the stream while the user is at the bottom
+watch(() => visibleMessages.value.length, () => {
+  if (isNearBottom()) scrollToBottom();
 });
-// Follow the stream while the user is at the bottom
 watch(() => (liveMessage.value?.text.length || 0) + (liveMessage.value?.thought?.length || 0), () => {
   if (isNearBottom()) scrollToBottom();
 });
@@ -102,6 +71,17 @@ watch(() => (liveMessage.value?.text.length || 0) + (liveMessage.value?.thought?
 // --- Open / send / close ---
 
 const focusInput = () => nextTick(() => textareaRef.value?.focus());
+
+const resetComposer = () => {
+  pendingQuotes.value = [];
+  input.value = '';
+  editingMessageId.value = null;
+};
+
+// The side chat vanished (closed, or removed from outside) → clear the composer too
+watch(sessionId, (id) => {
+  if (!id) resetComposer();
+});
 
 const open = async (detail: { text: string; source: QuoteSource | null }) => {
   if (!detail?.text) return;
@@ -116,13 +96,9 @@ const open = async (detail: { text: string; source: QuoteSource | null }) => {
   if (isOpening.value) return;
   isOpening.value = true;
   try {
-    // Snapshot of the current chat (minus a still-streaming answer and error entries)
-    const history = chat.messages.filter(m => m.id !== chat.generatingMessageId && m.role !== 'error');
-    historyCount.value = history.length;
-    sessionId.value = await sessionStore.createBtwSession(chat.currentSession || null, history);
-    messages.value = [];
+    await btw.start();
+    resetComposer();
     pendingQuotes.value = [quote];
-    input.value = '';
     resetPosition();
     focusInput();
   } finally {
@@ -131,51 +107,25 @@ const open = async (detail: { text: string; source: QuoteSource | null }) => {
 };
 
 const send = async (useAltModel: boolean = false) => {
-  const id = sessionId.value;
-  if (!id || isGenerating.value) return;
-  const text = input.value.trim();
-  if (!text && pendingQuotes.value.length === 0) {
-    // An edit that empties the question deletes it (like the main chat)
-    if (editingMessageId.value) {
-      await db.deleteMessage(editingMessageId.value);
-      editingMessageId.value = null;
-      await reload();
-    }
-    return;
-  }
-
-  // Sending an edited question replaces it and everything after it
-  if (editingMessageId.value) {
-    const all = await db.getMessagesBySession(id);
-    const idx = all.findIndex(m => m.id === editingMessageId.value);
-    if (idx !== -1) await db.deleteMessagesBulk(all.slice(idx).map(m => m.id));
-    editingMessageId.value = null;
-  }
-
-  const attachments = pendingQuotes.value;
-  pendingQuotes.value = [];
-  input.value = '';
-  await chat.sendMessage(text, attachments.length ? attachments : undefined, useAltModel, id);
-  await reload();
-  scrollToBottom();
-};
-
-/** Regenerate from a message of this side chat (same semantics as the main chat). */
-const regenerate = async (messageId: string, useAltModel: boolean = false) => {
   if (!sessionId.value || isGenerating.value) return;
-  await chat.retry(messageId, useAltModel, sessionId.value);
-  await reload();
+  const text = input.value.trim();
+  const attachments = pendingQuotes.value;
+  const replacing = editingMessageId.value;
+  if (!text && attachments.length === 0 && !replacing) return;
+
+  resetComposer();
+  await btw.send(text, attachments, useAltModel, replacing);
   scrollToBottom();
 };
 
-const regenerateLast = (useAltModel: boolean) => {
-  const last = messages.value[messages.value.length - 1];
-  if (last) regenerate(last.id, useAltModel);
+const regenerate = async (messageId: string, useAltModel: boolean = false) => {
+  await btw.regenerate(messageId, useAltModel);
+  scrollToBottom();
 };
 
 /** Put the last own question back into the input for editing. */
 const editLastQuestion = (): boolean => {
-  const last = [...messages.value].reverse().find(m => m.role === 'user');
+  const last = btw.lastQuestion();
   if (!last) return false;
   editingMessageId.value = last.id;
   input.value = last.text || '';
@@ -184,11 +134,7 @@ const editLastQuestion = (): boolean => {
   return true;
 };
 
-const cancelEdit = () => {
-  editingMessageId.value = null;
-  input.value = '';
-  pendingQuotes.value = [];
-};
+const cancelEdit = () => resetComposer();
 
 const copyMessage = async (msg: Message) => {
   try {
@@ -200,21 +146,8 @@ const copyMessage = async (msg: Message) => {
   }
 };
 
-const stop = () => {
-  if (sessionId.value) chat.stopGeneration(sessionId.value);
-};
-
-const close = () => {
-  const id = sessionId.value;
-  if (!id) return;
-  if (chat.isSessionGenerating(id)) chat.stopGeneration(id);
-  sessionStore.deleteSession(id, true); // removes it from memory (it was never persisted)
-  sessionId.value = null;
-  messages.value = [];
-  pendingQuotes.value = [];
-  input.value = '';
-  editingMessageId.value = null;
-};
+const stop = () => btw.stop();
+const close = () => btw.close();
 
 const removePendingQuote = (id: string) => {
   pendingQuotes.value = pendingQuotes.value.filter(q => q.id !== id);
@@ -224,6 +157,16 @@ const removePendingQuote = (id: string) => {
 const jumpToQuote = (att: Attachment) => {
   window.dispatchEvent(new CustomEvent('jump-to-quote', { detail: att }));
 };
+
+// Esc goes through the shared Escape stack, but only while focus is inside this window
+// and there is something to stop/cancel — so Esc elsewhere keeps acting on the main chat.
+useEscapeKey(
+  () => {
+    if (isGenerating.value) stop();
+    else if (editingMessageId.value) cancelEdit();
+  },
+  () => hasFocusWithin.value && (isGenerating.value || !!editingMessageId.value)
+);
 
 const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform) || /Mac OS X/.test(navigator.userAgent);
 
@@ -241,14 +184,14 @@ const handleWindowKeydown = (e: KeyboardEvent) => {
     return;
   }
   if (e.key === 'Escape') {
-    e.stopPropagation(); // never stop the main chat's generation from here
-    if (isGenerating.value) { e.preventDefault(); stop(); }
-    else if (editingMessageId.value) { e.preventDefault(); cancelEdit(); }
+    // Stop/cancel is handled by useEscapeKey; with nothing to do here, still keep
+    // the keypress from stopping the main chat's generation.
+    e.stopPropagation();
     return;
   }
   if (e.code === 'KeyR' && e.altKey && !e.ctrlKey && !e.metaKey) {
     handled();
-    regenerateLast(e.shiftKey);
+    btw.regenerateLast(e.shiftKey).then(scrollToBottom);
     return;
   }
   if (e.key === 'ArrowUp' && inInput && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -319,12 +262,13 @@ onUnmounted(() => {
   <Transition name="btw-pop">
     <section
         v-if="sessionId"
-        ref="windowRef"
         class="btw-window"
         tabindex="-1"
         :style="{ left: `${pos.x}px`, top: `${pos.y}px` }"
         aria-label="By the way chat"
         @keydown="handleWindowKeydown"
+        @focusin="hasFocusWithin = true"
+        @focusout="(e: FocusEvent) => { hasFocusWithin = !!(e.relatedTarget && (e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)); }"
     >
       <header class="btw-header" @pointerdown="startDrag">
         <div class="btw-title">
