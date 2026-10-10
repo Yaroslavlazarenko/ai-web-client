@@ -1211,6 +1211,7 @@ export const useSessionStore = defineStore('sessions', () => {
     ): ChatSession | null {
         const isSameKind = (s: ChatSession) =>
             !s.isNotes &&
+            !s.isBtw &&
             !!s.isTemporary === temporary &&
             (s.categoryId || null) === scope.categoryId &&
             !!s.isFavorite === scope.favorite;
@@ -1221,10 +1222,49 @@ export const useSessionStore = defineStore('sessions', () => {
         return sessions.value.find(s =>
             s.id !== currentSessionId.value &&
             isSameKind(s) &&
+            !s.isBtw &&
             s.messageCount === 0 &&
             !s.draftText?.trim() &&
             !s.draftAttachments?.length
         ) || null;
+    }
+
+    /** Create a hidden, in-memory "by the way" side chat seeded with a copy of `history`
+     *  (fresh ids, so the source chat is untouched) and the source session's model and
+     *  settings. It is not made current; the floating Btw window drives it and deletes it
+     *  on close. Returns the new session id. */
+    async function createBtwSession(source: ChatSession | null, history: Message[]): Promise<string> {
+        const config = useConfigStore();
+        const id = crypto.randomUUID();
+        registerTemporarySession(id);
+
+        const session: ChatSession = {
+            id,
+            title: 'Btw',
+            isTemporary: true,
+            isBtw: true,
+            model: source?.model || config.selectedModelId,
+            systemInstruction: source?.systemInstruction ?? config.systemPrompt,
+            thinkingLevel: source?.thinkingLevel ?? config.thinkingLevel,
+            thinkingBudget: source?.thinkingBudget ?? config.thinkingBudget,
+            cloudSync: false,
+            createdAt: Date.now(),
+            lastMessageAt: Date.now(),
+            tokenCount: 0,
+            messageCount: history.length,
+            sizeBytes: 0,
+            isFavorite: false
+        };
+
+        const copies: Message[] = JSON.parse(JSON.stringify(history)).map((m: Message) => {
+            const copy = { ...m, id: crypto.randomUUID(), sessionId: id };
+            delete copy.branchedTo;
+            return copy;
+        });
+        await db.putMessagesBulk(copies); // lands in memory (temporary session)
+
+        sessions.value = [...sessions.value, session];
+        return id;
     }
 
     function saveDraft(sessionId: string, text: string, attachments: Attachment[]) {
@@ -1290,18 +1330,20 @@ export const useSessionStore = defineStore('sessions', () => {
     }
 
     function nextSession() {
-        if (!currentSessionId.value || sessions.value.length <= 1) return;
-        const currentIndex = sessions.value.findIndex(s => s.id === currentSessionId.value);
-        if (currentIndex < sessions.value.length - 1) {
-            switchSession(sessions.value[currentIndex + 1].id);
+        const list = sessions.value.filter(s => !s.isBtw);
+        if (!currentSessionId.value || list.length <= 1) return;
+        const currentIndex = list.findIndex(s => s.id === currentSessionId.value);
+        if (currentIndex < list.length - 1) {
+            switchSession(list[currentIndex + 1].id);
         }
     }
 
     function prevSession() {
-        if (!currentSessionId.value || sessions.value.length <= 1) return;
-        const currentIndex = sessions.value.findIndex(s => s.id === currentSessionId.value);
+        const list = sessions.value.filter(s => !s.isBtw);
+        if (!currentSessionId.value || list.length <= 1) return;
+        const currentIndex = list.findIndex(s => s.id === currentSessionId.value);
         if (currentIndex > 0) {
-            switchSession(sessions.value[currentIndex - 1].id);
+            switchSession(list[currentIndex - 1].id);
         }
     }
 
@@ -1363,7 +1405,7 @@ export const useSessionStore = defineStore('sessions', () => {
         initDB, createSession, switchSession, deleteSession, clearAllSessions, touchSession, toggleCloudSync,
         createCategory, renameCategory, deleteCategory, setSessionCategory, setActiveCategory,
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,
-        updateSessionTokenCount, saveDraft, findEmptySession, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
+        updateSessionTokenCount, saveDraft, findEmptySession, createBtwSession, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
         clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive, isSessionSaving, getOrCreateNotesSession,
         toggleFavorite, unlinkFromDrive, pullingSessions, pullSessionFromDrive,
         forceSyncCategoriesToDrive, triggerCategoriesCloudSync, isCategoriesSaving

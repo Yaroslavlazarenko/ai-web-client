@@ -60,7 +60,13 @@ export const useChatStore = defineStore('chat', () => {
     const chatGenerator = useChatGenerator({
         // --- WIRE UP OUR LOCAL TOKEN-COUNTING METHOD ---
         estimateMessageTokens: (text, attachments) => {
-            return tokenCounter.updatePromptTokens(text, attachments || []);
+            // Estimating a message being sent must not disturb the composer's live draft
+            // count (`promptTokens`) — e.g. a Btw side-chat send would otherwise leave a
+            // stray "+N" on the main chat's token counter.
+            const draftTokens = tokenCounter.promptTokens.value;
+            const estimate = tokenCounter.updatePromptTokens(text, attachments || []);
+            tokenCounter.promptTokens.value = draftTokens;
+            return estimate;
         },
 
         // Single sink for post-generation accounting: update the live session-token
@@ -355,7 +361,8 @@ export const useChatStore = defineStore('chat', () => {
 
     return {
         // Sessions
-        sessions: computed(() => sessionStore.sessions),
+        // Hidden Btw side chats are never listed anywhere
+        sessions: computed(() => sessionStore.sessions.filter(s => !s.isBtw)),
         categories: computed(() => sessionStore.categories),
         activeCategoryId: computed(() => sessionStore.activeCategoryId),
         currentSessionId: computed(() => sessionStore.currentSessionId),
@@ -405,6 +412,7 @@ export const useChatStore = defineStore('chat', () => {
         generatingMessageId: chatGenerator.generatingMessageId,
         generationStartTime: chatGenerator.generationStartTime,
         isSessionGenerating: chatGenerator.isSessionGenerating,
+        getGeneratingMessage: chatGenerator.getGeneratingMessage,
         sendMessage: chatGenerator.sendMessage,
         stopGeneration: chatGenerator.stopGeneration,
         retry: chatGenerator.retry,

@@ -163,6 +163,13 @@ export function useChatGenerator(
         return !!activeGenerations.value[sessionId];
     }
 
+    /** The live (reactive, streaming) model message of a session's in-flight generation,
+     *  or null — lets views of non-current sessions (e.g. the Btw window) show streaming. */
+    function getGeneratingMessage(sessionId: string): Message | null {
+        const msg = activeGenerations.value[sessionId]?.generatingMessage;
+        return msg && msg.role !== 'user' ? msg : null;
+    }
+
     /** Abort a session's generation: signal the AbortController, delete the
      *  in-progress model message if it's still empty, and clear that session's queue. */
     function stopGeneration(sessionId?: string) {
@@ -948,9 +955,25 @@ export function useChatGenerator(
     /**
      * Regenerate from a message: delete everything after it (for a user message) or from
      * it onward (for a model/error message), then re-run generation. `useAltModel` retries
-     * with the alternate model.
+     * with the alternate model. `sessionId` targets a non-current session (Btw window).
      */
-    async function retry(messageId: string, useAltModel: boolean = false) {
+    async function retry(messageId: string, useAltModel: boolean = false, sessionId?: string) {
+        // A session other than the current one (e.g. a Btw side chat): same semantics,
+        // but its messages come from the db layer instead of `currentMessages`.
+        if (sessionId && sessionId !== sessionStore.currentSessionId) {
+            const session = sessionStore.sessions.find(s => s.id === sessionId);
+            if (!session || session.isNotes || activeGenerations.value[sessionId]) return;
+            const msgs: Message[] = await db.getMessagesBySession(sessionId);
+            const idx = msgs.findIndex(m => m.id === messageId);
+            if (idx === -1) return;
+            const toDelete = msgs.slice(msgs[idx].role === 'user' ? idx + 1 : idx).map(m => m.id);
+            await db.deleteMessagesBulk(toDelete);
+            config.recordModelUsage(session.model || config.selectedModelId);
+            sessionStore.touchSession(sessionId, true);
+            _executeAI(sessionId, undefined, useAltModel);
+            return;
+        }
+
         if (!sessionStore.currentSession || activeGenerations.value[sessionStore.currentSession.id]) return;
         if (sessionStore.currentSession.isNotes) return;
 
@@ -986,6 +1009,7 @@ export function useChatGenerator(
         generatingMessageId,
         generationStartTime,
         isSessionGenerating,
+        getGeneratingMessage,
         sendMessage,
         retry,
         retryLastMessage,

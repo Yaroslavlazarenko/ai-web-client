@@ -24,6 +24,7 @@ import SidebarLeft from './components/layout/sidebar-left/SidebarLeft.vue';
 import SubwaySurfersOverlay from './components/layout/SubwaySurfersOverlay.vue';
 import ApiKeyModal from './components/modals/ApiKeyModal.vue';
 import RenameSessionModal from './components/modals/RenameSessionModal.vue';
+import BtwChatWindow from './components/chat/BtwChatWindow.vue';
 import BackupModal from './components/modals/BackupModal.vue';
 import CategoryModal from './components/modals/CategoryModal.vue';
 
@@ -417,6 +418,8 @@ onUnmounted(() => {
     }">
     <ApiKeyModal />
     <RenameSessionModal />
+    <!-- Floating "by the way" side chat (opened from the text-selection toolbar) -->
+    <BtwChatWindow />
     <BackupModal />
     <CategoryModal />
 

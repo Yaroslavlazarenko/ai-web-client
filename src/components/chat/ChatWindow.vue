@@ -11,7 +11,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import { useUIStore } from '../../stores/ui';
 import { useVirtualizer } from '@tanstack/vue-virtual';
-import { Quote, BookOpen } from 'lucide-vue-next';
+import { Quote, BookOpen, MessageCircleQuestion } from 'lucide-vue-next';
 import { captureQuoteSource } from '../../utils/quoteAnchor';
 import type { QuoteSource } from '../../types/chat';
 
@@ -175,7 +175,7 @@ const handleSelectionChange = () => {
 
   // Button dimensions (approximate)
   const btnH = 36;
-  const btnW = 100;
+  const btnW = 160;
   const gap = 8;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -204,6 +204,14 @@ const handleAddQuote = () => {
   // (computed only on click — walking the message's text on every selectionchange is wasteful)
   const source: QuoteSource | null = quoteRange ? captureQuoteSource(quoteRange) : null;
   window.dispatchEvent(new CustomEvent('add-quote', { detail: { ...quoteData.value, source } }));
+  window.getSelection()?.removeAllRanges();
+  quoteBtnStyle.value.display = 'none';
+};
+
+// Open the floating Btw window with this selection as the quote (handled by BtwChatWindow)
+const handleAskBtw = () => {
+  const source: QuoteSource | null = quoteRange ? captureQuoteSource(quoteRange) : null;
+  window.dispatchEvent(new CustomEvent('open-btw', { detail: { text: quoteData.value.text, source } }));
   window.getSelection()?.removeAllRanges();
   quoteBtnStyle.value.display = 'none';
 };
@@ -455,17 +463,29 @@ useEscapeKey(() => {
 
     <ChatLocalSearch @jump-to="handleSearchJump" />
 
-    <!-- FLOATING QUOTE BUTTON -->
+    <!-- FLOATING SELECTION ACTIONS: Quote + Btw (by-the-way side question) -->
     <Teleport to="body">
-      <button
+      <div
           v-if="quoteBtnStyle.display !== 'none'"
-          class="floating-quote-btn"
+          class="floating-selection-actions"
           :style="quoteBtnStyle"
-          @mousedown.prevent="handleAddQuote"
-          @touchstart.prevent="handleAddQuote"
       >
-        <Quote :size="14" /> Quote
-      </button>
+        <button
+            class="floating-quote-btn"
+            @mousedown.prevent="handleAddQuote"
+            @touchstart.prevent="handleAddQuote"
+        >
+          <Quote :size="14" /> Quote
+        </button>
+        <button
+            class="floating-quote-btn"
+            title="Ask a side question about this in a temporary chat"
+            @mousedown.prevent="handleAskBtw"
+            @touchstart.prevent="handleAskBtw"
+        >
+          <MessageCircleQuestion :size="14" /> Btw
+        </button>
+      </div>
     </Teleport>
   </div>
 </template>
@@ -710,11 +730,16 @@ useEscapeKey(() => {
   }
 }
 
-/* --- STYLES FOR THE FLOATING QUOTE BUTTON --- */
-.floating-quote-btn {
+/* --- STYLES FOR THE FLOATING SELECTION ACTIONS (Quote / Btw) --- */
+.floating-selection-actions {
   position: fixed;
   transform: translateX(-50%);
   z-index: var(--z-typing-indicator);
+  display: flex;
+  gap: 0.375rem;
+}
+
+.floating-quote-btn {
   background: var(--color-border);
   border: 0.0625rem solid var(--color-border);
   color: var(--color-text-primary);

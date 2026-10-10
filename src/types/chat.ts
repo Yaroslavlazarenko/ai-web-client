@@ -110,6 +110,9 @@ export interface ChatSession {
     /** Temporary (incognito) chat: kept in memory only — never written to IndexedDB or
      *  Drive, and gone after a page reload. See utils/temporaryChats.ts. */
     isTemporary?: boolean;
+    /** Hidden "by the way" side chat (always temporary): seeded with a copy of another
+     *  chat's history, shown only in its floating window, never listed in the sidebar. */
+    isBtw?: boolean;
     model: string;
     systemInstruction?: string;
     thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high';
