@@ -59,6 +59,14 @@ export const useUIStore = defineStore('ui', () => {
     // --- OVERLAY CLICK GUARD ---
     // Briefly suppresses message-tap menu after an overlay is dismissed,
     // so the same click/tap doesn't open the mobile action sheet.
+    // True as soon as the composer has text or attachments (set without the draft-save
+    // debounce), so "is the current chat still empty?" checks don't lag behind typing.
+    const composerHasContent = ref(false);
+
+    // Left sidebar tab: all chats, or only favorites. Lives in the store (not the sidebar
+    // component) so new chats created while "Favorites" is open can be favorited.
+    const sidebarTab = ref<'all' | 'favorites'>('all');
+
     const _clickSuppressedUntil = ref(0);
     const isClickSuppressed = () => Date.now() < _clickSuppressedUntil.value;
     const suppressNextClick = () => { _clickSuppressedUntil.value = Date.now() + 350; };
@@ -481,7 +489,7 @@ export const useUIStore = defineStore('ui', () => {
 
     return {
         isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, subwaySurfersSpeed, themeMode, isDark, accentColor, customColors, customThemes,
-        leftSidebarWidth, rightSidebarWidth, isDraggingLeft, isDraggingRight, isClickSuppressed, suppressNextClick,
+        leftSidebarWidth, rightSidebarWidth, isDraggingLeft, isDraggingRight, isClickSuppressed, suppressNextClick, composerHasContent, sidebarTab,
         viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isCameraModalOpen, isChatFilesModalOpen, isBackupModalOpen, backupModalTab, isCategoryModalOpen, editingCategory, renamingSessionId, isPrinting, errorMessage,
         onFileSave, onImageSave, onLinkAttach, onCameraCapture,
         showError, viewMedia, openFileEditor, openImageEditor, openLinkModal, openCameraModal, openBackupModal, openCategoryModal,

@@ -16,6 +16,7 @@ import { useConfigStore } from './config';
 import { useSessionStore } from './sessions';
 import { useStatsStore } from './stats';
 import { useAuthStore } from './auth';
+import { useUIStore } from './ui';
 import { generateResponseStream } from '../api/gemini';
 import { generateOpenAIResponseStream } from '../api/openai';
 import { generateHermesResponseStream } from '../api/hermes';
@@ -309,6 +310,49 @@ export const useChatStore = defineStore('chat', () => {
         }
     }
 
+    // Start a new chat. It lands where the user is: in
+    // the active folder (handled by createSession), and favorited if the sidebar shows
+    // Favorites. Don't pile up empty chats: if this place (folder / Favorites / no folder)
+    // already has an empty chat (no messages, nothing typed), switch to
+    // it instead. Each place keeps its own empty chat.
+    const startNewChat = (): string => {
+        const ui = useUIStore();
+        const inFavorites = ui.sidebarTab === 'favorites';
+        const markFavorite = (id: string) => {
+            const s = sessionStore.sessions.find(x => x.id === id);
+            if (inFavorites && s && !s.isFavorite) sessionStore.toggleFavorite(id);
+        };
+
+        const emptySession = sessionStore.findEmptySession(ui.composerHasContent, {
+            categoryId: sessionStore.activeCategoryId,
+            favorite: inFavorites
+        });
+        if (emptySession) {
+            if (emptySession.id !== sessionStore.currentSessionId) {
+                sessionStore.switchSession(emptySession.id);
+            }
+            // Bring it to the top of the list, like a freshly created chat
+            sessionStore.touchSession(emptySession.id, true);
+            return emptySession.id;
+        }
+
+        // Guard against creating a chat with no real model (e.g. when the current
+        // selection is the Notes pseudo-model): fall back to a Flash model.
+        let modelId = config.selectedModelId;
+        if (!modelId || modelId === 'notes') {
+            const flashModel = config.models.find(m => m.name.includes('flash'))?.name;
+            modelId = flashModel || config.selectedModelId;
+        }
+
+        const newId = sessionStore.createSession(
+            modelId, config.systemPrompt,
+            config.thinkingLevel, config.thinkingBudget,
+            false, false
+        );
+        markFavorite(newId);
+        return newId;
+    };
+
     return {
         // Sessions
         sessions: computed(() => sessionStore.sessions),
@@ -317,21 +361,7 @@ export const useChatStore = defineStore('chat', () => {
         currentSessionId: computed(() => sessionStore.currentSessionId),
         currentSession: computed(() => sessionStore.currentSession),
         messages: computed(() => sessionStore.currentMessages),
-        createNewChat: () => {
-            // Guard against creating a chat with no real model (e.g. when the current
-            // selection is the Notes pseudo-model): fall back to a Flash model.
-            let modelId = config.selectedModelId;
-            if (!modelId || modelId === 'notes') {
-                const flashModel = config.models.find(m => m.name.includes('flash'))?.name;
-                modelId = flashModel || config.selectedModelId;
-            }
-
-            return sessionStore.createSession(
-                modelId, config.systemPrompt,
-                config.thinkingLevel, config.thinkingBudget,
-                false, false
-            );
-        },
+        createNewChat: () => startNewChat(),
         switchSession: sessionStore.switchSession,
         deleteSession: sessionStore.deleteSession,
         clearAllSessions: sessionStore.clearAllSessions,

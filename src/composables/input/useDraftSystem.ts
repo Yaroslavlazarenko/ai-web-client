@@ -4,6 +4,7 @@
 // prompt token estimate in sync.
 import { ref, watch, nextTick, type Ref } from 'vue';
 import { useChatStore } from '../../stores/chat';
+import { useUIStore } from '../../stores/ui';
 import type { Attachment } from '../../types/chat';
 
 export function useDraftSystem(
@@ -11,6 +12,7 @@ export function useDraftSystem(
     onDraftLoaded?: () => void
 ) {
     const chat = useChatStore();
+    const ui = useUIStore();
     const text = ref('');
     const lastLoadedDraftId = ref<string | null>(null);
     const debounceTimer = ref<ReturnType<typeof setTimeout> | null>(null);
@@ -44,6 +46,11 @@ export function useDraftSystem(
             if (onDraftLoaded) nextTick(onDraftLoaded);
         }
     }, { immediate: true });
+
+    // Live (non-debounced) flag used to decide whether the current chat is still empty
+    watch([text, attachmentsRef], () => {
+        ui.composerHasContent = text.value.trim().length > 0 || attachmentsRef.value.length > 0;
+    }, { deep: true, immediate: true });
 
     // 2. Auto-save (debounced)
     watch([text, attachmentsRef], () => {

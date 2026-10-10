@@ -1190,6 +1190,34 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
+    /** Find an existing empty chat to reuse instead of creating another one. Each place
+     *  has its own: only chats in the same
+     *  `scope` match — the same folder (`categoryId`, null = no folder) and the same
+     *  favorite state (the Favorites tab counts as its own place).
+     *  Empty = no messages and nothing typed/attached in its composer. For the current
+     *  session the live composer state is passed in (the persisted draft is debounced).
+     *  Sessions with an unknown `messageCount` (older data) are never treated as empty. */
+    function findEmptySession(
+        currentComposerHasContent: boolean,
+        scope: { categoryId: string | null; favorite: boolean }
+    ): ChatSession | null {
+        const isSameKind = (s: ChatSession) =>
+            !s.isNotes &&
+            (s.categoryId || null) === scope.categoryId &&
+            !!s.isFavorite === scope.favorite;
+        const current = sessions.value.find(s => s.id === currentSessionId.value);
+        if (current && isSameKind(current) && currentMessages.value.length === 0 && !currentComposerHasContent) {
+            return current;
+        }
+        return sessions.value.find(s =>
+            s.id !== currentSessionId.value &&
+            isSameKind(s) &&
+            s.messageCount === 0 &&
+            !s.draftText?.trim() &&
+            !s.draftAttachments?.length
+        ) || null;
+    }
+
     function saveDraft(sessionId: string, text: string, attachments: Attachment[]) {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session) {
@@ -1325,7 +1353,7 @@ export const useSessionStore = defineStore('sessions', () => {
         initDB, createSession, switchSession, deleteSession, clearAllSessions, touchSession, toggleCloudSync,
         createCategory, renameCategory, deleteCategory, setSessionCategory, setActiveCategory,
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,
-        updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
+        updateSessionTokenCount, saveDraft, findEmptySession, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
         clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive, isSessionSaving, getOrCreateNotesSession,
         toggleFavorite, unlinkFromDrive, pullingSessions, pullSessionFromDrive,
         forceSyncCategoriesToDrive, triggerCategoriesCloudSync, isCategoriesSaving
