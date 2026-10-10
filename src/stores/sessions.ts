@@ -1093,7 +1093,8 @@ export const useSessionStore = defineStore('sessions', () => {
             sessions.value = [...sessions.value];
 
             if (currentSessionId.value === id) {
-                const nextId = sessions.value[0]?.id || null;
+                // Never fall back to a hidden Btw side chat (it may be sorted to the top)
+                const nextId = sessions.value.find(s => !s.isBtw)?.id || null;
                 currentSessionId.value = nextId;
                 if (nextId) loadMessagesForSession(nextId);
                 else currentMessages.value = [];
