@@ -59,14 +59,10 @@ export const useChatStore = defineStore('chat', () => {
     // 3. AI generation
     const chatGenerator = useChatGenerator({
         // --- WIRE UP OUR LOCAL TOKEN-COUNTING METHOD ---
+        // Pure local estimate: must not touch the composer's live draft count or its
+        // pending background count (a Btw side-chat send would otherwise disturb them).
         estimateMessageTokens: (text, attachments) => {
-            // Estimating a message being sent must not disturb the composer's live draft
-            // count (`promptTokens`) — e.g. a Btw side-chat send would otherwise leave a
-            // stray "+N" on the main chat's token counter.
-            const draftTokens = tokenCounter.promptTokens.value;
-            const estimate = tokenCounter.updatePromptTokens(text, attachments || []);
-            tokenCounter.promptTokens.value = draftTokens;
-            return estimate;
+            return tokenCounter.estimateTokensForMessage(text, attachments || []);
         },
 
         // Single sink for post-generation accounting: update the live session-token
