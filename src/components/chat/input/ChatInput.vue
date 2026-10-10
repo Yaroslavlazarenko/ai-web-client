@@ -313,7 +313,8 @@ const handleAddQuote = (e: Event) => {
       id: crypto.randomUUID(),
       name: `"${previewText}"`,
       content: detail.text,
-      type: 'quote' // New attachment type
+      type: 'quote', // New attachment type
+      quoteSource: detail.source || undefined
     });
 
     nextTick(() => textareaRef.value?.focus());

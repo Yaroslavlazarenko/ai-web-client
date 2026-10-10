@@ -24,6 +24,17 @@ export interface Source {
     title: string;
 }
 
+/** Where a quote was taken from: a message, which part of it, and the character
+ *  offsets of the selection in that part's rendered content text (see utils/quoteAnchor.ts). */
+export interface QuoteSource {
+    messageId: string;
+    part: 'text' | 'thought';
+    start: number;
+    end: number;
+    /** Content text between the offsets, used to validate them before jumping. */
+    text: string;
+}
+
 /** A file/quote/link attached to a message. An attachment may live locally
  *  (`content`), in the cloud (`gcsUri`), or both. */
 export interface Attachment {
@@ -35,6 +46,8 @@ export interface Attachment {
     originalContent?: string;
     type: AttachmentType;
     mimeType?: string;
+    /** For `quote` attachments: the exact place it was quoted from (enables jump-back). */
+    quoteSource?: QuoteSource;
     /** External web URL (for `link` attachments). */
     url?: string;
     /** Google Cloud Storage URI — the cloud copy, set after upload. */

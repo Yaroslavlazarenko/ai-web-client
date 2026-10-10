@@ -12,6 +12,8 @@ import { useChatStore } from '../../stores/chat';
 import { useUIStore } from '../../stores/ui';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { Quote, BookOpen } from 'lucide-vue-next';
+import { captureQuoteSource } from '../../utils/quoteAnchor';
+import type { QuoteSource } from '../../types/chat';
 
 import SearchPreviewOverlay from './window/SearchPreviewOverlay.vue';
 import { useTimeline } from '../../composables/chat/useTimeline';
@@ -25,6 +27,7 @@ import ChatLoadingBar from './window/ChatLoadingBar.vue';
 import ChatScrollButton from './window/ChatScrollButton.vue';
 import ChatLocalSearch from './window/ChatLocalSearch.vue';
 import { useSearchStore } from '../../stores/search';
+import { useQuoteJump } from '../../composables/chat/useQuoteJump';
 
 const chat = useChatStore();
 const ui = useUIStore();
@@ -106,6 +109,9 @@ const {
   teleportToIndex
 } = useChatScroll(containerRef, virtualizer, chat, updateActiveMessageIndex, isTeleporting);
 
+// Clicking a quote attachment jumps back to the quoted place (listens for `jump-to-quote`)
+useQuoteJump(containerRef, teleportToIndex);
+
 // Jump to a message selected in the local in-chat search bar
 const handleSearchJump = (messageId: string) => {
   const index = chat.messages.findIndex(m => m.id === messageId);
@@ -133,6 +139,7 @@ onUnmounted(() => {
 // --- SELECTION AND QUOTING LOGIC ---
 const quoteBtnStyle = ref({ display: 'none', top: '0rem', left: '0rem' });
 const quoteData = ref({ text: '', role: '' });
+let quoteRange: Range | null = null; // the selection behind quoteData, anchored on click
 
 // Show the floating "Quote" button when the user selects non-empty text inside the chat
 // (and not inside an input/textarea). Positions it just above the selection rectangle.
@@ -164,6 +171,7 @@ const handleSelectionChange = () => {
   const rect = range.getBoundingClientRect();
 
   quoteData.value = { text, role: 'unknown' };
+  quoteRange = range.cloneRange();
 
   // Button dimensions (approximate)
   const btnH = 36;
@@ -192,7 +200,10 @@ const handleSelectionChange = () => {
 
 // Broadcast the selected text as a quote (picked up by ChatInput) and clear the selection
 const handleAddQuote = () => {
-  window.dispatchEvent(new CustomEvent('add-quote', { detail: quoteData.value }));
+  // Remember exactly where the quote comes from, so clicking it can jump back here
+  // (computed only on click — walking the message's text on every selectionchange is wasteful)
+  const source: QuoteSource | null = quoteRange ? captureQuoteSource(quoteRange) : null;
+  window.dispatchEvent(new CustomEvent('add-quote', { detail: { ...quoteData.value, source } }));
   window.getSelection()?.removeAllRanges();
   quoteBtnStyle.value.display = 'none';
 };
@@ -458,6 +469,18 @@ useEscapeKey(() => {
     </Teleport>
   </div>
 </template>
+
+<style>
+/* Quote jump-back highlight (CSS Custom Highlight API — see useQuoteJump) */
+::highlight(quote-jump) {
+  background-color: rgba(var(--accent-rgb), 0.3);
+}
+.quote-jump-formula {
+  outline: 0.125rem solid var(--accent-color);
+  outline-offset: 0.125rem;
+  border-radius: 0.25rem;
+}
+</style>
 
 <style scoped lang="scss">
 .chat-container-wrapper {
