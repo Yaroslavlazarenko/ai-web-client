@@ -1218,13 +1218,16 @@ export const useSessionStore = defineStore('sessions', () => {
             (s.categoryId || null) === scope.categoryId &&
             !!s.isFavorite === scope.favorite;
         const current = sessions.value.find(s => s.id === currentSessionId.value);
-        if (current && isSameKind(current) && currentMessages.value.length === 0 && !currentComposerHasContent) {
+        // Live composer state covers the draft-save debounce; the saved draft covers the
+        // case where no composer is mounted (e.g. New Chat pressed from another page)
+        const currentHasDraft = currentComposerHasContent ||
+            !!current?.draftText?.trim() || !!current?.draftAttachments?.length;
+        if (current && isSameKind(current) && currentMessages.value.length === 0 && !currentHasDraft) {
             return current;
         }
         return sessions.value.find(s =>
             s.id !== currentSessionId.value &&
             isSameKind(s) &&
-            !s.isBtw &&
             s.messageCount === 0 &&
             !s.draftText?.trim() &&
             !s.draftAttachments?.length
