@@ -2,7 +2,7 @@
 <script setup lang="ts">
 /**
  * HeaderExportMenu — the "..." dropdown in the chat header. Groups per-session actions
- * (rename, favorite, clear, delete, read mode), Google Drive sync controls, and
+ * (rename, favorite, delete, read mode), Google Drive sync controls, and
  * share/export (link, Markdown, Text, PDF). Delegates work to the chat/sessions/ui/auth
  * stores plus the useChatExport and useChatShare composables.
  */
@@ -18,7 +18,7 @@ import BaseSpinner from '../../ui/BaseSpinner.vue';
 import BaseSwitch from '../../ui/BaseSwitch.vue';
 import { 
   MoreVertical, Plus, Edit2, Sparkles, Star, Trash2, 
-  RotateCcw, FileText, Printer, Cloud, CheckCircle2, X, RefreshCw, Link, CloudOff, BookOpen, Archive,
+  FileText, Printer, Cloud, CheckCircle2, X, RefreshCw, Link, CloudOff, BookOpen, Archive,
   Folder, FolderPlus, Check, ChevronRight 
 } from 'lucide-vue-next';
 
@@ -87,13 +87,6 @@ const handleAutoGenerate = async () => {
 const handleToggleFavorite = () => {
   if (chat.currentSessionId) {
     chat.toggleFavorite(chat.currentSessionId);
-  }
-  showMenu.value = false;
-};
-
-const handleClearHistory = () => {
-  if (chat.currentSessionId && confirm("Are you sure you want to clear all messages in this chat? This cannot be undone.")) {
-    chat.clearChat(chat.currentSessionId);
   }
   showMenu.value = false;
 };
@@ -334,11 +327,6 @@ const isFavorite = computed(() => {
               </div>
             </button>
           </template>
-
-          <button class="menu-item" @click="handleClearHistory" :disabled="chat.messages.length === 0">
-            <RotateCcw :size="16" />
-            <div class="item-text"><span>Clear History</span><small>Erase messages</small></div>
-          </button>
 
           <button class="menu-item danger-item" @click="handleDeleteChat">
             <Trash2 :size="16" />
