@@ -232,7 +232,10 @@ const handleSidebarTouchStart = (e: TouchEvent) => {
   // If the touch starts near the screen edges (the system back/forward gesture zone)
   // while a sidebar is open, fully prevent the default touchstart behavior.
   // This reliably disables the browser's native whole-page drag animation on iOS Safari and Android Chrome.
-  if (touch.clientX < 40 || touch.clientX > window.innerWidth - 40) {
+  // Skip interactive controls: preventing touchstart also cancels the synthesized click,
+  // which made edge-aligned buttons (e.g. the MCP pencil, the providers "+") untappable.
+  const isInteractive = !!target?.closest('button, a, input, textarea, select, label, [role="button"], [role="switch"]');
+  if (!isInteractive && (touch.clientX < 40 || touch.clientX > window.innerWidth - 40)) {
     if (e.cancelable) {
       e.preventDefault();
     }
