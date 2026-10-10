@@ -181,7 +181,10 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="!isEditing" class="action-buttons" :class="{ 'is-vertical': isTallEnough, 'visible': showActions }">
+  <!-- Sticky positioning and the show/hide animation live on separate elements: Safari
+       snaps a sticky element that is also transform-animated when the transition ends. -->
+  <div v-if="!isEditing" class="action-buttons-sticky">
+  <div class="action-buttons" :class="{ 'is-vertical': isTallEnough, 'visible': showActions }">
 
     <BaseButton v-if="!chat.isNotesSession" class="action-btn" @click="handleToNotes" title="Save to Notes">
       <Check v-if="notesState" :size="14" style="color: var(--color-success);" />
@@ -253,7 +256,7 @@ onUnmounted(() => {
         </div>
 
         <!-- When idle but the mouse is HOVERING (show TXT) -->
-        <span v-else-if="isHovered" class="txt-label default-txt-label" style="font-size: 0.65rem; font-weight: 800; font-family: 'Fira Code', monospace; animation: popIn 0.15s ease;">TXT</span>
+        <span v-else-if="isHovered" class="txt-label default-txt-label" style="font-size: 0.65rem; font-weight: 800; font-family: 'Fira Code', monospace;">TXT</span>
 
         <!-- Default state without hover (show the icon) -->
         <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -317,6 +320,7 @@ onUnmounted(() => {
         @confirm="chat.deleteMessage(messageId)"
     />
   </div>
+  </div>
 </template>
 
 <style lang="scss" scoped>
@@ -328,23 +332,40 @@ onUnmounted(() => {
   animation: spin 1s linear infinite;
 }
 
+.action-buttons-sticky {
+  position: sticky; top: 0; z-index: var(--z-header);
+
+  @media (max-width: 48rem) {
+    position: static;
+    min-width: 0;
+  }
+}
+
 .action-buttons {
   display: flex; flex-direction: row; justify-content: flex-end; align-items: flex-start; gap: 0.375rem;
-  position: sticky; top: 0; padding: 0; opacity: 0; pointer-events: auto; z-index: var(--z-header);
-  transform: translateX(-2.75rem) translateY(-0.375rem);
-  transition: opacity 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
-              transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
-  will-change: opacity, transform;
+  padding: 0; opacity: 0; pointer-events: auto;
+  /* The slide-in animates left/top, NOT transform: in Safari a transform transition here
+     snapped visibly at its end once the copy/retry sub-menus had been opened. Offsets are
+     painted per frame without a GPU layer, so there is nothing to snap. The visible
+     position is set in ChatMessage (.action-buttons.visible). */
+  position: relative;
+  left: -2.75rem;
+  top: -0.375rem;
+  transition: opacity 0.25s ease-out,
+              left 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
+              top 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: opacity;
 
   &.is-vertical {
-    flex-direction: column; justify-content: flex-start; align-items: flex-end; transform: translateX(0) translateY(0.25rem);
+    flex-direction: column; justify-content: flex-start; align-items: flex-end; left: 0; top: 0.25rem;
   }
 
   @media (max-width: 48rem) {
     &, &.is-vertical {
       position: static;
+      left: 0;
+      top: 0;
       opacity: 1 !important;
-      transform: none !important;
       flex-direction: row !important;
       justify-content: flex-start;
       align-items: center;
@@ -412,29 +433,39 @@ onUnmounted(() => {
   }
 }
 
-/* Smooth slide-left animation */
-.slide-left-enter-active, .slide-left-leave-active {
-  transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
-}
-.slide-left-enter-from, .slide-left-leave-to {
-  opacity: 0;
-  transform: translateX(1rem) scale(0.9);
-}
+/* Sub-menu reveal animations deliberately avoid transform/opacity: those run on the GPU
+   compositor, and in Safari the sub-menu's composited layer left the toolbar's buttons on
+   separate layers afterwards, which made the toolbar's own show animation jerk at its end.
+   Offset (top/right) + clip-path are painted normally and leave no layers behind. */
 
-/* Smooth slide-down animation */
+/* Slide-down (horizontal toolbar): drops out from under the button */
 .slide-down-enter-active, .slide-down-leave-active {
-  transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+  transition: top 0.25s cubic-bezier(0.25, 0.8, 0.25, 1),
+              clip-path 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 .slide-down-enter-from, .slide-down-leave-to {
-  opacity: 0;
-  transform: translateY(-1rem) scale(0.9);
+  top: calc(100% - 0.5rem);
+  clip-path: inset(0 0 100% 0);
+}
+
+/* Slide-left (vertical toolbar): slides out to the left of the button */
+.is-vertical {
+  .slide-left-enter-active, .slide-left-leave-active {
+    transition: right 0.25s cubic-bezier(0.25, 0.8, 0.25, 1),
+                clip-path 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+  }
+  .slide-left-enter-from, .slide-left-leave-to {
+    right: calc(100% - 0.5rem);
+    clip-path: inset(0 0 0 100%);
+  }
 }
 
 .base-button.action-btn {
   background: var(--color-card) !important; border: 0.0625rem solid var(--color-border) !important; color: var(--color-text-secondary) !important;
   min-width: 1.75rem !important; width: auto !important; height: 1.75rem !important; padding: 0 0.375rem !important;
   flex-shrink: 0; border-radius: var(--radius-md) !important;
-  backdrop-filter: blur(0.5rem); box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.15);
+  /* No backdrop-filter here: in Safari it flickers/re-renders inside the animated toolbar. */
+  box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.15);
 
   svg { width: 0.875rem; height: 0.875rem; stroke: currentColor; fill: none; display: block; }
 
@@ -452,8 +483,9 @@ onUnmounted(() => {
     font-size: 0.65rem;
     font-weight: 800;
     font-family: 'Fira Code', monospace;
-    animation: popIn 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-    background: color-mix(in srgb, var(--color-background) 70%, transparent) !important;
+    /* Opaque background: a semi-transparent one composited during the slide-in caused
+       flicker and a grey-black smear in Safari. Animated only by the parent <Transition>. */
+    background: var(--color-card) !important;
     /* Override BaseButton's `transition: all` — prevent color from animating
        on mount (causes a black flash in Safari when the sub-menu expands). */
     transition: background var(--transition-normal) ease,
@@ -497,4 +529,5 @@ onUnmounted(() => {
     }
   }
 }
+
 </style>

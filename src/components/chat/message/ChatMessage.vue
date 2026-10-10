@@ -260,7 +260,8 @@ onUnmounted(() => {
   :deep(.action-buttons.visible) {
     opacity: 1 !important;
     pointer-events: auto !important;
-    transform: translateX(0) translateY(-0.375rem) !important;
+    left: 0 !important;
+    top: -0.375rem !important;
   }
 
   /* Blinking cursor (typewriter effect) for the message being generated */
