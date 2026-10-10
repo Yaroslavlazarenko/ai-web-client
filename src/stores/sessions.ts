@@ -1128,7 +1128,8 @@ export const useSessionStore = defineStore('sessions', () => {
             .map(s => s.driveFileId)
             .filter((fileId): fileId is string => !!fileId);
 
-        // 2. Wipe memory state immediately
+        // 2. Wipe memory state immediately (incl. in-memory temporary / Btw chats)
+        sessions.value.forEach(s => { if (s.isTemporary) forgetTemporarySession(s.id); });
         sessions.value = [];
         currentSessionId.value = null;
         currentMessages.value = [];
