@@ -126,7 +126,9 @@ const handleSaveMessage = (newText: string, newAttachments: Attachment[]) => {
 // Save edits and re-run generation from this message
 const handleSaveAndRegenerate = (newText: string, newAttachments: Attachment[]) => {
   chat.editMessage(props.message.id, newText, newAttachments);
-  chat.retry(props.message.id);
+  // An edit that empties the message deletes it (see editMessage) — nothing to regenerate
+  const isEmptied = !newText.trim() && newAttachments.length === 0;
+  if (!isEmptied) chat.retry(props.message.id);
   isEditing.value = false;
 };
 

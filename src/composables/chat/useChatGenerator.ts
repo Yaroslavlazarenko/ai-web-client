@@ -250,6 +250,11 @@ export function useChatGenerator(
     /** Save the edited text and resume queue processing. */
     function saveEditQueuedItem(id: string, newText: string) {
         const item = findQueuedItem(id);
+        // Edited down to nothing (no text, no attachments) → drop it from the queue
+        if (item && !newText.trim() && !item.attachments?.length) {
+            deleteQueuedItem(id); // also resumes the queue
+            return;
+        }
         if (item) {
             item.text = newText;
             item.isEditing = false;

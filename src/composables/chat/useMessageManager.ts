@@ -29,6 +29,13 @@ export function useMessageManager(
         const msgIndex = newMsgs.findIndex(m => m.id === messageId);
 
         if (msgIndex !== -1) {
+            // Edited down to nothing (no text, no attachments) → delete the message instead
+            const remainingAttachments = newAttachments ?? newMsgs[msgIndex].attachments ?? [];
+            if (!newText.trim() && remainingAttachments.length === 0) {
+                await deleteMessage(messageId);
+                return;
+            }
+
             // Create a new message object
             const updatedMsg = { ...newMsgs[msgIndex], text: newText };
 
