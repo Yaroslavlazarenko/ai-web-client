@@ -2,7 +2,7 @@
 // the outgoing session's draft when the session changes, debounces autosave (~500ms) on
 // edits, deep-clones draft attachments on load to avoid shared mutation, and keeps the
 // prompt token estimate in sync.
-import { ref, watch, nextTick, type Ref } from 'vue';
+import { ref, watch, nextTick, onUnmounted, type Ref } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import { useUIStore } from '../../stores/ui';
 import type { Attachment } from '../../types/chat';
@@ -51,6 +51,8 @@ export function useDraftSystem(
     watch([text, attachmentsRef], () => {
         ui.composerHasContent = text.value.trim().length > 0 || attachmentsRef.value.length > 0;
     }, { deep: true, immediate: true });
+    // Without a mounted composer (e.g. on the Stats page) nothing is being typed
+    onUnmounted(() => { ui.composerHasContent = false; });
 
     // 2. Auto-save (debounced)
     watch([text, attachmentsRef], () => {
