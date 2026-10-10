@@ -687,8 +687,9 @@ onUpdated(() => {
   }
 
   details.tool-completed, details.tool-call {
-    content-visibility: auto;
-    contain-intrinsic-size: 0 45px;
+    /* No `content-visibility: auto` here: Safari sometimes skipped painting these blocks
+       inside a freshly opened thought until the window was refocused. The thought content
+       is only rendered while open anyway, so the optimization bought little. */
     background: transparent;
     border: none;
     border-radius: 0;
