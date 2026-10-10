@@ -75,7 +75,8 @@ export interface QueuedItem {
  * @param callbacks Injected by the chat store to keep this composable store-agnostic:
  *   - `onTokensUpdate` — after a successful generation, deliver exact usage so the store
  *     records cost (stats + session) and the live token total.
- *   - `onPromptReset` — clear the composer input (called the instant a send is accepted).
+ *   - `onPromptReset` — clear the composer input (called the instant a send is accepted);
+ *     receives the sent message's token estimate when known.
  *   - `onTokensRefresh` — recount tokens when the API returned no usage metadata.
  *   - `estimateMessageTokens` — local estimate for the outgoing user message.
  */
@@ -89,7 +90,7 @@ export function useChatGenerator(
             newUserTokens: number,
             cachedTokens?: number
         ) => void;
-        onPromptReset: () => void;
+        onPromptReset: (sentTokens?: number) => void;
         onTokensRefresh: () => void;
         estimateMessageTokens: (text: string, attachments?: Attachment[]) => number;
     }
@@ -161,6 +162,13 @@ export function useChatGenerator(
     /** Whether a specific session (not necessarily the current one) is generating. */
     function isSessionGenerating(sessionId: string): boolean {
         return !!activeGenerations.value[sessionId];
+    }
+
+    /** The live (reactive, streaming) model message of a session's in-flight generation,
+     *  or null — lets views of non-current sessions (e.g. the Btw window) show streaming. */
+    function getGeneratingMessage(sessionId: string): Message | null {
+        const msg = activeGenerations.value[sessionId]?.generatingMessage;
+        return msg && msg.role !== 'user' ? msg : null;
     }
 
     /** Abort a session's generation: signal the AbortController, delete the
@@ -243,6 +251,11 @@ export function useChatGenerator(
     /** Save the edited text and resume queue processing. */
     function saveEditQueuedItem(id: string, newText: string) {
         const item = findQueuedItem(id);
+        // Edited down to nothing (no text, no attachments) → drop it from the queue
+        if (item && !newText.trim() && !item.attachments?.length) {
+            deleteQueuedItem(id); // also resumes the queue
+            return;
+        }
         if (item) {
             item.text = newText;
             item.isEditing = false;
@@ -868,7 +881,7 @@ export function useChatGenerator(
 
         config.recordModelUsage(session.model || config.selectedModelId);
         if (isCurrentSession) {
-            callbacks.onPromptReset();
+            callbacks.onPromptReset(newUserInputTokens);
         }
 
         if (session.isNotes) {
@@ -948,9 +961,25 @@ export function useChatGenerator(
     /**
      * Regenerate from a message: delete everything after it (for a user message) or from
      * it onward (for a model/error message), then re-run generation. `useAltModel` retries
-     * with the alternate model.
+     * with the alternate model. `sessionId` targets a non-current session (Btw window).
      */
-    async function retry(messageId: string, useAltModel: boolean = false) {
+    async function retry(messageId: string, useAltModel: boolean = false, sessionId?: string) {
+        // A session other than the current one (e.g. a Btw side chat): same semantics,
+        // but its messages come from the db layer instead of `currentMessages`.
+        if (sessionId && sessionId !== sessionStore.currentSessionId) {
+            const session = sessionStore.sessions.find(s => s.id === sessionId);
+            if (!session || session.isNotes || activeGenerations.value[sessionId]) return;
+            const msgs: Message[] = await db.getMessagesBySession(sessionId);
+            const idx = msgs.findIndex(m => m.id === messageId);
+            if (idx === -1) return;
+            const toDelete = msgs.slice(msgs[idx].role === 'user' ? idx + 1 : idx).map(m => m.id);
+            await db.deleteMessagesBulk(toDelete);
+            config.recordModelUsage(session.model || config.selectedModelId);
+            sessionStore.touchSession(sessionId, true);
+            _executeAI(sessionId, undefined, useAltModel);
+            return;
+        }
+
         if (!sessionStore.currentSession || activeGenerations.value[sessionStore.currentSession.id]) return;
         if (sessionStore.currentSession.isNotes) return;
 
@@ -973,11 +1002,12 @@ export function useChatGenerator(
         _executeAI(sessionStore.currentSession.id, undefined, useAltModel);
     }
 
-    /** Convenience: retry from the last message in the current session. */
-    function retryLastMessage() {
+    /** Convenience: retry from the last message in the current session, optionally
+     *  with the alternative model. */
+    function retryLastMessage(useAltModel: boolean = false) {
         if (!sessionStore.currentSession || isGenerating.value || sessionStore.currentMessages.length === 0) return;
         const lastMsg = sessionStore.currentMessages[sessionStore.currentMessages.length - 1];
-        retry(lastMsg.id);
+        retry(lastMsg.id, useAltModel);
     }
 
     return {
@@ -985,6 +1015,7 @@ export function useChatGenerator(
         generatingMessageId,
         generationStartTime,
         isSessionGenerating,
+        getGeneratingMessage,
         sendMessage,
         retry,
         retryLastMessage,

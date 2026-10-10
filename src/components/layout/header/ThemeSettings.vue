@@ -570,7 +570,13 @@ function hsvToHex(h: number, s: number, v: number) {
 .settings-trigger {
   width: 100%; justify-content: space-between;
   color: var(--color-text-primary) !important;
-  .palette-icon { color: var(--accent-color); }
+  /* Match the sidebar's other card-style buttons (Accounts group) */
+  background: var(--color-card) !important;
+  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) !important;
+  &:hover, &.active {
+    background: var(--color-background) !important;
+    border-color: var(--color-text-muted) !important;
+  }
   .dropdown-icon { transition: transform 0.2s; &.rotated { transform: rotate(180deg); } }
 }
 

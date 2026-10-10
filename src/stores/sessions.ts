@@ -22,6 +22,7 @@ import { useAuthStore } from './auth';
 import { useUIStore } from './ui';
 import { useConfigStore } from './config';
 import type { CostBreakdown } from '../utils/pricing';
+import { registerTemporarySession, forgetTemporarySession, isTemporarySession } from '../utils/temporaryChats';
 import { getOrCreateAppFolder, saveChatToDrive, loadChatFromDrive, deleteDriveFile, listDriveFiles, downloadChatsBatch, saveCategoriesToDrive, loadCategoriesFromDrive } from '../utils/drive';
 import {
     serializeSessionAppProperties,
@@ -107,7 +108,7 @@ export const useSessionStore = defineStore('sessions', () => {
         if (!auth.googleToken || isCloudSyncing.value) return;
 
         const session = sessions.value.find(s => s.id === sessionId);
-        if (!session) return;
+        if (!session || session.isTemporary) return; // temporary chats never leave memory
 
         if (savingSessions.value[sessionId]) {
             pendingSyncs.add(sessionId);
@@ -754,7 +755,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
     watch(() => useConfigStore().cloudSyncMode, (newMode) => {
         sessions.value.forEach(s => {
-            if (!s.cloudSyncExplicit) {
+            if (!s.cloudSyncExplicit && !s.isTemporary) { // temporary chats never sync
                 s.cloudSync = newMode === 'auto';
                 db.set(`session_${s.id}`, JSON.parse(JSON.stringify(s))).catch(() => {});
             }
@@ -863,7 +864,8 @@ export const useSessionStore = defineStore('sessions', () => {
         thinkingLevel: 'minimal' | 'low' | 'medium' | 'high' = 'high',
         thinkingBudget: number = -1,
         cloudSync: boolean = false,
-        isNotes: boolean = false
+        isNotes: boolean = false,
+        isTemporary: boolean = false
     ): string {
         forceSaveCurrentSession();
 
@@ -874,6 +876,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
         const newSession: ChatSession = {
             id: crypto.randomUUID(),
+            isTemporary: isTemporary || undefined,
             title: isNotes ? '📝 Notes' : 'New Chat',
             isNotes,
             categoryId: (!isNotes && activeCategoryId.value) ? activeCategoryId.value : undefined,
@@ -889,6 +892,9 @@ export const useSessionStore = defineStore('sessions', () => {
             sizeBytes: 0,
             isFavorite: false
         };
+
+        // Register before any save so the db layer keeps it in memory only
+        if (isTemporary) registerTemporarySession(newSession.id);
 
         sessions.value = [...sessions.value, newSession];
         sortSessions();
@@ -1087,7 +1093,8 @@ export const useSessionStore = defineStore('sessions', () => {
             sessions.value = [...sessions.value];
 
             if (currentSessionId.value === id) {
-                const nextId = sessions.value[0]?.id || null;
+                // Never fall back to a hidden Btw side chat (it may be sorted to the top)
+                const nextId = sessions.value.find(s => !s.isBtw)?.id || null;
                 currentSessionId.value = nextId;
                 if (nextId) loadMessagesForSession(nextId);
                 else currentMessages.value = [];
@@ -1095,6 +1102,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
             db.remove(`session_${id}`).catch(console.error);
             db.deleteMessagesBySession(id).catch(console.error);
+            forgetTemporarySession(id);
 
             if (!localOnly) {
                 const auth = useAuthStore();
@@ -1120,7 +1128,8 @@ export const useSessionStore = defineStore('sessions', () => {
             .map(s => s.driveFileId)
             .filter((fileId): fileId is string => !!fileId);
 
-        // 2. Wipe memory state immediately
+        // 2. Wipe memory state immediately (incl. in-memory temporary / Btw chats)
+        sessions.value.forEach(s => { if (s.isTemporary) forgetTemporarySession(s.id); });
         sessions.value = [];
         currentSessionId.value = null;
         currentMessages.value = [];
@@ -1190,6 +1199,79 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
+    /** Find an existing empty chat to reuse instead of creating another one. Each place
+     *  has its own: only chats of the same kind (`temporary` or regular) in the same
+     *  `scope` match — the same folder (`categoryId`, null = no folder) and the same
+     *  favorite state (the Favorites tab counts as its own place).
+     *  Empty = no messages and nothing typed/attached in its composer. For the current
+     *  session the live composer state is passed in (the persisted draft is debounced).
+     *  Sessions with an unknown `messageCount` (older data) are never treated as empty. */
+    function findEmptySession(
+        currentComposerHasContent: boolean,
+        temporary: boolean,
+        scope: { categoryId: string | null; favorite: boolean }
+    ): ChatSession | null {
+        const isSameKind = (s: ChatSession) =>
+            !s.isNotes &&
+            !s.isBtw &&
+            !!s.isTemporary === temporary &&
+            (s.categoryId || null) === scope.categoryId &&
+            !!s.isFavorite === scope.favorite;
+        const current = sessions.value.find(s => s.id === currentSessionId.value);
+        // Live composer state covers the draft-save debounce; the saved draft covers the
+        // case where no composer is mounted (e.g. New Chat pressed from another page)
+        const currentHasDraft = currentComposerHasContent ||
+            !!current?.draftText?.trim() || !!current?.draftAttachments?.length;
+        if (current && isSameKind(current) && currentMessages.value.length === 0 && !currentHasDraft) {
+            return current;
+        }
+        return sessions.value.find(s =>
+            s.id !== currentSessionId.value &&
+            isSameKind(s) &&
+            s.messageCount === 0 &&
+            !s.draftText?.trim() &&
+            !s.draftAttachments?.length
+        ) || null;
+    }
+
+    /** Create a hidden, in-memory "by the way" side chat seeded with a copy of `history`
+     *  (fresh ids, so the source chat is untouched) and the source session's model and
+     *  settings. It is not made current; the floating Btw window drives it and deletes it
+     *  on close. Returns the new session id. */
+    async function createBtwSession(source: ChatSession | null, history: Message[]): Promise<string> {
+        const config = useConfigStore();
+        const id = crypto.randomUUID();
+        registerTemporarySession(id);
+
+        const session: ChatSession = {
+            id,
+            title: 'Btw',
+            isTemporary: true,
+            isBtw: true,
+            model: source?.model || config.selectedModelId,
+            systemInstruction: source?.systemInstruction ?? config.systemPrompt,
+            thinkingLevel: source?.thinkingLevel ?? config.thinkingLevel,
+            thinkingBudget: source?.thinkingBudget ?? config.thinkingBudget,
+            cloudSync: false,
+            createdAt: Date.now(),
+            lastMessageAt: Date.now(),
+            tokenCount: 0,
+            messageCount: history.length,
+            sizeBytes: 0,
+            isFavorite: false
+        };
+
+        const copies: Message[] = JSON.parse(JSON.stringify(history)).map((m: Message) => {
+            const copy = { ...m, id: crypto.randomUUID(), sessionId: id };
+            delete copy.branchedTo;
+            return copy;
+        });
+        await db.putMessagesBulk(copies); // lands in memory (temporary session)
+
+        sessions.value = [...sessions.value, session];
+        return id;
+    }
+
     function saveDraft(sessionId: string, text: string, attachments: Attachment[]) {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session) {
@@ -1253,22 +1335,25 @@ export const useSessionStore = defineStore('sessions', () => {
     }
 
     function nextSession() {
-        if (!currentSessionId.value || sessions.value.length <= 1) return;
-        const currentIndex = sessions.value.findIndex(s => s.id === currentSessionId.value);
-        if (currentIndex < sessions.value.length - 1) {
-            switchSession(sessions.value[currentIndex + 1].id);
+        const list = sessions.value.filter(s => !s.isBtw);
+        if (!currentSessionId.value || list.length <= 1) return;
+        const currentIndex = list.findIndex(s => s.id === currentSessionId.value);
+        if (currentIndex < list.length - 1) {
+            switchSession(list[currentIndex + 1].id);
         }
     }
 
     function prevSession() {
-        if (!currentSessionId.value || sessions.value.length <= 1) return;
-        const currentIndex = sessions.value.findIndex(s => s.id === currentSessionId.value);
+        const list = sessions.value.filter(s => !s.isBtw);
+        if (!currentSessionId.value || list.length <= 1) return;
+        const currentIndex = list.findIndex(s => s.id === currentSessionId.value);
         if (currentIndex > 0) {
-            switchSession(sessions.value[currentIndex - 1].id);
+            switchSession(list[currentIndex - 1].id);
         }
     }
 
     watch(currentSessionId, (newId) => {
+        if (newId && isTemporarySession(newId)) return; // keep the last regular chat for reload
         if (newId) localStorage.setItem(LS_CURRENT_ID_KEY, newId);
         else localStorage.removeItem(LS_CURRENT_ID_KEY);
     });
@@ -1325,7 +1410,7 @@ export const useSessionStore = defineStore('sessions', () => {
         initDB, createSession, switchSession, deleteSession, clearAllSessions, touchSession, toggleCloudSync,
         createCategory, renameCategory, deleteCategory, setSessionCategory, setActiveCategory,
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,
-        updateSessionTokenCount, saveDraft, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
+        updateSessionTokenCount, saveDraft, findEmptySession, createBtwSession, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
         clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive, isSessionSaving, getOrCreateNotesSession,
         toggleFavorite, unlinkFromDrive, pullingSessions, pullSessionFromDrive,
         forceSyncCategoriesToDrive, triggerCategoriesCloudSync, isCategoriesSaving

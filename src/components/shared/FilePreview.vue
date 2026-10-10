@@ -108,6 +108,19 @@ const imageSrc = computed(() => {
   return '';
 });
 
+// Quotes jump back to the place they were quoted from (handled by ChatWindow/useQuoteJump)
+const isQuote = computed(() => props.file.type === 'quote');
+const handleJumpToQuote = () => {
+  window.dispatchEvent(new CustomEvent('jump-to-quote', { detail: props.file }));
+};
+
+// Card click: jump for quotes, otherwise open the viewer
+const handleCardClick = () => {
+  if (props.file.uploadStatus === 'uploading') return;
+  if (isQuote.value) handleJumpToQuote();
+  else handleView();
+};
+
 const handleView = () => {
   if (props.file.type === 'link' && props.file.url) {
     window.open(props.file.url, '_blank', 'noopener,noreferrer');
@@ -119,7 +132,7 @@ const handleView = () => {
 
 <template>
   <div class="file-card" :class="[mode, { 'is-image': file.type === 'image' }]">
-    <div class="icon-box clickable" @click="file.uploadStatus === 'uploading' ? null : handleView()">
+    <div class="icon-box clickable" @click="handleCardClick" :title="isQuote ? 'Jump to quoted text' : undefined">
       <img v-if="file.type === 'image'" :src="imageSrc" class="preview-img" alt="preview" />
       <component v-else :is="fileIconComponent" :size="20" :stroke-width="1.5" />
       <div v-if="file.uploadStatus === 'uploading'" class="upload-overlay">
@@ -128,7 +141,12 @@ const handleView = () => {
     </div>
 
     <div class="file-info">
-      <span class="file-name" :title="file.name">{{ file.name }}</span>
+      <span
+          class="file-name"
+          :class="{ 'quote-jump-link': isQuote }"
+          :title="isQuote ? 'Jump to quoted text' : file.name"
+          @click="isQuote ? handleJumpToQuote() : undefined"
+      >{{ file.name }}</span>
       <div class="file-meta" :title="fileLabel + ' • ' + formattedSize">
         <span class="meta-type">{{ file.uploadStatus === 'uploading' ? 'Uploading...' : fileLabel }}</span>
         <span class="meta-dot">•</span>
@@ -343,5 +361,9 @@ const handleView = () => {
     opacity: 1;
     transform: translateX(0);
   }
+}
+.quote-jump-link {
+  cursor: pointer;
+  &:hover { text-decoration: underline; }
 }
 </style>

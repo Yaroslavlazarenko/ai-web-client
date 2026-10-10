@@ -24,6 +24,17 @@ export interface Source {
     title: string;
 }
 
+/** Where a quote was taken from: a message, which part of it, and the character
+ *  offsets of the selection in that part's rendered content text (see utils/quoteAnchor.ts). */
+export interface QuoteSource {
+    messageId: string;
+    part: 'text' | 'thought';
+    start: number;
+    end: number;
+    /** Content text between the offsets, used to validate them before jumping. */
+    text: string;
+}
+
 /** A file/quote/link attached to a message. An attachment may live locally
  *  (`content`), in the cloud (`gcsUri`), or both. */
 export interface Attachment {
@@ -35,6 +46,8 @@ export interface Attachment {
     originalContent?: string;
     type: AttachmentType;
     mimeType?: string;
+    /** For `quote` attachments: the exact place it was quoted from (enables jump-back). */
+    quoteSource?: QuoteSource;
     /** External web URL (for `link` attachments). */
     url?: string;
     /** Google Cloud Storage URI — the cloud copy, set after upload. */
@@ -94,6 +107,12 @@ export interface ChatSession {
     isFavorite?: boolean;
     /** The special read-only "Notes" session, which ignores config auto-sync. */
     isNotes?: boolean;
+    /** Temporary (incognito) chat: kept in memory only — never written to IndexedDB or
+     *  Drive, and gone after a page reload. See utils/temporaryChats.ts. */
+    isTemporary?: boolean;
+    /** Hidden "by the way" side chat (always temporary): seeded with a copy of another
+     *  chat's history, shown only in its floating window, never listed in the sidebar. */
+    isBtw?: boolean;
     model: string;
     systemInstruction?: string;
     thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high';

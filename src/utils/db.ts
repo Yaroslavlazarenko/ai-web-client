@@ -5,10 +5,23 @@
 //   • `keyval`   — generic key/value (session metadata under `session_{id}`, config).
 //   • `messages` — one record per message, keyed by `id` and indexed by `sessionId`.
 //
+// Temporary (incognito) chats are routed to an in-memory store instead — see
+// utils/temporaryChats.ts and the `isTemporarySession` checks below.
+//
 // Multi-tab safety: `onblocked` warns the user when another tab pins the old schema,
 // and `onversionchange` closes this connection when a sibling tab upgrades. Vue
 // reactivity proxies are stripped (`JSON.parse(JSON.stringify(...))`) before every
 // write because IndexedDB's structured clone can't serialize them.
+
+import {
+    isTemporarySession, putTemporaryMessage, getTemporaryMessages,
+    deleteTemporaryMessage, clearTemporaryMessages
+} from './temporaryChats';
+
+// Temporary (incognito) chats are intercepted below: their `session_{id}` records and
+// messages are kept in memory (utils/temporaryChats.ts) and never reach IndexedDB.
+const isTemporarySessionKey = (key: string) =>
+    key.startsWith('session_') && isTemporarySession(key.slice('session_'.length));
 
 const DB_NAME = 'gemini-db';
 const STORE_NAME = 'keyval'; // sessions and config (key-value)
@@ -133,6 +146,7 @@ export async function requestPersistentStorage() {
 
 /** Put a value under `key` in the `keyval` store (strips Vue reactivity proxies before write). */
 export async function set(key: string, val: any): Promise<void> {
+    if (isTemporarySessionKey(key)) return;
     return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         const cleanVal = val === undefined ? undefined : JSON.parse(JSON.stringify(val));
@@ -219,6 +233,10 @@ export async function clearAllChatData(): Promise<void> {
 
 /** Insert or update a single message (proxies stripped before write). */
 export async function putMessage(msg: any): Promise<void> {
+    if (isTemporarySession(msg?.sessionId)) {
+        putTemporaryMessage(msg);
+        return;
+    }
     return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
         // Strip Vue proxies before writing
@@ -233,6 +251,7 @@ export async function putMessage(msg: any): Promise<void> {
 /** Get all messages for a session via the `sessionId` index, sorted by timestamp
  *  (IndexedDB doesn't guarantee insertion order). */
 export async function getMessagesBySession(sessionId: string): Promise<any[]> {
+    if (isTemporarySession(sessionId)) return getTemporaryMessages(sessionId);
     return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readonly');
         const store = tx.objectStore(MSG_STORE_NAME);
@@ -254,11 +273,17 @@ export async function getMessagesBySession(sessionId: string): Promise<any[]> {
 
 /** Insert/update many messages in a single transaction. */
 export async function putMessagesBulk(messages: any[]): Promise<void> {
+    const persistent = messages.filter(msg => {
+        if (!isTemporarySession(msg?.sessionId)) return true;
+        putTemporaryMessage(msg);
+        return false;
+    });
+    if (persistent.length === 0) return;
     return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
         const store = tx.objectStore(MSG_STORE_NAME);
         // Add all messages within a single transaction
-        messages.forEach(msg => store.put(JSON.parse(JSON.stringify(msg))));
+        persistent.forEach(msg => store.put(JSON.parse(JSON.stringify(msg))));
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error || new Error('Transaction error in putMessagesBulk'));
         tx.onabort = () => reject(tx.error || new Error('Transaction aborted in putMessagesBulk'));
@@ -267,6 +292,7 @@ export async function putMessagesBulk(messages: any[]): Promise<void> {
 
 /** Delete many messages by id in a single transaction. */
 export async function deleteMessagesBulk(messageIds: string[]): Promise<void> {
+    messageIds.forEach(deleteTemporaryMessage);
     return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
         const store = tx.objectStore(MSG_STORE_NAME);
@@ -279,6 +305,7 @@ export async function deleteMessagesBulk(messageIds: string[]): Promise<void> {
 
 /** Delete a single message by id. */
 export async function deleteMessage(messageId: string): Promise<void> {
+    deleteTemporaryMessage(messageId);
     return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
         tx.objectStore(MSG_STORE_NAME).delete(messageId);
@@ -291,6 +318,10 @@ export async function deleteMessage(messageId: string): Promise<void> {
 /** Delete every message belonging to a session (used when a chat is deleted),
  *  walking the `sessionId` index with a cursor. */
 export async function deleteMessagesBySession(sessionId: string): Promise<void> {
+    if (isTemporarySession(sessionId)) {
+        clearTemporaryMessages(sessionId);
+        return;
+    }
     return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
         const store = tx.objectStore(MSG_STORE_NAME);

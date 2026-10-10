@@ -128,8 +128,12 @@ const auth = useAuthStore();
     align-items: center;
     gap: 0.375rem;
   }
-  
-  :deep(.base-button.danger) {
+
+  :deep(.base-button.var-secondary) {
+    border-color: rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3);
+  }
+
+  :deep(.base-button.var-danger) {
     border: 0.0625rem solid rgba(var(--color-error-rgb), 0.3) !important;
   }
 }

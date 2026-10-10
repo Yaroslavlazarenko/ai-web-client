@@ -2,7 +2,7 @@
 <script setup lang="ts">
 /**
  * ChatHeader — the top bar of the chat pane. Hosts sidebar toggles, the chat title,
- * token counter, new-chat / read-mode buttons, the Google Drive sync status indicator,
+ * token counter, new-chat / temporary-chat / read-mode buttons, the Google Drive sync status indicator,
  * and the export menu. Pulls state from the ui/chat/auth/sessions stores and composes
  * HeaderTitle, HeaderTokenCounter, and HeaderExportMenu.
  */
@@ -14,7 +14,7 @@ import { useSessionStore } from '../../../stores/sessions';
 
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Cloud, MessageSquarePlus, BookOpen } from 'lucide-vue-next';
+import { Cloud, MessageSquarePlus, BookOpen, HatGlasses } from 'lucide-vue-next';
 
 import HeaderTitle from './HeaderTitle.vue';
 import HeaderTokenCounter from './HeaderTokenCounter.vue';
@@ -47,6 +47,14 @@ const handleNewChat = () => {
     ui.closeAll();
   }
 };
+
+// Start a temporary (in-memory only, never saved) chat.
+const handleNewTemporaryChat = () => {
+  chat.createTemporaryChat();
+  if (window.innerWidth < 768) {
+    ui.closeAll();
+  }
+};
 </script>
 
 <template>
@@ -71,6 +79,15 @@ const handleNewChat = () => {
     </div>
 
     <div class="header-right">
+      <!-- Button to create a temporary (incognito) chat -->
+      <BaseButton
+        class="toggle-sidebar-btn new-chat-header-btn"
+        @click="handleNewTemporaryChat"
+        title="New Temporary Chat — not saved (Ctrl + Alt + Shift + N)"
+      >
+        <HatGlasses :size="18" />
+      </BaseButton>
+
       <!-- Button to create a new chat in the header -->
       <BaseButton 
         class="toggle-sidebar-btn new-chat-header-btn" 

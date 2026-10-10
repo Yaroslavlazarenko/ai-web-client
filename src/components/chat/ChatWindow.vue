@@ -11,7 +11,9 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import { useUIStore } from '../../stores/ui';
 import { useVirtualizer } from '@tanstack/vue-virtual';
-import { Quote, BookOpen } from 'lucide-vue-next';
+import { Quote, BookOpen, MessageCircleQuestion } from 'lucide-vue-next';
+import { captureQuoteSource } from '../../utils/quoteAnchor';
+import type { QuoteSource } from '../../types/chat';
 
 import SearchPreviewOverlay from './window/SearchPreviewOverlay.vue';
 import { useTimeline } from '../../composables/chat/useTimeline';
@@ -25,6 +27,7 @@ import ChatLoadingBar from './window/ChatLoadingBar.vue';
 import ChatScrollButton from './window/ChatScrollButton.vue';
 import ChatLocalSearch from './window/ChatLocalSearch.vue';
 import { useSearchStore } from '../../stores/search';
+import { useQuoteJump } from '../../composables/chat/useQuoteJump';
 
 const chat = useChatStore();
 const ui = useUIStore();
@@ -106,6 +109,9 @@ const {
   teleportToIndex
 } = useChatScroll(containerRef, virtualizer, chat, updateActiveMessageIndex, isTeleporting);
 
+// Clicking a quote attachment jumps back to the quoted place (listens for `jump-to-quote`)
+useQuoteJump(containerRef, teleportToIndex);
+
 // Jump to a message selected in the local in-chat search bar
 const handleSearchJump = (messageId: string) => {
   const index = chat.messages.findIndex(m => m.id === messageId);
@@ -133,6 +139,7 @@ onUnmounted(() => {
 // --- SELECTION AND QUOTING LOGIC ---
 const quoteBtnStyle = ref({ display: 'none', top: '0rem', left: '0rem' });
 const quoteData = ref({ text: '', role: '' });
+let quoteRange: Range | null = null; // the selection behind quoteData, anchored on click
 
 // Show the floating "Quote" button when the user selects non-empty text inside the chat
 // (and not inside an input/textarea). Positions it just above the selection rectangle.
@@ -164,10 +171,11 @@ const handleSelectionChange = () => {
   const rect = range.getBoundingClientRect();
 
   quoteData.value = { text, role: 'unknown' };
+  quoteRange = range.cloneRange();
 
   // Button dimensions (approximate)
   const btnH = 36;
-  const btnW = 100;
+  const btnW = 160;
   const gap = 8;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -192,7 +200,18 @@ const handleSelectionChange = () => {
 
 // Broadcast the selected text as a quote (picked up by ChatInput) and clear the selection
 const handleAddQuote = () => {
-  window.dispatchEvent(new CustomEvent('add-quote', { detail: quoteData.value }));
+  // Remember exactly where the quote comes from, so clicking it can jump back here
+  // (computed only on click — walking the message's text on every selectionchange is wasteful)
+  const source: QuoteSource | null = quoteRange ? captureQuoteSource(quoteRange) : null;
+  window.dispatchEvent(new CustomEvent('add-quote', { detail: { ...quoteData.value, source } }));
+  window.getSelection()?.removeAllRanges();
+  quoteBtnStyle.value.display = 'none';
+};
+
+// Open the floating Btw window with this selection as the quote (handled by BtwChatWindow)
+const handleAskBtw = () => {
+  const source: QuoteSource | null = quoteRange ? captureQuoteSource(quoteRange) : null;
+  window.dispatchEvent(new CustomEvent('open-btw', { detail: { text: quoteData.value.text, source } }));
   window.getSelection()?.removeAllRanges();
   quoteBtnStyle.value.display = 'none';
 };
@@ -444,20 +463,44 @@ useEscapeKey(() => {
 
     <ChatLocalSearch @jump-to="handleSearchJump" />
 
-    <!-- FLOATING QUOTE BUTTON -->
+    <!-- FLOATING SELECTION ACTIONS: Quote + Btw (by-the-way side question) -->
     <Teleport to="body">
-      <button
+      <div
           v-if="quoteBtnStyle.display !== 'none'"
-          class="floating-quote-btn"
+          class="floating-selection-actions"
           :style="quoteBtnStyle"
-          @mousedown.prevent="handleAddQuote"
-          @touchstart.prevent="handleAddQuote"
       >
-        <Quote :size="14" /> Quote
-      </button>
+        <button
+            class="floating-quote-btn"
+            @mousedown.prevent="handleAddQuote"
+            @touchstart.prevent="handleAddQuote"
+        >
+          <Quote :size="14" /> Quote
+        </button>
+        <button
+            class="floating-quote-btn"
+            title="Ask a side question about this in a temporary chat"
+            @mousedown.prevent="handleAskBtw"
+            @touchstart.prevent="handleAskBtw"
+        >
+          <MessageCircleQuestion :size="14" /> Btw
+        </button>
+      </div>
     </Teleport>
   </div>
 </template>
+
+<style>
+/* Quote jump-back highlight (CSS Custom Highlight API — see useQuoteJump) */
+::highlight(quote-jump) {
+  background-color: rgba(var(--accent-rgb), 0.3);
+}
+.quote-jump-formula {
+  outline: 0.125rem solid var(--accent-color);
+  outline-offset: 0.125rem;
+  border-radius: 0.25rem;
+}
+</style>
 
 <style scoped lang="scss">
 .chat-container-wrapper {
@@ -687,11 +730,16 @@ useEscapeKey(() => {
   }
 }
 
-/* --- STYLES FOR THE FLOATING QUOTE BUTTON --- */
-.floating-quote-btn {
+/* --- STYLES FOR THE FLOATING SELECTION ACTIONS (Quote / Btw) --- */
+.floating-selection-actions {
   position: fixed;
   transform: translateX(-50%);
   z-index: var(--z-typing-indicator);
+  display: flex;
+  gap: 0.375rem;
+}
+
+.floating-quote-btn {
   background: var(--color-border);
   border: 0.0625rem solid var(--color-border);
   color: var(--color-text-primary);

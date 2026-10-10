@@ -123,7 +123,7 @@ instantiates and re-exports three composables and coordinates session navigation
 - `useTokenCounter` → `totalSessionTokens`, `promptTokens`, `isCountingTokens`,
   `updateSessionTokens()`, `updatePromptTokens()`, `calibrateSessionTokens()`.
 - `useMessageManager` → `editMessage()`, `deleteMessage()`, `updateAttachment()`,
-  `deleteAttachment()`, `clearChat()`, `branchChat()`.
+  `deleteAttachment()`, `branchChat()`.
 - `useChatGenerator` → `isGenerating`, `sendMessage()`, `stopGeneration()`,
   `retry()`, `retryLastMessage()`, `pendingQueue`, and the queued-edit methods.
 

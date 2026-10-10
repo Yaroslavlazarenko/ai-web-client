@@ -29,6 +29,13 @@ export function useMessageManager(
         const msgIndex = newMsgs.findIndex(m => m.id === messageId);
 
         if (msgIndex !== -1) {
+            // Edited down to nothing (no text, no attachments) → delete the message instead
+            const remainingAttachments = newAttachments ?? newMsgs[msgIndex].attachments ?? [];
+            if (!newText.trim() && remainingAttachments.length === 0) {
+                await deleteMessage(messageId);
+                return;
+            }
+
             // Create a new message object
             const updatedMsg = { ...newMsgs[msgIndex], text: newText };
 
@@ -120,20 +127,6 @@ export function useMessageManager(
         }
     }
 
-    /** Wipe all messages from the current session, reset its title and token count. */
-    async function clearChat() {
-        if (sessionStore.currentSession) {
-            const id = sessionStore.currentSession.id;
-            sessionStore.currentMessages = [];
-            sessionStore.currentSession.title = 'New Chat';
-            sessionStore.updateSessionTokenCount(id, 0);
-            sessionStore.touchSession(id);
-
-            await db.deleteMessagesBySession(id);
-            updateSessionTokens();
-        }
-    }
-
     /**
      * Fork the conversation at `messageId` into a new session: deep-copy the history
      * up to and including that message with fresh ids, then record bidirectional
@@ -147,6 +140,8 @@ export function useMessageManager(
         const oldSessionTitle = sessionStore.currentSession.title;
         const oldModel = sessionStore.currentSession.model || config.selectedModelId;
         const oldSystem = sessionStore.currentSession.systemInstruction || config.systemPrompt;
+        // A branch of a temporary chat stays temporary (its history must not get persisted)
+        const isTemporary = !!sessionStore.currentSession.isTemporary;
 
         const currentIndex = sessionStore.currentMessages.findIndex(m => m.id === messageId);
         if (currentIndex === -1) return;
@@ -155,7 +150,7 @@ export function useMessageManager(
         const historyToCopy = JSON.parse(JSON.stringify(sessionStore.currentMessages.slice(0, currentIndex + 1)));
 
         // Create a new session
-        const newSessionId = sessionStore.createSession(oldModel, oldSystem);
+        const newSessionId = sessionStore.createSession(oldModel, oldSystem, undefined, undefined, false, false, isTemporary);
         const newSession = sessionStore.sessions.find(s => s.id === newSessionId);
         if (!newSession) return;
 
@@ -329,7 +324,6 @@ export function useMessageManager(
         deleteAttachment,
         deleteToolCall,
         clearAllTools,
-        clearChat,
         branchChat
     };
 }

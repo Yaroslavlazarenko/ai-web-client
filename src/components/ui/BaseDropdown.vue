@@ -111,7 +111,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
 .dropdown-trigger {
   width: 100%;
   background: var(--color-input);
-  border: 0.0625rem solid var(--color-border);
+  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3);
   color: var(--color-text-primary);
   padding: 0.625rem 0.875rem;
   border-radius: var(--radius-lg);

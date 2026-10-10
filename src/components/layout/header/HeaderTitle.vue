@@ -7,7 +7,7 @@
 import { ref, nextTick } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { useSessionStore } from '../../../stores/sessions';
-import { Edit2, Sparkles } from 'lucide-vue-next'; // <--- Added Sparkles
+import { Edit2, Sparkles, HatGlasses } from 'lucide-vue-next';
 import BaseSpinner from '../../ui/BaseSpinner.vue'; // <--- Added the loader
 
 const chat = useChatStore();
@@ -42,6 +42,12 @@ const saveTitle = () => {
 <template>
   <!-- Wrapped in a new container -->
   <div v-if="!isEditingTitle" class="title-display-wrapper">
+    <HatGlasses
+        v-if="chat.currentSession?.isTemporary"
+        :size="16"
+        class="temporary-icon"
+        title="Temporary chat — not saved, disappears after reload"
+    />
     <div class="chat-title-container" @click="startEditTitle" title="Click to rename">
       <span class="chat-title">{{ chat.currentSession?.title || 'New Chat' }}</span>
       <Edit2 :size="12" class="edit-icon" />
@@ -124,5 +130,10 @@ const saveTitle = () => {
   .chat-title-edit {
     display: none !important;
   }
+}
+.temporary-icon {
+  flex-shrink: 0;
+  color: var(--accent-color);
+  margin-right: 0.25rem;
 }
 </style>

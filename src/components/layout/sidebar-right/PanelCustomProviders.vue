@@ -1,36 +1,26 @@
+<!-- src/components/layout/sidebar-right/PanelCustomProviders.vue -->
 <script setup lang="ts">
 /**
- * PanelCustomProviders — right-sidebar panel to add/edit/delete custom OpenAI- or
- * Gemini-compatible API providers. On save it fetches the provider's model list (to
- * validate the key/URL and populate models) and persists to `config.customProviders`.
- * Supports per-provider custom headers (JSON) and refreshing models.
+ * PanelCustomProviders — right-sidebar panel listing custom OpenAI-, Gemini- or
+ * Hermes-compatible API providers. Clicking a card (or "+") opens a modal form to
+ * edit (or add) a single provider, mirroring the MCP server form. On save it fetches
+ * the provider's model list (to validate the key/URL and populate models) and persists
+ * to `config.customProviders`. Custom headers are edited as key/value rows and stored
+ * as a JSON string.
  */
 import { ref, computed } from 'vue';
 import { useConfigStore, type CustomProvider } from '../../../stores/config';
 import BaseButton from '../../ui/BaseButton.vue';
-import BaseInput from '../../ui/BaseInput.vue';
-import BaseTextarea from '../../ui/BaseTextarea.vue';
+import BaseModal from '../../ui/BaseModal.vue';
 import BaseDropdown from '../../ui/BaseDropdown.vue';
-import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Plus, Trash2, Edit2, Check, X, RefreshCw } from 'lucide-vue-next';
+import { Plus, X, RefreshCw, Plug } from 'lucide-vue-next';
 import { fetchOpenAIModels } from '../../../api/openai';
 import { fetchAvailableModels } from '../../../api/gemini';
 import { fetchHermesModels } from '../../../api/hermes';
 
+type ProviderType = CustomProvider['type'];
+
 const config = useConfigStore();
-
-const isAdding = ref(false);
-const isSaving = ref(false);
-const saveError = ref('');
-const editingId = ref<string | null>(null);
-
-const newProvider = ref<Partial<CustomProvider>>({
-  name: '',
-  type: 'openai',
-  baseUrl: '',
-  apiKey: '',
-  models: ''
-});
 
 const providerTypeOptions = [
   { value: 'openai', label: 'OpenAI Compatible' },
@@ -38,37 +28,73 @@ const providerTypeOptions = [
   { value: 'hermes', label: 'Hermes Agent' }
 ];
 
-// Open a blank add form.
-const startAdding = () => {
-  newProvider.value = { name: '', type: 'openai', baseUrl: '', apiKey: '', models: '', customHeaders: '' };
-  isAdding.value = true;
-  editingId.value = null;
-  saveError.value = '';
+const typeLabels: Record<ProviderType, string> = {
+  openai: 'OpenAI',
+  gemini: 'Gemini',
+  hermes: 'Hermes Agent'
 };
 
-const cancelEditing = () => {
-  isAdding.value = false;
-  editingId.value = null;
-  saveError.value = '';
+// Short card subtitle: "<type> · <N> models".
+const providerSubtitle = (provider: CustomProvider) => {
+  const count = provider.models ? provider.models.split(',').filter(Boolean).length : 0;
+  return `${typeLabels[provider.type] || provider.type} · ${count} model${count === 1 ? '' : 's'}`;
 };
+
+// --- Provider form modal state ---
+const isFormOpen = ref(false);
+const editingId = ref<string | null>(null);
+const isSaving = ref(false);
+const formError = ref('');
+const confirmingDelete = ref(false);
+
+const formName = ref('');
+const formType = ref<ProviderType>('openai');
+const formBaseUrl = ref('');
+const formApiKey = ref('');
+const formHeaders = ref<{ key: string; value: string }[]>([]);
+
+// Id of the provider whose model list is currently being refreshed from its card.
+const refreshingId = ref<string | null>(null);
 
 const baseUrlPlaceholder = computed(() => {
-  if (newProvider.value.type === 'hermes') return 'https://your-hermes-server.com/v1 or http://127.0.0.1:8642/v1';
-  if (newProvider.value.type === 'gemini') return 'https://generativelanguage.googleapis.com/v1beta';
+  if (formType.value === 'hermes') return 'e.g. http://127.0.0.1:8642/v1';
+  if (formType.value === 'gemini') return 'https://generativelanguage.googleapis.com/v1beta';
   return 'https://api.openai.com/v1';
 });
 
 const namePlaceholder = computed(() => {
-  if (newProvider.value.type === 'hermes') return 'e.g. Hermes Agent or Cloud Hermes';
+  if (formType.value === 'hermes') return 'e.g. Hermes Agent or Cloud Hermes';
   return 'e.g. Groq, OpenRouter, Together AI';
 });
 
 const apiKeyPlaceholder = computed(() => {
-  if (newProvider.value.type === 'hermes') return 'sk-... / API_SERVER_KEY (if enabled on server)';
+  if (formType.value === 'hermes') return 'sk-... / API_SERVER_KEY (if enabled on server)';
   return 'sk-...';
 });
 
-// Parse the custom-headers JSON string into an object, throwing on invalid/non-object input.
+// Convert the stored JSON headers string into editable key/value rows.
+const headersToRows = (headersStr?: string) => {
+  if (!headersStr || !headersStr.trim()) return [];
+  try {
+    const parsed = JSON.parse(headersStr);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return [];
+    return Object.entries(parsed).map(([key, value]) => ({ key, value: String(value) }));
+  } catch {
+    return [];
+  }
+};
+
+// Build the headers object from the form rows, skipping rows without a name.
+const rowsToHeaders = (): Record<string, string> | undefined => {
+  const headers: Record<string, string> = {};
+  for (const h of formHeaders.value) {
+    const k = h.key.trim();
+    if (k) headers[k] = h.value.trim();
+  }
+  return Object.keys(headers).length ? headers : undefined;
+};
+
+// Parse a stored custom-headers JSON string into an object (used for card refreshes).
 const parseCustomHeaders = (headersStr?: string): Record<string, string> | undefined => {
   if (!headersStr || !headersStr.trim()) return undefined;
   try {
@@ -83,262 +109,502 @@ const parseCustomHeaders = (headersStr?: string): Record<string, string> | undef
 };
 
 // Fetch the available model names for a provider, dispatching to OpenAI, Gemini, or Hermes API.
-const fetchModelsForProvider = async (providerType: string, apiKey: string, baseUrl: string, customHeaders?: string) => {
-  const headersObj = parseCustomHeaders(customHeaders);
+const fetchModelsForProvider = async (providerType: ProviderType, apiKey: string, baseUrl: string, headers?: Record<string, string>) => {
   if (providerType === 'openai') {
-    return await fetchOpenAIModels(apiKey, baseUrl, headersObj);
+    return await fetchOpenAIModels(apiKey, baseUrl, headers);
   } else if (providerType === 'hermes') {
-    return await fetchHermesModels(apiKey, baseUrl, headersObj);
+    return await fetchHermesModels(apiKey, baseUrl, headers);
   } else {
-    const models = await fetchAvailableModels(apiKey, baseUrl, headersObj);
+    const models = await fetchAvailableModels(apiKey, baseUrl, headers);
     return models.map(m => m.name.replace('models/', ''));
   }
 };
 
-// Validate, fetch the model list, then add or update the provider in the config store.
+// Reset the form to a blank "add" state and open the modal.
+const openAddModal = () => {
+  editingId.value = null;
+  formName.value = '';
+  formType.value = 'openai';
+  formBaseUrl.value = '';
+  formApiKey.value = '';
+  formHeaders.value = [];
+  formError.value = '';
+  confirmingDelete.value = false;
+  isFormOpen.value = true;
+};
+
+// Populate the form from an existing provider and open the modal in "edit" mode.
+const openEditModal = (provider: CustomProvider) => {
+  editingId.value = provider.id;
+  formName.value = provider.name;
+  formType.value = provider.type;
+  formBaseUrl.value = provider.baseUrl;
+  formApiKey.value = provider.apiKey || '';
+  formHeaders.value = headersToRows(provider.customHeaders);
+  formError.value = '';
+  confirmingDelete.value = false;
+  isFormOpen.value = true;
+};
+
+const closeFormModal = () => {
+  if (isSaving.value) return;
+  isFormOpen.value = false;
+};
+
+const addHeader = () => {
+  formHeaders.value.push({ key: '', value: '' });
+};
+
+const removeHeader = (index: number) => {
+  formHeaders.value.splice(index, 1);
+};
+
+// Validate the form, fetch the model list, then add or update the provider.
 const saveProvider = async () => {
-  if (!newProvider.value.name || !newProvider.value.baseUrl) {
+  formError.value = '';
+  const name = formName.value.trim();
+  const baseUrl = formBaseUrl.value.trim();
+
+  if (!name) {
+    formError.value = 'Provider name is required.';
     return;
   }
-  
+  if (!baseUrl) {
+    formError.value = 'Base URL is required.';
+    return;
+  }
+  if (config.customProviders.some(p => p.name === name && p.id !== editingId.value)) {
+    formError.value = 'A provider with this name already exists.';
+    return;
+  }
+
+  const headers = rowsToHeaders();
   isSaving.value = true;
-  saveError.value = '';
-  
+
   try {
-    const fetchedModels = await fetchModelsForProvider(
-      newProvider.value.type as string,
-      newProvider.value.apiKey || '',
-      newProvider.value.baseUrl,
-      newProvider.value.customHeaders
-    );
-    
+    const fetchedModels = await fetchModelsForProvider(formType.value, formApiKey.value.trim(), baseUrl, headers);
     if (!fetchedModels || fetchedModels.length === 0) {
       throw new Error("No models found. Please check API key and URL.");
     }
-    
-    newProvider.value.models = fetchedModels.join(',');
-    
+
+    const data = {
+      name,
+      type: formType.value,
+      baseUrl,
+      apiKey: formApiKey.value.trim(),
+      models: fetchedModels.join(','),
+      customHeaders: headers ? JSON.stringify(headers) : ''
+    };
+
     if (editingId.value) {
       const idx = config.customProviders.findIndex(p => p.id === editingId.value);
       if (idx !== -1) {
-        config.customProviders[idx] = { ...config.customProviders[idx], ...newProvider.value as CustomProvider };
+        config.customProviders[idx] = { ...config.customProviders[idx], ...data };
       }
     } else {
-      config.customProviders.push({
-        id: crypto.randomUUID(),
-        ...newProvider.value as CustomProvider
-      });
+      config.customProviders.push({ id: crypto.randomUUID(), ...data });
     }
-    
-    cancelEditing();
+
+    isFormOpen.value = false;
   } catch (err: any) {
     console.error("Save provider error:", err);
-    saveError.value = err.message || 'Failed to fetch models';
+    formError.value = err.message || 'Failed to fetch models';
   } finally {
     isSaving.value = false;
   }
 };
 
+// Delete the edited provider; the first click arms the button, the second confirms.
+const deleteProvider = () => {
+  if (!editingId.value) return;
+  if (!confirmingDelete.value) {
+    confirmingDelete.value = true;
+    return;
+  }
+  config.customProviders = config.customProviders.filter(p => p.id !== editingId.value);
+  isFormOpen.value = false;
+};
+
 // Re-fetch and update the model list for an existing provider.
 const refreshModels = async (provider: CustomProvider) => {
-  isSaving.value = true;
+  if (refreshingId.value) return;
+  refreshingId.value = provider.id;
   try {
-    const fetchedModels = await fetchModelsForProvider(provider.type, provider.apiKey, provider.baseUrl, provider.customHeaders);
+    const fetchedModels = await fetchModelsForProvider(
+      provider.type, provider.apiKey, provider.baseUrl, parseCustomHeaders(provider.customHeaders)
+    );
     if (fetchedModels && fetchedModels.length > 0) {
       provider.models = fetchedModels.join(',');
     }
   } catch (err) {
     console.error("Refresh provider models error:", err);
   } finally {
-    isSaving.value = false;
+    refreshingId.value = null;
   }
-};
-
-// Load an existing provider into the form for editing.
-const editProvider = (provider: CustomProvider) => {
-  newProvider.value = { ...provider };
-  editingId.value = provider.id;
-  isAdding.value = true;
-  saveError.value = '';
-};
-
-const deleteProvider = (id: string) => {
-  config.customProviders = config.customProviders.filter(p => p.id !== id);
 };
 </script>
 
 <template>
   <div class="settings-group">
     <div class="group-header">
-      <label class="group-label mb-0">Custom Providers</label>
-      <BaseButton v-if="!isAdding" variant="ghost" size="icon" @click="startAdding">
-        <Plus :size="16" />
-      </BaseButton>
+      <label class="group-label">Custom Providers</label>
+      <button class="header-btn" @click="openAddModal" title="Add Provider">
+        <Plus :size="14" />
+      </button>
     </div>
 
     <div class="providers-list">
-      <div v-for="provider in config.customProviders" :key="provider.id" class="provider-card">
-        <div class="provider-info">
-          <div class="provider-name">{{ provider.name }}</div>
-          <div class="provider-type">{{ provider.type === 'hermes' ? 'Hermes Agent' : (provider.type === 'openai' ? 'OpenAI' : 'Gemini') }} ({{ provider.models?.split(',').length || 0 }} models)</div>
-        </div>
-        <div class="provider-actions">
-          <BaseButton variant="ghost" size="icon" @click="refreshModels(provider)" :disabled="isSaving" title="Refresh models">
-            <RefreshCw :size="14" :class="{ 'spinning': isSaving }" />
-          </BaseButton>
-          <BaseButton variant="ghost" size="icon" @click="editProvider(provider)" :disabled="isSaving">
-            <Edit2 :size="14" />
-          </BaseButton>
-          <BaseButton variant="ghost" size="icon" class="text-danger" @click="deleteProvider(provider.id)" :disabled="isSaving">
-            <Trash2 :size="14" />
-          </BaseButton>
+      <div
+        v-for="provider in config.customProviders"
+        :key="provider.id"
+        class="card-box interactive-card"
+        @click="openEditModal(provider)"
+        title="Edit provider"
+      >
+        <div class="row-between">
+          <div class="provider-info">
+            <Plug class="provider-icon" :size="18" />
+            <div class="provider-text">
+              <span class="provider-title">{{ provider.name }}</span>
+              <span class="provider-desc">{{ providerSubtitle(provider) }}</span>
+            </div>
+          </div>
+          <button
+            class="icon-btn"
+            :class="{ 'is-active': refreshingId === provider.id }"
+            @click.stop="refreshModels(provider)"
+            :disabled="!!refreshingId"
+            title="Refresh models"
+          >
+            <RefreshCw :size="16" :class="{ spinning: refreshingId === provider.id }" />
+          </button>
         </div>
       </div>
-      
-      <div v-if="config.customProviders.length === 0 && !isAdding" class="empty-state">
-        No custom providers added yet.
-      </div>
+
+      <button v-if="config.customProviders.length === 0" class="empty-card" @click="openAddModal">
+        <Plus :size="14" /> Add a custom provider
+      </button>
     </div>
 
-    <!-- Edit/Add Form -->
-    <div v-if="isAdding" class="provider-form card-box mt-2">
-      <div class="form-title">{{ editingId ? 'Edit Provider' : 'Add Provider' }}</div>
-      
-      <div class="form-fields">
-        <BaseInput v-model="newProvider.name" label="Provider Name" :placeholder="namePlaceholder" />
-        
-        <BaseDropdown
-          v-model="newProvider.type"
-          :options="providerTypeOptions"
-          label="API Type"
-        />
-        
-        <BaseInput v-model="newProvider.baseUrl" label="Base URL" :placeholder="baseUrlPlaceholder" />
-        
-        <BaseInput v-model="newProvider.apiKey" type="password" label="API Key" :placeholder="apiKeyPlaceholder" />
-        
-        <BaseTextarea v-model="newProvider.customHeaders" label="Custom Headers (JSON)" placeholder='{"X-Hermes-Session-Key": "my-session"}' />
-      </div>
+    <!-- Provider Form Modal -->
+    <BaseModal :isOpen="isFormOpen" @close="closeFormModal" :title="editingId ? 'Edit Provider' : 'Add Provider'">
+      <form class="edit-form" @submit.prevent="saveProvider">
+        <div class="form-group">
+          <label>Provider Name <span class="required">*</span></label>
+          <input type="text" v-model="formName" class="text-input" :placeholder="namePlaceholder" />
+        </div>
 
-      <div v-if="saveError" class="error-text">
-        {{ saveError }}
-      </div>
+        <div class="form-row">
+          <div class="form-group url-group">
+            <label>Base URL <span class="required">*</span></label>
+            <input type="text" v-model="formBaseUrl" class="text-input" :placeholder="baseUrlPlaceholder" />
+          </div>
 
-      <div class="form-actions mt-3">
-        <BaseButton variant="secondary" size="sm" @click="cancelEditing" :disabled="isSaving">
-          <X :size="14" /> Cancel
+          <div class="form-group type-group">
+            <label>API Type <span class="required">*</span></label>
+            <BaseDropdown v-model="formType" :options="providerTypeOptions" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>API Key</label>
+          <input type="password" v-model="formApiKey" class="text-input" :placeholder="apiKeyPlaceholder" autocomplete="off" />
+        </div>
+
+        <div class="form-group">
+          <div class="headers-header">
+            <label>Custom Headers (Optional)</label>
+            <BaseButton type="button" variant="secondary" size="sm" @click="addHeader">
+              <Plus :size="14" style="margin-right: 0.25rem;" /> Add Header
+            </BaseButton>
+          </div>
+
+          <div v-if="formHeaders.length > 0" class="headers-list">
+            <div v-for="(header, index) in formHeaders" :key="index" class="header-row">
+              <input type="text" v-model="header.key" class="text-input" placeholder="Header-Name" style="flex: 1;" />
+              <input type="text" v-model="header.value" class="text-input" placeholder="Value" style="flex: 2;" />
+              <button type="button" class="icon-btn delete-btn" @click="removeHeader(index)" title="Remove Header">
+                <X :size="16" />
+              </button>
+            </div>
+          </div>
+          <div v-else class="empty-headers">
+            No custom headers configured.
+          </div>
+        </div>
+
+        <div v-if="formError" class="error-msg">{{ formError }}</div>
+        <div v-else-if="isSaving" class="saving-hint">Fetching models to verify the connection…</div>
+
+        <!-- Hidden submit so Enter in any field saves the form -->
+        <button type="submit" hidden></button>
+      </form>
+
+      <template #footer>
+        <BaseButton
+          v-if="editingId"
+          variant="danger"
+          class="delete-provider-btn"
+          @click="deleteProvider"
+          :disabled="isSaving"
+        >
+          {{ confirmingDelete ? 'Confirm Delete' : 'Delete' }}
         </BaseButton>
-        <BaseButton variant="primary" size="sm" @click="saveProvider" :disabled="!newProvider.name || !newProvider.baseUrl || isSaving">
-          <BaseSpinner v-if="isSaving" size="sm" color="var(--color-on-accent)" />
-          <Check v-else :size="14" /> Save
+        <BaseButton variant="ghost" @click="closeFormModal" :disabled="isSaving">Cancel</BaseButton>
+        <BaseButton variant="primary" @click="saveProvider" :loading="isSaving">
+          {{ editingId ? 'Save Changes' : 'Add Provider' }}
         </BaseButton>
-      </div>
-    </div>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
 <style scoped lang="scss">
-.settings-group { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1rem; }
+.settings-group {
+  display: flex;
+  flex-direction: column;
+}
+
 .group-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-}
-.group-label { font-size: 0.8rem; color: var(--color-text-muted); font-weight: 600; }
-.mb-0 { margin-bottom: 0; }
-.mt-2 { margin-top: 0.5rem; }
-.mt-3 { margin-top: 1rem; }
-
-.providers-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.provider-card {
-  background: var(--color-background-soft);
-  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.2);
-  border-radius: var(--radius-md);
-  padding: 0.75rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.provider-info {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.provider-name {
-  font-weight: 500;
-  font-size: 0.9rem;
-  color: var(--color-text-primary);
-}
-
-.provider-type {
-  font-size: 0.75rem;
-  color: var(--color-text-muted);
-}
-
-.provider-actions {
-  display: flex;
-  gap: 0.25rem;
-}
-
-.text-danger {
-  color: var(--color-error);
-}
-
-.empty-state {
-  text-align: center;
-  padding: 1rem;
-  color: var(--color-text-muted);
-  font-size: 0.85rem;
-  background: var(--color-background-soft);
-  border-radius: var(--radius-md);
-  border: 0.0625rem dashed rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3);
-}
-
-.card-box { 
-  background: var(--color-card); 
-  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3); 
-  border-radius: var(--radius-lg); 
-  padding: 1rem; 
-}
-
-.provider-form {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.form-title {
-  font-weight: 600;
-  font-size: 0.95rem;
   margin-bottom: 0.5rem;
 }
 
-.form-fields {
+.group-label {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  font-weight: 600;
+  margin-bottom: 0;
+}
+
+.header-btn {
+  background: none;
+  border: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: 0.2rem;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+
+  &:hover {
+    color: var(--color-text-primary);
+    background: var(--color-background-soft);
+  }
+}
+
+.providers-list {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
 }
 
-.form-actions {
+.card-box {
+  background: var(--color-card);
+  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3);
+  padding: 1rem;
+  border-radius: var(--radius-xl);
+}
+
+.interactive-card {
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background var(--transition-normal);
+
+  &:hover {
+    background: var(--color-background);
+  }
+}
+
+.row-between {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
   gap: 0.5rem;
 }
 
-.error-text {
-  color: var(--color-error);
-  font-size: 0.8rem;
-  margin-top: 0.5rem;
-  padding: 0.5rem;
-  background: rgba(var(--color-error-rgb, 255, 100, 100), 0.1);
+.provider-info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.provider-icon {
+  color: var(--color-text-primary);
+  flex-shrink: 0;
+}
+
+.provider-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.provider-title {
+  font-size: 0.85rem;
+  color: var(--color-text-primary);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.provider-desc {
+  font-size: 0.7rem;
+  color: var(--color-text-muted);
+}
+
+.icon-btn {
+  background: none;
+  border: none;
+  padding: 0.25rem;
+  color: var(--color-text-muted);
+  cursor: pointer;
   border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+
+  &:hover:not(:disabled) {
+    color: var(--color-text-primary);
+    background: var(--color-background-soft);
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+
+  &.is-active {
+    color: var(--accent-color);
+  }
+}
+
+.delete-btn:hover:not(:disabled) {
+  background: rgba(var(--color-error-rgb, 231, 76, 60), 0.1);
+  color: var(--color-error);
+}
+
+.empty-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  width: 100%;
+  padding: 1rem;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  font-family: inherit;
+  border: 0.0625rem dashed rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.4);
+  border-radius: var(--radius-xl);
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  &:hover {
+    color: var(--color-text-primary);
+    border-color: var(--accent-color);
+    background: var(--color-background-soft);
+  }
+}
+
+/* Form (mirrors the MCP server form) */
+.edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.form-group label {
+  font-size: 0.85rem;
+  font-weight: 500;
+  margin-bottom: 0.5rem;
+  display: block;
+}
+
+.required {
+  color: var(--color-error);
+}
+
+.form-row {
+  display: flex;
+  gap: 1rem;
+
+  .url-group { flex: 2; min-width: 0; }
+  .type-group { flex: 1; min-width: 0; }
+
+  @media (max-width: 30rem) {
+    flex-direction: column;
+  }
+}
+
+.text-input {
+  background: var(--color-input);
+  border: 0.0625rem solid var(--color-border);
+  color: var(--color-text-primary);
+  border-radius: 0.375rem;
+  padding: 0.5rem;
+  font-family: inherit;
+  font-size: 0.85rem;
+  width: 100%;
+  box-sizing: border-box;
+
+  &:focus {
+    outline: none;
+    border-color: var(--accent-color);
+  }
+}
+
+.headers-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+
+  label { margin-bottom: 0; }
+}
+
+.headers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.header-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.empty-headers {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  font-style: italic;
+  padding: 0.5rem;
+  background: var(--color-background-soft);
+  border-radius: 0.375rem;
+  text-align: center;
+}
+
+.error-msg {
+  color: var(--color-error);
+  font-size: 0.85rem;
+}
+
+.saving-hint {
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+
+.delete-provider-btn {
+  margin-right: auto;
 }
 
 @keyframes spin {

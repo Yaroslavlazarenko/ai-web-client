@@ -16,6 +16,7 @@ import { useConfigStore } from './config';
 import { useSessionStore } from './sessions';
 import { useStatsStore } from './stats';
 import { useAuthStore } from './auth';
+import { useUIStore } from './ui';
 import { generateResponseStream } from '../api/gemini';
 import { generateOpenAIResponseStream } from '../api/openai';
 import { generateHermesResponseStream } from '../api/hermes';
@@ -58,8 +59,10 @@ export const useChatStore = defineStore('chat', () => {
     // 3. AI generation
     const chatGenerator = useChatGenerator({
         // --- WIRE UP OUR LOCAL TOKEN-COUNTING METHOD ---
+        // Pure local estimate: must not touch the composer's live draft count or its
+        // pending background count (a Btw side-chat send would otherwise disturb them).
         estimateMessageTokens: (text, attachments) => {
-            return tokenCounter.updatePromptTokens(text, attachments || []);
+            return tokenCounter.estimateTokensForMessage(text, attachments || []);
         },
 
         // Single sink for post-generation accounting: update the live session-token
@@ -83,9 +86,10 @@ export const useChatStore = defineStore('chat', () => {
 
             sessionStore.updateSessionTokenCount(sessionId, historyTokens);
         },
-        onPromptReset: () => {
+        onPromptReset: (sentTokens?: number) => {
             if (sessionStore.currentSessionId) {
-                const optimisticTotal = tokenCounter.totalSessionTokens.value + tokenCounter.promptTokens.value;
+                // Prefer the sent message's own estimate: the draft count lags typing by ~500ms
+                const optimisticTotal = tokenCounter.totalSessionTokens.value + (sentTokens ?? tokenCounter.promptTokens.value);
                 tokenCounter.totalSessionTokens.value = optimisticTotal;
                 sessionStore.updateSessionTokenCount(sessionStore.currentSessionId, optimisticTotal);
             }
@@ -309,29 +313,60 @@ export const useChatStore = defineStore('chat', () => {
         }
     }
 
+    // Start a new regular or temporary (incognito) chat. It lands where the user is: in
+    // the active folder (handled by createSession), and favorited if the sidebar shows
+    // Favorites. Don't pile up empty chats: if this place (folder / Favorites / no folder)
+    // already has an empty chat of the same kind (no messages, nothing typed), switch to
+    // it instead. Each place keeps its own empty chat.
+    const startNewChat = (temporary: boolean): string => {
+        const ui = useUIStore();
+        const inFavorites = ui.sidebarTab === 'favorites';
+        const markFavorite = (id: string) => {
+            const s = sessionStore.sessions.find(x => x.id === id);
+            if (inFavorites && s && !s.isFavorite) sessionStore.toggleFavorite(id);
+        };
+
+        const emptySession = sessionStore.findEmptySession(ui.composerHasContent, temporary, {
+            categoryId: sessionStore.activeCategoryId,
+            favorite: inFavorites
+        });
+        if (emptySession) {
+            if (emptySession.id !== sessionStore.currentSessionId) {
+                sessionStore.switchSession(emptySession.id);
+            }
+            // Bring it to the top of the list, like a freshly created chat
+            sessionStore.touchSession(emptySession.id, true);
+            return emptySession.id;
+        }
+
+        // Guard against creating a chat with no real model (e.g. when the current
+        // selection is the Notes pseudo-model): fall back to a Flash model.
+        let modelId = config.selectedModelId;
+        if (!modelId || modelId === 'notes') {
+            const flashModel = config.models.find(m => m.name.includes('flash'))?.name;
+            modelId = flashModel || config.selectedModelId;
+        }
+
+        const newId = sessionStore.createSession(
+            modelId, config.systemPrompt,
+            config.thinkingLevel, config.thinkingBudget,
+            false, false, temporary
+        );
+        markFavorite(newId);
+        return newId;
+    };
+
     return {
         // Sessions
-        sessions: computed(() => sessionStore.sessions),
+        // Hidden Btw side chats are never listed anywhere
+        sessions: computed(() => sessionStore.sessions.filter(s => !s.isBtw)),
         categories: computed(() => sessionStore.categories),
         activeCategoryId: computed(() => sessionStore.activeCategoryId),
         currentSessionId: computed(() => sessionStore.currentSessionId),
         currentSession: computed(() => sessionStore.currentSession),
         messages: computed(() => sessionStore.currentMessages),
-        createNewChat: () => {
-            // Guard against creating a chat with no real model (e.g. when the current
-            // selection is the Notes pseudo-model): fall back to a Flash model.
-            let modelId = config.selectedModelId;
-            if (!modelId || modelId === 'notes') {
-                const flashModel = config.models.find(m => m.name.includes('flash'))?.name;
-                modelId = flashModel || config.selectedModelId;
-            }
-
-            return sessionStore.createSession(
-                modelId, config.systemPrompt,
-                config.thinkingLevel, config.thinkingBudget,
-                false, false
-            );
-        },
+        createNewChat: () => startNewChat(false),
+        createTemporaryChat: () => startNewChat(true),
         switchSession: sessionStore.switchSession,
         deleteSession: sessionStore.deleteSession,
         clearAllSessions: sessionStore.clearAllSessions,
@@ -362,7 +397,6 @@ export const useChatStore = defineStore('chat', () => {
         deleteAttachment: messageManager.deleteAttachment,
         deleteToolCall: messageManager.deleteToolCall,
         clearAllTools: messageManager.clearAllTools,
-        clearChat: messageManager.clearChat,
         branchChat: messageManager.branchChat,
         clearDriveFileId: sessionStore.clearDriveFileId,
         clearUnreadCount: sessionStore.clearUnreadCount,
@@ -374,6 +408,7 @@ export const useChatStore = defineStore('chat', () => {
         generatingMessageId: chatGenerator.generatingMessageId,
         generationStartTime: chatGenerator.generationStartTime,
         isSessionGenerating: chatGenerator.isSessionGenerating,
+        getGeneratingMessage: chatGenerator.getGeneratingMessage,
         sendMessage: chatGenerator.sendMessage,
         stopGeneration: chatGenerator.stopGeneration,
         retry: chatGenerator.retry,

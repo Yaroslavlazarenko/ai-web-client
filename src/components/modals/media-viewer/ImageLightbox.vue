@@ -1,11 +1,11 @@
 <!-- src/components/modals/media-viewer/ImageLightbox.vue -->
 <script setup lang="ts">
 /**
- * ImageLightbox — full-screen, teleported image viewer with zoom/pan (wheel, drag, touch)
- * and Escape-to-close. Shown whenever the `image` prop is non-null (typically bound to the
+ * ImageLightbox — full-screen, teleported image viewer with zoom/pan (wheel, drag, touch);
+ * closes on Escape, the ✕ button, or a click on the backdrop around the image. Shown whenever the `image` prop is non-null (typically bound to the
  * ui store's `fullScreenImage`); resets zoom when a new image is opened.
  */
-import { watch } from 'vue';
+import { ref, watch } from 'vue';
 import type { Attachment } from "../../../types/chat";
 import { useEscapeKey } from "../../../composables/useEscapeKey";
 import { useZoomPan } from "../../../composables/useZoomPan";
@@ -29,6 +29,22 @@ watch(() => props.image, (newImg) => {
   if (newImg) reset();
 });
 
+// Close on a backdrop click — but only if the press also started on the backdrop, so
+// releasing the mouse over the backdrop after panning a zoomed image doesn't close it.
+// The backdrop is the overlay itself or the full-screen zoom wrapper around the image.
+const isBackdrop = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.classList.contains('image-lightbox') || target.classList.contains('zoom-wrapper'));
+
+const pressedOnBackdrop = ref(false);
+const handleBackdropDown = (e: MouseEvent) => {
+  pressedOnBackdrop.value = isBackdrop(e.target);
+};
+const handleBackdropClick = (e: MouseEvent) => {
+  if (pressedOnBackdrop.value && isBackdrop(e.target)) emit('close');
+  pressedOnBackdrop.value = false;
+};
+
 // Only begin a pan drag once the image is zoomed in beyond its fit size.
 const handleStartDrag = (e: MouseEvent) => {
   if (scale.value > 1) startDrag(e);
@@ -38,12 +54,11 @@ const handleStartDrag = (e: MouseEvent) => {
 <template>
   <Teleport to="body">
     <Transition name="fade">
-      <div v-if="image" class="image-lightbox" @click="emit('close')">
+      <div v-if="image" class="image-lightbox" @mousedown="handleBackdropDown" @click="handleBackdropClick">
         <button class="lightbox-close" @click.stop="emit('close')">✕</button>
 
         <div
             class="zoom-wrapper"
-            @click.stop
             @wheel="handleWheel"
             @mousemove="onDrag"
             @mouseup="stopDrag"

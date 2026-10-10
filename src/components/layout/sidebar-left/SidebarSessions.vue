@@ -21,7 +21,7 @@ import ConfirmButton from '../../ui/ConfirmButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
 import { 
   Edit2, Sparkles, X, Star, NotebookPen, Cloud, CloudOff, 
-  Folder, FolderPlus, Check, ChevronRight, Plus 
+  Folder, FolderPlus, Check, ChevronRight, Plus, HatGlasses 
 } from 'lucide-vue-next';
 
 // Receive the tab state from SidebarLeft
@@ -356,6 +356,12 @@ const measureElement = (el: Element | unknown | null) => {
                     <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
                   </svg>
 
+                  <HatGlasses
+                      v-else-if="filteredSessions[virtualRow.index].isTemporary"
+                      class="chat-icon default-icon"
+                      :size="16"
+                  />
+
                   <NotebookPen
                       v-else-if="filteredSessions[virtualRow.index].isNotes"
                       class="chat-icon default-icon"
@@ -508,12 +514,12 @@ const measureElement = (el: Element | unknown | null) => {
               {{ activeMenuSession.isFavorite ? 'Remove from Favorites' : 'Add to Favorites' }}
             </button>
 
-            <!-- Link to Drive for unsynced sessions -->
-            <button v-if="auth.googleToken && !activeMenuSession.driveFileId" class="menu-btn" @click="sessionStore.forceSyncToDrive(activeMenuSession.id); activeMenuSession = null">
+            <!-- Link to Drive for unsynced sessions (never for temporary chats) -->
+            <button v-if="auth.googleToken && !activeMenuSession.driveFileId && !activeMenuSession.isTemporary" class="menu-btn" @click="sessionStore.forceSyncToDrive(activeMenuSession.id); activeMenuSession = null">
               <Cloud :size="18" /> Link to Drive
             </button>
 
-            <button v-if="activeMenuSession.driveFileId || activeMenuSession.isCloudSynced || activeMenuSession.cloudSync" class="menu-btn" @click="sessionStore.unlinkFromDrive(activeMenuSession.id); activeMenuSession = null">
+            <button v-if="!activeMenuSession.isTemporary && (activeMenuSession.driveFileId || activeMenuSession.isCloudSynced || activeMenuSession.cloudSync)" class="menu-btn" @click="sessionStore.unlinkFromDrive(activeMenuSession.id); activeMenuSession = null">
               <CloudOff :size="18" /> Unlink from Drive
             </button>
 

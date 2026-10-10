@@ -24,6 +24,7 @@ import SidebarLeft from './components/layout/sidebar-left/SidebarLeft.vue';
 import SubwaySurfersOverlay from './components/layout/SubwaySurfersOverlay.vue';
 import ApiKeyModal from './components/modals/ApiKeyModal.vue';
 import RenameSessionModal from './components/modals/RenameSessionModal.vue';
+import BtwChatWindow from './components/chat/BtwChatWindow.vue';
 import BackupModal from './components/modals/BackupModal.vue';
 import CategoryModal from './components/modals/CategoryModal.vue';
 
@@ -160,9 +161,23 @@ const handleShortcuts = (e: KeyboardEvent) => {
     printChat(chat.messages, chat.currentSession?.title);
     return;
   }
+  // Must come before the plain new-chat check below, which doesn't look at Shift
+  if ((e.ctrlKey || e.metaKey) && e.altKey && e.shiftKey && code === 'KeyN') {
+    e.preventDefault();
+    chat.createTemporaryChat();
+    if (router.currentRoute.value.name !== 'chat') router.push('/');
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.altKey && code === 'KeyN') {
     e.preventDefault();
     chat.createNewChat();
+    if (router.currentRoute.value.name !== 'chat') router.push('/');
+    return;
+  }
+  // Alt/Option+Shift+R: regenerate the last response with the alternative model
+  if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && code === 'KeyR') {
+    e.preventDefault();
+    chat.retryLastMessage(true);
     if (router.currentRoute.value.name !== 'chat') router.push('/');
     return;
   }
@@ -232,7 +247,10 @@ const handleSidebarTouchStart = (e: TouchEvent) => {
   // If the touch starts near the screen edges (the system back/forward gesture zone)
   // while a sidebar is open, fully prevent the default touchstart behavior.
   // This reliably disables the browser's native whole-page drag animation on iOS Safari and Android Chrome.
-  if (touch.clientX < 40 || touch.clientX > window.innerWidth - 40) {
+  // Skip interactive controls: preventing touchstart also cancels the synthesized click,
+  // which made edge-aligned buttons (e.g. the MCP pencil, the providers "+") untappable.
+  const isInteractive = !!target?.closest('button, a, input, textarea, select, label, [role="button"], [role="switch"]');
+  if (!isInteractive && (touch.clientX < 40 || touch.clientX > window.innerWidth - 40)) {
     if (e.cancelable) {
       e.preventDefault();
     }
@@ -400,6 +418,8 @@ onUnmounted(() => {
     }">
     <ApiKeyModal />
     <RenameSessionModal />
+    <!-- Floating "by the way" side chat (opened from the text-selection toolbar) -->
+    <BtwChatWindow />
     <BackupModal />
     <CategoryModal />
 

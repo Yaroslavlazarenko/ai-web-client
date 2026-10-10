@@ -1,11 +1,12 @@
 <!-- src/components/layout/sidebar-left/SidebarLeft.vue -->
 <script setup lang="ts">
 /**
- * SidebarLeft — container for the left sidebar. Owns the search query and the
- * Recent/Favorites tab state, and switches between the session list (SidebarSessions)
+ * SidebarLeft — container for the left sidebar. Owns the search query, exposes the
+ * Recent/Favorites tab state (kept in the ui store), and switches between the session list (SidebarSessions)
  * and search results (SidebarSearch). Also mounts SidebarHeader and SidebarStorage.
  */
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
+import { useUIStore } from '../../../stores/ui';
 import SidebarHeader from './SidebarHeader.vue';
 import SidebarCategories from './SidebarCategories.vue';
 import SidebarSessions from './SidebarSessions.vue';
@@ -15,7 +16,11 @@ import BaseInput from '../../ui/BaseInput.vue';
 import { Search, X } from 'lucide-vue-next';
 
 const searchQuery = ref('');
-const activeTab = ref<'all' | 'favorites'>('all'); // Tabs state lives here now
+const ui = useUIStore();
+const activeTab = computed({
+  get: () => ui.sidebarTab,
+  set: (tab: 'all' | 'favorites') => { ui.sidebarTab = tab; }
+});
 </script>
 
 <template>

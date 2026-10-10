@@ -349,6 +349,7 @@ export function useTokenCounter() {
         isCountingTokens,
         updateSessionTokens,
         updatePromptTokens,
+        estimateTokensForMessage,
         calibrateSessionTokens
     };
 }

@@ -2,16 +2,18 @@
 <script setup lang="ts">
 /**
  * PanelMcpServers — right-sidebar panel listing configured MCP servers. Each card toggles
- * the server on/off and can expand to show/exclude individual tools. Opens the management
- * modal for adding/editing servers. Server/tool state comes from the mcp store.
+ * the server on/off and can expand to show/exclude individual tools. Opens the standalone
+ * add-server form, or the management modal for editing/removing servers. Server/tool
+ * state comes from the mcp store.
  */
 import { computed, ref } from 'vue';
 import { useConfigStore } from '../../../stores/config';
 import { useMcpStore } from '../../../stores/mcp';
 import BaseSwitch from '../../ui/BaseSwitch.vue';
 import BaseDropdown from '../../ui/BaseDropdown.vue';
-import { Search, Server, Settings, Edit2 } from 'lucide-vue-next';
+import { Search, Server, Settings, Plus, Edit2 } from 'lucide-vue-next';
 import McpManagementModal from '../../modals/McpManagementModal.vue';
+import McpServerFormModal from '../../modals/McpServerFormModal.vue';
 
 const config = useConfigStore();
 const mcpStore = useMcpStore();
@@ -19,6 +21,7 @@ const mcpStore = useMcpStore();
 
 const expandedServers = ref<string[]>([]);
 const isMcpModalOpen = ref(false);
+const isAddServerOpen = ref(false);
 
 // Spawn a material-style ripple into the card's ripple container at the pointer position.
 const createRipple = (e: MouseEvent | TouchEvent) => {
@@ -86,9 +89,14 @@ const getServerTools = (serverName: string) => {
   <div class="settings-group">
     <div class="group-header">
       <label class="group-label">MCP Servers</label>
-      <button class="edit-mcp-btn" @click="isMcpModalOpen = true" title="Manage MCP">
-        <Edit2 :size="14" />
-      </button>
+      <div class="header-actions">
+        <button v-if="mcpStore.servers.length > 0" class="edit-mcp-btn" @click="isMcpModalOpen = true" title="Manage MCP">
+          <Edit2 :size="14" />
+        </button>
+        <button class="edit-mcp-btn" @click="isAddServerOpen = true" title="Add MCP Server">
+          <Plus :size="14" />
+        </button>
+      </div>
     </div>
     
     <div class="tools-list">
@@ -143,9 +151,14 @@ const getServerTools = (serverName: string) => {
           </template>
         </div>
       </div>
+
+      <button v-if="mcpStore.servers.length === 0" class="empty-card" @click="isAddServerOpen = true">
+        <Plus :size="14" /> Add an MCP server
+      </button>
     </div>
     
     <McpManagementModal :isOpen="isMcpModalOpen" @close="isMcpModalOpen = false" />
+    <McpServerFormModal :isOpen="isAddServerOpen" @close="isAddServerOpen = false" />
   </div>
 </template>
 
@@ -169,6 +182,12 @@ const getServerTools = (serverName: string) => {
   color: var(--color-text-muted);
   font-weight: 600;
   margin-bottom: 0;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
 }
 
 .edit-mcp-btn {
@@ -280,6 +299,30 @@ const getServerTools = (serverName: string) => {
   font-size: 0.75rem;
   color: var(--color-text-muted);
   margin-bottom: 0.5rem;
+}
+
+/* Placeholder card shown while no servers are configured */
+.empty-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  width: 100%;
+  padding: 1rem;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  font-family: inherit;
+  border: 0.0625rem dashed rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.4);
+  border-radius: var(--radius-xl);
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  &:hover {
+    color: var(--color-text-primary);
+    border-color: var(--accent-color);
+    background: var(--color-background-soft);
+  }
 }
 
 /* MCP Tools Styles */

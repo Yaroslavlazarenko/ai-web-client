@@ -7,11 +7,11 @@
  * `isOpen` prop + `close` event; all server state lives in the mcp store.
  */
 import { ref } from 'vue';
-import { useMcpStore } from '../../stores/mcp';
+import { useMcpStore, type McpServerConfig } from '../../stores/mcp';
+import McpServerFormModal from './McpServerFormModal.vue';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseButton from '../ui/BaseButton.vue';
-import BaseDropdown from '../ui/BaseDropdown.vue';
-import { Edit2, ChevronDown, ChevronRight, Trash2, Settings2, Plus, X } from 'lucide-vue-next';
+import { Edit2, ChevronDown, ChevronRight, Trash2, Settings2, Plus } from 'lucide-vue-next';
 
 const props = defineProps<{
   isOpen: boolean; // Whether the management modal is visible.
@@ -47,109 +47,20 @@ function toggleToolDetails(toolName: string) {
     expandedTools.value = newSet;
 }
 
-// Server Form State
+// Server form (add when `editingServer` is null, edit otherwise)
 const isServerModalOpen = ref(false);
-const serverFormMode = ref<'add' | 'edit'>('add');
-const editingServerId = ref<string | null>(null);
+const editingServer = ref<McpServerConfig | null>(null);
 
-const serverFormName = ref('');
-const serverFormType = ref<'http' | 'sse'>('sse');
-const serverFormUrl = ref('');
-const serverFormHeaders = ref<{ key: string; value: string }[]>([]);
-const serverFormError = ref('');
-
-// Reset the server form to blank "add" state and open the nested form modal.
+// Open the form modal in "add" mode.
 function openAddModal() {
-    serverFormMode.value = 'add';
-    editingServerId.value = null;
-    serverFormName.value = '';
-    serverFormType.value = 'sse';
-    serverFormUrl.value = '';
-    serverFormHeaders.value = [];
-    serverFormError.value = '';
+    editingServer.value = null;
     isServerModalOpen.value = true;
 }
 
-// Populate the server form from an existing server and open it in "edit" mode.
-function openEditModal(server: any) {
-    serverFormMode.value = 'edit';
-    editingServerId.value = server.id;
-    serverFormName.value = server.name;
-    serverFormType.value = (server.type as 'http' | 'sse') || 'http';
-    serverFormUrl.value = server.url;
-    
-    serverFormHeaders.value = [];
-    if (server.headers) {
-        for (const [key, value] of Object.entries(server.headers)) {
-            serverFormHeaders.value.push({ key, value: value as string });
-        }
-    }
-    serverFormError.value = '';
+// Open the form modal pre-filled with an existing server.
+function openEditModal(server: McpServerConfig) {
+    editingServer.value = server;
     isServerModalOpen.value = true;
-}
-
-// Append an empty custom-header row to the form.
-function addHeader() {
-    serverFormHeaders.value.push({ key: '', value: '' });
-}
-
-// Remove the custom-header row at the given index.
-function removeHeader(index: number) {
-    serverFormHeaders.value.splice(index, 1);
-}
-
-// Validate the form, build the headers map, and add or update the server (rejecting
-// missing fields and duplicate names) before closing the form modal.
-function saveServer() {
-    serverFormError.value = '';
-    
-    if (!serverFormName.value.trim()) {
-        serverFormError.value = 'Server name is required.';
-        return;
-    }
-    
-    if (!serverFormUrl.value.trim()) {
-        serverFormError.value = 'Server URL is required.';
-        return;
-    }
-
-    const headersObj: Record<string, string> = {};
-    for (const h of serverFormHeaders.value) {
-        const k = h.key.trim();
-        const v = h.value.trim();
-        if (k) {
-            headersObj[k] = v;
-        }
-    }
-
-    if (serverFormMode.value === 'add') {
-        if (mcpStore.servers.some(s => s.name === serverFormName.value.trim())) {
-             serverFormError.value = 'A server with this name already exists.';
-             return;
-        }
-
-        mcpStore.addServer({
-            name: serverFormName.value.trim(),
-            url: serverFormUrl.value.trim(),
-            type: serverFormType.value,
-            headers: headersObj,
-            enabled: true
-        });
-    } else if (serverFormMode.value === 'edit' && editingServerId.value) {
-        if (mcpStore.servers.some(s => s.name === serverFormName.value.trim() && s.id !== editingServerId.value)) {
-             serverFormError.value = 'A server with this name already exists.';
-             return;
-        }
-
-        mcpStore.updateServer(editingServerId.value, {
-            name: serverFormName.value.trim(),
-            url: serverFormUrl.value.trim(),
-            type: serverFormType.value,
-            headers: headersObj
-        });
-    }
-
-    isServerModalOpen.value = false;
 }
 </script>
 
@@ -232,57 +143,7 @@ function saveServer() {
     </div>
 
     <!-- Server Form Modal -->
-    <BaseModal :isOpen="isServerModalOpen" @close="isServerModalOpen = false" :title="serverFormMode === 'add' ? 'Add MCP Server' : 'Edit MCP Server'" customClass="server-form-modal">
-      <div class="edit-form">
-        <div class="form-group">
-          <label>Server Name <span class="required">*</span></label>
-          <input type="text" v-model="serverFormName" class="text-input" placeholder="e.g. Math MCP Server" />
-        </div>
-        
-        <div class="form-row">
-            <div class="form-group" style="flex: 2;">
-              <label>URL <span class="required">*</span></label>
-              <input type="text" v-model="serverFormUrl" class="text-input" placeholder="e.g. https://mathematics.fastmcp.app/mcp" />
-            </div>
-            
-            <div class="form-group" style="flex: 1;">
-              <label>Type <span class="required">*</span></label>
-              <BaseDropdown
-                v-model="serverFormType"
-                :options="[{ value: 'sse', label: 'SSE' }, { value: 'http', label: 'HTTP' }]"
-              />
-            </div>
-        </div>
-
-        <div class="form-group">
-          <div class="headers-header">
-              <label>Custom Headers (Optional)</label>
-              <BaseButton variant="secondary" size="sm" @click="addHeader">
-                  <Plus :size="14" style="margin-right: 0.25rem;" /> Add Header
-              </BaseButton>
-          </div>
-          
-          <div v-if="serverFormHeaders.length > 0" class="headers-list">
-              <div v-for="(header, index) in serverFormHeaders" :key="index" class="header-row">
-                  <input type="text" v-model="header.key" class="text-input" placeholder="Header-Name" style="flex: 1;" />
-                  <input type="text" v-model="header.value" class="text-input" placeholder="Value" style="flex: 2;" />
-                  <button class="icon-btn delete-btn" @click="removeHeader(index)" title="Remove Header">
-                      <X :size="16" />
-                  </button>
-              </div>
-          </div>
-          <div v-else class="empty-headers">
-              No custom headers configured.
-          </div>
-        </div>
-
-        <div v-if="serverFormError" class="error-msg">{{ serverFormError }}</div>
-      </div>
-      <template #footer>
-        <BaseButton variant="ghost" @click="isServerModalOpen = false">Cancel</BaseButton>
-        <BaseButton variant="primary" @click="saveServer">{{ serverFormMode === 'add' ? 'Add Server' : 'Save Changes' }}</BaseButton>
-      </template>
-    </BaseModal>
+    <McpServerFormModal :isOpen="isServerModalOpen" :server="editingServer" @close="isServerModalOpen = false" />
   </BaseModal>
 </template>
 
@@ -293,23 +154,6 @@ function saveServer() {
   gap: 1.5rem;
   padding: 0.5rem 0;
   max-width: 100%;
-}
-
-.text-input {
-  background: var(--color-input);
-  border: 1px solid var(--color-border);
-  color: var(--color-text-primary);
-  border-radius: 6px;
-  padding: 0.5rem;
-  font-family: inherit;
-  font-size: 0.85rem;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.text-input:focus {
-  outline: none;
-  border-color: var(--accent-color);
 }
 
 .error-msg {
@@ -502,51 +346,4 @@ function saveServer() {
   border: 1px dashed var(--color-border);
 }
 
-/* Edit Form Styles */
-.edit-form {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-.form-group label {
-  font-size: 0.85rem;
-  font-weight: 500;
-  margin-bottom: 0.5rem;
-  display: block;
-}
-.required {
-    color: var(--color-error);
-}
-.form-row {
-    display: flex;
-    gap: 1rem;
-}
-.headers-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 0.5rem;
-}
-.headers-header label {
-    margin-bottom: 0;
-}
-.headers-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-.header-row {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-}
-.empty-headers {
-    font-size: 0.8rem;
-    color: var(--color-text-muted);
-    font-style: italic;
-    padding: 0.5rem;
-    background: var(--color-background-soft);
-    border-radius: 6px;
-    text-align: center;
-}
 </style>
