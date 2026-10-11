@@ -170,6 +170,15 @@ useEscapeKey(
 
 const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform) || /Mac OS X/.test(navigator.userAgent);
 
+// Mobile layout (same breakpoint as the bottom-sheet CSS): keyboard-shortcut hints are
+// hidden there, since phones send with the button and have no Ctrl/⌘.
+const mobileQuery = window.matchMedia('(max-width: 48rem)');
+const isMobile = ref(mobileQuery.matches);
+const onMobileQueryChange = (e: MediaQueryListEvent) => { isMobile.value = e.matches; };
+const inputPlaceholder = computed(() =>
+  isMobile.value ? 'Ask by the way...' : `Ask by the way... (${isMac ? '⌘' : 'Ctrl'}+Enter to send)`
+);
+
 // Same shortcuts as the main chat, scoped to this window. Handled keys stop propagating
 // so the global handlers (main composer, App shortcuts) don't also act on the main chat.
 const handleWindowKeydown = (e: KeyboardEvent) => {
@@ -250,9 +259,13 @@ const startDrag = (e: PointerEvent) => {
 
 const onOpenRequest = (e: Event) => open((e as CustomEvent).detail);
 
-onMounted(() => window.addEventListener('open-btw', onOpenRequest));
+onMounted(() => {
+  window.addEventListener('open-btw', onOpenRequest);
+  mobileQuery.addEventListener('change', onMobileQueryChange);
+});
 onUnmounted(() => {
   window.removeEventListener('open-btw', onOpenRequest);
+  mobileQuery.removeEventListener('change', onMobileQueryChange);
   onDragEnd();
   close();
 });
@@ -366,7 +379,7 @@ onUnmounted(() => {
               v-model="input"
               rows="1"
               class="btw-input"
-              :placeholder="`Ask by the way... (${isMac ? '⌘' : 'Ctrl'}+Enter to send)`"
+              :placeholder="inputPlaceholder"
           ></textarea>
           <button
               v-if="isGenerating"
