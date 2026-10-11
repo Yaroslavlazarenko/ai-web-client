@@ -246,6 +246,10 @@ const onTouchEnd = () => {
 
 // --- LONG PRESS ON THE SEND BUTTON ON MOBILE ---
 let longPressTimer: ReturnType<typeof setTimeout> | null = null;
+// The send button element a send-tap began on; null when no tap is in progress. A tap
+// survives small finger drift (which only cancels the long-press) as long as the finger
+// is released over the button.
+let tapButtonEl: HTMLElement | null = null;
 const isCircularMenuOpen = ref(false);
 const startX = ref(0);
 const startY = ref(0);
@@ -258,6 +262,7 @@ const handleSendTouchStart = (e: TouchEvent) => {
   startX.value = e.touches[0].clientX;
   startY.value = e.touches[0].clientY;
   isAltHovered.value = false;
+  tapButtonEl = e.currentTarget as HTMLElement;
 
   // Start a 200ms long-press timer for smooth, quick radial activation
   longPressTimer = setTimeout(() => {
@@ -305,25 +310,20 @@ const handleSendTouchMove = (e: TouchEvent) => {
 
 // On release: a quick tap sends/queues/stops; releasing over the ALT target sends with the
 // alternative model; otherwise just closes the radial menu.
+// Handled touches call preventDefault() to suppress the synthetic click that follows:
+// it can arrive after the send has already marked the session as generating, and the
+// click handler would then treat it as a Stop press and abort the fresh generation.
+// The listener sits on both the button and `.actions-right`, so the bubbled second call
+// must be a no-op — hence state is reset on the first pass.
 const handleSendTouchEnd = (e: TouchEvent) => {
   if (longPressTimer) {
     clearTimeout(longPressTimer);
     longPressTimer = null;
-    
-    // Normal tap (released before the radial menu activated)
-    if (!isCircularMenuOpen.value) {
-      if (chat.isGenerating) {
-        if (canSend.value) {
-          handleSend(false); // Queue
-        } else {
-          stopGeneration(); // Stop
-        }
-      } else {
-        handleSend(false);
-      }
-    }
-  } else if (isCircularMenuOpen.value) {
-    // If the radial menu is open:
+  }
+
+  if (isCircularMenuOpen.value) {
+    e.preventDefault();
+    tapButtonEl = null;
     if (isAltHovered.value) {
       // If the finger was released over the button, generate with the alternative model!
       triggerAltGen();
@@ -331,10 +331,31 @@ const handleSendTouchEnd = (e: TouchEvent) => {
       // Otherwise just close the menu without any action
       isCircularMenuOpen.value = false;
     }
+    return;
+  }
+
+  // Normal tap (released before the radial menu activated)
+  if (!tapButtonEl) return;
+  const btn = tapButtonEl;
+  tapButtonEl = null;
+  const touch = e.changedTouches[0];
+  const releasedOverButton = !!touch && btn.contains(document.elementFromPoint(touch.clientX, touch.clientY));
+  if (!releasedOverButton) return;
+
+  e.preventDefault();
+  if (chat.isGenerating) {
+    if (canSend.value) {
+      handleSend(false); // Queue
+    } else {
+      stopGeneration(); // Stop
+    }
+  } else {
+    handleSend(false);
   }
 };
 
 const handleSendTouchCancel = () => {
+  tapButtonEl = null;
   if (longPressTimer) {
     clearTimeout(longPressTimer);
     longPressTimer = null;

@@ -228,6 +228,16 @@ const handleFileUpload = async (e: Event) => {
   if (cameraInputRef.value) cameraInputRef.value.value = '';
 };
 
+// Sync the textarea into `text` on every input event, including those fired during IME
+// composition. `v-model` skips composition updates, and Android keyboards (Gboard, voice
+// typing) keep the word being typed as an uncommitted composition — so with `v-model`
+// `text` lagged behind what's on screen: a tap on Send saw an empty input (button disabled,
+// nothing sent) or dropped the last word.
+const handleInput = (e: Event) => {
+  text.value = (e.target as HTMLTextAreaElement).value;
+  adjustHeight();
+};
+
 // Send the trimmed text + a copy of the current attachments through the chat store, then clear the draft.
 // When voice recording is active, we must await stopRecording() so the server has
 // time to flush any remaining audio and deliver the final committed transcript
@@ -402,7 +412,7 @@ provide('chatInputContext', {
             @change="handleFileUpload"
         />
         <textarea class="measurer" ref="measurerRef" rows="1" tabindex="-1" aria-hidden="true"></textarea>
-        <textarea class="real-input" ref="textareaRef" v-model="text" :placeholder="inputPlaceholder" rows="1" @input="adjustHeight"></textarea>
+        <textarea class="real-input" ref="textareaRef" :value="text" :placeholder="inputPlaceholder" rows="1" @input="handleInput"></textarea>
       </div>
 
       <ChatInputActions />

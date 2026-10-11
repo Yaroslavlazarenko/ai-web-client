@@ -65,7 +65,7 @@ const handleNewTemporaryChat = () => {
 <style scoped lang="scss">
 .header-actions {
   display: flex; justify-content: space-between; align-items: center; padding: 1rem; margin-bottom: 0.25rem;
-  .logo-wrapper { display: flex; align-items: center; gap: 0.625rem; img { width: 2rem; height: 2rem; } .logo-text { font-weight: 700; font-size: 1rem; color: var(--color-text-primary); letter-spacing: -0.0125rem; } }
+  .logo-wrapper { display: flex; align-items: center; gap: 0.625rem; img { width: 2rem; height: 2rem; } .logo-text { font-weight: 700; font-size: 1rem; color: var(--color-text-primary); letter-spacing: -0.0125rem; @media (max-width: 48rem) { display: none; } } }
 
   .action-buttons-group { display: flex; gap: 0.375rem; } /* <--- NEW */
 
