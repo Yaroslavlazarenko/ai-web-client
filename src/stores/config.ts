@@ -10,6 +10,8 @@ import { ref, watch, computed } from 'vue';
 import { useAuthStore } from './auth';
 import { useMcpStore } from './mcp';
 import { fetchAvailableModels } from '../api/gemini';
+import { fetchOpenAIModels } from '../api/openai';
+import { fetchHermesModels } from '../api/hermes';
 import type { GeminiModel } from '../types/chat';
 
 // localStorage keys
@@ -42,6 +44,39 @@ export interface CustomProvider {
     apiKey: string;
     models: string; // comma separated list
     customHeaders?: string; // JSON string for additional headers
+}
+
+/**
+ * Safely parse a custom-headers JSON string into an object.
+ */
+export function parseCustomHeaders(headersStr?: string): Record<string, string> | undefined {
+    if (!headersStr || !headersStr.trim()) return undefined;
+    try {
+        const parsed = JSON.parse(headersStr);
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined;
+        return parsed as Record<string, string>;
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * Fetch available model names for a custom provider by dispatching to OpenAI, Gemini, or Hermes API.
+ */
+export async function fetchModelsForProvider(
+    providerType: CustomProvider['type'],
+    apiKey: string,
+    baseUrl: string,
+    headers?: Record<string, string>
+): Promise<string[]> {
+    if (providerType === 'openai') {
+        return await fetchOpenAIModels(apiKey, baseUrl, headers);
+    } else if (providerType === 'hermes') {
+        return await fetchHermesModels(apiKey, baseUrl, headers);
+    } else {
+        const models = await fetchAvailableModels(apiKey, baseUrl, headers);
+        return models.map(m => m.name.replace(/^models\//, ''));
+    }
 }
 
 export const useConfigStore = defineStore('config', () => {
@@ -228,6 +263,59 @@ export const useConfigStore = defineStore('config', () => {
         }
     }
 
+    const isRefreshingCustomProviders = ref(false);
+
+    /**
+     * Re-fetches available models for a specific custom provider and updates it in place.
+     */
+    async function refreshCustomProvider(providerId: string): Promise<string[] | undefined> {
+        const provider = customProviders.value.find(p => p.id === providerId);
+        if (!provider || !provider.baseUrl) return;
+
+        try {
+            const headers = parseCustomHeaders(provider.customHeaders);
+            const fetchedModels = await fetchModelsForProvider(
+                provider.type,
+                provider.apiKey,
+                provider.baseUrl,
+                headers
+            );
+
+            if (fetchedModels && fetchedModels.length > 0) {
+                provider.models = fetchedModels.join(',');
+            }
+            return fetchedModels;
+        } catch (err) {
+            console.warn(`ConfigStore: Failed to refresh models for custom provider "${provider.name}":`, err);
+            throw err;
+        }
+    }
+
+    /**
+     * Re-fetches available models for all custom providers in parallel.
+     */
+    async function refreshCustomProviders(): Promise<void> {
+        if (!customProviders.value.length) return;
+        isRefreshingCustomProviders.value = true;
+        try {
+            await Promise.allSettled(
+                customProviders.value.map(p => refreshCustomProvider(p.id))
+            );
+        } finally {
+            isRefreshingCustomProviders.value = false;
+        }
+    }
+
+    /**
+     * Re-fetches models for all providers (Gemini + all custom providers).
+     */
+    async function refreshAllProviders(force = true): Promise<void> {
+        await Promise.allSettled([
+            refreshModels(force),
+            refreshCustomProviders()
+        ]);
+    }
+
     // --- WATCHERS (Auto-save) ---
 
     watch(selectedModelId, (val) => {
@@ -287,6 +375,10 @@ export const useConfigStore = defineStore('config', () => {
 
         // Actions
         refreshModels,
+        refreshCustomProvider,
+        refreshCustomProviders,
+        refreshAllProviders,
+        isRefreshingCustomProviders,
         recordModelUsage
     };
 });

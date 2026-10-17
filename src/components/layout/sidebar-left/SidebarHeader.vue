@@ -32,8 +32,8 @@ const handleNewTemporaryChat = () => {
 <template>
   <div class="header-actions">
     <div class="logo-wrapper">
-      <img src="/favicon.svg" alt="Gemini AI logo">
-      <span class="logo-text">Gemini AI</span>
+      <img src="/favicon.svg" alt="Gem AI logo">
+      <span class="logo-text">Gem AI</span>
     </div>
 
     <!-- New wrapper for the buttons -->

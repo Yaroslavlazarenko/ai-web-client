@@ -268,7 +268,7 @@ const handleExecuteRestore = async () => {
         auth.baseUrl = savedBaseUrl;
       }
       
-      config.refreshModels(true).catch(() => {});
+      config.refreshAllProviders(true).catch(() => {});
       ui.reloadFromLocalStorage();
     }
 

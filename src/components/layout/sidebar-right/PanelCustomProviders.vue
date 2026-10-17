@@ -9,14 +9,11 @@
  * as a JSON string.
  */
 import { ref, computed } from 'vue';
-import { useConfigStore, type CustomProvider } from '../../../stores/config';
+import { useConfigStore, type CustomProvider, fetchModelsForProvider } from '../../../stores/config';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseModal from '../../ui/BaseModal.vue';
 import BaseDropdown from '../../ui/BaseDropdown.vue';
 import { Plus, X, RefreshCw, Plug } from 'lucide-vue-next';
-import { fetchOpenAIModels } from '../../../api/openai';
-import { fetchAvailableModels } from '../../../api/gemini';
-import { fetchHermesModels } from '../../../api/hermes';
 
 type ProviderType = CustomProvider['type'];
 
@@ -92,32 +89,6 @@ const rowsToHeaders = (): Record<string, string> | undefined => {
     if (k) headers[k] = h.value.trim();
   }
   return Object.keys(headers).length ? headers : undefined;
-};
-
-// Parse a stored custom-headers JSON string into an object (used for card refreshes).
-const parseCustomHeaders = (headersStr?: string): Record<string, string> | undefined => {
-  if (!headersStr || !headersStr.trim()) return undefined;
-  try {
-    const parsed = JSON.parse(headersStr);
-    if (typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error("Headers must be a JSON object");
-    }
-    return parsed;
-  } catch (err) {
-    throw new Error("Invalid JSON format for custom headers");
-  }
-};
-
-// Fetch the available model names for a provider, dispatching to OpenAI, Gemini, or Hermes API.
-const fetchModelsForProvider = async (providerType: ProviderType, apiKey: string, baseUrl: string, headers?: Record<string, string>) => {
-  if (providerType === 'openai') {
-    return await fetchOpenAIModels(apiKey, baseUrl, headers);
-  } else if (providerType === 'hermes') {
-    return await fetchHermesModels(apiKey, baseUrl, headers);
-  } else {
-    const models = await fetchAvailableModels(apiKey, baseUrl, headers);
-    return models.map(m => m.name.replace('models/', ''));
-  }
 };
 
 // Reset the form to a blank "add" state and open the modal.
@@ -230,12 +201,7 @@ const refreshModels = async (provider: CustomProvider) => {
   if (refreshingId.value) return;
   refreshingId.value = provider.id;
   try {
-    const fetchedModels = await fetchModelsForProvider(
-      provider.type, provider.apiKey, provider.baseUrl, parseCustomHeaders(provider.customHeaders)
-    );
-    if (fetchedModels && fetchedModels.length > 0) {
-      provider.models = fetchedModels.join(',');
-    }
+    await config.refreshCustomProvider(provider.id);
   } catch (err) {
     console.error("Refresh provider models error:", err);
   } finally {
