@@ -323,9 +323,16 @@ const handleSidebarTouchEnd = () => {
   isSidebarSwipeCandidate = false;
 };
 
+let lastResumeRefresh = Date.now();
+
 const handleVisibilityOrResume = () => {
   if (document.visibilityState === 'visible') {
     ensureDBConnection().catch(err => console.warn('Failed to reconnect IndexedDB on resume:', err));
+    // If the tab was inactive for more than 10 minutes, refresh models in background
+    if (Date.now() - lastResumeRefresh > 10 * 60 * 1000) {
+      lastResumeRefresh = Date.now();
+      config.refreshAllProviders(true);
+    }
   }
 };
 
@@ -339,7 +346,7 @@ const handlePageShow = (e: PageTransitionEvent) => {
 
 onMounted(async () => {
   await sessionStore.initDB();
-  if (auth.apiKey) config.refreshModels();
+  config.refreshAllProviders(true);
   window.addEventListener('keydown', handleShortcuts);
   window.addEventListener('copy', handleGlobalCopy);
   

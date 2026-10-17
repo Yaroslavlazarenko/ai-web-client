@@ -11,9 +11,6 @@ import type { GeminiModel } from '../../types/chat';
 import { useClipboard } from '../../composables/useClipboard';
 import { useConfigStore } from '../../stores/config';
 import { useUIStore } from '../../stores/ui';
-import { fetchOpenAIModels } from '../../api/openai';
-import { fetchAvailableModels } from '../../api/gemini';
-import { fetchHermesModels } from '../../api/hermes';
 import { formatModelDisplayName } from '../../utils/modelUtils';
 
 import BaseSpinner from '../ui/BaseSpinner.vue';
@@ -60,53 +57,33 @@ const activeTab = ref<string>('all'); // 'all', 'google', or provider ID
 const searchQuery = ref('');
 const isRefreshingProvider = ref(false);
 
-// Parse a custom-headers JSON string into an object (mirrors PanelCustomProviders logic).
-const parseCustomHeaders = (headersStr?: string): Record<string, string> | undefined => {
-  if (!headersStr || !headersStr.trim()) return undefined;
-  try {
-    const parsed = JSON.parse(headersStr);
-    if (typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
-    return parsed;
-  } catch { return undefined; }
-};
-
-// Re-fetch model list for a custom provider and update it in-place.
-const refreshCustomProvider = async (providerId: string) => {
-  const provider = config.customProviders.find(p => p.id === providerId);
-  if (!provider) return;
-
-  isRefreshingProvider.value = true;
-  try {
-    const headers = parseCustomHeaders(provider.customHeaders);
-    let fetchedModels: string[];
-    if (provider.type === 'openai') {
-      fetchedModels = await fetchOpenAIModels(provider.apiKey, provider.baseUrl, headers);
-    } else if (provider.type === 'hermes') {
-      fetchedModels = await fetchHermesModels(provider.apiKey, provider.baseUrl, headers);
-    } else {
-      const models = await fetchAvailableModels(provider.apiKey, provider.baseUrl, headers);
-      fetchedModels = models.map(m => m.name.replace('models/', ''));
-    }
-    if (fetchedModels && fetchedModels.length > 0) {
-      provider.models = fetchedModels.join(',');
-    }
-  } catch (err) {
-    console.error('Refresh provider models error:', err);
-  } finally {
-    isRefreshingProvider.value = false;
-  }
-};
-
 // Handle refresh click — delegates to the right target based on the active tab.
-const handleRefresh = () => {
-  if (activeTab.value === 'all' || activeTab.value === 'google') {
+const handleRefresh = async () => {
+  if (activeTab.value === 'all') {
+    emit('refresh');
+    isRefreshingProvider.value = true;
+    try {
+      await config.refreshCustomProviders();
+    } catch (err) {
+      console.error('Refresh custom providers error:', err);
+    } finally {
+      isRefreshingProvider.value = false;
+    }
+  } else if (activeTab.value === 'google') {
     emit('refresh');
   } else {
-    refreshCustomProvider(activeTab.value);
+    isRefreshingProvider.value = true;
+    try {
+      await config.refreshCustomProvider(activeTab.value);
+    } catch (err) {
+      console.error('Refresh provider models error:', err);
+    } finally {
+      isRefreshingProvider.value = false;
+    }
   }
 };
 
-const isRefreshing = computed(() => props.isLoading || isRefreshingProvider.value);
+const isRefreshing = computed(() => props.isLoading || isRefreshingProvider.value || config.isRefreshingCustomProviders);
 
 const getModelUsage = (model: GeminiModel): number => {
   if (config.modelUsageStats[model.name]) {
