@@ -444,10 +444,16 @@ export async function fetchAvailableModels(apiKey: string, baseUrl: string, cust
         const models: GeminiModel[] = [];
 
         for await (const model of pager) {
+            // The SDK's Pager has a bug where an empty nextPageToken ("") causes hasNextPage()
+            // to return true, fetching an empty page and yielding undefined. Break safely if so.
+            if (!model) break;
+            const name = (model as any).name || (typeof model === 'string' ? model : '');
+            if (!name) continue;
+
             models.push({
-                name: model.name || '',
-                displayName: model.displayName || model.name || 'Unknown Model',
-                description: model.description || ''
+                name,
+                displayName: (model as any).displayName || name || 'Unknown Model',
+                description: (model as any).description || ''
             });
         }
         return models;
