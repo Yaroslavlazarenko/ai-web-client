@@ -499,7 +499,7 @@ const handleContentDblClick = (event: MouseEvent) => {
   <div class="content-body" @click="handleContentClick" @mousedown="handleContentMouseDown" @dblclick="handleContentDblClick">
     <ThoughtBlock v-if="thoughtHtml" :thought-html="thoughtHtml" :thought="thought" :message-id="messageId" />
     <div ref="rootRef" class="message-text-content">
-      <div v-if="role === 'model'" class="markdown-body" v-html="html"></div>
+      <div v-if="role === 'model' || (role === 'error' && html)" class="markdown-body" v-html="html"></div>
       <div v-else class="user-text">{{ text }}</div>
     </div>
   </div>
