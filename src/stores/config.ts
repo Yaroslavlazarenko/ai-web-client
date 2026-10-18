@@ -70,12 +70,17 @@ export async function fetchModelsForProvider(
     headers?: Record<string, string>
 ): Promise<string[]> {
     if (providerType === 'openai') {
-        return await fetchOpenAIModels(apiKey, baseUrl, headers);
+        const models = await fetchOpenAIModels(apiKey, baseUrl, headers);
+        return (models || []).filter(Boolean);
     } else if (providerType === 'hermes') {
-        return await fetchHermesModels(apiKey, baseUrl, headers);
+        const models = await fetchHermesModels(apiKey, baseUrl, headers);
+        return (models || []).filter(Boolean);
     } else {
         const models = await fetchAvailableModels(apiKey, baseUrl, headers);
-        return models.map(m => m.name.replace(/^models\//, ''));
+        return (models || [])
+            .filter(m => m && m.name)
+            .map(m => m.name.replace(/^models\//, ''))
+            .filter(Boolean);
     }
 }
 
@@ -252,8 +257,8 @@ export const useConfigStore = defineStore('config', () => {
             localStorage.setItem(LS_LAST_FETCH, now.toString());
 
             if (!selectedModelId.value && fetchedModels.length > 0) {
-                const flashModel = fetchedModels.find(m => m.name.includes('flash'))?.name;
-                selectedModelId.value = flashModel || fetchedModels[0].name;
+                const flashModel = fetchedModels.find(m => m?.name?.includes('flash'))?.name;
+                selectedModelId.value = flashModel || fetchedModels[0]?.name || '';
             }
         } catch (e) {
             console.error('ConfigStore: Failed to load models', e);
