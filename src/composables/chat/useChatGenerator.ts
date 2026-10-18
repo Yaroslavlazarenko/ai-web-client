@@ -341,6 +341,77 @@ export function useChatGenerator(
         let finalUsage: any = undefined;
         let hasError = false;
 
+        let isPersisting = false;
+        let pendingPersist = false;
+        let lastPersistTime = 0;
+        let persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+        const persistIncremental = async (immediate = false) => {
+            if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
+                return;
+            }
+
+            // Don't persist if there's literally no content yet
+            if (!targetText.trim() && !targetThought.trim() && (!newMsg.attachments || newMsg.attachments.length === 0)) {
+                return;
+            }
+
+            const now = Date.now();
+            const MIN_INTERVAL = 1500; // 1.5s throttle for normal streaming text
+
+            if (!immediate && now - lastPersistTime < MIN_INTERVAL) {
+                if (!persistTimer) {
+                    persistTimer = setTimeout(() => {
+                        persistTimer = null;
+                        persistIncremental(false);
+                    }, MIN_INTERVAL - (now - lastPersistTime));
+                }
+                return;
+            }
+
+            if (persistTimer) {
+                clearTimeout(persistTimer);
+                persistTimer = null;
+            }
+
+            if (isPersisting) {
+                pendingPersist = true;
+                return;
+            }
+
+            isPersisting = true;
+            lastPersistTime = Date.now();
+
+            try {
+                // Snapshot current state with the accumulated buffers
+                const snapshot: Message = {
+                    ...JSON.parse(JSON.stringify(newMsg)),
+                    text: targetText,
+                    thought: targetThought,
+                    html: renderMarkdown(targetText, { isCodeBlockOpen: true }),
+                    thoughtHtml: targetThought ? renderMarkdown(targetThought, { isCodeBlockOpen: false }) : '',
+                    generationTime: Date.now() - startTime
+                };
+
+                await db.putMessage(snapshot);
+                sessionStore.touchSession(targetSessionId, true);
+            } catch (err) {
+                console.warn('Incremental message persist failed:', err);
+            } finally {
+                isPersisting = false;
+                if (pendingPersist) {
+                    pendingPersist = false;
+                    persistIncremental(false);
+                }
+            }
+        };
+
+        const handleUnloadOrHide = () => {
+            persistIncremental(true);
+        };
+        window.addEventListener('beforeunload', handleUnloadOrHide);
+        document.addEventListener('visibilitychange', handleUnloadOrHide);
+
         try {
             const messagesForGeneration = sessionStore.currentSessionId === targetSessionId
                 ? [...sessionStore.currentMessages]
@@ -647,6 +718,21 @@ export function useChatGenerator(
                     isAnimating = true;
                     typewriterLoop();
                 }
+
+                // Check for tool execution milestones or attachments to persist immediately
+                let isToolEvent = false;
+                if (chunk.thought && (chunk.thought.includes('tool-completed') || chunk.thought.includes('tool-call'))) {
+                    isToolEvent = true;
+                }
+                if (chunk.rawParts && chunk.rawParts.some((p: any) => 'functionResponse' in p || 'codeExecutionResult' in p)) {
+                    isToolEvent = true;
+                }
+
+                if (isToolEvent || (chunk.attachments && chunk.attachments.length > 0)) {
+                    persistIncremental(true);
+                } else if (chunk.text || chunk.thought) {
+                    persistIncremental(false);
+                }
             }
 
             // The stream is done, but the typewriter may still be catching up — wait for
@@ -686,24 +772,35 @@ export function useChatGenerator(
                     userMessage = 'Connection lost while receiving the response. Please check your internet connection.';
                 }
 
-                // Reuse the existing placeholder message as the error instead of
-                // creating a second message. This avoids the double-message problem
-                // and makes retry correctly remove the single error entry.
+                // Preserve any thoughts and tool executions that already ran so progress is not lost!
+                if (targetThought) {
+                    newMsg.thought = targetThought;
+                    newMsg.thoughtHtml = renderMarkdown(targetThought, { isCodeBlockOpen: false });
+                }
+
+                // If partial text was already generated, append the error notice; otherwise set it
+                if (targetText.trim()) {
+                    newMsg.text = `${targetText.trim()}\n\n⚠️ ${userMessage}`;
+                } else {
+                    newMsg.text = `⚠️ ${userMessage}`;
+                }
+                newMsg.html = renderMarkdown(newMsg.text, { isCodeBlockOpen: false });
                 newMsg.role = 'error';
-                newMsg.text = `⚠️ ${userMessage}`;
-                newMsg.thought = '';
-                newMsg.html = '';
-                newMsg.thoughtHtml = '';
                 targetText = newMsg.text;
-                targetThought = '';
             }
         } finally {
             cancelAnimationFrame(animationFrameId);
+            window.removeEventListener('beforeunload', handleUnloadOrHide);
+            document.removeEventListener('visibilitychange', handleUnloadOrHide);
+            if (persistTimer) {
+                clearTimeout(persistTimer);
+                persistTimer = null;
+            }
 
             const isAborted = activeGenerations.value[targetSessionId]?.runId !== currentRunId;
             const isEmpty = !targetText.trim() && !targetThought.trim() && (!newMsg.attachments || newMsg.attachments.length === 0);
 
-            // For error messages the text was already set in the catch block;
+            // For error messages the text and html were already set in the catch block;
             // only apply markdown rendering for normal model responses.
             if (!hasError) {
                 newMsg.text = targetText;
