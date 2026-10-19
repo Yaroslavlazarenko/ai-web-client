@@ -38,13 +38,16 @@ For simple one-liners, inline the logic directly in `onclick` instead of using a
 
 ## Rules for inline HTML
 
-1. **Write HTML directly** in the response text, not inside code fences.
-2. **Use unique IDs** with a random suffix (`id="widget-k9m"`) to avoid collisions across messages.
-3. **Only inline `style=""` attributes** — do NOT use `<style>` blocks (they leak to the whole page).
-4. **In `<script>` blocks use `function` declarations**, not `const`/`let` — only `function` declarations become `window`-global and callable from `onclick`/`oninput`.
-5. **For simple handlers** inline the logic in `onclick` directly — no `<script>` needed.
-6. **Scope DOM queries** via `document.getElementById` with your unique IDs.
-7. **Use the site's theme colors** (see palette below).
+1. **CRITICAL — NO BLANK LINES:** NEVER insert blank/empty lines inside HTML elements. In markdown-it, an empty line (`\n\n`) immediately breaks out of the HTML block and causes subsequent tags to render as raw text. Keep HTML markup compact and continuous without empty lines.
+2. **NO 4-SPACE INDENTATION:** Do not indent HTML lines with 4+ spaces or tabs (markdown-it may treat them as indented code blocks). Use 0–2 spaces.
+3. **NO HTML COMMENTS:** Do not use `<!-- comment -->` inside HTML snippets — they often cause parsing artifacts.
+4. **Write HTML directly** in the response text, never inside markdown code fences (```).
+5. **Use unique IDs** with a random suffix (`id="widget-k9m"`) to avoid collisions across messages.
+6. **Only inline `style=""` attributes** — do NOT use `<style>` blocks (they leak to the whole page).
+7. **In `<script>` blocks use `function` declarations**, not `const`/`let` — only `function` declarations become `window`-global and callable from `onclick`/`oninput`.
+8. **For simple handlers** inline the logic in `onclick` directly — no `<script>` needed.
+9. **Scope DOM queries** via `document.getElementById` with your unique IDs.
+10. **Use the site's theme colors** (see palette below).
 
 ## Site color palette
 
