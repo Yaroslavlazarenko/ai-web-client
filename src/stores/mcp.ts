@@ -22,9 +22,12 @@ export interface McpServerConfig {
 }
 
 const LS_MCP_SERVERS = 'gemini_mcp_servers';
+const LS_MCP_PROXY_URL = 'gemini_mcp_proxy_url';
+const DEFAULT_PROXY_URL = import.meta.env.VITE_MCP_PROXY_URL || '';
 
 export const useMcpStore = defineStore('mcp', () => {
     const servers = ref<McpServerConfig[]>(JSON.parse(localStorage.getItem(LS_MCP_SERVERS) || '[]'));
+    const proxyUrl = ref<string>(localStorage.getItem(LS_MCP_PROXY_URL) ?? DEFAULT_PROXY_URL);
 
     // State related to discovered tools
     const availableTools = ref<any[]>([]);
@@ -35,6 +38,14 @@ export const useMcpStore = defineStore('mcp', () => {
     watch(servers, (val) => {
         localStorage.setItem(LS_MCP_SERVERS, JSON.stringify(val));
     }, { deep: true });
+
+    watch(proxyUrl, (val) => {
+        if (val) {
+            localStorage.setItem(LS_MCP_PROXY_URL, val);
+        } else {
+            localStorage.removeItem(LS_MCP_PROXY_URL);
+        }
+    });
     
     watch(excludedTools, (val) => {
         localStorage.setItem('gemini_mcp_excluded_tools', JSON.stringify(val));
@@ -106,8 +117,12 @@ export const useMcpStore = defineStore('mcp', () => {
 
         try {
             const auth = useAuthStore();
-            // Build the correct backend URL (strip the trailing slash if present)
-            const baseUrl = (auth.baseUrl || '').replace(/\/$/, '');
+            // Build the correct backend relay URL (strip trailing slash and version path if present)
+            const rawRelayUrl = (proxyUrl.value || import.meta.env.VITE_MCP_PROXY_URL || auth.baseUrl || '').trim();
+            if (!rawRelayUrl) {
+                throw new Error('MCP Relay URL is not configured.');
+            }
+            const baseUrl = rawRelayUrl.replace(/\/(v1beta|v1)$/, '').replace(/\/+$/, '');
             const response = await fetch(`${baseUrl}/v1/mcp/tools`, {
                 method: 'GET',
                 headers: {
@@ -209,6 +224,8 @@ export const useMcpStore = defineStore('mcp', () => {
 
     return {
         servers,
+        proxyUrl,
+        defaultProxyUrl: DEFAULT_PROXY_URL,
         availableTools,
         excludedTools,
         isFetchingTools,
