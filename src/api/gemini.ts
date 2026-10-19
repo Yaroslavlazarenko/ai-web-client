@@ -189,10 +189,14 @@ function getClient(apiKey: string, baseUrl: string, customHeaders?: Record<strin
         apiKey: apiKey,
     };
 
-    if (baseUrl || (customHeaders && Object.keys(customHeaders).length > 0)) {
+    const cleanBaseUrl = (baseUrl || '').trim().replace(/\/+$/, '');
+    // Strip trailing /v1beta or /v1 because the @google/genai SDK automatically appends /v1beta
+    const normalizedBaseUrl = cleanBaseUrl.replace(/\/(v1beta|v1)$/, '');
+
+    if (normalizedBaseUrl || (customHeaders && Object.keys(customHeaders).length > 0)) {
         config.httpOptions = {};
-        if (baseUrl) {
-            config.httpOptions.baseUrl = baseUrl;
+        if (normalizedBaseUrl) {
+            config.httpOptions.baseUrl = normalizedBaseUrl;
         }
         if (customHeaders && Object.keys(customHeaders).length > 0) {
             config.httpOptions.headers = customHeaders;
@@ -202,10 +206,10 @@ function getClient(apiKey: string, baseUrl: string, customHeaders?: Record<strin
     const headersStr = customHeaders ? JSON.stringify(customHeaders) : '';
 
     // Reuse the cached instance if the parameters haven't changed
-    if (!genAIInstance || currentApiKey !== apiKey || currentBaseUrl !== baseUrl || currentHeadersKey !== headersStr) {
+    if (!genAIInstance || currentApiKey !== apiKey || currentBaseUrl !== normalizedBaseUrl || currentHeadersKey !== headersStr) {
         genAIInstance = new GoogleGenAI(config);
         currentApiKey = apiKey;
-        currentBaseUrl = baseUrl;
+        currentBaseUrl = normalizedBaseUrl;
         currentHeadersKey = headersStr;
     }
     

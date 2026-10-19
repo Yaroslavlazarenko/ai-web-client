@@ -568,11 +568,13 @@ export function useChatGenerator(
             let finalBaseUrl = auth.baseUrl;
             let finalModelId = modelIdToUse;
             let providerType = 'gemini';
+            let isCustomProvider = false;
 
             if (modelIdToUse && modelIdToUse.includes('::')) {
                 const [providerId, rawModelName] = modelIdToUse.split('::');
                 const provider = config.customProviders.find(p => p.id === providerId);
                 if (provider) {
+                    isCustomProvider = true;
                     finalApiKey = provider.apiKey;
                     finalBaseUrl = provider.baseUrl;
                     finalModelId = rawModelName;
@@ -589,16 +591,13 @@ export function useChatGenerator(
                 }
             }
 
-            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && providerType !== 'hermes') {
+            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && !isCustomProvider) {
                 customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
                 if (mcp.mcpExcludedToolsHeaderValue) {
                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
                 }
-                // Encode the actual upstream URL (possibly a custom provider's URL)
-                // so the proxy knows where to forward the AI request, then redirect
-                // the request itself to the proxy.
+                // Encode the actual upstream URL so the proxy knows where to forward the AI request
                 customHeaders['x-base-url'] = btoa(finalBaseUrl);
-                finalBaseUrl = auth.baseUrl;
             }
 
             let stream;
