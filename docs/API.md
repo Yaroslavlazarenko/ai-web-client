@@ -195,9 +195,9 @@ runs, still with **no extra API calls**.
   splits on `::`, looks the provider up in `config.customProviders`, and uses its
   `apiKey` / `baseUrl` / `customHeaders` / `type` (Gemini or OpenAI). Falls back to
   the default Gemini provider when no match.
-- **MCP:** when any MCP server is enabled, requests go through `mcp.proxyUrl` with
-  `x-mcp-servers` (Base64 config) and `x-mcp-excluded-tools` headers; the proxy
-  injects the tools server-side.
+- **MCP:** when any MCP server is enabled, requests go through the base proxy with
+  `x-mcp-servers` (Base64 config), `x-mcp-excluded-tools`, and `x-base-url` headers; the proxy
+  forwards requests to the MCP relay.
 
 See [`composables/chat/useChatGenerator.ts`](./COMPOSABLES.md#usechatgenerator) for
 how all of this is orchestrated during a send.
