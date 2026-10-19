@@ -905,6 +905,15 @@ export function useChatGenerator(
                     await db.putMessage(newMsg);
                     sessionStore.touchSession(targetSessionId, false);
 
+                    // Index any html:artifact blocks in the completed message
+                    if (newMsg.role === 'model' && newMsg.text?.includes('html:artifact')) {
+                        try {
+                            const { useArtifactStore } = await import('../../stores/artifacts');
+                            const session = sessionStore.sessions.find(s => s.id === targetSessionId);
+                            useArtifactStore().addArtifactFromMessage(newMsg, session?.title || 'Unknown');
+                        } catch {}
+                    }
+
                     if (!isAborted && !hasError) {
                         // --- RICH HAPTIC CLICK AT THE END OF A SUCCESSFUL GENERATION (LIKE A FINAL FULL STOP) ---
                         if (ui.isHapticFeedbackEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {

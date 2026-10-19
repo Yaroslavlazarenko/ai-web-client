@@ -15,7 +15,7 @@ import { printSingleMessageAsPdf } from '../../../utils/printService';
 
 import BaseButton from '../../ui/BaseButton.vue';
 import ConfirmButton from '../../ui/ConfirmButton.vue';
-import { NotebookPen, Check, Link, FileText, Volume2, VolumeX, Loader2 } from 'lucide-vue-next';
+import { Check, Link, FileText, Volume2, VolumeX, Loader2 } from 'lucide-vue-next';
 
 const chat = useChatStore();
 const tts = useTts();
@@ -42,7 +42,6 @@ const isVerticalLayout = computed(() => {
 });
 
 const copyState = ref<0 | 1 | 2 | 3>(0); // 0 = default, 1 = TXT, 2 = MD, 3 = PDF
-const notesState = ref(false);
 const isHovered = ref(false);
 const isRetryHovered = ref(false);
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
@@ -85,12 +84,6 @@ const handleExportPdf = () => {
   } catch (err) {
     copyState.value = 0;
   }
-};
-
-const handleToNotes = () => {
-  if (message.value) chat.copyToNotes(message.value);
-  notesState.value = true;
-  setTimeout(() => { notesState.value = false; }, 2000);
 };
 
 // --- TOUCH AND LONG-PRESS SUPPORT FOR TABLETS ---
@@ -185,11 +178,6 @@ onUnmounted(() => {
        snaps a sticky element that is also transform-animated when the transition ends. -->
   <div v-if="!isEditing" class="action-buttons-sticky">
   <div class="action-buttons" :class="{ 'is-vertical': isTallEnough, 'visible': showActions }">
-
-    <BaseButton v-if="!chat.isNotesSession" class="action-btn" @click="handleToNotes" title="Save to Notes">
-      <Check v-if="notesState" :size="14" style="color: var(--color-success);" />
-      <NotebookPen v-else :size="14" />
-    </BaseButton>
 
     <!-- TTS READ ALOUD BUTTON -->
     <BaseButton
