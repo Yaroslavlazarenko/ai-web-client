@@ -243,7 +243,7 @@ The backend automatically routes requests to MCP servers when `x-mcp-*` headers 
 keeps the old list on network error), `addServer`, `removeServer`, `updateServer`,
 `toggleServer`, `toggleToolExclusion(toolName, serverName)`.
 
-**Persistence:** localStorage `gemini_mcp_servers`, `gemini_mcp_proxy_url`,
+**Persistence:** localStorage `gemini_mcp_servers`,
 `gemini_mcp_excluded_tools`.
 
 **Gotchas:** if **all** of a server's tools are excluded the server auto-disables;

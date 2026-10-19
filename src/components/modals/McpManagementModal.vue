@@ -67,17 +67,6 @@ function openEditModal(server: McpServerConfig) {
 <template>
   <BaseModal :isOpen="isOpen" @close="emit('close')" title="MCP Management" customClass="mcp-modal" maxWidth="48rem">
     <div class="mcp-modal-content">
-      <div class="mcp-section">
-        <label class="section-label">MCP Relay URL (Proxy)</label>
-        <input
-          type="text"
-          v-model="mcpStore.proxyUrl"
-          class="text-input"
-          :placeholder="mcpStore.defaultProxyUrl || 'http://localhost:8000'"
-        />
-        <p class="help-text">Requests for Gemini-compatible models will be routed through this relay when MCP is enabled.</p>
-      </div>
-
       <div class="mcp-list">
         <div class="section-header">
           <h2>Servers</h2>
@@ -165,45 +154,6 @@ function openEditModal(server: McpServerConfig) {
   gap: 1.5rem;
   padding: 0.5rem 0;
   max-width: 100%;
-}
-
-.mcp-section {
-  background: var(--color-background-soft);
-  border-radius: 8px;
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  border: 1px solid var(--color-border);
-}
-
-.section-label {
-  font-weight: 600;
-  font-size: 0.95rem;
-  color: var(--color-text-primary);
-}
-
-.text-input {
-  background: var(--color-input);
-  border: 1px solid var(--color-border);
-  color: var(--color-text-primary);
-  border-radius: 6px;
-  padding: 0.5rem;
-  font-family: inherit;
-  font-size: 0.85rem;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.text-input:focus {
-  outline: none;
-  border-color: var(--accent-color);
-}
-
-.help-text {
-  font-size: 0.75rem;
-  color: var(--color-text-muted);
-  margin: 0;
 }
 
 .error-msg {
