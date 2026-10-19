@@ -591,18 +591,23 @@ export function useChatGenerator(
                 }
             }
 
-            // For Gemini-compatible models (default Gemini or custom Gemini provider),
-            // route requests through the base proxy when MCP servers are enabled.
-            // The base proxy forwards requests to the MCP relay when the proxy base URL is passed in x-base-url.
+            // When MCP is enabled, route through the base proxy (auth.baseUrl).
+            // For custom Gemini providers whose URL differs from the proxy, pass the
+            // provider's URL in x-base-url so the proxy knows where to forward.
             if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && providerType === 'gemini') {
                 customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
                 if (mcp.mcpExcludedToolsHeaderValue) {
                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
                 }
-                const proxyBaseUrl = (auth.baseUrl || finalBaseUrl || '').trim().replace(/\/+$/, '');
-                if (proxyBaseUrl) {
-                    customHeaders['x-base-url'] = btoa(proxyBaseUrl);
-                    finalBaseUrl = proxyBaseUrl;
+                const proxyUrl = (auth.baseUrl || '').trim().replace(/\/+$/, '');
+                if (isCustomProvider && finalBaseUrl) {
+                    const providerUrl = finalBaseUrl.trim().replace(/\/+$/, '');
+                    if (providerUrl !== proxyUrl) {
+                        customHeaders['x-base-url'] = btoa(providerUrl);
+                    }
+                }
+                if (proxyUrl) {
+                    finalBaseUrl = proxyUrl;
                 }
             }
 
