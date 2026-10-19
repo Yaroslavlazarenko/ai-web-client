@@ -591,13 +591,22 @@ export function useChatGenerator(
                 }
             }
 
-            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && !isCustomProvider) {
+            // For Gemini-compatible models (default Gemini or custom Gemini provider),
+            // route requests through the MCP relay when MCP servers are enabled.
+            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && providerType === 'gemini') {
                 customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
                 if (mcp.mcpExcludedToolsHeaderValue) {
                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
                 }
-                // Encode the actual upstream URL so the proxy knows where to forward the AI request
-                customHeaders['x-base-url'] = btoa(finalBaseUrl);
+                const relayUrl = (mcp.proxyUrl || auth.baseUrl || '').trim();
+                // Encode the actual upstream URL so the MCP relay knows where to forward the Gemini request
+                const upstreamBaseUrl = (finalBaseUrl && finalBaseUrl !== relayUrl)
+                    ? finalBaseUrl
+                    : (auth.baseUrl && auth.baseUrl !== relayUrl ? auth.baseUrl : 'https://generativelanguage.googleapis.com');
+                customHeaders['x-base-url'] = btoa(upstreamBaseUrl);
+                if (relayUrl) {
+                    finalBaseUrl = relayUrl;
+                }
             }
 
             let stream;

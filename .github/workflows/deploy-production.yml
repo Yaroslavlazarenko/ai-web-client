@@ -41,6 +41,7 @@ jobs:
             VITE_UTILS_API_BASE_URL=${{ secrets.VITE_UTILS_API_BASE_URL }}
             VITE_GOOGLE_API_KEY=${{ secrets.VITE_GOOGLE_API_KEY }}
             VITE_METRICS_API_BASE_URL=${{ secrets.VITE_METRICS_API_BASE_URL }}
+            VITE_MCP_PROXY_URL=${{ secrets.VITE_MCP_PROXY_URL }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
