@@ -14,6 +14,15 @@ import { GoogleGenAI } from '@google/genai';
 import type { Attachment, GeminiModel, Message } from '../types/chat';
 import { getModelCapabilities } from "../utils/modelUtils";
 
+/** Build the effective message text, appending artifact interaction state if present. */
+function getMessageText(m: Message): string {
+    if (!m.artifactState || Object.keys(m.artifactState).length === 0) return m.text;
+    const stateLines = Object.entries(m.artifactState)
+        .map(([title, state]) => `[Artifact "${title}" — user interaction state]: ${JSON.stringify(state)}`)
+        .join('\n');
+    return `${m.text}\n\n${stateLines}`;
+}
+
 // Module-level client cache (see getClient). The SDK client is reused as long as
 // the (apiKey, baseUrl, customHeaders) triple is unchanged, so we don't rebuild it
 // on every call. `currentHeadersKey` is the JSON-stringified headers used for the
@@ -124,22 +133,20 @@ export async function countTokens(
         .filter(m => m.role !== 'error')
         .map(m => {
             let parts: any[] = [];
+            const effectiveText = getMessageText(m);
             if (m.rawParts && m.rawParts.length > 0) {
-                // Filter out original text/thought to respect any user edits,
-                // keeping only tool calls/responses and other non-text parts.
                 const systemParts = m.rawParts.filter(p => !('text' in p) && !('thought' in p));
                 parts = [...systemParts];
-                
-                // Add the potentially edited text back
-                if (m.text || m.thought) {
-                    const textPart: any = { text: m.text };
+
+                if (effectiveText || m.thought) {
+                    const textPart: any = { text: effectiveText };
                     if (m.role === 'model' && m.thoughtSignature) {
                         textPart.thoughtSignature = m.thoughtSignature;
                     }
                     parts.push(textPart);
                 }
             } else {
-                parts = [{ text: m.text }];
+                parts = [{ text: effectiveText }];
                 if (m.role === 'model' && m.thoughtSignature) {
                     parts[0].thoughtSignature = m.thoughtSignature;
                 }
@@ -266,12 +273,13 @@ export async function* generateResponseStream(
         .filter(m => m.role !== 'error')
         .map(m => {
             let parts: any[] = [];
+            const effectiveText = getMessageText(m);
             if (m.rawParts && m.rawParts.length > 0) {
                 const systemParts = m.rawParts.filter(p => !('text' in p) && !('thought' in p) && !('inlineData' in p));
                 parts = [...systemParts];
-                
-                if (m.text || m.thought) {
-                    const textPart: any = { text: m.text };
+
+                if (effectiveText || m.thought) {
+                    const textPart: any = { text: effectiveText };
                     if (m.role === 'model' && m.thoughtSignature) {
                         textPart.thoughtSignature = m.thoughtSignature;
                     }
@@ -279,9 +287,9 @@ export async function* generateResponseStream(
                 }
             } else {
                 if (m.role === 'model' && m.thoughtSignature) {
-                    parts.push({ text: m.text, thoughtSignature: m.thoughtSignature });
+                    parts.push({ text: effectiveText, thoughtSignature: m.thoughtSignature });
                 } else {
-                    parts.push({ text: m.text });
+                    parts.push({ text: effectiveText });
                 }
             }
 

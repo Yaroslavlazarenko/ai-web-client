@@ -14,7 +14,10 @@ import { fetchOpenAIModels } from '../api/openai';
 import { fetchHermesModels } from '../api/hermes';
 import type { GeminiModel } from '../types/chat';
 
+import builtinArtifactsSkill from '../skills/artifacts.md?raw';
+
 // localStorage keys
+const LS_SKILLS = 'gemini_skills';
 const LS_MODELS = 'gemini_cached_models';
 const LS_SELECTED_MODEL = 'gemini_selected_model';
 const LS_LAST_FETCH = 'gemini_models_last_fetch';
@@ -32,6 +35,15 @@ const LS_TTS_VOICE = 'app_tts_voice';
 const LS_TTS_LANGUAGE = 'app_tts_language';
 const LS_TTS_RATE = 'app_tts_rate';
 const LS_TTS_PITCH = 'app_tts_pitch';
+
+/** A skill is a markdown instruction set injected into the system prompt when enabled. */
+export interface Skill {
+    id: string;
+    name: string;
+    content: string;
+    enabled: boolean;
+    builtin?: boolean;
+}
 
 /** A user-defined API provider. `models` is a comma-separated list and
  *  `customHeaders` is a JSON string — both are parsed at use sites. Providers are
@@ -94,6 +106,40 @@ export const useConfigStore = defineStore('config', () => {
     watch(customProviders, (val) => {
         localStorage.setItem('gemini_custom_providers', JSON.stringify(val));
     }, { deep: true });
+
+    // --- Skills: markdown instruction sets injected into system prompt ---
+    const BUILTIN_ARTIFACTS_SKILL: Skill = {
+        id: 'builtin-artifacts',
+        name: 'Rich HTML & Artifacts',
+        content: builtinArtifactsSkill,
+        enabled: true,
+        builtin: true,
+    };
+
+    const loadSkills = (): Skill[] => {
+        try {
+            const saved: Skill[] = JSON.parse(localStorage.getItem(LS_SKILLS) || '[]');
+            const hasBuiltin = saved.some(s => s.id === BUILTIN_ARTIFACTS_SKILL.id);
+            if (!hasBuiltin) saved.unshift({ ...BUILTIN_ARTIFACTS_SKILL });
+            return saved.map(s => s.id === BUILTIN_ARTIFACTS_SKILL.id
+                ? { ...s, content: builtinArtifactsSkill, builtin: true }
+                : s
+            );
+        } catch { return [{ ...BUILTIN_ARTIFACTS_SKILL }]; }
+    };
+
+    const skills = ref<Skill[]>(loadSkills());
+    watch(skills, (val) => {
+        const toSave = val.map(s => s.builtin ? { id: s.id, name: s.name, enabled: s.enabled, builtin: true, content: '' } : s);
+        localStorage.setItem(LS_SKILLS, JSON.stringify(toSave));
+    }, { deep: true });
+
+    const enabledSkillsText = computed(() =>
+        skills.value
+            .filter(s => s.enabled && s.content)
+            .map(s => s.content)
+            .join('\n\n---\n\n')
+    );
 
     const models = ref<GeminiModel[]>([]);
     const isLoading = ref(false);
@@ -373,6 +419,10 @@ export const useConfigStore = defineStore('config', () => {
         ttsVoice,
         ttsRate,
         ttsPitch,
+
+        // Skills
+        skills,
+        enabledSkillsText,
 
         // Getters
         sortedModels,
