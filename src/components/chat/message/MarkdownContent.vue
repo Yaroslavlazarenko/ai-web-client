@@ -5,8 +5,9 @@
  * for user messages it shows plain text. Also handles in-content interactions: copy buttons
  * for code blocks and tables, table width expansion/resizing, copyable inline math, and full-screen image preview.
  */
-import { ref, onUnmounted } from 'vue';
+import { ref, watch, onUnmounted, nextTick, createApp, h } from 'vue';
 import ThoughtBlock from './ThoughtBlock.vue';
+import ArtifactViewer from './ArtifactViewer.vue';
 import { useHighlight } from '../../../composables/chat/useHighlight';
 import { useUIStore } from '../../../stores/ui';
 
@@ -22,6 +23,48 @@ const props = defineProps<{
 const uiStore = useUIStore();
 const rootRef = ref<HTMLElement | null>(null);
 useHighlight(rootRef, props.messageId);
+
+// --- Artifact hydration: mount ArtifactViewer into placeholder divs after v-html ---
+// v-html re-renders destroy the DOM nodes our apps are mounted on, so we track and
+// clean up before each pass to avoid orphaned Vue instances.
+let artifactApps: Array<{ unmount: () => void }> = [];
+
+const cleanupArtifactApps = () => {
+  artifactApps.forEach(app => { try { app.unmount(); } catch {} });
+  artifactApps = [];
+};
+
+const hydrateArtifacts = () => {
+  if (!rootRef.value) return;
+  const placeholders = rootRef.value.querySelectorAll('.artifact-placeholder');
+  if (placeholders.length === 0) {
+    if (artifactApps.length) cleanupArtifactApps();
+    return;
+  }
+
+  // Skip hydration if all placeholders are already hydrated and still in DOM
+  const unhydrated = rootRef.value.querySelectorAll('.artifact-placeholder:not([data-hydrated])');
+  if (unhydrated.length === 0) return;
+
+  cleanupArtifactApps();
+
+  placeholders.forEach((el) => {
+    const title = el.getAttribute('data-artifact-title') || 'Interactive Artifact';
+    const encodedCode = el.getAttribute('data-artifact-code') || '';
+    let code = '';
+    try { code = decodeURIComponent(encodedCode); } catch { code = encodedCode; }
+    if (!code) return;
+
+    el.setAttribute('data-hydrated', 'true');
+    const app = createApp({ render: () => h(ArtifactViewer, { code, title }) });
+    app.mount(el);
+    artifactApps.push(app);
+  });
+};
+
+watch(() => props.html, () => { nextTick(hydrateArtifacts); }, { flush: 'post', immediate: true });
+
+onUnmounted(cleanupArtifactApps);
 
 // Extract table cells as a clean 2D string matrix
 const extractTableData = (table: HTMLTableElement): string[][] => {
