@@ -106,18 +106,13 @@ export const useMcpStore = defineStore('mcp', () => {
 
         try {
             const auth = useAuthStore();
-            // Build the correct backend URL (strip trailing slash and version path if present)
             const rawBaseUrl = (auth.baseUrl || '').trim();
             const baseUrl = rawBaseUrl.replace(/\/(v1beta|v1)$/, '').replace(/\/+$/, '');
-            const headers: Record<string, string> = {
-                'X-MCP-Servers': mcpAllServersHeaderValue.value
-            };
-            if (baseUrl) {
-                headers['x-base-url'] = btoa(baseUrl);
-            }
             const response = await fetch(`${baseUrl}/v1/mcp/tools`, {
                 method: 'GET',
-                headers
+                headers: {
+                    'X-MCP-Servers': mcpAllServersHeaderValue.value
+                }
             });
 
             if (!response.ok) {
