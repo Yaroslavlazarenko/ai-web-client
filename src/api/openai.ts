@@ -10,6 +10,15 @@
 import OpenAI from 'openai';
 import type { Message, Attachment } from '../types/chat';
 
+/** Build the effective message text, appending artifact interaction state if present. */
+function getMessageText(m: Message): string {
+    if (!m.artifactState || Object.keys(m.artifactState).length === 0) return m.text;
+    const stateLines = Object.entries(m.artifactState)
+        .map(([title, state]) => `[Artifact "${title}" — user interaction state]: ${JSON.stringify(state)}`)
+        .join('\n');
+    return `${m.text}\n\n${stateLines}`;
+}
+
 /** Map the app's internal role to an OpenAI chat role. `error` messages are never
  *  sent, but default to `user` defensively. */
 function mapRoleToOpenAI(role: 'user' | 'model' | 'error'): 'user' | 'assistant' {
@@ -84,8 +93,9 @@ export async function* generateOpenAIResponseStream(
         
         let content: OpenAI.Chat.ChatCompletionContentPart[] = [];
         
-        if (msg.text) {
-            content.push({ type: 'text', text: msg.text });
+        const effectiveText = getMessageText(msg);
+        if (effectiveText) {
+            content.push({ type: 'text', text: effectiveText });
         }
         
         // Mapping for attachments

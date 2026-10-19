@@ -10,6 +10,8 @@ import ThoughtBlock from './ThoughtBlock.vue';
 import ArtifactViewer from './ArtifactViewer.vue';
 import { useHighlight } from '../../../composables/chat/useHighlight';
 import { useUIStore } from '../../../stores/ui';
+import { useChatStore } from '../../../stores/chat';
+import { useSessionStore } from '../../../stores/sessions';
 
 const props = defineProps<{
   messageId: string;     // ID of the owning message (used by useHighlight to scope highlighting)
@@ -21,12 +23,12 @@ const props = defineProps<{
 }>();
 
 const uiStore = useUIStore();
+const chatStore = useChatStore();
+const sessionStore = useSessionStore();
 const rootRef = ref<HTMLElement | null>(null);
 useHighlight(rootRef, props.messageId);
 
 // --- Artifact hydration: mount ArtifactViewer into placeholder divs after v-html ---
-// v-html re-renders destroy the DOM nodes our apps are mounted on, so we track and
-// clean up before each pass to avoid orphaned Vue instances.
 let artifactApps: Array<{ unmount: () => void }> = [];
 
 const cleanupArtifactApps = () => {
@@ -34,15 +36,37 @@ const cleanupArtifactApps = () => {
   artifactApps = [];
 };
 
+const isMessageGenerating = () => chatStore.generatingMessageId === props.messageId;
+
+let stateDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+const handleArtifactStateChange = (title: string, state: any) => {
+  if (stateDebounceTimer) clearTimeout(stateDebounceTimer);
+  stateDebounceTimer = setTimeout(() => {
+    const msgs = sessionStore.currentMessages;
+    const idx = msgs.findIndex(m => m.id === props.messageId);
+    if (idx === -1) return;
+    const msg = msgs[idx];
+    const updated = {
+      ...msg,
+      artifactState: { ...(msg.artifactState || {}), [title]: state }
+    };
+    const newMsgs = [...msgs];
+    newMsgs[idx] = updated;
+    sessionStore.currentMessages = newMsgs;
+  }, 500);
+};
+
 const hydrateArtifacts = () => {
   if (!rootRef.value) return;
+  if (isMessageGenerating()) return;
+
   const placeholders = rootRef.value.querySelectorAll('.artifact-placeholder');
   if (placeholders.length === 0) {
     if (artifactApps.length) cleanupArtifactApps();
     return;
   }
 
-  // Skip hydration if all placeholders are already hydrated and still in DOM
   const unhydrated = rootRef.value.querySelectorAll('.artifact-placeholder:not([data-hydrated])');
   if (unhydrated.length === 0) return;
 
@@ -56,15 +80,64 @@ const hydrateArtifacts = () => {
     if (!code) return;
 
     el.setAttribute('data-hydrated', 'true');
-    const app = createApp({ render: () => h(ArtifactViewer, { code, title }) });
+    const app = createApp({
+      render: () => h(ArtifactViewer, { code, title, onStateChange: handleArtifactStateChange })
+    });
     app.mount(el);
     artifactApps.push(app);
   });
 };
 
-watch(() => props.html, () => { nextTick(hydrateArtifacts); }, { flush: 'post', immediate: true });
+// Execute <script> tags that v-html/innerHTML silently ignores.
+// Intercepts setInterval/setTimeout so timers are cleaned up on unmount.
+const executedScripts = new Set<string>();
+const activeTimers: Array<{ type: 'interval' | 'timeout'; id: number }> = [];
+const globalEval = (0, eval); // indirect eval = global scope
 
-onUnmounted(cleanupArtifactApps);
+const executeInlineScripts = () => {
+  if (!rootRef.value) return;
+  if (isMessageGenerating()) return;
+
+  const scripts = rootRef.value.querySelectorAll('script');
+  scripts.forEach((el) => {
+    const code = el.textContent || '';
+    if (!code.trim()) return;
+    if (executedScripts.has(code)) return;
+    executedScripts.add(code);
+
+    const origSetInterval = window.setInterval;
+    const origSetTimeout = window.setTimeout;
+    (window as any).setInterval = (...args: any[]) => {
+      const id = origSetInterval.apply(window, args as any);
+      activeTimers.push({ type: 'interval', id: id as unknown as number });
+      return id;
+    };
+    (window as any).setTimeout = (...args: any[]) => {
+      const id = origSetTimeout.apply(window, args as any);
+      activeTimers.push({ type: 'timeout', id: id as unknown as number });
+      return id;
+    };
+    try { globalEval(code); } catch (e) { console.warn('[inline script error]', e); }
+    window.setInterval = origSetInterval;
+    window.setTimeout = origSetTimeout;
+  });
+};
+
+const cleanupInlineScripts = () => {
+  activeTimers.forEach(t => {
+    if (t.type === 'interval') clearInterval(t.id);
+    else clearTimeout(t.id);
+  });
+  activeTimers.length = 0;
+  executedScripts.clear();
+};
+
+// Re-check hydration and scripts when html changes or generation stops
+const postRender = () => { nextTick(() => { hydrateArtifacts(); executeInlineScripts(); }); };
+watch(() => props.html, postRender, { flush: 'post', immediate: true });
+watch(() => chatStore.generatingMessageId, postRender, { flush: 'post' });
+
+onUnmounted(() => { cleanupArtifactApps(); cleanupInlineScripts(); });
 
 // Extract table cells as a clean 2D string matrix
 const extractTableData = (table: HTMLTableElement): string[][] => {
@@ -553,6 +626,44 @@ const handleContentDblClick = (event: MouseEvent) => {
 @keyframes code-dot-jump {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-0.25rem); }
+}
+
+@keyframes artifact-placeholder-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+/* Static placeholder shown while the message is still streaming (before hydration) */
+.artifact-placeholder:not([data-hydrated]) {
+  margin: 1.125rem 0;
+  border: 0.0625rem solid var(--color-border);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  background: var(--color-code-bg);
+
+  &::before {
+    content: attr(data-artifact-title);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    background: var(--color-code-header-bg);
+    border-bottom: 0.0625rem solid var(--color-border);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  &::after {
+    content: 'Loading...';
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    color: var(--color-text-muted);
+    font-size: 0.8125rem;
+    animation: artifact-placeholder-pulse 2s ease-in-out infinite;
+  }
 }
 
 mark.search-highlight {

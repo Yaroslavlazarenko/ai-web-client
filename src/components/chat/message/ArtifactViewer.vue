@@ -1,36 +1,51 @@
 <script setup lang="ts">
 /**
  * ArtifactViewer — renders an interactive HTML artifact inside a sandboxed iframe.
- * Supports preview/code toggle, fullscreen, and reload. The iframe auto-resizes to
- * fit its content via a ResizeObserver injected into the sandboxed document.
+ * Supports preview/code toggle, fullscreen (teleported to body), and reload.
+ * The iframe auto-resizes to fit its content via a ResizeObserver injected into
+ * the sandboxed document.
  */
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted, Teleport } from 'vue';
 
 const props = defineProps<{
   code: string;
   title: string;
+  onStateChange?: (title: string, state: any) => void;
 }>();
 
 const tab = ref<'preview' | 'code'>('preview');
 const isFullscreen = ref(false);
 const iframeHeight = ref(350);
 const iframeRef = ref<HTMLIFrameElement | null>(null);
+const fullscreenIframeRef = ref<HTMLIFrameElement | null>(null);
 const iframeKey = ref(0);
 
 const handleMessage = (e: MessageEvent) => {
-  if (e.data?.type === 'ARTIFACT_HEIGHT' && e.source === iframeRef.value?.contentWindow) {
+  const sourceMatch =
+    e.source === iframeRef.value?.contentWindow ||
+    e.source === fullscreenIframeRef.value?.contentWindow;
+  if (!sourceMatch) return;
+  if (e.data?.type === 'ARTIFACT_HEIGHT') {
     iframeHeight.value = Math.max(200, Math.min(e.data.height + 16, 800));
+  } else if (e.data?.type === 'ARTIFACT_STATE' && props.onStateChange) {
+    props.onStateChange(props.title, e.data.state);
   }
 };
 
 onMounted(() => window.addEventListener('message', handleMessage));
 onUnmounted(() => window.removeEventListener('message', handleMessage));
 
+/** Script injected into every artifact iframe: auto-height via ResizeObserver
+ *  and `window.sendState(data)` bridge for reporting user interactions back. */
+const BRIDGE_SCRIPT = `<script>
+new ResizeObserver(()=>{window.parent.postMessage({type:'ARTIFACT_HEIGHT',height:document.documentElement.scrollHeight},'*')}).observe(document.body);
+window.sendState=function(s){window.parent.postMessage({type:'ARTIFACT_STATE',state:s},'*')};
+<\/script>`;
+
 const srcdoc = computed(() => {
   const hasDoctype = /^\s*<!doctype\s/i.test(props.code);
   if (hasDoctype) {
-    const heightScript = `<script>new ResizeObserver(()=>{window.parent.postMessage({type:'ARTIFACT_HEIGHT',height:document.documentElement.scrollHeight},'*')}).observe(document.body)<\/script>`;
-    return props.code.replace(/<\/body>/i, heightScript + '</body>');
+    return props.code.replace(/<\/body>/i, BRIDGE_SCRIPT + '</body>');
   }
   return `<!DOCTYPE html>
 <html><head>
@@ -39,7 +54,7 @@ const srcdoc = computed(() => {
 <style>body{margin:0;font-family:system-ui,-apple-system,sans-serif}</style>
 </head><body>
 ${props.code}
-<script>new ResizeObserver(()=>{window.parent.postMessage({type:'ARTIFACT_HEIGHT',height:document.documentElement.scrollHeight},'*')}).observe(document.body)<\/script>
+${BRIDGE_SCRIPT}
 </body></html>`;
 });
 
@@ -57,7 +72,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleEsc));
 </script>
 
 <template>
-  <div class="artifact-viewer" :class="{ 'is-fullscreen': isFullscreen }">
+  <div class="artifact-viewer">
     <div class="artifact-header">
       <div class="artifact-title">
         <span class="artifact-indicator"></span>
@@ -92,16 +107,62 @@ onUnmounted(() => window.removeEventListener('keydown', handleEsc));
     </div>
     <div class="artifact-body">
       <iframe
-        v-if="tab === 'preview'"
+        v-if="tab === 'preview' && !isFullscreen"
         ref="iframeRef"
         :key="iframeKey"
         sandbox="allow-scripts allow-modals allow-popups"
         :srcdoc="srcdoc"
-        :style="{ height: isFullscreen ? '100%' : `${iframeHeight}px` }"
+        :style="{ height: `${iframeHeight}px` }"
       />
-      <pre v-else class="artifact-source"><code>{{ code }}</code></pre>
+      <pre v-if="tab === 'code'" class="artifact-source"><code>{{ code }}</code></pre>
     </div>
   </div>
+
+  <!-- Fullscreen overlay teleported to body so it escapes any transform/overflow containers -->
+  <Teleport to="body">
+    <div v-if="isFullscreen" class="artifact-fullscreen-overlay" @click.self="isFullscreen = false">
+      <div class="artifact-fullscreen-container">
+        <div class="artifact-header">
+          <div class="artifact-title">
+            <span class="artifact-indicator"></span>
+            {{ title }}
+          </div>
+          <div class="artifact-controls">
+            <button class="artifact-btn" @click="tab = tab === 'preview' ? 'code' : 'preview'" :title="tab === 'preview' ? 'Show source code' : 'Show preview'">
+              <svg v-if="tab === 'preview'" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline>
+              </svg>
+              <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>
+              </svg>
+              <span>{{ tab === 'preview' ? 'Code' : 'Preview' }}</span>
+            </button>
+            <button class="artifact-btn" @click="reload" title="Reload artifact">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+            </button>
+            <button class="artifact-btn" @click="isFullscreen = false" title="Exit fullscreen">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="4 14 10 14 10 20"></polyline><polyline points="20 10 14 10 14 4"></polyline>
+                <line x1="14" y1="10" x2="21" y2="3"></line><line x1="3" y1="21" x2="10" y2="14"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="artifact-fullscreen-body">
+          <iframe
+            v-if="tab === 'preview'"
+            ref="fullscreenIframeRef"
+            :key="'fs-' + iframeKey"
+            sandbox="allow-scripts allow-modals allow-popups"
+            :srcdoc="srcdoc"
+          />
+          <pre v-else class="artifact-source"><code>{{ code }}</code></pre>
+        </div>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <style lang="scss" scoped>
@@ -111,26 +172,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleEsc));
   border-radius: var(--radius-xl);
   overflow: hidden;
   background: var(--color-code-bg);
-
-  &.is-fullscreen {
-    position: fixed;
-    inset: 1rem;
-    z-index: 9999;
-    display: flex;
-    flex-direction: column;
-    margin: 0;
-    border-radius: var(--radius-xl);
-    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6);
-
-    .artifact-body {
-      flex: 1;
-      min-height: 0;
-    }
-
-    iframe {
-      height: 100% !important;
-    }
-  }
 }
 
 .artifact-header {
@@ -223,7 +264,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleEsc));
     border: none;
     display: block;
     background: #ffffff;
-    transition: height 0.2s ease;
   }
 }
 
@@ -255,6 +295,47 @@ onUnmounted(() => window.removeEventListener('keydown', handleEsc));
     &:hover {
       background: var(--color-text-muted);
     }
+  }
+}
+
+/* --- Fullscreen overlay (teleported to body) --- */
+.artifact-fullscreen-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  padding: 1rem;
+}
+
+.artifact-fullscreen-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-code-bg);
+  border: 0.0625rem solid var(--color-border);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+}
+
+.artifact-fullscreen-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+
+  iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: block;
+    background: #ffffff;
+  }
+
+  .artifact-source {
+    height: 100%;
+    max-height: none;
   }
 }
 </style>

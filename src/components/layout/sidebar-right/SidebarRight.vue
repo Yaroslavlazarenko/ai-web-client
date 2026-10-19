@@ -28,6 +28,7 @@ import PanelSubwaySurfers from './PanelSubwaySurfers.vue';
 import PanelTts from './PanelTts.vue';
 
 import PanelCustomProviders from './PanelCustomProviders.vue';
+import PanelSkills from './PanelSkills.vue';
 
 const router = useRouter();
 const config = useConfigStore();
@@ -130,6 +131,9 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 
       <!-- Custom Providers -->
       <PanelCustomProviders />
+
+      <!-- Skills -->
+      <PanelSkills />
 
       <!-- 6. Cloud File Storage -->
       <PanelBucketUpload />

@@ -515,6 +515,14 @@ export function useChatGenerator(
                 }
             };
             let effectiveSystemInstruction = session.systemInstruction || '';
+
+            // Append enabled skills to system instruction
+            const skillsText = config.enabledSkillsText;
+            if (skillsText) {
+                effectiveSystemInstruction = effectiveSystemInstruction
+                    ? `${effectiveSystemInstruction}\n\n${skillsText}`
+                    : skillsText;
+            }
             
             const getCountryInfo = () => {
                 let timeZoneName = 'Unknown';
@@ -611,42 +619,52 @@ export function useChatGenerator(
                 }
             }
 
-            let stream;
-            
-            if (providerType === 'hermes') {
-                stream = generateHermesResponseStream(
-                    finalApiKey,
-                    finalBaseUrl,
-                    finalMessagesForGeneration,
-                    finalModelId,
-                    effectiveSystemInstruction,
-                    targetSessionId,
-                    abortController.signal,
-                    Object.keys(customHeaders).length > 0 ? customHeaders : undefined
+            const createStream = () => {
+                const hdrs = Object.keys(customHeaders).length > 0 ? customHeaders : undefined;
+                if (providerType === 'hermes') {
+                    return generateHermesResponseStream(
+                        finalApiKey, finalBaseUrl, finalMessagesForGeneration,
+                        finalModelId, effectiveSystemInstruction,
+                        targetSessionId, abortController.signal, hdrs
+                    );
+                } else if (providerType === 'openai') {
+                    return generateOpenAIResponseStream(
+                        finalApiKey, finalBaseUrl, finalMessagesForGeneration,
+                        finalModelId, effectiveSystemInstruction,
+                        abortController.signal, hdrs
+                    );
+                } else {
+                    return generateResponseStream(
+                        finalApiKey, finalBaseUrl, finalMessagesForGeneration,
+                        finalModelId, effectiveSystemInstruction,
+                        thinkingLevelToUse, thinkingBudgetToUse,
+                        abortController.signal, hdrs
+                    );
+                }
+            };
+
+            const isNetworkError = (err: any): boolean => {
+                const msg = err?.message || '';
+                return (
+                    err instanceof TypeError ||
+                    msg.includes('NetworkError') ||
+                    msg.includes('Failed to fetch') ||
+                    msg.includes('Error in input stream') ||
+                    msg.includes('network') ||
+                    msg.includes('ERR_NETWORK') ||
+                    msg.includes('ECONNRESET') ||
+                    msg.includes('fetch')
                 );
-            } else if (providerType === 'openai') {
-                stream = generateOpenAIResponseStream(
-                    finalApiKey,
-                    finalBaseUrl,
-                    finalMessagesForGeneration,
-                    finalModelId,
-                    effectiveSystemInstruction,
-                    abortController.signal,
-                    Object.keys(customHeaders).length > 0 ? customHeaders : undefined
-                );
-            } else {
-                stream = generateResponseStream(
-                    finalApiKey,
-                    finalBaseUrl,
-                    finalMessagesForGeneration,
-                    finalModelId,
-                    effectiveSystemInstruction,
-                    thinkingLevelToUse,
-                    thinkingBudgetToUse,
-                    abortController.signal,
-                    Object.keys(customHeaders).length > 0 ? customHeaders : undefined
-                );
-            }
+            };
+
+            const MAX_STREAM_RETRIES = 3;
+            const RETRY_DELAYS = [2000, 4000, 8000];
+            let streamRetries = 0;
+            let streamCompleted = false;
+
+            while (!streamCompleted) {
+                try {
+                    const stream = createStream();
 
             for await (const chunk of (stream as any)) {
                 if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
@@ -668,12 +686,12 @@ export function useChatGenerator(
 
                 if (chunk.attachments && chunk.attachments.length > 0) {
                     if (!newMsg.attachments) newMsg.attachments = [];
-                    
+
                     for (const att of chunk.attachments) {
                         if (att.content && !att.gcsUri) {
                             try {
                                 const API_BASE = import.meta.env.VITE_UTILS_API_BASE_URL;
-                                
+
                                 if (att.type === 'image') {
                                     // 1. Keep the original locally for viewing/downloading
                                     att.originalContent = att.content;
@@ -687,7 +705,7 @@ export function useChatGenerator(
                                     if (config.useGcsBucket) {
                                         const compressedBlob = base64ToBlob(att.content, att.mimeType);
                                         const compressedFile = new File([compressedBlob], att.name, { type: att.mimeType });
-                                        
+
                                         const optFilename = `${Date.now()}_model_gen_opt_${att.name}`;
                                         const optGcsData = await generateUploadUrl(
                                             auth.apiKey,
@@ -742,6 +760,60 @@ export function useChatGenerator(
                     persistIncremental(true);
                 } else if (chunk.text || chunk.thought) {
                     persistIncremental(false);
+                }
+            }
+
+                    streamCompleted = true;
+
+                } catch (streamError: any) {
+                    if (streamError.name === 'AbortError' || streamError.message?.includes('aborted')) {
+                        throw streamError;
+                    }
+
+                    if (isNetworkError(streamError) && streamRetries < MAX_STREAM_RETRIES &&
+                        activeGenerations.value[targetSessionId]?.runId === currentRunId) {
+                        streamRetries++;
+                        const delay = RETRY_DELAYS[streamRetries - 1] || 8000;
+                        console.warn(`Stream interrupted (attempt ${streamRetries}/${MAX_STREAM_RETRIES}), retrying in ${delay}ms...`, streamError.message);
+
+                        // Append the partial text accumulated so far to the model message
+                        // and show a reconnecting notice in the response
+                        const prevText = targetText;
+                        const prevThought = targetThought;
+
+                        // Build a temporary model message with the partial response +
+                        // the accumulated text as the model's partial answer so the
+                        // retry request can continue from where it left off.
+                        if (prevText.trim()) {
+                            // Add the partial model response to history so the model
+                            // can continue from where it stopped
+                            finalMessagesForGeneration = [
+                                ...finalMessagesForGeneration,
+                                {
+                                    id: newMsg.id + '_partial',
+                                    role: 'model' as const,
+                                    text: prevText,
+                                    timestamp: Date.now(),
+                                },
+                                {
+                                    id: newMsg.id + '_continue',
+                                    role: 'user' as const,
+                                    text: 'Continue exactly where you left off. Do not repeat any text you already wrote.',
+                                    timestamp: Date.now(),
+                                }
+                            ] as Message[];
+                        }
+
+                        await new Promise(resolve => setTimeout(resolve, delay));
+
+                        if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
+                            throw streamError;
+                        }
+
+                        continue;
+                    }
+
+                    throw streamError;
                 }
             }
 

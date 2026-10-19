@@ -87,6 +87,11 @@ export interface Message {
     sources?: Source[];
     /** Unprocessed API response parts — kept for token calibration and re-sending tool turns. */
     rawParts?: any[];
+    /** Last user-interaction state reported by embedded artifacts (via postMessage).
+     *  Keyed by artifact title; each value is the latest state object the iframe sent.
+     *  Appended to the message text when building the API request so the model sees
+     *  what the user did inside the artifact. */
+    artifactState?: Record<string, any>;
 }
 
 /** A conversation category / folder. */
