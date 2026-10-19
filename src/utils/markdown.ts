@@ -141,6 +141,12 @@ md.renderer.rules.fence = (
     const info = token.info ? token.info.trim() : '';
     const langName = info.split(/\s+/g)[0] || 'text';
 
+    if (langName === 'html:artifact') {
+        const titleMatch = info.match(/title="([^"]+)"/);
+        const title = titleMatch ? titleMatch[1] : 'Interactive Artifact';
+        return `<div class="artifact-placeholder" data-artifact-title="${md.utils.escapeHtml(title)}" data-artifact-code="${safeEncodeURIComponent(code)}"></div>`;
+    }
+
     // Show the typing indicator only on the *last* fence while it's still streaming
     // (env.isCodeBlockOpen is set by the generator when a code fence is unterminated).
     const isLastFence = tokens.slice(idx + 1).findIndex(t => t.type === 'fence') === -1;
