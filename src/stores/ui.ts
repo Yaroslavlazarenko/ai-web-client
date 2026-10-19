@@ -64,6 +64,9 @@ export const useUIStore = defineStore('ui', () => {
     // component) so new chats created while "Favorites" is open can be favorited.
     const sidebarTab = ref<'all' | 'favorites'>('all');
 
+    // Left sidebar view: chats list or artifacts gallery.
+    const sidebarView = ref<'chats' | 'artifacts'>('chats');
+
     // --- OVERLAY CLICK GUARD ---
     // Briefly suppresses message-tap menu after an overlay is dismissed,
     // so the same click/tap doesn't open the mobile action sheet.
@@ -489,7 +492,7 @@ export const useUIStore = defineStore('ui', () => {
 
     return {
         isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, subwaySurfersSpeed, themeMode, isDark, accentColor, customColors, customThemes,
-        leftSidebarWidth, rightSidebarWidth, isDraggingLeft, isDraggingRight, isClickSuppressed, suppressNextClick, composerHasContent, sidebarTab,
+        leftSidebarWidth, rightSidebarWidth, isDraggingLeft, isDraggingRight, isClickSuppressed, suppressNextClick, composerHasContent, sidebarTab, sidebarView,
         viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isCameraModalOpen, isChatFilesModalOpen, isBackupModalOpen, backupModalTab, isCategoryModalOpen, editingCategory, renamingSessionId, isPrinting, errorMessage,
         onFileSave, onImageSave, onLinkAttach, onCameraCapture,
         showError, viewMedia, openFileEditor, openImageEditor, openLinkModal, openCameraModal, openBackupModal, openCategoryModal,

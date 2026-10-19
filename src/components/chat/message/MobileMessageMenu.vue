@@ -12,7 +12,7 @@ import { useTts } from '../../../composables/useTts';
 import { stripMarkdown } from '../../../utils/textUtils';
 import { printSingleMessageAsPdf } from '../../../utils/printService';
 
-import { NotebookPen, Copy, Edit2, GitBranch, RefreshCw, Trash2, Check, FileText, FileCode2, X, Sparkles, Volume2, VolumeX, Loader2 } from 'lucide-vue-next';
+import { Copy, Edit2, GitBranch, RefreshCw, Trash2, Check, FileText, FileCode2, X, Sparkles, Volume2, VolumeX, Loader2 } from 'lucide-vue-next';
 
 const props = defineProps<{
   isOpen: boolean; // Controls bottom-sheet visibility (the transition mounts/unmounts it)
@@ -41,7 +41,6 @@ const handleTts = () => {
 };
 
 const copyState = ref<0 | 1 | 2 | 3>(0); // 0 = default, 1 = TXT, 2 = MD, 3 = PDF
-const notesState = ref(false);
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Swipe-to-close touch gesture state
@@ -132,15 +131,6 @@ const handleExportPdf = () => {
   }
 };
 
-const handleToNotes = () => {
-  if (message.value) chat.copyToNotes(message.value);
-  notesState.value = true;
-  setTimeout(() => { 
-    notesState.value = false; 
-    handleClose();
-  }, 1000);
-};
-
 // Each action runs the corresponding chat-store operation and then closes the sheet
 const handleEdit = () => {
   if (isThisMessageGenerating.value) return;
@@ -182,12 +172,6 @@ const handleDelete = () => {
           <div class="menu-handle"></div>
           
           <div class="menu-list">
-            <button v-if="!chat.isNotesSession" class="menu-item" @click="handleToNotes">
-              <Check v-if="notesState" :size="20" style="color: var(--color-success);" />
-              <NotebookPen v-else :size="20" />
-              <span>Save to Notes</span>
-            </button>
-
             <button class="menu-item" @click="handleTts" :disabled="isThisMessageGenerating || !message?.text?.trim()">
               <Loader2 v-if="isThisMessageLoadingAudio" :size="20" class="spin-icon" />
               <VolumeX v-else-if="isThisMessagePlaying" :size="20" style="color: var(--accent-color);" />

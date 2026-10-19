@@ -2,8 +2,9 @@
 <script setup lang="ts">
 /**
  * SidebarLeft — container for the left sidebar. Owns the search query, exposes the
- * Recent/Favorites tab state (kept in the ui store), and switches between the session list (SidebarSessions)
- * and search results (SidebarSearch). Also mounts SidebarHeader and SidebarStorage.
+ * Recent/Favorites tab state (kept in the ui store), and switches between the session
+ * list (SidebarSessions), search results (SidebarSearch), or the artifacts gallery
+ * (SidebarArtifacts). Also mounts SidebarHeader and SidebarStorage.
  */
 import { ref, computed } from 'vue';
 import { useUIStore } from '../../../stores/ui';
@@ -12,6 +13,7 @@ import SidebarCategories from './SidebarCategories.vue';
 import SidebarSessions from './SidebarSessions.vue';
 import SidebarStorage from './SidebarStorage.vue';
 import SidebarSearch from './SidebarSearch.vue';
+import SidebarArtifacts from './SidebarArtifacts.vue';
 import BaseInput from '../../ui/BaseInput.vue';
 import { Search, X } from 'lucide-vue-next';
 
@@ -28,30 +30,36 @@ const activeTab = computed({
     <div class="top-section">
       <SidebarHeader />
 
-      <!-- Search field -->
-      <div class="search-container">
-        <BaseInput
-            v-model="searchQuery"
-            placeholder="Search chats & messages..."
-        >
-          <template #prefix>
-            <Search :size="16" class="search-icon" />
-          </template>
-          <template #suffix v-if="searchQuery">
-            <button class="clear-btn" @click="searchQuery = ''"><X :size="14" /></button>
-          </template>
-        </BaseInput>
-      </div>
+      <template v-if="ui.sidebarView === 'artifacts'">
+        <SidebarArtifacts />
+      </template>
 
-      <!-- Unified Categories / Tabs Row (All, Favorites, Folders, + New) -->
-      <SidebarCategories v-model:active-tab="activeTab" />
+      <template v-else>
+        <!-- Search field -->
+        <div class="search-container">
+          <BaseInput
+              v-model="searchQuery"
+              placeholder="Search chats &amp; messages..."
+          >
+            <template #prefix>
+              <Search :size="16" class="search-icon" />
+            </template>
+            <template #suffix v-if="searchQuery">
+              <button class="clear-btn" @click="searchQuery = ''"><X :size="14" /></button>
+            </template>
+          </BaseInput>
+        </div>
 
-      <!-- Toggling between the chat list / search results (passing the active tab) -->
-      <SidebarSearch v-if="searchQuery.trim()" :query="searchQuery" :active-tab="activeTab" />
-      <SidebarSessions v-else :active-tab="activeTab" />
+        <!-- Unified Categories / Tabs Row (All, Favorites, Folders, + New) -->
+        <SidebarCategories v-model:active-tab="activeTab" />
+
+        <!-- Toggling between the chat list / search results (passing the active tab) -->
+        <SidebarSearch v-if="searchQuery.trim()" :query="searchQuery" :active-tab="activeTab" />
+        <SidebarSessions v-else :active-tab="activeTab" />
+      </template>
     </div>
 
-    <SidebarStorage />
+    <SidebarStorage v-if="ui.sidebarView !== 'artifacts'" />
   </aside>
 </template>
 

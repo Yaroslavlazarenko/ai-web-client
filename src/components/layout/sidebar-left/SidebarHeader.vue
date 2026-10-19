@@ -7,12 +7,16 @@ import { useRouter, useRoute } from 'vue-router';
 import { useChatStore } from '../../../stores/chat';
 import { useUIStore } from '../../../stores/ui';
 import BaseButton from '../../ui/BaseButton.vue';
-import { NotebookPen, HatGlasses } from 'lucide-vue-next';
+import { Blocks, HatGlasses } from 'lucide-vue-next';
 
 const chat = useChatStore();
 const ui = useUIStore();
 const router = useRouter();
 const route = useRoute();
+
+const toggleArtifacts = () => {
+  ui.sidebarView = ui.sidebarView === 'artifacts' ? 'chats' : 'artifacts';
+};
 
 // Create a chat, navigate to the chat route if elsewhere, and collapse sidebars on mobile.
 const handleNewChat = () => {
@@ -38,8 +42,8 @@ const handleNewTemporaryChat = () => {
 
     <!-- New wrapper for the buttons -->
     <div class="action-buttons-group">
-      <BaseButton class="new-chat-btn" @click="chat.openNotes" title="Open Notes">
-        <NotebookPen :size="18" stroke-width="2.5" />
+      <BaseButton class="new-chat-btn" :class="{ 'is-active-view': ui.sidebarView === 'artifacts' }" @click="toggleArtifacts" title="Artifacts Gallery">
+        <Blocks :size="18" stroke-width="2.5" />
       </BaseButton>
 
       <BaseButton class="new-chat-btn" @click="handleNewTemporaryChat" title="New Temporary Chat — not saved (Ctrl + Alt + Shift + N)">
@@ -69,7 +73,7 @@ const handleNewTemporaryChat = () => {
 
   .action-buttons-group { display: flex; gap: 0.375rem; } /* <--- NEW */
 
-  .base-button.new-chat-btn { width: 2.125rem !important; height: 2.125rem !important; border-radius: 0.5rem !important; background: var(--color-card) !important; border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) !important; color: var(--color-text-primary) !important; padding: 0 !important; &:hover { background: var(--color-border) !important; border-color: var(--accent-color) !important; color: var(--accent-color) !important; } }
+  .base-button.new-chat-btn { width: 2.125rem !important; height: 2.125rem !important; border-radius: 0.5rem !important; background: var(--color-card) !important; border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) !important; color: var(--color-text-primary) !important; padding: 0 !important; &:hover { background: var(--color-border) !important; border-color: var(--accent-color) !important; color: var(--accent-color) !important; } &.is-active-view { background: var(--color-active-item-bg) !important; border-color: var(--accent-color) !important; color: var(--accent-color) !important; } }
   .base-button.mobile-close-btn { display: none !important; width: 2.125rem !important; height: 2.125rem !important; background: transparent !important; border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) !important; border-radius: 0.5rem !important; color: var(--color-text-muted) !important; padding: 0 !important; &:hover { color: var(--color-text-primary) !important; } @media (max-width: 48rem) { display: flex !important; } }
 }
 </style>
