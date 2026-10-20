@@ -48,6 +48,9 @@ For simple one-liners, inline the logic directly in `onclick` instead of using a
 8. **For simple handlers** inline the logic in `onclick` directly — no `<script>` needed.
 9. **Scope DOM queries** via `document.getElementById` with your unique IDs.
 10. **Use the site's theme colors** (see palette below).
+11. **Mobile-first & flex safety:** Assume a viewport width as narrow as 320px. Never set hard pixel widths on containers (use `max-width: 100%`). For grids use `repeat(auto-fit, minmax(240px, 1fr))`.
+12. **ALWAYS WRAP TABLES FOR OVERFLOW:** Chat containers use CSS Flexbox (`min-width: auto`). Bare `<table>` tags with multiple columns WILL blow out the chat width on mobile. ALWAYS wrap ANY multi-column table in an overflow container:
+    `<div style="width: 100%; max-width: 100%; overflow-x: auto; box-sizing: border-box; margin: 1rem 0;">` and give the `<table>` a `min-width` (e.g. `min-width: 500px; width: 100%; border-collapse: collapse;`).
 
 ## Site color palette
 
@@ -153,13 +156,22 @@ Default to dark theme colors. Use accent (`#b3204d`) sparingly for emphasis.
   </div>
 </div>
 
-**Key-value table:**
+**Key-value table (overflow-safe):**
 
-<table style="width: 100%; border-collapse: collapse; margin: 1rem 0;">
-  <tr style="border-bottom: 1px solid #383838;"><td style="padding: 8px; color: #777; width: 120px;">Status</td><td style="padding: 8px; color: #e0e0e0;">Running</td></tr>
-  <tr style="border-bottom: 1px solid #383838;"><td style="padding: 8px; color: #777;">Uptime</td><td style="padding: 8px; color: #e0e0e0;">14d 6h</td></tr>
-  <tr><td style="padding: 8px; color: #777;">Version</td><td style="padding: 8px; color: #e0e0e0;">2.4.1</td></tr>
-</table>
+<div style="width: 100%; max-width: 100%; overflow-x: auto; box-sizing: border-box; margin: 1rem 0; border: 1px solid #383838; border-radius: 8px;">
+  <table style="width: 100%; min-width: 480px; border-collapse: collapse; text-align: left; font-size: 0.9rem;">
+    <tr style="background: #1f1f1f; border-bottom: 2px solid #383838;">
+      <th style="padding: 8px 12px; color: #aaa;">Property</th>
+      <th style="padding: 8px 12px; color: #aaa;">Value</th>
+      <th style="padding: 8px 12px; color: #aaa;">Notes</th>
+    </tr>
+    <tr style="border-bottom: 1px solid #383838;">
+      <td style="padding: 8px 12px; color: #777;">Status</td>
+      <td style="padding: 8px 12px; color: #e0e0e0;">Running</td>
+      <td style="padding: 8px 12px; color: #10b981;">Optimal</td>
+    </tr>
+  </table>
+</div>
 
 **Collapsible section (with script):**
 
