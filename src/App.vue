@@ -369,27 +369,19 @@ onMounted(async () => {
   if (chatId) {
     sharedChatId.value = chatId;
     window.history.replaceState({}, document.title, window.location.pathname);
-    if (auth.googleToken) {
-      await handleImport();
-    }
+    await handleImport();
   }
 });
 
 const handleImport = async () => {
   if (!sharedChatId.value) return;
 
-  if (!auth.googleToken) {
-    await auth.loginWithGoogle();
-  }
-
-  if (auth.googleToken) {
-    isImporting.value = true;
-    try {
-      await sessionStore.importSharedChat(sharedChatId.value);
-    } finally {
-      isImporting.value = false;
-      sharedChatId.value = null;
-    }
+  isImporting.value = true;
+  try {
+    await sessionStore.importSharedChat(sharedChatId.value);
+  } finally {
+    isImporting.value = false;
+    sharedChatId.value = null;
   }
 };
 
@@ -455,15 +447,15 @@ onUnmounted(() => {
 
         <template v-else>
           <h2>Shared Chat Detected</h2>
-          <p>Someone shared a Gemini chat with you. Connect your Google Drive to download and view it.</p>
+          <p>Opening shared chat...</p>
           <div style="display: flex; gap: 0.75rem; margin-top: 1.25rem;">
             <BaseButton
                 variant="primary"
-                :loading="auth.isGoogleSyncing || isImporting"
+                :loading="isImporting"
                 style="flex: 1"
                 @click="handleImport"
             >
-              Connect & Open
+              Open
             </BaseButton>
             <BaseButton
                 variant="ghost"

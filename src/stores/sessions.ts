@@ -645,10 +645,14 @@ export const useSessionStore = defineStore('sessions', () => {
      */
     async function importSharedChat(fileId: string) {
         const auth = useAuthStore();
-        if (!auth.googleToken) return;
 
         try {
-            const token = await auth.ensureValidToken();
+            // Use the authenticated token when available, otherwise pass empty
+            // string so loadChatFromDrive falls through to public API key access.
+            let token = '';
+            try { token = auth.googleToken ? await auth.ensureValidToken() : ''; }
+            catch { /* proceed without auth */ }
+
             const { chatData, canEdit } = await loadChatFromDrive(token, fileId);
             const { session, messages } = chatData;
 

@@ -49,19 +49,15 @@ export function useChatShare() {
             const fileId = chat.currentSession!.driveFileId;
             const link = `${window.location.origin}/?chat=${fileId}`;
 
+            if (!(shareCache.value?.fileId === fileId && shareCache.value?.role === role)) {
+                const token = await auth.ensureValidToken();
+                await shareDriveFile(token, fileId, role);
+                shareCache.value = { fileId, role };
+            }
+
             try { await navigator.clipboard.writeText(link); }
             catch (clipErr) { prompt("Copy this link manually:", link); }
 
-            if (shareCache.value?.fileId === fileId && shareCache.value?.role === role) {
-                showSuccessState(role);
-                return;
-            }
-
-            // Use the auto-refreshing valid token here:
-            const token = await auth.ensureValidToken();
-            await shareDriveFile(token, fileId, role);
-
-            shareCache.value = { fileId, role };
             showSuccessState(role);
         };
 
