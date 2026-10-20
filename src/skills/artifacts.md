@@ -51,6 +51,7 @@ For simple one-liners, inline the logic directly in `onclick` instead of using a
 11. **Mobile-first & flex safety:** Assume a viewport width as narrow as 320px. Never set hard pixel widths on containers (use `max-width: 100%`). For grids use `repeat(auto-fit, minmax(240px, 1fr))`.
 12. **ALWAYS WRAP TABLES FOR OVERFLOW:** Chat containers use CSS Flexbox (`min-width: auto`). Bare `<table>` tags with multiple columns WILL blow out the chat width on mobile. ALWAYS wrap ANY multi-column table in an overflow container:
     `<div style="width: 100%; max-width: 100%; overflow-x: auto; box-sizing: border-box; margin: 1rem 0;">` and give the `<table>` a `min-width` (e.g. `min-width: 500px; width: 100%; border-collapse: collapse;`).
+13. **NO LATEX INSIDE HTML BLOCKS:** markdown-it treats HTML blocks as raw content and does NOT run KaTeX/math plugins inside them. `$\rightarrow$` or `$$…$$` inside `<div>`, `<table>`, `<span>` etc. will render as literal dollar-sign text, not math. Use Unicode symbols instead: `→` (→), `×` (×), `±` (±), `≤` (≤), `≥` (≥), `≠` (≠), `∞` (∞), `∈` (∈), `⊂` (⊂), `Σ` (Σ), `α` `β` `γ` `δ`. If you need a math formula inside HTML, write it as plain text or use `<span>` with Unicode.
 
 ## Site color palette
 
