@@ -297,41 +297,45 @@ export async function shareDriveFile(token: string, fileId: string, role: 'reade
 }
 
 /**
- * Load a shared chat file, detecting whether the current user can edit it. Tries the
- * authenticated endpoint first (owner/editor → `canEdit: true`); on failure falls
- * back to public read via the `VITE_GOOGLE_API_KEY` (`canEdit: false`).
+ * Load a shared chat file, detecting whether the current user can edit it.
+ *
+ * When a `token` is provided, tries the authenticated endpoint first to check
+ * `capabilities.canEdit`. On failure (or when `token` is empty) falls back to
+ * public read via the `VITE_GOOGLE_API_KEY` (`canEdit: false`).
  */
 export async function loadChatFromDrive(token: string, fileId: string) {
     const API_KEY = import.meta.env.VITE_GOOGLE_API_KEY;
     const cacheBuster = `_t=${Date.now()}`;
 
-    try {
-        const metaRes = await fetch(`${DRIVE_API}/${fileId}?fields=capabilities/canEdit&${cacheBuster}`, {
-            headers: { 
-                'Authorization': `Bearer ${token}`
-            }
-        });
+    if (token) {
+        try {
+            const metaRes = await fetch(`${DRIVE_API}/${fileId}?fields=capabilities/canEdit&${cacheBuster}`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
 
-        if (!metaRes.ok) throw new Error('Not owner');
+            if (!metaRes.ok) throw new Error('Not owner');
 
-        const contentRes = await fetch(`${DRIVE_API}/${fileId}?alt=media&${cacheBuster}`, {
-            headers: { 
-                'Authorization': `Bearer ${token}`
-            }
-        });
-        const chatData = await contentRes.json();
+            const meta = await metaRes.json();
+            const canEdit = !!meta.capabilities?.canEdit;
 
-        return { chatData, canEdit: true };
+            const contentRes = await fetch(`${DRIVE_API}/${fileId}?alt=media&${cacheBuster}`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const chatData = await contentRes.json();
 
-    } catch (e) {
-        if (!API_KEY) throw new Error("API Key is missing for public access");
-
-        const publicRes = await fetch(`${DRIVE_API}/${fileId}?alt=media&key=${API_KEY}&${cacheBuster}`);
-        if (!publicRes.ok) throw new Error('File is not public or does not exist');
-
-        const chatData = await publicRes.json();
-        return { chatData, canEdit: false };
+            return { chatData, canEdit };
+        } catch (_) {
+            // Fall through to public access
+        }
     }
+
+    if (!API_KEY) throw new Error("API Key is missing for public access");
+
+    const publicRes = await fetch(`${DRIVE_API}/${fileId}?alt=media&key=${API_KEY}&${cacheBuster}`);
+    if (!publicRes.ok) throw new Error('File is not public or does not exist');
+
+    const chatData = await publicRes.json();
+    return { chatData, canEdit: false };
 }
 
 /** Delete a file from Drive. A 404 is treated as success (already gone). */
