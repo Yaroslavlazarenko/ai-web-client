@@ -95,6 +95,23 @@ function openEditModal(server: McpServerConfig) {
             </BaseButton>
           </div>
           <span class="proxy-hint">Leave blank to route MCP requests through your current API proxy.</span>
+
+          <div style="margin-top: 0.65rem;">
+            <label class="proxy-label">MCP Relay API Key</label>
+            <div class="proxy-input-row">
+              <input 
+                type="password" 
+                v-model="mcpStore.customApiKey" 
+                class="text-input" 
+                placeholder="e.g. your-mcp-relay-api-key" 
+                @change="mcpStore.fetchTools()"
+              />
+              <BaseButton variant="secondary" size="sm" @click="mcpStore.customApiKey = ''; mcpStore.fetchTools()" v-if="mcpStore.customApiKey">
+                Clear
+              </BaseButton>
+            </div>
+            <span class="proxy-hint">Optional API key for authenticating with the MCP proxy/relay (sent as X-API-Key and Authorization).</span>
+          </div>
         </div>
         
         <div v-if="mcpStore.toolsError" class="error-msg" style="margin-bottom: 1rem;">
