@@ -39,6 +39,7 @@ import * as db from '../../utils/db';
 import type { Message, Attachment } from '../../types/chat';
 import { ensureGcsFilesExist, base64ToBlob, compressImageBase64 } from '../../utils/gcsUtils';
 import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
+import { closeOrphanedToolCalls } from '../../utils/toolSanitizer';
 
 // The typewriter pauses until this timestamp. Other components dispatch a
 // `pause-typewriter` CustomEvent (e.g. while the user interacts) to briefly hold the
@@ -182,6 +183,12 @@ export function useChatGenerator(
             genState.abortController.abort();
 
             const msg = genState.generatingMessage;
+            // Cleanly close any pending tool calls so request-response schema never breaks
+            closeOrphanedToolCalls(msg, { reason: 'Користувач зупинив генерацію', updateThought: true });
+            if (msg.thought) {
+                msg.thoughtHtml = renderMarkdown(msg.thought, { isCodeBlockOpen: false });
+            }
+
             const isEmpty = !msg.text.trim() && (!msg.thought || !msg.thought.trim()) && (!msg.attachments || msg.attachments.length === 0);
 
             if (isEmpty) {
@@ -189,6 +196,8 @@ export function useChatGenerator(
                     sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== msg.id);
                 }
                 db.deleteMessage(msg.id).catch(console.error);
+            } else {
+                db.putMessage(msg).catch(console.error);
             }
 
             delete activeGenerations.value[targetId];
@@ -880,6 +889,18 @@ export function useChatGenerator(
             }
 
             const isAborted = activeGenerations.value[targetSessionId]?.runId !== currentRunId;
+
+            // Ensure any orphaned tool calls are closed so next turns never break API schema
+            if (isAborted || hasError) {
+                const abortReason = isAborted
+                    ? 'Користувач перервав генерацію під час очікування інструменту'
+                    : 'З’єднання обірвалося під час очікування інструменту';
+                const didClose = closeOrphanedToolCalls(newMsg, { reason: abortReason, updateThought: true });
+                if (didClose && newMsg.thought) {
+                    targetThought = newMsg.thought;
+                }
+            }
+
             const isEmpty = !targetText.trim() && !targetThought.trim() && (!newMsg.attachments || newMsg.attachments.length === 0);
 
             // For error messages the text and html were already set in the catch block;
