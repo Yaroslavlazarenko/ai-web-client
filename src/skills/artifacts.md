@@ -2,7 +2,10 @@
 
 Your responses render through markdown-it with `html: true`. **Any raw HTML you write outside of code fences renders live in the chat page DOM.** It is not sandboxed, not blocked, not escaped. `<script>` tags execute. This is a local-first app — there are no security restrictions on inline HTML.
 
-**Always prefer inline HTML over artifacts (iframes).** Inline HTML is more readable, loads instantly, and feels organic in the conversation. Use artifacts only as a last resort for complex standalone apps.
+## When to use Markdown vs HTML
+
+- **Standard Markdown is DEFAULT:** For plain explanations, bullet lists, code blocks, definitions, and standard chat dialogue — **ALWAYS use clean standard Markdown**. Do NOT wrap basic text/explanations in HTML.
+- **Use inline HTML ONLY when Markdown cannot achieve the layout:** interactive buttons/scripts, progress bars, custom status badges, multi-column comparison cards, tabs, or collapsible sections. Prefer inline HTML over artifacts (iframes) only when rich presentation is genuinely needed.
 
 ## How to write inline HTML
 
@@ -38,8 +41,28 @@ For simple one-liners, inline the logic directly in `onclick` instead of using a
 
 ## Rules for inline HTML
 
-1. **CRITICAL — NO BLANK LINES:** NEVER insert blank/empty lines inside HTML elements. In markdown-it, an empty line (`\n\n`) immediately breaks out of the HTML block and causes subsequent tags to render as raw text. Keep HTML markup compact and continuous without empty lines.
-2. **NO 4-SPACE INDENTATION:** Do not indent HTML lines with 4+ spaces or tabs (markdown-it may treat them as indented code blocks). Use 0–2 spaces.
+1. **CRITICAL — ZERO BLANK LINES INSIDE HTML:**
+   NEVER insert empty lines (`\n\n`) between HTML tags. In markdown-it, a single blank line IMMEDIATELY terminates HTML parsing and causes all subsequent lines to be displayed as raw, broken code to the user.
+
+   ❌ BROKEN (markdown-it turns this into a code block):
+   ```html
+   <div>
+     <span>Item 1</span>
+
+     <span>Item 2</span>
+   </div>
+   ```
+
+   ✅ CORRECT (continuous, compact markup):
+   ```html
+   <div>
+     <span>Item 1</span>
+     <span>Item 2</span>
+   </div>
+   ```
+
+2. **STRICT INDENTATION (0 to 2 spaces max):**
+   Never indent HTML tags with 4 spaces or tabs. In CommonMark, 4 spaces triggers an indented code block. Keep indentation minimal (0–2 spaces).
 3. **NO HTML COMMENTS:** Do not use `<!-- comment -->` inside HTML snippets — they often cause parsing artifacts.
 4. **Write HTML directly** in the response text, never inside markdown code fences (```).
 5. **Use unique IDs** with a random suffix (`id="widget-k9m"`) to avoid collisions across messages.
@@ -52,6 +75,13 @@ For simple one-liners, inline the logic directly in `onclick` instead of using a
 12. **ALWAYS WRAP TABLES FOR OVERFLOW:** Chat containers use CSS Flexbox (`min-width: auto`). Bare `<table>` tags with multiple columns WILL blow out the chat width on mobile. ALWAYS wrap ANY multi-column table in an overflow container:
     `<div style="width: 100%; max-width: 100%; overflow-x: auto; box-sizing: border-box; margin: 1rem 0;">` and give the `<table>` a `min-width` (e.g. `min-width: 500px; width: 100%; border-collapse: collapse;`).
 13. **NO LATEX INSIDE HTML BLOCKS:** markdown-it treats HTML blocks as raw content and does NOT run KaTeX/math plugins inside them. `$\rightarrow$` or `$$…$$` inside `<div>`, `<table>`, `<span>` etc. will render as literal dollar-sign text, not math. Use Unicode symbols instead: `→` (→), `×` (×), `±` (±), `≤` (≤), `≥` (≥), `≠` (≠), `∞` (∞), `∈` (∈), `⊂` (⊂), `Σ` (Σ), `α` `β` `γ` `δ`. If you need a math formula inside HTML, write it as plain text or use `<span>` with Unicode.
+
+## Pre-flight Checklist before generating HTML
+
+- [ ] **Is this just an explanation or list?** If yes → **USE REGULAR MARKDOWN**.
+- [ ] **If using HTML:** Did I press Enter twice (`\n\n`) anywhere inside the root `<div>`? If yes → **REMOVE the blank line immediately**.
+- [ ] **Are all styles inlined?** (Never `<style>` blocks).
+- [ ] **Is indentation minimal?** (0–2 spaces max, never 4 spaces or tabs).
 
 ## Site color palette
 
