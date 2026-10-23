@@ -13,6 +13,7 @@
 import { GoogleGenAI } from '@google/genai';
 import type { Attachment, GeminiModel, Message } from '../types/chat';
 import { getModelCapabilities } from "../utils/modelUtils";
+import { closeOrphanedToolCalls } from '../utils/toolSanitizer';
 
 /** Build the effective message text, appending artifact interaction state if present. */
 function getMessageText(m: Message): string {
@@ -135,6 +136,7 @@ export async function countTokens(
             let parts: any[] = [];
             const effectiveText = getMessageText(m);
             if (m.rawParts && m.rawParts.length > 0) {
+                closeOrphanedToolCalls(m, { reason: 'Previous tool execution was interrupted', updateThought: false });
                 const systemParts = m.rawParts.filter(p => !('text' in p) && !('thought' in p));
                 parts = [...systemParts];
 
@@ -275,6 +277,7 @@ export async function* generateResponseStream(
             let parts: any[] = [];
             const effectiveText = getMessageText(m);
             if (m.rawParts && m.rawParts.length > 0) {
+                closeOrphanedToolCalls(m, { reason: 'Previous tool execution was interrupted', updateThought: false });
                 const systemParts = m.rawParts.filter(p => !('text' in p) && !('thought' in p) && !('inlineData' in p));
                 parts = [...systemParts];
 
