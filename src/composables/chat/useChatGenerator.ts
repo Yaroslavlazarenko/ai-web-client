@@ -616,7 +616,7 @@ export function useChatGenerator(
                 if (mcp.mcpExcludedToolsHeaderValue) {
                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
                 }
-                const proxyUrl = (auth.baseUrl || '').trim().replace(/\/+$/, '');
+                const proxyUrl = (mcp.customProxyUrl || auth.baseUrl || '').trim().replace(/\/+$/, '');
                 if (isCustomProvider && finalBaseUrl) {
                     const providerUrl = finalBaseUrl.trim().replace(/\/+$/, '');
                     if (providerUrl !== proxyUrl) {
