@@ -17,14 +17,17 @@ export interface McpServerConfig {
     name: string;
     url: string;
     type: string;
+    provider?: string;
     headers: Record<string, string>;
     enabled: boolean;
 }
 
 const LS_MCP_SERVERS = 'gemini_mcp_servers';
+const LS_MCP_PROXY_URL = 'gemini_mcp_proxy_url';
 
 export const useMcpStore = defineStore('mcp', () => {
     const servers = ref<McpServerConfig[]>(JSON.parse(localStorage.getItem(LS_MCP_SERVERS) || '[]'));
+    const customProxyUrl = ref<string>(localStorage.getItem(LS_MCP_PROXY_URL) || '');
 
     // State related to discovered tools
     const availableTools = ref<any[]>([]);
@@ -35,6 +38,10 @@ export const useMcpStore = defineStore('mcp', () => {
     watch(servers, (val) => {
         localStorage.setItem(LS_MCP_SERVERS, JSON.stringify(val));
     }, { deep: true });
+
+    watch(customProxyUrl, (val) => {
+        localStorage.setItem(LS_MCP_PROXY_URL, val);
+    });
     
     watch(excludedTools, (val) => {
         localStorage.setItem('gemini_mcp_excluded_tools', JSON.stringify(val));
@@ -55,6 +62,9 @@ export const useMcpStore = defineStore('mcp', () => {
                 url: s.url,
                 type: s.type || 'http' 
             };
+            if (s.provider) {
+                serverConfig.provider = s.provider;
+            }
             if (s.headers && Object.keys(s.headers).length > 0) {
                 serverConfig.headers = s.headers;
             }
@@ -77,6 +87,9 @@ export const useMcpStore = defineStore('mcp', () => {
                 url: s.url,
                 type: s.type || 'http'
             };
+            if (s.provider) {
+                serverConfig.provider = s.provider;
+            }
             if (s.headers && Object.keys(s.headers).length > 0) {
                 serverConfig.headers = s.headers;
             }
@@ -106,7 +119,7 @@ export const useMcpStore = defineStore('mcp', () => {
 
         try {
             const auth = useAuthStore();
-            const rawBaseUrl = (auth.baseUrl || '').trim();
+            const rawBaseUrl = (customProxyUrl.value || auth.baseUrl || '').trim();
             const baseUrl = rawBaseUrl.replace(/\/(v1beta|v1)$/, '').replace(/\/+$/, '');
             const response = await fetch(`${baseUrl}/v1/mcp/tools`, {
                 method: 'GET',
@@ -209,6 +222,7 @@ export const useMcpStore = defineStore('mcp', () => {
 
     return {
         servers,
+        customProxyUrl,
         availableTools,
         excludedTools,
         isFetchingTools,

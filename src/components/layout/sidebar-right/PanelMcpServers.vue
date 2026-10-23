@@ -114,7 +114,7 @@ const getServerTools = (serverName: string) => {
             <Server class="tool-icon server-icon" :size="18" />
             <div class="tool-text">
               <span class="tool-title">{{ server.name }}</span>
-              <span class="tool-desc">MCP Server</span>
+              <span class="tool-desc">{{ server.provider ? `MCP (${server.provider})` : 'MCP Server' }}</span>
             </div>
           </div>
           <div class="actions-group">

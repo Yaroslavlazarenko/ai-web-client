@@ -25,6 +25,7 @@ const mcpStore = useMcpStore();
 
 const formName = ref('');
 const formType = ref<'http' | 'sse'>('sse');
+const formProvider = ref('');
 const formUrl = ref('');
 const formHeaders = ref<{ key: string; value: string }[]>([]);
 const formError = ref('');
@@ -35,6 +36,7 @@ watch(() => props.isOpen, (open) => {
   const s = props.server;
   formName.value = s?.name || '';
   formType.value = (s?.type as 'http' | 'sse') || (s ? 'http' : 'sse');
+  formProvider.value = s?.provider || '';
   formUrl.value = s?.url || '';
   formHeaders.value = s?.headers
     ? Object.entries(s.headers).map(([key, value]) => ({ key, value: String(value) }))
@@ -80,10 +82,12 @@ function saveServer() {
     if (k) headers[k] = h.value.trim();
   }
 
+  const provider = formProvider.value.trim() || undefined;
+
   if (editingId) {
-    mcpStore.updateServer(editingId, { name, url, type: formType.value, headers });
+    mcpStore.updateServer(editingId, { name, url, type: formType.value, provider, headers });
   } else {
-    mcpStore.addServer({ name, url, type: formType.value, headers, enabled: true });
+    mcpStore.addServer({ name, url, type: formType.value, provider, headers, enabled: true });
   }
 
   emit('close');
@@ -111,6 +115,17 @@ function saveServer() {
             :options="[{ value: 'sse', label: 'SSE' }, { value: 'http', label: 'HTTP' }]"
           />
         </div>
+      </div>
+
+      <div class="form-group">
+        <label>MCP Provider / Host <span class="optional-hint">(Optional)</span></label>
+        <input 
+          type="text" 
+          v-model="formProvider" 
+          class="text-input" 
+          placeholder="e.g. gemini-proxy, claude-proxy, or custom proxy URL" 
+        />
+        <div class="field-hint">Specify an explicit MCP provider for this server, or leave empty to use active proxy.</div>
       </div>
 
       <div class="form-group">
@@ -163,6 +178,19 @@ function saveServer() {
 
 .required {
   color: var(--color-error);
+}
+
+.optional-hint {
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+  font-weight: normal;
+}
+
+.field-hint {
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+  margin-top: 0.35rem;
+  opacity: 0.85;
 }
 
 .form-row {

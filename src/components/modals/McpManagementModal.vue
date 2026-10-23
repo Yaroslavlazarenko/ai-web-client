@@ -79,6 +79,23 @@ function openEditModal(server: McpServerConfig) {
             </BaseButton>
           </div>
         </div>
+
+        <div class="mcp-global-proxy">
+          <label class="proxy-label">Default MCP Proxy / Provider URL</label>
+          <div class="proxy-input-row">
+            <input 
+              type="text" 
+              v-model="mcpStore.customProxyUrl" 
+              class="text-input" 
+              placeholder="Default: active API proxy (e.g. https://gemini-api-proxy.example.com)" 
+              @change="mcpStore.fetchTools()"
+            />
+            <BaseButton variant="secondary" size="sm" @click="mcpStore.customProxyUrl = ''; mcpStore.fetchTools()" v-if="mcpStore.customProxyUrl">
+              Reset
+            </BaseButton>
+          </div>
+          <span class="proxy-hint">Leave blank to route MCP requests through your current API proxy.</span>
+        </div>
         
         <div v-if="mcpStore.toolsError" class="error-msg" style="margin-bottom: 1rem;">
           Failed to fetch tools: {{ mcpStore.toolsError }}
@@ -91,6 +108,7 @@ function openEditModal(server: McpServerConfig) {
               <div class="mcp-url">{{ server.url }}</div>
               <div class="mcp-badges">
                 <span class="mcp-badge type-badge">{{ server.type === 'sse' ? 'SSE' : 'HTTP' }}</span>
+                <span v-if="server.provider" class="mcp-badge provider-badge">Provider: {{ server.provider }}</span>
                 <span v-if="server.headers && Object.keys(server.headers).length" class="mcp-badge">Has Headers (Auth)</span>
               </div>
             </div>
@@ -223,6 +241,56 @@ function openEditModal(server: McpServerConfig) {
 .type-badge {
   background: rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.1);
   color: var(--color-text-primary);
+}
+
+.provider-badge {
+  background: rgba(59, 130, 246, 0.15);
+  color: #3b82f6;
+  border: 1px solid rgba(59, 130, 246, 0.3);
+}
+
+.mcp-global-proxy {
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.proxy-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.proxy-input-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.proxy-input-row .text-input {
+  flex: 1;
+  background: var(--color-input);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-primary);
+  border-radius: 6px;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.85rem;
+}
+
+.proxy-input-row .text-input:focus {
+  outline: none;
+  border-color: var(--accent-color);
+}
+
+.proxy-hint {
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+  opacity: 0.8;
 }
 
 .mcp-item-actions {
