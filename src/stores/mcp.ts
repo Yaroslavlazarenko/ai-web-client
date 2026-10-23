@@ -18,16 +18,19 @@ export interface McpServerConfig {
     url: string;
     type: string;
     provider?: string;
+    apiKey?: string;
     headers: Record<string, string>;
     enabled: boolean;
 }
 
 const LS_MCP_SERVERS = 'gemini_mcp_servers';
 const LS_MCP_PROXY_URL = 'gemini_mcp_proxy_url';
+const LS_MCP_API_KEY = 'gemini_mcp_api_key';
 
 export const useMcpStore = defineStore('mcp', () => {
     const servers = ref<McpServerConfig[]>(JSON.parse(localStorage.getItem(LS_MCP_SERVERS) || '[]'));
     const customProxyUrl = ref<string>(localStorage.getItem(LS_MCP_PROXY_URL) || '');
+    const customApiKey = ref<string>(localStorage.getItem(LS_MCP_API_KEY) || '');
 
     // State related to discovered tools
     const availableTools = ref<any[]>([]);
@@ -41,6 +44,10 @@ export const useMcpStore = defineStore('mcp', () => {
 
     watch(customProxyUrl, (val) => {
         localStorage.setItem(LS_MCP_PROXY_URL, val);
+    });
+
+    watch(customApiKey, (val) => {
+        localStorage.setItem(LS_MCP_API_KEY, val);
     });
     
     watch(excludedTools, (val) => {
@@ -64,6 +71,9 @@ export const useMcpStore = defineStore('mcp', () => {
             };
             if (s.provider) {
                 serverConfig.provider = s.provider;
+            }
+            if (s.apiKey) {
+                serverConfig.apiKey = s.apiKey;
             }
             if (s.headers && Object.keys(s.headers).length > 0) {
                 serverConfig.headers = s.headers;
@@ -89,6 +99,9 @@ export const useMcpStore = defineStore('mcp', () => {
             };
             if (s.provider) {
                 serverConfig.provider = s.provider;
+            }
+            if (s.apiKey) {
+                serverConfig.apiKey = s.apiKey;
             }
             if (s.headers && Object.keys(s.headers).length > 0) {
                 serverConfig.headers = s.headers;
@@ -121,11 +134,17 @@ export const useMcpStore = defineStore('mcp', () => {
             const auth = useAuthStore();
             const rawBaseUrl = (customProxyUrl.value || auth.baseUrl || '').trim();
             const baseUrl = rawBaseUrl.replace(/\/(v1beta|v1)$/, '').replace(/\/+$/, '');
+            const requestHeaders: Record<string, string> = {
+                'X-MCP-Servers': mcpAllServersHeaderValue.value
+            };
+            const apiKey = (customApiKey.value || auth.apiKey || '').trim();
+            if (apiKey) {
+                requestHeaders['X-API-Key'] = apiKey;
+                requestHeaders['Authorization'] = `Bearer ${apiKey}`;
+            }
             const response = await fetch(`${baseUrl}/v1/mcp/tools`, {
                 method: 'GET',
-                headers: {
-                    'X-MCP-Servers': mcpAllServersHeaderValue.value
-                }
+                headers: requestHeaders
             });
 
             if (!response.ok) {
@@ -223,6 +242,7 @@ export const useMcpStore = defineStore('mcp', () => {
     return {
         servers,
         customProxyUrl,
+        customApiKey,
         availableTools,
         excludedTools,
         isFetchingTools,
