@@ -22,7 +22,6 @@ import PanelSystemPrompt from './PanelSystemPrompt.vue';
 import PanelReasoning from './PanelReasoning.vue';
 import PanelCloudSync from './PanelCloudSync.vue';
 import PanelBucketUpload from './PanelBucketUpload.vue';
-import PanelEnvironment from './PanelEnvironment.vue';
 import PanelChatFiles from './PanelChatFiles.vue';
 import PanelSubwaySurfers from './PanelSubwaySurfers.vue';
 import PanelTts from './PanelTts.vue';
@@ -145,9 +144,6 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 
       <!-- 8. Cloud Sync & Share -->
       <PanelCloudSync />
-
-      <!-- 9. Environment -->
-      <PanelEnvironment />
     </div>
 
   </aside>
