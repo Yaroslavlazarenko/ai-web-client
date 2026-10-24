@@ -81,7 +81,8 @@ function openEditModal(server: McpServerConfig) {
         </div>
 
         <div class="mcp-global-proxy">
-          <label class="proxy-label">Default MCP Proxy / Provider URL</label>
+          <div class="proxy-box-title">Common MCP Relay Settings (Shared for all MCP servers)</div>
+          <label class="proxy-label">MCP Relay Host / Provider URL</label>
           <div class="proxy-input-row">
             <input 
               type="text" 
@@ -94,7 +95,7 @@ function openEditModal(server: McpServerConfig) {
               Reset
             </BaseButton>
           </div>
-          <span class="proxy-hint">Leave blank to route MCP requests through your current API proxy.</span>
+          <span class="proxy-hint">Common MCP relay host for all servers. Leave blank to use active API proxy.</span>
 
           <div style="margin-top: 0.65rem;">
             <label class="proxy-label">MCP Relay API Key</label>
@@ -110,7 +111,7 @@ function openEditModal(server: McpServerConfig) {
                 Clear
               </BaseButton>
             </div>
-            <span class="proxy-hint">Ключ від базового посилання MCP (передається в заголовку x-mcp-api-key та для авторизації релея).</span>
+            <span class="proxy-hint">Common API key for all MCP servers (passed in x-mcp-api-key to the relay).</span>
           </div>
         </div>
         
@@ -275,6 +276,14 @@ function openEditModal(server: McpServerConfig) {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+}
+
+.proxy-box-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--accent-color);
+  margin-bottom: 0.25rem;
+  letter-spacing: -0.01em;
 }
 
 .proxy-label {

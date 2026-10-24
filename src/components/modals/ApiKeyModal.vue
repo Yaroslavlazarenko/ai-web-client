@@ -34,7 +34,7 @@ const handleSave = async () => {
     auth.setCredentials(key, url); 
     await config.refreshModels(true);
     
-    if (config.models.length === 0) {
+    if (config.models.length === 0 && config.customProviders.length === 0) {
       throw new Error('No models available for this key');
     }
   } catch (err: any) {

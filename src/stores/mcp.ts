@@ -69,14 +69,22 @@ export const useMcpStore = defineStore('mcp', () => {
                 url: s.url,
                 type: s.type || 'http' 
             };
-            if (s.provider) {
-                serverConfig.provider = s.provider;
+            const effectiveProvider = s.provider || customProxyUrl.value || undefined;
+            if (effectiveProvider) {
+                serverConfig.provider = effectiveProvider;
             }
-            if (s.apiKey) {
-                serverConfig.apiKey = s.apiKey;
+            const effectiveApiKey = s.apiKey || customApiKey.value || undefined;
+            if (effectiveApiKey) {
+                serverConfig.apiKey = effectiveApiKey;
             }
             if (s.headers && Object.keys(s.headers).length > 0) {
-                serverConfig.headers = s.headers;
+                serverConfig.headers = { ...s.headers };
+            }
+            if (effectiveApiKey) {
+                if (!serverConfig.headers) serverConfig.headers = {};
+                if (!serverConfig.headers['X-API-Key'] && !serverConfig.headers['x-api-key']) {
+                    serverConfig.headers['X-API-Key'] = effectiveApiKey;
+                }
             }
             config[s.name] = serverConfig;
         });
@@ -97,14 +105,22 @@ export const useMcpStore = defineStore('mcp', () => {
                 url: s.url,
                 type: s.type || 'http'
             };
-            if (s.provider) {
-                serverConfig.provider = s.provider;
+            const effectiveProvider = s.provider || customProxyUrl.value || undefined;
+            if (effectiveProvider) {
+                serverConfig.provider = effectiveProvider;
             }
-            if (s.apiKey) {
-                serverConfig.apiKey = s.apiKey;
+            const effectiveApiKey = s.apiKey || customApiKey.value || undefined;
+            if (effectiveApiKey) {
+                serverConfig.apiKey = effectiveApiKey;
             }
             if (s.headers && Object.keys(s.headers).length > 0) {
-                serverConfig.headers = s.headers;
+                serverConfig.headers = { ...s.headers };
+            }
+            if (effectiveApiKey) {
+                if (!serverConfig.headers) serverConfig.headers = {};
+                if (!serverConfig.headers['X-API-Key'] && !serverConfig.headers['x-api-key']) {
+                    serverConfig.headers['X-API-Key'] = effectiveApiKey;
+                }
             }
             config[s.name] = serverConfig;
         });
