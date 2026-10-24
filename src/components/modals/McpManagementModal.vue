@@ -110,7 +110,7 @@ function openEditModal(server: McpServerConfig) {
                 Clear
               </BaseButton>
             </div>
-            <span class="proxy-hint">Optional API key for authenticating with the MCP proxy/relay (sent as X-API-Key and Authorization).</span>
+            <span class="proxy-hint">Ключ від базового посилання MCP (передається в заголовку x-mcp-api-key та для авторизації релея).</span>
           </div>
         </div>
         

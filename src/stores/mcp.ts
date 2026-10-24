@@ -137,10 +137,15 @@ export const useMcpStore = defineStore('mcp', () => {
             const requestHeaders: Record<string, string> = {
                 'X-MCP-Servers': mcpAllServersHeaderValue.value
             };
-            const apiKey = (customApiKey.value || auth.apiKey || '').trim();
-            if (apiKey) {
-                requestHeaders['X-API-Key'] = apiKey;
-                requestHeaders['Authorization'] = `Bearer ${apiKey}`;
+            const mcpKey = (customApiKey.value || '').trim();
+            if (mcpKey) {
+                requestHeaders['x-mcp-api-key'] = mcpKey;
+                requestHeaders['X-MCP-API-Key'] = mcpKey;
+                requestHeaders['X-API-Key'] = mcpKey;
+                requestHeaders['Authorization'] = `Bearer ${mcpKey}`;
+            } else if (auth.apiKey) {
+                requestHeaders['X-API-Key'] = auth.apiKey;
+                requestHeaders['Authorization'] = `Bearer ${auth.apiKey}`;
             }
             const response = await fetch(`${baseUrl}/v1/mcp/tools`, {
                 method: 'GET',
