@@ -90,6 +90,21 @@ export function useTokenCounter() {
                 }
             }
 
+            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && providerType === 'gemini') {
+                customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
+                if (mcp.mcpExcludedToolsHeaderValue) {
+                    customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
+                }
+                const mcpKey = (mcp.customApiKey || '').trim();
+                if (mcpKey) {
+                    customHeaders['x-mcp-api-key'] = mcpKey;
+                }
+                const proxyUrl = (mcp.customProxyUrl || auth.baseUrl || '').trim().replace(/\/+$/, '');
+                if (proxyUrl) {
+                    finalBaseUrl = proxyUrl;
+                }
+            }
+
             // For OpenAI- and Hermes-compatible models use only the local count, without any API requests
             if (providerType === 'openai' || providerType === 'hermes') {
                 let localTotal = 0;

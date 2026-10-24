@@ -616,11 +616,9 @@ export function useChatGenerator(
                 if (mcp.mcpExcludedToolsHeaderValue) {
                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
                 }
-                if (mcp.customApiKey) {
-                    customHeaders['x-mcp-api-key'] = mcp.customApiKey;
-                    if (!customHeaders['x-api-key']) {
-                        customHeaders['x-api-key'] = mcp.customApiKey;
-                    }
+                const mcpKey = (mcp.customApiKey || '').trim();
+                if (mcpKey) {
+                    customHeaders['x-mcp-api-key'] = mcpKey;
                 }
                 const proxyUrl = (mcp.customProxyUrl || auth.baseUrl || '').trim().replace(/\/+$/, '');
                 if (isCustomProvider && finalBaseUrl) {
