@@ -53,14 +53,13 @@ const scrollTabs = (direction: 'left' | 'right') => {
   });
 };
 
-const activeTab = ref<string>('all'); // 'all', 'google', or provider ID
+const activeTab = ref<string>('all'); // 'all' or provider ID
 const searchQuery = ref('');
 const isRefreshingProvider = ref(false);
 
 // Handle refresh click — delegates to the right target based on the active tab.
 const handleRefresh = async () => {
   if (activeTab.value === 'all') {
-    emit('refresh');
     isRefreshingProvider.value = true;
     try {
       await config.refreshCustomProviders();
@@ -69,8 +68,6 @@ const handleRefresh = async () => {
     } finally {
       isRefreshingProvider.value = false;
     }
-  } else if (activeTab.value === 'google') {
-    emit('refresh');
   } else {
     isRefreshingProvider.value = true;
     try {
@@ -115,7 +112,7 @@ const currentProviderModels = computed(() => {
   let modelsToFilter: GeminiModel[] = [];
 
   if (activeTab.value === 'all') {
-    // Combine base models and custom provider models
+    // Combine custom provider models
     const customModelsList: GeminiModel[] = [];
     config.customProviders.forEach(p => {
       if (p.models) {
@@ -129,9 +126,11 @@ const currentProviderModels = computed(() => {
         });
       }
     });
-    modelsToFilter = sortModelsByUsage([...props.models, ...customModelsList]);
-  } else if (activeTab.value === 'google') {
-    modelsToFilter = sortModelsByUsage(props.models);
+    if (config.customProviders.length === 0) {
+      modelsToFilter = sortModelsByUsage(props.models);
+    } else {
+      modelsToFilter = sortModelsByUsage(customModelsList);
+    }
   } else {
     // Find provider by ID
     const provider = config.customProviders.find(p => p.id === activeTab.value);
@@ -193,9 +192,6 @@ const toggleDropdown = () => {
   if (hasAnyModels.value || config.customProviders.length > 0 || !props.isLoading) {
     isOpen.value = !isOpen.value;
     if (isOpen.value) {
-      if (props.models.length === 0 && activeTab.value === 'google' && config.customProviders.length > 0) {
-        activeTab.value = 'all';
-      }
       setTimeout(checkScroll, 50); // check after transition
     }
   }
@@ -354,13 +350,6 @@ const onTouchEnd = () => {
                 All
               </button>
               <button 
-                class="provider-tab" 
-                :class="{ active: activeTab === 'google' }" 
-                @click.stop="activeTab = 'google'"
-              >
-                Google
-              </button>
-              <button 
                 v-for="provider in config.customProviders" 
                 :key="provider.id"
                 class="provider-tab" 
@@ -419,9 +408,6 @@ const onTouchEnd = () => {
 
           <div v-if="currentProviderModels.length === 0" class="empty-models-notice">
             <span v-if="isLoading">Loading models...</span>
-            <span v-else-if="activeTab === 'google' && config.customProviders.length > 0">
-              Base URL failed to load models. Switch to "All" or a custom provider tab above.
-            </span>
             <span v-else>
               No models available for this tab. Check your provider settings or click refresh.
             </span>

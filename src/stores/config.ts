@@ -349,15 +349,6 @@ export const useConfigStore = defineStore('config', () => {
             localStorage.setItem(LS_MODELS, JSON.stringify(fetchedModels));
             localStorage.setItem(LS_LAST_FETCH, String(now));
 
-            // Sync model list into gemini custom provider so card subtitle displays model count
-            const geminiProvider = customProviders.value.find(p => p.type === 'gemini');
-            if (geminiProvider) {
-                geminiProvider.models = fetchedModels
-                    .map(m => m?.name?.replace(/^models\//, ''))
-                    .filter(Boolean)
-                    .join(',');
-            }
-
             if (!selectedModelId.value && fetchedModels.length > 0) {
                 const flashModel = fetchedModels.find(m => m?.name?.includes('flash'))?.name;
                 selectedModelId.value = flashModel || fetchedModels[0]?.name || '';

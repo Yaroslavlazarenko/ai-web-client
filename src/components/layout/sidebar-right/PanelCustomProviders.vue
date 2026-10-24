@@ -178,11 +178,6 @@ const saveProvider = async () => {
       config.customProviders.push({ id: crypto.randomUUID(), ...data });
     }
 
-    if (data.type === 'gemini') {
-      auth.setCredentials(data.apiKey, data.baseUrl);
-      config.refreshModels(true);
-    }
-
     isFormOpen.value = false;
   } catch (err: any) {
     console.error("Save provider error:", err);
@@ -198,11 +193,6 @@ const deleteProvider = () => {
   if (!confirmingDelete.value) {
     confirmingDelete.value = true;
     return;
-  }
-  const deleted = config.customProviders.find(p => p.id === editingId.value);
-  if (deleted && deleted.type === 'gemini' && auth.apiKey === deleted.apiKey) {
-    auth.apiKey = '';
-    localStorage.removeItem('gemini_api_key');
   }
   config.customProviders = config.customProviders.filter(p => p.id !== editingId.value);
   isFormOpen.value = false;
