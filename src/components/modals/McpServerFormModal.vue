@@ -132,9 +132,9 @@ function saveServer() {
           type="text" 
           v-model="formProvider" 
           class="text-input" 
-          placeholder="e.g. gemini-proxy, claude-proxy, or custom proxy URL" 
+          :placeholder="mcpStore.customProxyUrl ? `Default: ${mcpStore.customProxyUrl}` : 'Default: active proxy'" 
         />
-        <div class="field-hint">Specify an explicit MCP provider for this server, or leave empty to use active proxy.</div>
+        <div class="field-hint">Specify an explicit MCP provider for this server, or leave empty to use common relay host.</div>
       </div>
 
       <div class="form-group">
@@ -143,9 +143,9 @@ function saveServer() {
           type="password" 
           v-model="formApiKey" 
           class="text-input" 
-          placeholder="e.g. your-mcp-api-key" 
+          :placeholder="mcpStore.customApiKey ? 'Default: using common MCP Relay key' : 'Default: using active key'" 
         />
-        <div class="field-hint">Your API key for authenticating with this MCP server or relay (sent as X-API-Key).</div>
+        <div class="field-hint">Your API key for this server, or leave empty to inherit the common relay key.</div>
       </div>
 
       <div class="form-group">

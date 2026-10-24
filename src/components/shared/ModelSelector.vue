@@ -182,10 +182,20 @@ const selectedModelData = computed(() => {
   return undefined;
 });
 
+const hasAnyModels = computed(() => {
+  if (props.models && props.models.length > 0) return true;
+  return config.customProviders.some(p => p.models && p.models.trim().length > 0);
+});
+
 const toggleDropdown = () => {
-  if (!props.isLoading && props.models.length > 0) {
+  // Allow opening if we have models (base Google or custom providers),
+  // or if custom providers are configured, even when base URL failed to load.
+  if (hasAnyModels.value || config.customProviders.length > 0 || !props.isLoading) {
     isOpen.value = !isOpen.value;
     if (isOpen.value) {
+      if (props.models.length === 0 && activeTab.value === 'google' && config.customProviders.length > 0) {
+        activeTab.value = 'all';
+      }
       setTimeout(checkScroll, 50); // check after transition
     }
   }
@@ -269,12 +279,12 @@ const onTouchEnd = () => {
     <!-- Trigger button -->
     <button
         class="selector-trigger"
-        :class="{ 'is-active': isOpen, 'is-loading': isLoading }"
+        :class="{ 'is-active': isOpen, 'is-loading': isLoading && !hasAnyModels }"
         @click="toggleDropdown"
         type="button"
     >
       <div class="current-info">
-        <template v-if="isLoading">
+        <template v-if="isLoading && !hasAnyModels">
           <BaseSpinner size="sm" color="var(--accent-color)" />
           <span class="model-label">Loading models...</span>
         </template>
@@ -406,6 +416,16 @@ const onTouchEnd = () => {
               </div>
             </div>
           </button>
+
+          <div v-if="currentProviderModels.length === 0" class="empty-models-notice">
+            <span v-if="isLoading">Loading models...</span>
+            <span v-else-if="activeTab === 'google' && config.customProviders.length > 0">
+              Base URL failed to load models. Switch to "All" or a custom provider tab above.
+            </span>
+            <span v-else>
+              No models available for this tab. Check your provider settings or click refresh.
+            </span>
+          </div>
         </div>
       </div>
     </Transition>
@@ -417,6 +437,15 @@ const onTouchEnd = () => {
 <style lang="scss" scoped>
 @keyframes spin { to { transform: rotate(360deg); } }
 .spinning { animation: spin 1s linear infinite; }
+
+.empty-models-notice {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  opacity: 0.85;
+}
 
 .model-selector { position: relative; width: 100%; min-width: 0; }
 
