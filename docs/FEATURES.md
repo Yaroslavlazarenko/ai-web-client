@@ -100,7 +100,7 @@ import as read-only "(Shared)" copies.
 | GCS recovery + image compression | `utils/gcsUtils.ts` → `ensureGcsFilesExist`, `compressImageBase64` | U |
 | Bucket settings | `components/layout/sidebar-right/PanelBucketUpload.vue` | C |
 | Per-chat file manager | `components/layout/sidebar-right/PanelChatFiles.vue`, `components/modals/ChatFilesModal.vue` | C |
-| Attach a web link / YouTube | `components/modals/AttachLinkModal.vue` + `composables/useYoutubeApi.ts` | C/X |
+| Attach YouTube subtitles | `components/modals/AttachLinkModal.vue` + `composables/useYoutubeApi.ts` | C/X |
 
 **Nuances:** images → 1920×1080 JPEG (EXIF stripped, original kept); PDFs > 15 MB split
 into < 14.5 MB chunks; non-text → GCS when enabled, text stays local; missing bucket

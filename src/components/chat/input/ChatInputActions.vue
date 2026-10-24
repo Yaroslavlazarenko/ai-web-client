@@ -13,7 +13,7 @@ import { useConfigStore } from '../../../stores/config';
 import ModelSelector from '../../shared/ModelSelector.vue';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Mic, X, Sparkles, Square } from 'lucide-vue-next';
+import { Mic, X, Sparkles, Square, Youtube } from 'lucide-vue-next';
 
 const chat = useChatStore();
 const config = useConfigStore();
@@ -423,11 +423,8 @@ const triggerAltGen = () => {
         </Transition>
       </div>
 
-      <BaseButton class="action-icon-btn" @click="handleOpenLinkModal" title="Attach Cloud Link or YouTube">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
-          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
-        </svg>
+      <BaseButton class="action-icon-btn" @click="handleOpenLinkModal" title="Get YouTube Video Subtitles">
+        <Youtube :size="20" style="color: var(--color-error, #f87171);" />
       </BaseButton>
 
       <BaseButton class="action-icon-btn mobile-hide" @click="handleOpenCameraModal" title="Take Photo (Continuity Camera)">
