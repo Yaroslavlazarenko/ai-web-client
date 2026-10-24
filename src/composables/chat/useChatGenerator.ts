@@ -625,7 +625,7 @@ export function useChatGenerator(
                 }
 
                 // 2. Базова посилання моделі (куди MCP релей буде пересилати запити до моделі)
-                const targetBaseUrl = (finalBaseUrl || auth.baseUrl || 'https://generativelanguage.googleapis.com')
+                const targetBaseUrl = (finalBaseUrl || (isCustomProvider ? '' : auth.baseUrl) || 'https://generativelanguage.googleapis.com')
                     .trim()
                     .replace(/\/+$/, '');
                 if (targetBaseUrl) {
@@ -634,7 +634,7 @@ export function useChatGenerator(
                 }
 
                 // 3. Ключ від базової посилання моделі
-                const targetApiKey = (finalApiKey || auth.apiKey || '').trim();
+                const targetApiKey = (finalApiKey || (isCustomProvider ? '' : auth.apiKey) || '').trim();
                 if (targetApiKey) {
                     customHeaders['x-base-api-key'] = targetApiKey;
                     customHeaders['x-target-api-key'] = targetApiKey;
@@ -642,7 +642,7 @@ export function useChatGenerator(
                 }
 
                 // 4. Адреса самого MCP релея (куди направляти первинний запит клієнта)
-                const proxyUrl = (mcp.customProxyUrl || auth.baseUrl || '').trim().replace(/\/+$/, '');
+                const proxyUrl = (mcp.customProxyUrl || mcp.relayUrl || auth.baseUrl || '').trim().replace(/\/+$/, '');
                 if (proxyUrl) {
                     finalBaseUrl = proxyUrl;
                 }

@@ -11,6 +11,7 @@ import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
 import { countTokens } from '../../api/gemini';
+import { resolveProviderForModel } from '../../utils/modelUtils';
 import type { Attachment } from '../../types/chat';
 
 export function useTokenCounter() {
@@ -36,8 +37,9 @@ export function useTokenCounter() {
      * debounce. Never throws — degrades to local estimation.
      */
     async function updateSessionTokens(force = false) {
-        const hasProvider = Boolean(auth.apiKey || (config.selectedModelId && config.selectedModelId.includes('::')));
-        if (!sessionStore.currentSession || !hasProvider || !config.selectedModelId) {
+        const targetModelId = sessionStore.currentSession?.model || config.selectedModelId;
+        const resolved = resolveProviderForModel(targetModelId, config.customProviders, auth.apiKey, auth.baseUrl);
+        if (!sessionStore.currentSession || !resolved || !targetModelId) {
             totalSessionTokens.value = 0;
             return;
         }
@@ -65,31 +67,18 @@ export function useTokenCounter() {
             }
             sessionAbortController = new AbortController();
             
-            let finalApiKey = auth.apiKey;
-            let finalBaseUrl = auth.baseUrl;
-            let finalModelId = config.selectedModelId;
-            let providerType = 'gemini';
-            const customHeaders: Record<string, string> = {};
-
-            if (config.selectedModelId && config.selectedModelId.includes('::')) {
-                const [providerId, rawModelName] = config.selectedModelId.split('::');
-                const provider = config.customProviders.find(p => p.id === providerId);
-                if (provider) {
-                    finalApiKey = provider.apiKey;
-                    finalBaseUrl = provider.baseUrl;
-                    finalModelId = rawModelName;
-                    providerType = provider.type;
-                    
-                    if (provider.customHeaders) {
-                        try {
-                            const parsed = JSON.parse(provider.customHeaders);
-                            Object.assign(customHeaders, parsed);
-                        } catch (e) {
-                            console.error("Failed to parse provider custom headers:", e);
-                        }
-                    }
-                }
+            const currentModelId = sessionStore.currentSession?.model || config.selectedModelId;
+            const currentResolved = resolveProviderForModel(currentModelId, config.customProviders, auth.apiKey, auth.baseUrl);
+            if (!currentResolved) {
+                isCountingTokens.value = false;
+                return;
             }
+
+            let finalApiKey = currentResolved.apiKey;
+            let finalBaseUrl = currentResolved.baseUrl;
+            let finalModelId = currentResolved.modelName;
+            let providerType = currentResolved.providerType;
+            const customHeaders: Record<string, string> = { ...currentResolved.customHeaders };
 
             if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && providerType === 'gemini') {
                 customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
@@ -98,14 +87,15 @@ export function useTokenCounter() {
                 }
 
                 // 1. Ключ від MCP релея
-                const mcpRelayKey = (mcp.customApiKey || '').trim();
+                const mcpRelayKey = (mcp.customApiKey || mcp.relayApiKey || '').trim();
                 if (mcpRelayKey) {
                     customHeaders['x-mcp-api-key'] = mcpRelayKey;
                     customHeaders['x-relay-api-key'] = mcpRelayKey;
+                    customHeaders['x-api-key'] = mcpRelayKey;
                 }
 
-                // 2. Базова посилання моделі
-                const targetBaseUrl = (finalBaseUrl || auth.baseUrl || 'https://generativelanguage.googleapis.com')
+                // 2. Базова посилання моделі (куди MCP релей пересилатиме запити до моделі)
+                const targetBaseUrl = (currentResolved.baseUrl || (currentResolved.isCustom ? '' : auth.baseUrl) || 'https://generativelanguage.googleapis.com')
                     .trim()
                     .replace(/\/+$/, '');
                 if (targetBaseUrl) {
@@ -113,16 +103,16 @@ export function useTokenCounter() {
                     customHeaders['x-target-base-url'] = targetBaseUrl;
                 }
 
-                // 3. Ключ від базової посилання
-                const targetApiKey = (finalApiKey || auth.apiKey || '').trim();
+                // 3. Ключ від базової посилання моделі
+                const targetApiKey = (currentResolved.apiKey || (currentResolved.isCustom ? '' : auth.apiKey) || '').trim();
                 if (targetApiKey) {
                     customHeaders['x-base-api-key'] = targetApiKey;
                     customHeaders['x-target-api-key'] = targetApiKey;
                     customHeaders['x-goog-api-key'] = targetApiKey;
                 }
 
-                // 4. Адреса самого MCP релея
-                const proxyUrl = (mcp.customProxyUrl || auth.baseUrl || '').trim().replace(/\/+$/, '');
+                // 4. Адреса самого MCP релея (куди направляти первинний запит)
+                const proxyUrl = (mcp.customProxyUrl || mcp.relayUrl || auth.baseUrl || '').trim().replace(/\/+$/, '');
                 if (proxyUrl) {
                     finalBaseUrl = proxyUrl;
                 }
@@ -336,8 +326,9 @@ export function useTokenCounter() {
      * background API call that updates `attachment.tokenCount`. Returns the estimate.
      */
     function updatePromptTokens(text: string, attachments: Attachment[], force = false) {
-        const hasProvider = Boolean(auth.apiKey || (config.selectedModelId && config.selectedModelId.includes('::')));
-        if (!hasProvider || !config.selectedModelId) {
+        const targetModelId = sessionStore.currentSession?.model || config.selectedModelId;
+        const resolved = resolveProviderForModel(targetModelId, config.customProviders, auth.apiKey, auth.baseUrl);
+        if (!resolved || !targetModelId) {
             promptTokens.value = 0;
             return 0;
         }

@@ -18,6 +18,7 @@ import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
 import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
 import { countTokens } from '../../api/gemini';
+import { resolveProviderForModel } from '../../utils/modelUtils';
 import { PDFDocument } from 'pdf-lib';
 import { base64ToBlob } from '../../utils/gcsUtils';
 
@@ -591,32 +592,16 @@ export function useAttachmentManager() {
                         reactiveItem.uploadStatus = 'ready';
                         
                         // Count the exact tokens for the new file via the API in the background (once per upload)
-                        if ((auth.apiKey || config.selectedModelId?.includes('::')) && config.selectedModelId) {
-                            let finalApiKey = auth.apiKey;
-                            let finalBaseUrl = auth.baseUrl;
-                            let finalModelId = config.selectedModelId;
-                            let providerType = 'gemini';
-                            const customHeaders: Record<string, string> = {};
+                        const sessionStore = useSessionStore();
+                        const targetModelId = sessionStore.currentSession?.model || config.selectedModelId;
+                        const resolved = resolveProviderForModel(targetModelId, config.customProviders, auth.apiKey, auth.baseUrl);
 
-                            if (config.selectedModelId && config.selectedModelId.includes('::')) {
-                                const [providerId, rawModelName] = config.selectedModelId.split('::');
-                                const provider = config.customProviders.find(p => p.id === providerId);
-                                if (provider) {
-                                    finalApiKey = provider.apiKey;
-                                    finalBaseUrl = provider.baseUrl;
-                                    finalModelId = rawModelName;
-                                    providerType = provider.type;
-                                    
-                                    if (provider.customHeaders) {
-                                        try {
-                                            const parsed = JSON.parse(provider.customHeaders);
-                                            Object.assign(customHeaders, parsed);
-                                        } catch (e) {
-                                            console.error("Failed to parse provider custom headers:", e);
-                                        }
-                                    }
-                                }
-                            }
+                        if (resolved) {
+                            let finalApiKey = resolved.apiKey;
+                            let finalBaseUrl = resolved.baseUrl;
+                            let finalModelId = resolved.modelName;
+                            let providerType = resolved.providerType;
+                            const customHeaders: Record<string, string> = { ...resolved.customHeaders };
 
                             // For small text files, trust the fast local heuristic without any network request
                             if (attachment.type === 'text-file') {
@@ -650,6 +635,41 @@ export function useAttachmentManager() {
                                     chat.updatePromptTokens(chat.promptText || '', attachments.value);
                                 });
                                 return;
+                            }
+
+                            const mcp = useMcpStore();
+                            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && providerType === 'gemini') {
+                                customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
+                                if (mcp.mcpExcludedToolsHeaderValue) {
+                                    customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
+                                }
+
+                                const mcpRelayKey = (mcp.customApiKey || mcp.relayApiKey || '').trim();
+                                if (mcpRelayKey) {
+                                    customHeaders['x-mcp-api-key'] = mcpRelayKey;
+                                    customHeaders['x-relay-api-key'] = mcpRelayKey;
+                                    customHeaders['x-api-key'] = mcpRelayKey;
+                                }
+
+                                const targetBaseUrl = (resolved.baseUrl || (resolved.isCustom ? '' : auth.baseUrl) || 'https://generativelanguage.googleapis.com')
+                                    .trim()
+                                    .replace(/\/+$/, '');
+                                if (targetBaseUrl) {
+                                    customHeaders['x-base-url'] = btoa(targetBaseUrl);
+                                    customHeaders['x-target-base-url'] = targetBaseUrl;
+                                }
+
+                                const targetApiKey = (resolved.apiKey || (resolved.isCustom ? '' : auth.apiKey) || '').trim();
+                                if (targetApiKey) {
+                                    customHeaders['x-base-api-key'] = targetApiKey;
+                                    customHeaders['x-target-api-key'] = targetApiKey;
+                                    customHeaders['x-goog-api-key'] = targetApiKey;
+                                }
+
+                                const proxyUrl = (mcp.customProxyUrl || mcp.relayUrl || auth.baseUrl || '').trim().replace(/\/+$/, '');
+                                if (proxyUrl) {
+                                    finalBaseUrl = proxyUrl;
+                                }
                             }
 
                             // For images, PDFs, video, audio and large texts, make a single exact API request in the background
