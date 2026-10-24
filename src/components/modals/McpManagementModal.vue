@@ -71,7 +71,7 @@ function openEditModal(server: McpServerConfig) {
       <div class="relay-section">
         <div class="relay-header">
           <h3>MCP Relay Proxy</h3>
-          <span class="relay-desc">Optional relay to discover tools and forward MCP requests.</span>
+          <span class="relay-desc">Optional relay to discover tools and forward MCP requests. Leave blank to use active API proxy.</span>
         </div>
         <div class="relay-fields">
           <div class="field-col">
@@ -81,6 +81,7 @@ function openEditModal(server: McpServerConfig) {
               v-model="mcpStore.relayUrl"
               class="text-input"
               placeholder="e.g. http://localhost:8000 or https://relay.example.com"
+              @change="mcpStore.fetchTools()"
             />
           </div>
           <div class="field-col">
@@ -91,6 +92,7 @@ function openEditModal(server: McpServerConfig) {
               class="text-input"
               placeholder="e.g. secret-relay-key"
               autocomplete="off"
+              @change="mcpStore.fetchTools()"
             />
           </div>
         </div>
@@ -106,41 +108,6 @@ function openEditModal(server: McpServerConfig) {
             <BaseButton variant="primary" size="sm" @click="openAddModal">
               <Plus :size="16" style="margin-right: 0.25rem;" /> Add Server
             </BaseButton>
-          </div>
-        </div>
-
-        <div class="mcp-global-proxy">
-          <div class="proxy-box-title">Common MCP Relay Settings (Shared for all MCP servers)</div>
-          <label class="proxy-label">MCP Relay Host / Provider URL</label>
-          <div class="proxy-input-row">
-            <input 
-              type="text" 
-              v-model="mcpStore.customProxyUrl" 
-              class="text-input" 
-              placeholder="Default: active API proxy (e.g. https://gemini-api-proxy.example.com)" 
-              @change="mcpStore.fetchTools()"
-            />
-            <BaseButton variant="secondary" size="sm" @click="mcpStore.customProxyUrl = ''; mcpStore.fetchTools()" v-if="mcpStore.customProxyUrl">
-              Reset
-            </BaseButton>
-          </div>
-          <span class="proxy-hint">Common MCP relay host for all servers. Leave blank to use active API proxy.</span>
-
-          <div style="margin-top: 0.65rem;">
-            <label class="proxy-label">MCP Relay API Key</label>
-            <div class="proxy-input-row">
-              <input 
-                type="password" 
-                v-model="mcpStore.customApiKey" 
-                class="text-input" 
-                placeholder="e.g. your-mcp-relay-api-key" 
-                @change="mcpStore.fetchTools()"
-              />
-              <BaseButton variant="secondary" size="sm" @click="mcpStore.customApiKey = ''; mcpStore.fetchTools()" v-if="mcpStore.customApiKey">
-                Clear
-              </BaseButton>
-            </div>
-            <span class="proxy-hint">Common API key for all MCP servers (passed in x-mcp-api-key to the relay).</span>
           </div>
         </div>
         
@@ -357,58 +324,6 @@ function openEditModal(server: McpServerConfig) {
   background: rgba(59, 130, 246, 0.15);
   color: #3b82f6;
   border: 1px solid rgba(59, 130, 246, 0.3);
-}
-
-.mcp-global-proxy {
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  padding: 0.75rem 1rem;
-  margin-bottom: 1.25rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.proxy-box-title {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--accent-color);
-  margin-bottom: 0.25rem;
-  letter-spacing: -0.01em;
-}
-
-.proxy-label {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
-.proxy-input-row {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.proxy-input-row .text-input {
-  flex: 1;
-  background: var(--color-input);
-  border: 1px solid var(--color-border);
-  color: var(--color-text-primary);
-  border-radius: 6px;
-  padding: 0.45rem 0.65rem;
-  font-size: 0.85rem;
-}
-
-.proxy-input-row .text-input:focus {
-  outline: none;
-  border-color: var(--accent-color);
-}
-
-.proxy-hint {
-  font-size: 0.75rem;
-  color: var(--color-text-secondary);
-  opacity: 0.8;
 }
 
 .mcp-item-actions {
