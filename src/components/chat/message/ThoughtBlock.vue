@@ -8,7 +8,7 @@
  * generation state from the chat store.
  */
 import { ref, computed, watch, onMounted, onUpdated, onBeforeUpdate } from 'vue';
-import { BrainCircuit, ChevronRight, Wrench, Loader2, Check } from 'lucide-vue-next';
+import { BrainCircuit, ChevronRight, Wrench, Loader2, Check, AlertCircle } from 'lucide-vue-next';
 import { useChatStore } from '../../../stores/chat';
 import BaseButton from '../../ui/BaseButton.vue';
 
@@ -121,6 +121,23 @@ function updateProcessedHtml() {
     }
   });
 
+  // If this message is no longer actively generating, mark uncompleted tool calls as interrupted
+  if (!isThisMessageGenerating.value) {
+    pendingCalls.forEach(calls => {
+      calls.forEach(callEl => {
+        const spinEl = callEl.querySelector('.tool-spin');
+        if (spinEl) {
+          spinEl.classList.remove('tool-spin');
+          spinEl.classList.add('tool-interrupted-icon');
+        }
+        const labelEl = callEl.querySelector('.tool-summary-left span:last-child');
+        if (labelEl && labelEl.textContent?.includes('Using')) {
+          labelEl.innerHTML = labelEl.innerHTML.replace('Using', 'Interrupted').replace('...', '');
+        }
+      });
+    });
+  }
+
   const detailsElements = doc.querySelectorAll('details');
   const states = innerDetailsStates.value;
   detailsElements.forEach((el, index) => {
@@ -132,7 +149,7 @@ function updateProcessedHtml() {
   processedHtmlText.value = doc.body.innerHTML;
 }
 
-watch([() => props.thoughtHtml, isOpen], ([newHtml, open]) => {
+watch([() => props.thoughtHtml, isOpen, isThisMessageGenerating], ([newHtml, open]) => {
   if (!open || !newHtml) {
     // Release DOM and large HTML string memory when closed
     processedHtmlText.value = '';
@@ -189,11 +206,16 @@ const groupedTools = computed(() => {
 
   return order.map(name => {
     const group = groups.get(name)!;
+    const isCompleted = group.total === group.completed;
+    let status: 'completed' | 'running' | 'interrupted' = isCompleted ? 'completed' : 'running';
+    if (!isCompleted && !isThisMessageGenerating.value) {
+      status = 'interrupted';
+    }
     return {
       id: name,
       name,
       count: group.total,
-      status: group.total === group.completed ? 'completed' : 'running'
+      status
     };
   });
 });
@@ -398,9 +420,10 @@ onUpdated(() => {
             >
               <Loader2 v-if="tool.status === 'running'" :size="14" class="spin-icon text-accent" />
               <Check v-else-if="tool.status === 'completed'" :size="14" class="text-success" />
+              <AlertCircle v-else-if="tool.status === 'interrupted'" :size="14" class="text-error" />
               <Wrench v-else :size="14" class="text-secondary" />
               <span>
-                {{ tool.status === 'running' ? 'Using' : 'Used' }} <b>{{ tool.name }}</b>
+                {{ tool.status === 'running' ? 'Using' : (tool.status === 'interrupted' ? 'Interrupted' : 'Used') }} <b>{{ tool.name }}</b>
                 <span v-if="tool.count > 1" class="feed-count">x{{ tool.count }}</span>
               </span>
             </div>
@@ -733,6 +756,24 @@ onUpdated(() => {
           border-top-color: var(--accent-color);
           border-radius: 50%;
           animation: icon-spin 0.8s linear infinite;
+        }
+
+        .tool-interrupted-icon {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 14px;
+          height: 14px;
+          border-radius: 50%;
+          background: rgba(239, 68, 68, 0.2);
+          color: var(--color-error, #f87171);
+          font-size: 10px;
+          font-weight: 800;
+          line-height: 1;
+
+          &::after {
+            content: '!';
+          }
         }
 
         .tool-check {
