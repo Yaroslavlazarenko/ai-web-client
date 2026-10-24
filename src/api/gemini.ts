@@ -123,12 +123,13 @@ export async function countTokens(
     signal?: AbortSignal,
     customHeaders?: Record<string, string>
 ): Promise<number> {
-    if (!apiKey || !modelName) return 0;
+    const effectiveApiKey = apiKey || (baseUrl ? 'local-key' : '');
+    if (!effectiveApiKey || !modelName) return 0;
 
     // ensure baseUrl ends with slash for SDK or strip depending on what works best for SDK
     // Actually the SDK handles baseUrl fine, but we need to ensure proxy URL is clean.
     
-    const ai = getClient(apiKey, baseUrl, customHeaders);
+    const ai = getClient(effectiveApiKey, baseUrl, customHeaders);
 
     const contents = history
         .filter(m => m.role !== 'error')

@@ -6,6 +6,7 @@
 // in which form (`level` for 3.x+, `budget` for 2.5), which thinking levels are
 // allowed, and the documented per-image / per-PDF-page token costs.
 // (Existing function docstrings below are in Russian; kept as-is per project policy.)
+import type { CustomProvider } from '../stores/config';
 
 export type ThinkingType = 'level' | 'budget' | 'none';
 
@@ -17,6 +18,75 @@ export interface ModelCapabilities {
 export interface ThinkingLevelOption {
     value: 'minimal' | 'low' | 'medium' | 'high';
     label: string;
+}
+
+export interface ResolvedProviderInfo {
+    isCustom: boolean;
+    provider: CustomProvider | null;
+    providerId: string;
+    providerType: 'gemini' | 'openai' | 'hermes';
+    providerName: string;
+    apiKey: string;
+    baseUrl: string;
+    modelName: string;
+    customHeaders: Record<string, string>;
+}
+
+/**
+ * Resolves the owner provider and connection details for a given model ID.
+ * If modelId contains `::` (e.g. `providerId::modelName`), resolves from customProviders.
+ * Otherwise, resolves to the default Gemini provider using default credentials.
+ */
+export function resolveProviderForModel(
+    modelId: string | undefined,
+    customProviders: CustomProvider[],
+    defaultApiKey: string,
+    defaultBaseUrl: string
+): ResolvedProviderInfo | null {
+    if (!modelId) return null;
+
+    if (modelId.includes('::')) {
+        const [providerId, rawModelName] = modelId.split('::');
+        const provider = customProviders.find(p => p.id === providerId);
+        if (!provider) return null;
+
+        let customHeaders: Record<string, string> = {};
+        if (provider.customHeaders) {
+            try {
+                const parsed = JSON.parse(provider.customHeaders);
+                if (parsed && typeof parsed === 'object') {
+                    customHeaders = parsed;
+                }
+            } catch (e) {
+                console.error("Failed to parse provider custom headers:", e);
+            }
+        }
+
+        return {
+            isCustom: true,
+            provider,
+            providerId: provider.id,
+            providerType: provider.type,
+            providerName: provider.name,
+            apiKey: provider.apiKey || '',
+            baseUrl: provider.baseUrl || '',
+            modelName: rawModelName || modelId,
+            customHeaders
+        };
+    }
+
+    // Default built-in Gemini provider
+    return {
+        isCustom: false,
+        provider: null,
+        providerId: 'default',
+        providerType: 'gemini',
+        providerName: 'Google Gemini',
+        apiKey: defaultApiKey || '',
+        baseUrl: defaultBaseUrl || '',
+        modelName: modelId,
+        customHeaders: {}
+    };
 }
 
 // Constant with the full list of levels, to avoid duplicating the text across components
