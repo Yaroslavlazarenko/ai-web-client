@@ -61,21 +61,6 @@ export const useMcpStore = defineStore('mcp', () => {
         localStorage.setItem('gemini_mcp_excluded_tools', JSON.stringify(val));
     }, { deep: true });
 
-    watch(relayUrl, (val) => {
-        if (val) localStorage.setItem(LS_MCP_RELAY_URL, val);
-        else localStorage.removeItem(LS_MCP_RELAY_URL);
-    });
-
-    watch(relayApiKey, (val) => {
-        if (val) localStorage.setItem(LS_MCP_RELAY_API_KEY, val);
-        else localStorage.removeItem(LS_MCP_RELAY_API_KEY);
-    });
-
-    function setRelayConfig(url: string, key: string) {
-        relayUrl.value = url.trim();
-        relayApiKey.value = key.trim();
-    }
-
     const isAnyServerEnabled = computed(() => {
         return servers.value.some(s => s.enabled);
     });
