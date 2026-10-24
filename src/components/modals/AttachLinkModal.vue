@@ -231,7 +231,7 @@ const handleAttach = () => {
 
 .youtube-prefix-icon {
   margin-left: 0.875rem;
-  color: var(--color-error, #f87171);
+  color: var(--color-text-muted);
   flex-shrink: 0;
 }
 

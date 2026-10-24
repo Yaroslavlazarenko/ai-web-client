@@ -424,7 +424,7 @@ const triggerAltGen = () => {
       </div>
 
       <BaseButton class="action-icon-btn" @click="handleOpenLinkModal" title="Get YouTube Video Subtitles">
-        <Youtube :size="20" style="color: var(--color-error, #f87171);" />
+        <Youtube :size="20" />
       </BaseButton>
 
       <BaseButton class="action-icon-btn mobile-hide" @click="handleOpenCameraModal" title="Take Photo (Continuity Camera)">
