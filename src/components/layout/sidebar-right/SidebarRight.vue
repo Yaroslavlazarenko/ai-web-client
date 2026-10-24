@@ -122,9 +122,6 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
         <ThemeSettings />
       </div>
 
-      <!-- Tools Server (Backend URL, API Key, GCS Bucket, Google Drive, TTS, STT) -->
-      <PanelToolsServer />
-
       <!-- Custom Providers -->
       <PanelCustomProviders />
 
@@ -135,6 +132,9 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
       <PanelReasoning />
 
       <PanelTitleModel />
+
+      <!-- Tools Server (Backend URL, API Key, GCS Bucket, Google Drive, TTS) -->
+      <PanelToolsServer />
     </div>
 
   </aside>

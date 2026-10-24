@@ -27,7 +27,6 @@ import {
   CloudUpload,
   Cloud,
   Volume2,
-  Mic,
   CheckCircle2,
   MonitorDown,
   RefreshCw,
@@ -430,25 +429,6 @@ const toggleBucketUpload = (e: MouseEvent | TouchEvent) => {
               <BaseRange v-model="pitchNumeric" :min="-50" :max="50" :step="5" />
             </div>
           </div>
-        </div>
-      </div>
-
-      <!-- D. Speech-to-Text (Голос в текст / Realtime Dictation) -->
-      <div class="service-card stt-card">
-        <div class="service-header-row">
-          <div class="tool-info">
-            <Mic class="tool-icon accent-orange" :size="18" />
-            <div class="tool-text">
-              <span class="tool-title">Speech-to-Text (Voice Dictation)</span>
-              <span class="tool-desc">16kHz real-time streaming audio transcription (WebSocket)</span>
-            </div>
-          </div>
-          <BaseBadge variant="secondary" size="sm">Active</BaseBadge>
-        </div>
-        <div class="stt-status-row">
-          <span class="field-hint">
-            Voice input streams directly to <code>{{ config.getEffectiveToolsUrl().replace(/^http/, 'ws') }}/ws/transcribe</code> via the mic button in the chat input.
-          </span>
         </div>
       </div>
 

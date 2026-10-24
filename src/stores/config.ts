@@ -153,7 +153,7 @@ export const useConfigStore = defineStore('config', () => {
     const cloudSyncMode = ref<'auto'|'manual'>((localStorage.getItem(LS_CLOUD_SYNC_MODE) as any) || 'manual');
 
     const savedGcs = localStorage.getItem('gemini_use_gcs_bucket');
-    const useGcsBucket = ref(savedGcs === null ? true : savedGcs === 'true');
+    const useGcsBucket = ref(savedGcs === null ? false : savedGcs === 'true');
     watch(useGcsBucket, (val) => {
         localStorage.setItem('gemini_use_gcs_bucket', String(val));
         if (!val) rawDocumentMode.value = false;
