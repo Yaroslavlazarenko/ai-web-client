@@ -98,7 +98,7 @@ SidebarLeft
 ### Right sidebar (`layout/sidebar-right/`)
 Configuration, split across **Main** and **Extra** tabs. Panels:
 `PanelTitleModel`, `PanelSystemPrompt`, `PanelChatFiles`, `PanelCloudSync`,
-`PanelReasoning`, `PanelMcpServers`, `PanelEnvironment`, `PanelCustomProviders`,
+`PanelReasoning`, `PanelMcpServers`, `PanelCustomProviders`,
 `PanelDocumentHandling`, `PanelBucketUpload`, `PanelSubwaySurfers`.
 
 ### SubwaySurfersOverlay (easter egg)
