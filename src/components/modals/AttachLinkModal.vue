@@ -195,6 +195,7 @@ const handleAttach = () => {
       <BaseButton variant="ghost" @click="ui.isLinkModalOpen = false">Cancel</BaseButton>
       <BaseButton
         variant="primary"
+        class="extract-subtitles-btn"
         :disabled="!linkUrl.trim() || !isYoutubeUrl || !!urlError"
         :loading="isFetchingText"
         @click="handleAttach"
@@ -304,6 +305,17 @@ const handleAttach = () => {
 .fade-slide-enter-from, .fade-slide-leave-to {
   opacity: 0;
   transform: translateY(-0.3125rem);
+}
+
+.extract-subtitles-btn {
+  background: #2563eb !important;
+  color: #ffffff !important;
+  border-color: #1d4ed8 !important;
+}
+
+.extract-subtitles-btn:hover:not(:disabled) {
+  background: #1d4ed8 !important;
+  box-shadow: 0 0.125rem 0.5rem rgba(37, 99, 235, 0.4);
 }
 </style>
 
