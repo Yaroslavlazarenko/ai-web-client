@@ -36,7 +36,8 @@ export function useTokenCounter() {
      * debounce. Never throws — degrades to local estimation.
      */
     async function updateSessionTokens(force = false) {
-        if (!sessionStore.currentSession || !auth.apiKey || !config.selectedModelId) {
+        const hasProvider = Boolean(auth.apiKey || (config.selectedModelId && config.selectedModelId.includes('::')));
+        if (!sessionStore.currentSession || !hasProvider || !config.selectedModelId) {
             totalSessionTokens.value = 0;
             return;
         }
@@ -335,7 +336,8 @@ export function useTokenCounter() {
      * background API call that updates `attachment.tokenCount`. Returns the estimate.
      */
     function updatePromptTokens(text: string, attachments: Attachment[], force = false) {
-        if (!auth.apiKey || !config.selectedModelId) {
+        const hasProvider = Boolean(auth.apiKey || (config.selectedModelId && config.selectedModelId.includes('::')));
+        if (!hasProvider || !config.selectedModelId) {
             promptTokens.value = 0;
             return 0;
         }

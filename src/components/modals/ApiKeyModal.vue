@@ -1,109 +1,680 @@
+<!-- src/components/modals/ApiKeyModal.vue -->
 <script setup lang="ts">
 /**
- * ApiKeyModal — first-run credentials gate for the Gemini provider.
- * Visibility is driven by the auth store's `showAuthModal` flag; on save it stores
- * the API key/base URL and asks the config store to refresh the model list, surfacing
- * an inline error if the credentials are invalid or yield no models.
+ * ApiKeyModal / WelcomeModal — first-run configuration gate to set up the primary AI provider
+ * (Gemini, OpenAI, Hermes) and optional MCP Relay settings (base URL and key).
+ * Visibility is driven by the auth store's `showAuthModal` flag.
  */
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { useAuthStore } from '../../stores/auth';
-import { useConfigStore } from '../../stores/config';
+import { useConfigStore, type CustomProvider, fetchModelsForProvider } from '../../stores/config';
+import { useMcpStore } from '../../stores/mcp';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseInput from '../ui/BaseInput.vue';
 import BaseButton from '../ui/BaseButton.vue';
+import { Sparkles, Zap, Server, Plug, AlertCircle, ExternalLink, X } from 'lucide-vue-next';
+
+type ProviderType = 'gemini' | 'openai' | 'hermes';
 
 const auth = useAuthStore();
 const config = useConfigStore();
-const inputKey = ref(auth.apiKey);
-const inputBaseUrl = ref(auth.baseUrl);
-const localError = ref('');
+const mcp = useMcpStore();
 
-// Persist credentials, then validate them by fetching the model list; show an inline error on failure.
-const handleSave = async () => {
-  const key = inputKey.value?.trim() || '';
-  const url = inputBaseUrl.value?.trim() || '';
-  
-  if (!key) { 
-    localError.value = 'API Key is required to continue'; 
-    return; 
+const hasConfiguredProvider = computed(() => {
+  return Boolean(auth.apiKey || config.customProviders.length > 0);
+});
+
+// Initial provider type: Gemini if configured or default, otherwise if custom provider exists use its type
+const initialProviderType = (): ProviderType => {
+  if (auth.apiKey) return 'gemini';
+  if (config.customProviders.length > 0) return config.customProviders[0].type;
+  return 'gemini';
+};
+
+const selectedType = ref<ProviderType>(initialProviderType());
+
+// Provider-specific input state to preserve inputs when toggling types
+const geminiKey = ref(auth.apiKey || '');
+const geminiBaseUrl = ref(auth.baseUrl || '');
+
+const initialOpenAI = config.customProviders.find(p => p.type === 'openai');
+const openaiName = ref(initialOpenAI?.name || 'OpenAI');
+const openaiUrl = ref(initialOpenAI?.baseUrl || 'https://api.openai.com/v1');
+const openaiKey = ref(initialOpenAI?.apiKey || '');
+
+const initialHermes = config.customProviders.find(p => p.type === 'hermes');
+const hermesName = ref(initialHermes?.name || 'Hermes Agent');
+const hermesUrl = ref(initialHermes?.baseUrl || 'http://127.0.0.1:8642/v1');
+const hermesKey = ref(initialHermes?.apiKey || '');
+
+// MCP Relay inputs (optional)
+const mcpRelayUrl = ref(mcp.relayUrl || '');
+const mcpRelayKey = ref(mcp.relayApiKey || '');
+
+const localError = ref('');
+const isSaving = ref(false);
+
+const providerOptions = [
+  {
+    type: 'gemini' as ProviderType,
+    title: 'Google Gemini',
+    desc: 'Google AI Studio models',
+    icon: Sparkles
+  },
+  {
+    type: 'openai' as ProviderType,
+    title: 'OpenAI Compatible',
+    desc: 'OpenAI, OpenRouter, Groq, Ollama',
+    icon: Zap
+  },
+  {
+    type: 'hermes' as ProviderType,
+    title: 'Hermes Agent',
+    desc: 'Local or cloud Hermes agent',
+    icon: Server
   }
-  
+];
+
+const closeModal = () => {
+  if (hasConfiguredProvider.value) {
+    auth.showAuthModal = false;
+    localError.value = '';
+  }
+};
+
+const handleSave = async () => {
   localError.value = '';
-  
+  isSaving.value = true;
+
   try {
-    auth.setCredentials(key, url); 
-    await config.refreshModels(true);
-    
-    if (config.models.length === 0 && config.customProviders.length === 0) {
-      throw new Error('No models available for this key');
+    // 1. Save optional MCP relay config if entered
+    mcp.setRelayConfig(mcpRelayUrl.value, mcpRelayKey.value);
+
+    // 2. Validate and save selected provider
+    if (selectedType.value === 'gemini') {
+      const key = geminiKey.value.trim();
+      const url = geminiBaseUrl.value.trim();
+
+      if (!key) {
+        throw new Error('API Key is required for Google Gemini.');
+      }
+
+      auth.setCredentials(key, url);
+      await config.refreshModels(true);
+
+      if (config.models.length === 0) {
+        throw new Error('No models found for this Gemini API key or URL. Please verify credentials.');
+      }
+
+      if (!config.selectedModelId) {
+        const flashModel = config.models.find(m => m?.name?.includes('flash'))?.name;
+        config.selectedModelId = flashModel || config.models[0]?.name || '';
+      }
+    } else if (selectedType.value === 'openai') {
+      const name = openaiName.value.trim() || 'OpenAI';
+      const url = openaiUrl.value.trim();
+      const key = openaiKey.value.trim();
+
+      if (!url) {
+        throw new Error('Base URL is required for OpenAI-compatible provider.');
+      }
+
+      const fetchedModels = await fetchModelsForProvider('openai', key, url);
+      if (!fetchedModels || fetchedModels.length === 0) {
+        throw new Error('Could not fetch models from the provider endpoint. Please check Base URL and API Key.');
+      }
+
+      const existingIdx = config.customProviders.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+      let providerId: string;
+
+      if (existingIdx !== -1) {
+        providerId = config.customProviders[existingIdx].id;
+        config.customProviders[existingIdx] = {
+          ...config.customProviders[existingIdx],
+          name,
+          type: 'openai',
+          baseUrl: url,
+          apiKey: key,
+          models: fetchedModels.join(',')
+        };
+      } else {
+        providerId = crypto.randomUUID();
+        const newProvider: CustomProvider = {
+          id: providerId,
+          name,
+          type: 'openai',
+          baseUrl: url,
+          apiKey: key,
+          models: fetchedModels.join(',')
+        };
+        config.customProviders.push(newProvider);
+      }
+
+      if (!config.selectedModelId || !config.models.length) {
+        config.selectedModelId = `${providerId}::${fetchedModels[0]}`;
+      }
+    } else if (selectedType.value === 'hermes') {
+      const name = hermesName.value.trim() || 'Hermes Agent';
+      const url = hermesUrl.value.trim();
+      const key = hermesKey.value.trim();
+
+      if (!url) {
+        throw new Error('Base URL is required for Hermes Agent.');
+      }
+
+      const fetchedModels = await fetchModelsForProvider('hermes', key, url);
+      if (!fetchedModels || fetchedModels.length === 0) {
+        throw new Error('Could not fetch models from Hermes endpoint. Please check Base URL and server status.');
+      }
+
+      const existingIdx = config.customProviders.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+      let providerId: string;
+
+      if (existingIdx !== -1) {
+        providerId = config.customProviders[existingIdx].id;
+        config.customProviders[existingIdx] = {
+          ...config.customProviders[existingIdx],
+          name,
+          type: 'hermes',
+          baseUrl: url,
+          apiKey: key,
+          models: fetchedModels.join(',')
+        };
+      } else {
+        providerId = crypto.randomUUID();
+        const newProvider: CustomProvider = {
+          id: providerId,
+          name,
+          type: 'hermes',
+          baseUrl: url,
+          apiKey: key,
+          models: fetchedModels.join(',')
+        };
+        config.customProviders.push(newProvider);
+      }
+
+      if (!config.selectedModelId || !config.models.length) {
+        config.selectedModelId = `${providerId}::${fetchedModels[0]}`;
+      }
     }
+
+    // Dismiss modal on success
+    auth.showAuthModal = false;
   } catch (err: any) {
-    localError.value = 'Invalid API Key or Base URL. Please check your settings.';
+    localError.value = err?.message || 'Failed to connect to provider. Please check your settings.';
+  } finally {
+    isSaving.value = false;
   }
 };
 </script>
 
 <template>
-  <BaseModal :is-open="auth.showAuthModal" max-width="27.5rem" @close="() => {}" class="api-modal-override">
+  <BaseModal
+    :is-open="auth.showAuthModal"
+    max-width="36rem"
+    @close="closeModal"
+    class="api-modal-override"
+  >
     <template #header>
-      <div class="header-centered">
+      <div class="welcome-header">
+        <button
+          v-if="hasConfiguredProvider"
+          class="close-btn"
+          @click="closeModal"
+          title="Close"
+          type="button"
+        >
+          <X :size="18" />
+        </button>
+
         <div class="icon-circle">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"/><path d="M12 7v5l3 3"/>
-          </svg>
+          <Sparkles v-if="selectedType === 'gemini'" :size="24" />
+          <Zap v-else-if="selectedType === 'openai'" :size="24" />
+          <Server v-else :size="24" />
         </div>
-        <h2>Gemini Configuration</h2>
-        <p>Enter your Google AI Studio credentials to start chatting.</p>
+
+        <h2>{{ hasConfiguredProvider ? 'Provider & MCP Settings' : 'Welcome to AI Web Client' }}</h2>
+        <p>{{ hasConfiguredProvider ? 'Configure your primary AI provider and optional MCP relay proxy.' : 'Add your first AI provider to start chatting. You can also connect an MCP relay.' }}</p>
       </div>
     </template>
 
     <template #default>
-      <div class="form-body" @keydown.enter="handleSave">
-        <div class="input-group">
-          <BaseInput v-model="inputKey" type="password" label="API Key" placeholder="AIzaSy..." />
-          <a href="https://aistudio.google.com/app/apikey" target="_blank" class="helper-link">Get a free key from Google AI Studio →</a>
+      <div class="form-body" @keydown.enter.prevent="handleSave">
+        <!-- Provider Type Selector -->
+        <div class="section-title">Select Provider</div>
+        <div class="provider-grid">
+          <button
+            v-for="opt in providerOptions"
+            :key="opt.type"
+            type="button"
+            class="provider-card"
+            :class="{ active: selectedType === opt.type }"
+            @click="selectedType = opt.type"
+          >
+            <component :is="opt.icon" :size="20" class="provider-icon" />
+            <div class="provider-text">
+              <span class="provider-title">{{ opt.title }}</span>
+              <span class="provider-desc">{{ opt.desc }}</span>
+            </div>
+          </button>
         </div>
-        <div class="input-group">
-          <BaseInput v-model="inputBaseUrl" type="text" label="Base URL (Optional)" placeholder="https://generativelanguage.googleapis.com" />
-          <small>Change this only if you use a proxy or a local bridge.</small>
+
+        <!-- Provider Specific Fields -->
+        <div class="provider-fields">
+          <!-- Gemini -->
+          <template v-if="selectedType === 'gemini'">
+            <div class="input-group">
+              <BaseInput
+                v-model="geminiKey"
+                type="password"
+                label="API Key"
+                placeholder="AIzaSy..."
+              />
+              <a
+                href="https://aistudio.google.com/app/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="helper-link"
+              >
+                Get a free key from Google AI Studio
+                <ExternalLink :size="12" style="display: inline; vertical-align: middle; margin-left: 0.2rem;" />
+              </a>
+            </div>
+            <div class="input-group">
+              <BaseInput
+                v-model="geminiBaseUrl"
+                type="text"
+                label="Base URL (Optional)"
+                placeholder="https://generativelanguage.googleapis.com"
+              />
+              <small>Leave empty to use official Google API, or enter a custom proxy.</small>
+            </div>
+          </template>
+
+          <!-- OpenAI -->
+          <template v-else-if="selectedType === 'openai'">
+            <div class="input-group">
+              <BaseInput
+                v-model="openaiName"
+                type="text"
+                label="Provider Name"
+                placeholder="e.g. OpenAI, OpenRouter, Groq"
+              />
+            </div>
+            <div class="input-group">
+              <BaseInput
+                v-model="openaiUrl"
+                type="text"
+                label="Base URL"
+                placeholder="https://api.openai.com/v1"
+              />
+              <small>Endpoint URL supporting OpenAI-compatible /v1/chat/completions.</small>
+            </div>
+            <div class="input-group">
+              <BaseInput
+                v-model="openaiKey"
+                type="password"
+                label="API Key"
+                placeholder="sk-..."
+              />
+            </div>
+          </template>
+
+          <!-- Hermes -->
+          <template v-else-if="selectedType === 'hermes'">
+            <div class="input-group">
+              <BaseInput
+                v-model="hermesName"
+                type="text"
+                label="Provider Name"
+                placeholder="e.g. Hermes Agent"
+              />
+            </div>
+            <div class="input-group">
+              <BaseInput
+                v-model="hermesUrl"
+                type="text"
+                label="Base URL"
+                placeholder="http://127.0.0.1:8642/v1"
+              />
+              <small>Endpoint URL of your local or remote Hermes server.</small>
+            </div>
+            <div class="input-group">
+              <BaseInput
+                v-model="hermesKey"
+                type="password"
+                label="API Key (Optional)"
+                placeholder="API_SERVER_KEY (if enabled on server)"
+              />
+            </div>
+          </template>
         </div>
+
+        <!-- MCP Relay Section (Optional) -->
+        <div class="mcp-relay-box">
+          <div class="mcp-relay-header">
+            <div class="mcp-relay-title-row">
+              <Plug :size="16" class="mcp-icon" />
+              <span class="mcp-title">MCP Relay (Optional)</span>
+            </div>
+            <span class="mcp-subtitle">Configure an MCP relay proxy to forward Model Context Protocol tool requests.</span>
+          </div>
+
+          <div class="mcp-relay-grid">
+            <div class="input-group no-margin">
+              <BaseInput
+                v-model="mcpRelayUrl"
+                type="text"
+                label="Relay Base URL (Optional)"
+                placeholder="e.g. http://localhost:8000"
+              />
+            </div>
+            <div class="input-group no-margin">
+              <BaseInput
+                v-model="mcpRelayKey"
+                type="password"
+                label="Relay Key (Optional)"
+                placeholder="e.g. mcp-secret-key"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- Error Message -->
         <div v-if="localError" class="error-msg">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-          </svg>
-          {{ localError }}
+          <AlertCircle :size="16" style="flex-shrink: 0;" />
+          <span>{{ localError }}</span>
         </div>
       </div>
     </template>
 
     <template #footer>
-      <BaseButton class="submit-btn" :loading="config.isLoading" @click="handleSave">Save & Continue</BaseButton>
+      <div class="footer-actions">
+        <BaseButton
+          v-if="hasConfiguredProvider"
+          variant="secondary"
+          @click="closeModal"
+          :disabled="isSaving || config.isLoading"
+        >
+          Cancel
+        </BaseButton>
+        <BaseButton
+          class="submit-btn"
+          variant="primary"
+          :loading="isSaving || config.isLoading"
+          @click="handleSave"
+        >
+          {{ hasConfiguredProvider ? 'Save Settings' : 'Save & Get Started' }}
+        </BaseButton>
+      </div>
     </template>
   </BaseModal>
 </template>
 
 <style scoped lang="scss">
-:deep(.modal-content) { border-radius: 1.25rem; box-shadow: 0 1.25rem 3.125rem rgba(0, 0, 0, 0.5); }
-:deep(.modal-header) { padding: 2rem 2rem 1.25rem !important; border-bottom: none !important; display: block; }
-:deep(.modal-body) { padding: 0 2rem 1.5rem !important; }
-:deep(.modal-footer) { padding: 0 2rem 2rem !important; border-top: none !important; justify-content: center !important; }
-
-.header-centered {
-  text-align: center;
-  h2 { margin: 0 0 0.5rem; color: var(--color-text-primary); font-size: 1.5rem; font-weight: 600; }
-  p { color: var(--color-text-muted); font-size: 0.9rem; line-height: 1.4; margin: 0; }
+:deep(.modal-content) {
+  border-radius: 1.25rem;
+  box-shadow: 0 1.25rem 3.125rem rgba(0, 0, 0, 0.5);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
 }
 
-.icon-circle { width: 3.125rem; height: 3.125rem; background: rgba(var(--accent-rgb), 0.1); color: var(--accent-color); border-radius: var(--radius-round); display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem; }
-.input-group { margin-bottom: 1.25rem; }
-.helper-link { display: inline-block; margin-top: 0.5rem; color: var(--accent-color); font-size: 0.75rem; text-decoration: none; &:hover { text-decoration: underline; } }
-small { display: block; margin-top: 0.375rem; color: var(--color-text-muted); font-size: 0.75rem; }
-.error-msg { background: rgba(var(--accent-rgb), 0.1); color: var(--color-error); padding: 0.625rem 0.875rem; border-radius: 0.5rem; font-size: 0.8rem; display: flex; align-items: center; gap: 0.5rem; border: 0.0625rem solid rgba(255, 107, 107, 0.2); }
+:deep(.modal-header) {
+  padding: 1.75rem 2rem 1rem !important;
+  border-bottom: none !important;
+  display: block;
+  position: relative;
+}
 
-.base-button.submit-btn {
-  width: 100% !important; background: var(--accent-color) !important; color: var(--color-on-accent) !important; border: none !important;
-  padding: 0.875rem !important; border-radius: var(--radius-xl) !important; font-weight: 600 !important; font-size: 1rem !important;
-  &:hover:not(:disabled) { background: var(--color-border) !important; transform: translateY(-0.0625rem); }
-  &:disabled { background: var(--color-border) !important; color: var(--color-text-muted) !important; transform: none; }
+:deep(.modal-body) {
+  padding: 0 2rem 1.25rem !important;
+  overflow-y: auto;
+}
+
+:deep(.modal-footer) {
+  padding: 1rem 2rem 1.75rem !important;
+  border-top: 1px solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.15) !important;
+  justify-content: flex-end !important;
+}
+
+.welcome-header {
+  text-align: center;
+  position: relative;
+
+  h2 {
+    margin: 0 0 0.5rem;
+    color: var(--color-text-primary);
+    font-size: 1.35rem;
+    font-weight: 600;
+  }
+
+  p {
+    color: var(--color-text-muted);
+    font-size: 0.85rem;
+    line-height: 1.4;
+    margin: 0;
+  }
+}
+
+.close-btn {
+  position: absolute;
+  top: -0.5rem;
+  right: -0.5rem;
+  background: transparent;
+  border: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: 0.35rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+
+  &:hover {
+    color: var(--color-text-primary);
+    background: rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.15);
+  }
+}
+
+.icon-circle {
+  width: 3.125rem;
+  height: 3.125rem;
+  background: rgba(var(--accent-rgb), 0.12);
+  color: var(--accent-color);
+  border-radius: var(--radius-round);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 0.85rem;
+  transition: all 0.25s ease;
+}
+
+.section-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  margin-bottom: 0.6rem;
+}
+
+.provider-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+
+  @media (max-width: 580px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.provider-card {
+  background: var(--color-background-soft);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: 0.75rem 0.6rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.4rem;
+  transition: all 0.2s ease;
+  font-family: inherit;
+
+  .provider-icon {
+    color: var(--color-text-muted);
+    transition: color 0.2s ease;
+  }
+
+  .provider-title {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--color-text-primary);
+    display: block;
+  }
+
+  .provider-desc {
+    font-size: 0.68rem;
+    color: var(--color-text-muted);
+    line-height: 1.2;
+    display: block;
+  }
+
+  &:hover {
+    border-color: rgba(var(--accent-rgb), 0.5);
+    background: var(--color-card);
+
+    .provider-icon {
+      color: var(--accent-color);
+    }
+  }
+
+  &.active {
+    border-color: var(--accent-color);
+    background: rgba(var(--accent-rgb), 0.08);
+    box-shadow: 0 0 0 1px var(--accent-color);
+
+    .provider-icon {
+      color: var(--accent-color);
+    }
+
+    .provider-title {
+      color: var(--accent-color);
+    }
+  }
+}
+
+.provider-fields {
+  margin-bottom: 1rem;
+}
+
+.input-group {
+  margin-bottom: 1rem;
+
+  &.no-margin {
+    margin-bottom: 0;
+  }
+}
+
+.helper-link {
+  display: inline-block;
+  margin-top: 0.4rem;
+  color: var(--accent-color);
+  font-size: 0.75rem;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+small {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
+
+.mcp-relay-box {
+  background: var(--color-background-soft);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: 0.85rem 1rem 1rem;
+  margin-top: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.mcp-relay-header {
+  margin-bottom: 0.75rem;
+
+  .mcp-relay-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .mcp-icon {
+    color: var(--accent-color);
+  }
+
+  .mcp-subtitle {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--color-text-muted);
+    margin-top: 0.2rem;
+    line-height: 1.3;
+  }
+}
+
+.mcp-relay-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+
+  @media (max-width: 580px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.error-msg {
+  background: rgba(255, 107, 107, 0.12);
+  color: var(--color-error);
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-md);
+  font-size: 0.8rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid rgba(255, 107, 107, 0.25);
+  margin-top: 0.5rem;
+  line-height: 1.4;
+}
+
+.footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  justify-content: flex-end;
+}
+
+.submit-btn {
+  background: var(--accent-color) !important;
+  color: var(--color-on-accent) !important;
+  border: none !important;
+  font-weight: 600 !important;
+  padding: 0.65rem 1.25rem !important;
+
+  &:hover:not(:disabled) {
+    filter: brightness(1.1);
+  }
 }
 </style>

@@ -591,7 +591,7 @@ export function useAttachmentManager() {
                         reactiveItem.uploadStatus = 'ready';
                         
                         // Count the exact tokens for the new file via the API in the background (once per upload)
-                        if (auth.apiKey && config.selectedModelId) {
+                        if ((auth.apiKey || config.selectedModelId?.includes('::')) && config.selectedModelId) {
                             let finalApiKey = auth.apiKey;
                             let finalBaseUrl = auth.baseUrl;
                             let finalModelId = config.selectedModelId;
