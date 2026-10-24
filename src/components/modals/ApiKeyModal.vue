@@ -106,6 +106,35 @@ const handleSave = async () => {
         throw new Error('No models found for this Gemini API key or URL. Please verify credentials.');
       }
 
+      // Sync into customProviders so it appears in the Custom Providers list
+      const modelsList = config.models
+        .map(m => m?.name?.replace(/^models\//, ''))
+        .filter(Boolean)
+        .join(',');
+
+      const existingIdx = config.customProviders.findIndex(p => p.type === 'gemini');
+      const providerName = url.includes('google') ? 'Google Gemini' : 'Gemini Proxy';
+
+      if (existingIdx !== -1) {
+        config.customProviders[existingIdx] = {
+          ...config.customProviders[existingIdx],
+          name: config.customProviders[existingIdx].name || providerName,
+          type: 'gemini',
+          baseUrl: url,
+          apiKey: key,
+          models: modelsList
+        };
+      } else {
+        config.customProviders.unshift({
+          id: crypto.randomUUID(),
+          name: providerName,
+          type: 'gemini',
+          baseUrl: url,
+          apiKey: key,
+          models: modelsList
+        });
+      }
+
       if (!config.selectedModelId) {
         const flashModel = config.models.find(m => m?.name?.includes('flash'))?.name;
         config.selectedModelId = flashModel || config.models[0]?.name || '';

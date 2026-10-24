@@ -10,6 +10,7 @@
  */
 import { ref, computed } from 'vue';
 import { useConfigStore, type CustomProvider, fetchModelsForProvider } from '../../../stores/config';
+import { useAuthStore } from '../../../stores/auth';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseModal from '../../ui/BaseModal.vue';
 import BaseDropdown from '../../ui/BaseDropdown.vue';
@@ -18,6 +19,7 @@ import { Plus, X, RefreshCw, Plug } from 'lucide-vue-next';
 type ProviderType = CustomProvider['type'];
 
 const config = useConfigStore();
+const auth = useAuthStore();
 
 const providerTypeOptions = [
   { value: 'openai', label: 'OpenAI Compatible' },
@@ -176,6 +178,11 @@ const saveProvider = async () => {
       config.customProviders.push({ id: crypto.randomUUID(), ...data });
     }
 
+    if (data.type === 'gemini') {
+      auth.setCredentials(data.apiKey, data.baseUrl);
+      config.refreshModels(true);
+    }
+
     isFormOpen.value = false;
   } catch (err: any) {
     console.error("Save provider error:", err);
@@ -191,6 +198,11 @@ const deleteProvider = () => {
   if (!confirmingDelete.value) {
     confirmingDelete.value = true;
     return;
+  }
+  const deleted = config.customProviders.find(p => p.id === editingId.value);
+  if (deleted && deleted.type === 'gemini' && auth.apiKey === deleted.apiKey) {
+    auth.apiKey = '';
+    localStorage.removeItem('gemini_api_key');
   }
   config.customProviders = config.customProviders.filter(p => p.id !== editingId.value);
   isFormOpen.value = false;

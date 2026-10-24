@@ -103,6 +103,21 @@ export const useConfigStore = defineStore('config', () => {
     const customProviders = ref<CustomProvider[]>(
         JSON.parse(localStorage.getItem('gemini_custom_providers') || '[]')
     );
+
+    // Auto-sync base Gemini credentials to customProviders so it always displays
+    const savedGeminiKey = localStorage.getItem('gemini_api_key');
+    if (savedGeminiKey && !customProviders.value.some(p => p.type === 'gemini')) {
+        const savedBaseUrl = localStorage.getItem('gemini_base_url') || import.meta.env.VITE_GEMINI_API_BASE_URL || '';
+        customProviders.value.unshift({
+            id: crypto.randomUUID(),
+            name: savedBaseUrl.includes('google') ? 'Google Gemini' : 'Gemini Proxy',
+            type: 'gemini',
+            baseUrl: savedBaseUrl,
+            apiKey: savedGeminiKey,
+            models: ''
+        });
+    }
+
     watch(customProviders, (val) => {
         localStorage.setItem('gemini_custom_providers', JSON.stringify(val));
     }, { deep: true });
@@ -332,7 +347,16 @@ export const useConfigStore = defineStore('config', () => {
             models.value = fetchedModels;
 
             localStorage.setItem(LS_MODELS, JSON.stringify(fetchedModels));
-            localStorage.setItem(LS_LAST_FETCH, now.toString());
+            localStorage.setItem(LS_LAST_FETCH, String(now));
+
+            // Sync model list into gemini custom provider so card subtitle displays model count
+            const geminiProvider = customProviders.value.find(p => p.type === 'gemini');
+            if (geminiProvider) {
+                geminiProvider.models = fetchedModels
+                    .map(m => m?.name?.replace(/^models\//, ''))
+                    .filter(Boolean)
+                    .join(',');
+            }
 
             if (!selectedModelId.value && fetchedModels.length > 0) {
                 const flashModel = fetchedModels.find(m => m?.name?.includes('flash'))?.name;
