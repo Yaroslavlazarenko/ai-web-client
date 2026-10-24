@@ -218,7 +218,6 @@ const toggleBucketUpload = (e: MouseEvent | TouchEvent) => {
         <Wrench :size="16" class="header-icon" />
         <label class="group-label">Tools Server & Services</label>
       </div>
-      <BaseBadge variant="secondary" size="sm">Extra Tools</BaseBadge>
     </div>
 
     <!-- 1. Master Server Connection Box -->
@@ -475,8 +474,8 @@ const toggleBucketUpload = (e: MouseEvent | TouchEvent) => {
 }
 
 .server-connection-card {
-  border-color: rgba(var(--accent-color-rgb, 120, 100, 255), 0.35);
-  background: linear-gradient(180deg, rgba(var(--accent-color-rgb, 120, 100, 255), 0.04) 0%, var(--color-card) 100%);
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
 }
 
 .connection-fields {
@@ -544,7 +543,14 @@ const toggleBucketUpload = (e: MouseEvent | TouchEvent) => {
   flex-direction: column;
   gap: 0.6rem;
   position: relative;
-  overflow: hidden;
+}
+
+.drive-card {
+  z-index: 5;
+}
+
+.tts-card {
+  z-index: 4;
 }
 
 .interactive-card {
@@ -776,6 +782,7 @@ const toggleBucketUpload = (e: MouseEvent | TouchEvent) => {
   position: absolute;
   top: 0; left: 0; right: 0; bottom: 0;
   overflow: hidden;
+  border-radius: inherit;
   pointer-events: none;
 }
 </style>

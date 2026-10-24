@@ -5,6 +5,7 @@
 // src/composables/useYoutubeApi.ts
 import { ref } from 'vue';
 import { useAuthStore } from '../stores/auth';
+import { useConfigStore } from '../stores/config';
 
 export interface YoutubeLanguage {
     code: string;
