@@ -1,16 +1,31 @@
 <!-- src/components/layout/sidebar-right/PanelEnvironment.vue -->
 <script setup lang="ts">
 /**
- * PanelEnvironment — right-sidebar panel showing the current API configuration: base URL
- * and whether an API key is set. Provides buttons to open the auth modal (edit/configure)
- * or clear credentials (logout). Reads/writes the auth store.
+ * PanelEnvironment — right-sidebar panel showing the current API configuration: base URL,
+ * active provider status, and MCP relay status. Provides buttons to open the provider & MCP modal
+ * (edit/configure) or clear credentials (logout). Reads/writes the auth, config, and mcp stores.
  */
+import { computed } from 'vue';
 import { useAuthStore } from '../../../stores/auth';
+import { useConfigStore } from '../../../stores/config';
+import { useMcpStore } from '../../../stores/mcp';
 import BaseBadge from '../../ui/BaseBadge.vue';
 import BaseButton from '../../ui/BaseButton.vue';
-import { LogOut, KeyRound, Globe, Edit2 } from 'lucide-vue-next';
+import { LogOut, KeyRound, Globe, Edit2, Plug } from 'lucide-vue-next';
 
 const auth = useAuthStore();
+const config = useConfigStore();
+const mcp = useMcpStore();
+
+const hasAnyProvider = computed(() => {
+  return Boolean(auth.apiKey || config.customProviders.length > 0);
+});
+
+const providerStatusText = computed(() => {
+  if (auth.apiKey) return 'Gemini';
+  if (config.customProviders.length > 0) return `${config.customProviders.length} Custom`;
+  return 'Missing';
+});
 </script>
 
 <template>
@@ -34,27 +49,44 @@ const auth = useAuthStore();
 
       <div class="divider"></div>
 
-      <!-- API Key Display -->
+      <!-- Provider Status Display -->
       <div class="config-section">
         <div class="config-header">
           <div class="header-left">
             <KeyRound :size="14" class="icon-muted" />
-            <span class="label">API Key</span>
+            <span class="label">Provider</span>
           </div>
-          <BaseBadge :variant="auth.apiKey ? 'success' : 'error'" size="sm">
-            {{ auth.apiKey ? 'Provided' : 'Missing' }}
+          <BaseBadge :variant="hasAnyProvider ? 'success' : 'error'" size="sm">
+            {{ providerStatusText }}
           </BaseBadge>
         </div>
       </div>
+
+      <!-- MCP Relay Display if configured -->
+      <template v-if="mcp.relayUrl">
+        <div class="divider"></div>
+        <div class="config-section">
+          <div class="config-header">
+            <div class="header-left">
+              <Plug :size="14" class="icon-muted" />
+              <span class="label">MCP Relay</span>
+            </div>
+            <BaseBadge variant="success" size="sm">Active</BaseBadge>
+          </div>
+          <div class="config-body mt-2 value-display">
+            <span class="url-text" :title="mcp.relayUrl">{{ mcp.relayUrl }}</span>
+          </div>
+        </div>
+      </template>
 
       <div class="divider"></div>
 
       <!-- Actions -->
       <div class="actions-row">
         <BaseButton variant="secondary" size="sm" class="action-btn" @click="auth.showAuthModal = true">
-          <Edit2 :size="14" /> {{ auth.apiKey ? 'Edit' : 'Configure' }}
+          <Edit2 :size="14" /> {{ hasAnyProvider ? 'Edit' : 'Configure' }}
         </BaseButton>
-        <BaseButton variant="danger" size="sm" class="action-btn" @click="auth.logout" :disabled="!auth.apiKey">
+        <BaseButton variant="danger" size="sm" class="action-btn" @click="auth.logout" :disabled="!hasAnyProvider">
           <LogOut :size="14" /> Clear
         </BaseButton>
       </div>

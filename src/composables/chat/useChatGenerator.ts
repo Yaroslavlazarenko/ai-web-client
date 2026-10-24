@@ -608,7 +608,7 @@ export function useChatGenerator(
                 }
             }
 
-            // When MCP is enabled, route through the base proxy (auth.baseUrl).
+            // When MCP is enabled, route through the MCP relay (or base proxy).
             // For custom Gemini providers whose URL differs from the proxy, pass the
             // provider's URL in x-base-url so the proxy knows where to forward.
             if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && providerType === 'gemini') {
@@ -616,12 +616,12 @@ export function useChatGenerator(
                 if (mcp.mcpExcludedToolsHeaderValue) {
                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
                 }
-
                 // 1. Ключ від MCP релея
-                const mcpRelayKey = (mcp.customApiKey || '').trim();
+                const mcpRelayKey = (mcp.customApiKey || mcp.relayApiKey || '').trim();
                 if (mcpRelayKey) {
                     customHeaders['x-mcp-api-key'] = mcpRelayKey;
                     customHeaders['x-relay-api-key'] = mcpRelayKey;
+                    customHeaders['x-api-key'] = mcpRelayKey;
                 }
 
                 // 2. Базова посилання моделі (куди MCP релей буде пересилати запити до моделі)

@@ -67,6 +67,35 @@ function openEditModal(server: McpServerConfig) {
 <template>
   <BaseModal :isOpen="isOpen" @close="emit('close')" title="MCP Management" customClass="mcp-modal" maxWidth="48rem">
     <div class="mcp-modal-content">
+      <!-- MCP Relay Section -->
+      <div class="relay-section">
+        <div class="relay-header">
+          <h3>MCP Relay Proxy</h3>
+          <span class="relay-desc">Optional relay to discover tools and forward MCP requests.</span>
+        </div>
+        <div class="relay-fields">
+          <div class="field-col">
+            <label class="field-label">Relay Base URL</label>
+            <input
+              type="text"
+              v-model="mcpStore.relayUrl"
+              class="text-input"
+              placeholder="e.g. http://localhost:8000 or https://relay.example.com"
+            />
+          </div>
+          <div class="field-col">
+            <label class="field-label">Relay API Key</label>
+            <input
+              type="password"
+              v-model="mcpStore.relayApiKey"
+              class="text-input"
+              placeholder="e.g. secret-relay-key"
+              autocomplete="off"
+            />
+          </div>
+        </div>
+      </div>
+
       <div class="mcp-list">
         <div class="section-header">
           <h2>Servers</h2>
@@ -190,6 +219,69 @@ function openEditModal(server: McpServerConfig) {
   gap: 1.5rem;
   padding: 0.5rem 0;
   max-width: 100%;
+}
+
+.relay-section {
+  background: var(--color-background-soft);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.relay-header h3 {
+  margin: 0 0 0.25rem 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.relay-desc {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.relay-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .relay-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+.field-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.field-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.text-input {
+  background: var(--color-input);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-primary);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  font-family: inherit;
+  font-size: 0.85rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.text-input:focus {
+  outline: none;
+  border-color: var(--accent-color);
 }
 
 .error-msg {

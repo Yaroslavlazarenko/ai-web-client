@@ -17,10 +17,22 @@ const LS_GOOGLE_EMAIL = 'google_user_email';
 const LS_GOOGLE_EXPIRY = 'google_token_expiry';
 const LS_CLIENT_ID = 'gemini_client_id'; // new
 
+const hasConfiguredProvider = () => {
+    if (localStorage.getItem(LS_KEY)) return true;
+    try {
+        const raw = localStorage.getItem('gemini_custom_providers');
+        if (!raw) return false;
+        const list = JSON.parse(raw);
+        return Array.isArray(list) && list.length > 0;
+    } catch {
+        return false;
+    }
+};
+
 export const useAuthStore = defineStore('auth', () => {
     const apiKey = ref(localStorage.getItem(LS_KEY) || '');
     const baseUrl = ref(localStorage.getItem(LS_BASE_URL) || DEFAULT_BASE_URL);
-    const showAuthModal = ref(!apiKey.value);
+    const showAuthModal = ref(!hasConfiguredProvider());
 
     const googleToken = ref(localStorage.getItem(LS_GOOGLE_TOKEN) || '');
     const googleEmail = ref(localStorage.getItem(LS_GOOGLE_EMAIL) || '');
