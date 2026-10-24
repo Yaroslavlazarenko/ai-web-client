@@ -441,8 +441,8 @@ export function useChatGenerator(
 
             // Verify that the files exist in GCS and try to restore them if needed (when the bucket is enabled)
             if (config.useGcsBucket) {
-                const API_BASE = import.meta.env.VITE_UTILS_API_BASE_URL;
-                const allFilesExist = await ensureGcsFilesExist(messagesForGeneration, auth.apiKey, API_BASE);
+                const API_BASE = config.getEffectiveToolsUrl();
+                const allFilesExist = await ensureGcsFilesExist(messagesForGeneration, config.getEffectiveToolsApiKey(), API_BASE);
                 if (!allFilesExist) {
                     // Remove the created message if the files are lost permanently
                     delete activeGenerations.value[targetSessionId];
@@ -719,7 +719,8 @@ export function useChatGenerator(
                     for (const att of chunk.attachments) {
                         if (att.content && !att.gcsUri) {
                             try {
-                                const API_BASE = import.meta.env.VITE_UTILS_API_BASE_URL;
+                                const API_BASE = config.getEffectiveToolsUrl();
+                                const toolsApiKey = config.getEffectiveToolsApiKey();
 
                                 if (att.type === 'image') {
                                     // 1. Keep the original locally for viewing/downloading
@@ -737,7 +738,7 @@ export function useChatGenerator(
 
                                         const optFilename = `${Date.now()}_model_gen_opt_${att.name}`;
                                         const optGcsData = await generateUploadUrl(
-                                            auth.apiKey,
+                                            toolsApiKey,
                                             API_BASE,
                                             optFilename,
                                             compressedFile.size,
@@ -753,7 +754,7 @@ export function useChatGenerator(
                                     const fileToUpload = new File([blob], att.name, { type: att.mimeType || 'application/octet-stream' });
                                     const uniqueFilename = `${Date.now()}_model_gen_${att.name}`;
                                     const gcsData = await generateUploadUrl(
-                                        auth.apiKey,
+                                        toolsApiKey,
                                         API_BASE,
                                         uniqueFilename,
                                         fileToUpload.size,

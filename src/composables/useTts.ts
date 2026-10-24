@@ -51,8 +51,18 @@ let activeAudioUrl: string | null = null;
 let abortController: AbortController | null = null;
 
 const getTtsBaseUrl = () => {
+    const custom = localStorage.getItem('gemini_tools_backend_url');
+    if (custom && custom.trim()) {
+        return custom.trim().replace(/\/+$/, '');
+    }
     let base = import.meta.env.VITE_UTILS_API_BASE_URL || import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8899';
     return base.replace(/\/$/, '');
+};
+
+const getTtsApiKey = (authApiKey?: string) => {
+    const custom = localStorage.getItem('gemini_tools_api_key');
+    if (custom && custom.trim()) return custom.trim();
+    return authApiKey || localStorage.getItem('gemini_api_key') || '';
 };
 
 export function useTts() {
@@ -99,7 +109,7 @@ export function useTts() {
         try {
             const res = await fetch(`${API_BASE}/tts/languages`, {
                 headers: {
-                    'X-API-Key': auth.apiKey
+                    'X-API-Key': getTtsApiKey(auth.apiKey)
                 }
             });
 
@@ -138,7 +148,7 @@ export function useTts() {
 
             const res = await fetch(url, {
                 headers: {
-                    'X-API-Key': auth.apiKey
+                    'X-API-Key': getTtsApiKey(auth.apiKey)
                 }
             });
 
@@ -196,7 +206,7 @@ export function useTts() {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-API-Key': auth.apiKey
+                    'X-API-Key': getTtsApiKey(auth.apiKey)
                 },
                 body: JSON.stringify({
                     text: cleanText,
@@ -277,7 +287,7 @@ export function useTts() {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-API-Key': auth.apiKey
+                    'X-API-Key': getTtsApiKey(auth.apiKey)
                 },
                 body: JSON.stringify({
                     text,

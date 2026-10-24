@@ -215,6 +215,38 @@ export const useConfigStore = defineStore('config', () => {
     watch(ttsRate, (val) => localStorage.setItem(LS_TTS_RATE, val));
     watch(ttsPitch, (val) => localStorage.setItem(LS_TTS_PITCH, val));
 
+    // Dedicated Tools Server configuration (Tools Backend URL & API Key)
+    const LS_TOOLS_BACKEND_URL = 'gemini_tools_backend_url';
+    const LS_TOOLS_API_KEY = 'gemini_tools_api_key';
+
+    const toolsBackendUrl = ref(localStorage.getItem(LS_TOOLS_BACKEND_URL) || '');
+    const toolsApiKey = ref(localStorage.getItem(LS_TOOLS_API_KEY) || '');
+
+    watch(toolsBackendUrl, (val) => {
+        const trimmed = val.trim();
+        if (trimmed) localStorage.setItem(LS_TOOLS_BACKEND_URL, trimmed);
+        else localStorage.removeItem(LS_TOOLS_BACKEND_URL);
+    });
+
+    watch(toolsApiKey, (val) => {
+        const trimmed = val.trim();
+        if (trimmed) localStorage.setItem(LS_TOOLS_API_KEY, trimmed);
+        else localStorage.removeItem(LS_TOOLS_API_KEY);
+    });
+
+    const getEffectiveToolsUrl = () => {
+        const explicit = toolsBackendUrl.value.trim().replace(/\/+$/, '');
+        if (explicit) return explicit;
+        const envBase = (import.meta.env.VITE_UTILS_API_BASE_URL || import.meta.env.VITE_YT_API_BASE_URL || '').trim().replace(/\/+$/, '');
+        return envBase.replace('0.0.0.0', 'localhost');
+    };
+
+    const getEffectiveToolsApiKey = () => {
+        const explicit = toolsApiKey.value.trim();
+        if (explicit) return explicit;
+        return localStorage.getItem('gemini_api_key') || '';
+    };
+
     // Watchers for auto-saving thinking settings
     watch(thinkingLevel, (val) => {
         localStorage.setItem(LS_THINKING_LEVEL, val);
@@ -419,6 +451,12 @@ export const useConfigStore = defineStore('config', () => {
         ttsVoice,
         ttsRate,
         ttsPitch,
+
+        // Tools Server settings
+        toolsBackendUrl,
+        toolsApiKey,
+        getEffectiveToolsUrl,
+        getEffectiveToolsApiKey,
 
         // Skills
         skills,

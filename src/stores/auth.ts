@@ -73,11 +73,22 @@ export const useAuthStore = defineStore('auth', () => {
         showAuthModal.value = false;
     }
 
-    /** Resolve the helper-backend base URL, trimming a trailing slash and rewriting
-     *  `0.0.0.0` → `localhost` so the browser can actually reach it. */
+    /** Resolve the helper-backend base URL, respecting user-configured Tools Server URL */
     function getBackendUrl() {
-        let base = import.meta.env.VITE_UTILS_API_BASE_URL;
+        const custom = localStorage.getItem('gemini_tools_backend_url');
+        if (custom && custom.trim()) {
+            return custom.trim().replace(/\/+$/, '').replace('0.0.0.0', 'localhost');
+        }
+        let base = import.meta.env.VITE_UTILS_API_BASE_URL || '';
         return base.replace(/\/$/, '').replace('0.0.0.0', 'localhost');
+    }
+
+    function getToolsApiKey() {
+        const custom = localStorage.getItem('gemini_tools_api_key');
+        if (custom && custom.trim()) {
+            return custom.trim();
+        }
+        return apiKey.value;
     }
 
     /**
@@ -107,7 +118,7 @@ export const useAuthStore = defineStore('auth', () => {
                     // Poll the backend quietly (without ensureValidToken, to avoid spamming errors)
                     const res = await fetch(`${getBackendUrl()}/auth/google/token`, {
                         headers: {
-                            'X-API-Key': apiKey.value,
+                            'X-API-Key': getToolsApiKey(),
                             'X-Client-ID': clientId.value
                         }
                     });
@@ -166,7 +177,7 @@ export const useAuthStore = defineStore('auth', () => {
         try {
             const res = await fetch(`${getBackendUrl()}/auth/google/token`, {
                 headers: {
-                    'X-API-Key': apiKey.value,
+                    'X-API-Key': getToolsApiKey(),
                     'X-Client-ID': clientId.value // pass the browser id in the header
                 }
             });

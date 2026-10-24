@@ -442,7 +442,8 @@ export function useAttachmentManager() {
     };
 
     const addFiles = async (files: FileList | File[]) => {
-        const API_BASE = import.meta.env.VITE_UTILS_API_BASE_URL;
+        const API_BASE = config.getEffectiveToolsUrl();
+        const toolsApiKey = config.getEffectiveToolsApiKey();
 
         // Track the current session's total size
         let currentSessionSize = sessionStore.currentSession?.sizeBytes || 0;
@@ -570,7 +571,7 @@ export function useAttachmentManager() {
                                 const uniqueFilename = `${Date.now()}_${attachment.name || file.name}`;
                                 
                                 const gcsData = await generateUploadUrl(
-                                    auth.apiKey,
+                                    toolsApiKey,
                                     API_BASE,
                                     uniqueFilename,
                                     fileSize,

@@ -20,12 +20,9 @@ import ThemeSettings from '../header/ThemeSettings.vue';
 // Import of the split-out panels
 import PanelSystemPrompt from './PanelSystemPrompt.vue';
 import PanelReasoning from './PanelReasoning.vue';
-import PanelCloudSync from './PanelCloudSync.vue';
-import PanelBucketUpload from './PanelBucketUpload.vue';
 import PanelChatFiles from './PanelChatFiles.vue';
 import PanelSubwaySurfers from './PanelSubwaySurfers.vue';
-import PanelTts from './PanelTts.vue';
-
+import PanelToolsServer from './PanelToolsServer.vue';
 import PanelCustomProviders from './PanelCustomProviders.vue';
 import PanelSkills from './PanelSkills.vue';
 
@@ -125,8 +122,8 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
         <ThemeSettings />
       </div>
 
-      <!-- Text-to-Speech (Edge TTS) -->
-      <PanelTts />
+      <!-- Tools Server (Backend URL, API Key, GCS Bucket, Google Drive, TTS, STT) -->
+      <PanelToolsServer />
 
       <!-- Custom Providers -->
       <PanelCustomProviders />
@@ -134,16 +131,10 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
       <!-- Skills -->
       <PanelSkills />
 
-      <!-- 6. Cloud File Storage -->
-      <PanelBucketUpload />
-
-      <!-- 7. Main Model Reasoning -->
+      <!-- Main Model Reasoning -->
       <PanelReasoning />
 
       <PanelTitleModel />
-
-      <!-- 8. Cloud Sync & Share -->
-      <PanelCloudSync />
     </div>
 
   </aside>

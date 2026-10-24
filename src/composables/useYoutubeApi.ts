@@ -14,11 +14,11 @@ export interface YoutubeLanguage {
 
 export function useYoutubeApi() {
     const auth = useAuthStore();
+    const config = useConfigStore();
 
-    const API_BASE = import.meta.env.VITE_UTILS_API_BASE_URL;
-
+    const getApiBase = () => config.getEffectiveToolsUrl();
     const getHeaders = () => ({
-        'X-API-Key': auth.apiKey // Use the main API key from the store
+        'X-API-Key': config.getEffectiveToolsApiKey()
     });
 
     const isLoadingLangs = ref(false);
@@ -28,7 +28,9 @@ export function useYoutubeApi() {
 
     // Fetch the list of available languages
     const fetchLanguages = async (url: string): Promise<YoutubeLanguage[]> => {
-        if (!API_BASE || !auth.apiKey) {
+        const API_BASE = getApiBase();
+        const apiKey = config.getEffectiveToolsApiKey();
+        if (!API_BASE || !apiKey) {
             errorMsg.value = 'API configuration is missing';
             return [];
         }
@@ -75,6 +77,7 @@ export function useYoutubeApi() {
 
     // Download the subtitle text itself
     const getSubtitlesText = async (url: string, langCode: string) => {
+        const API_BASE = getApiBase();
         isFetchingText.value = true;
         errorMsg.value = '';
 
@@ -131,6 +134,7 @@ export function useYoutubeApi() {
     };
 
     const checkMimeType = async (url: string): Promise<string | null> => {
+        const API_BASE = getApiBase();
         if (!API_BASE) throw new Error('API configuration is missing');
         try {
             // Use the correct /get-mime-type path

@@ -46,7 +46,8 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
     };
 
     const getBaseUrl = () => {
-        let base = import.meta.env.VITE_UTILS_API_BASE_URL;
+        const custom = localStorage.getItem('gemini_tools_backend_url');
+        let base = (custom && custom.trim()) ? custom.trim().replace(/\/+$/, '') : import.meta.env.VITE_UTILS_API_BASE_URL || '';
         base = base.replace(/\/$/, '');
         if (base.startsWith('http://')) {
             return base.replace('http://', 'ws://');
@@ -54,6 +55,12 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
             return base.replace('https://', 'wss://');
         }
         return `ws://${window.location.host}`; // Fallback
+    };
+
+    const getToolsKey = () => {
+        const custom = localStorage.getItem('gemini_tools_api_key');
+        if (custom && custom.trim()) return custom.trim();
+        return auth.apiKey || '';
     };
 
     const startRecording = async () => {
@@ -76,7 +83,7 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
                 audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
             });
 
-            const wsUrl = `${getBaseUrl()}/ws/transcribe?api_key=${auth.apiKey}`;
+            const wsUrl = `${getBaseUrl()}/ws/transcribe?api_key=${encodeURIComponent(getToolsKey())}`;
             ws = new WebSocket(wsUrl);
 
             ws.onopen = () => {
