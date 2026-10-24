@@ -37,6 +37,16 @@ const isMobileMenuOpen = ref(false);
 const currentEditText = ref('');
 const currentEditAttachments = ref<Attachment[]>([]);
 
+// Cursor should ONLY blink on the model message that is actively generating right now
+const isActivelyGenerating = computed(() => {
+  return (
+    chat.isGenerating &&
+    props.message.role !== 'error' &&
+    props.message.role !== 'user' &&
+    chat.messages[chat.messages.length - 1]?.id === props.message.id
+  );
+});
+
 // USE OUR NEW COMPOSABLE FOR EDITING AND VIEWING
 const { handleEdit, handleView } = useAttachmentActions();
 
@@ -183,7 +193,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="message-wrapper" v-resize="handleResize" :class="[message.role, { 'is-editing': isEditing }]" :data-message-id="dataMessageId" @mousemove="handleMouseMove" @mouseleave="handleMouseLeave">
+  <div class="message-wrapper" v-resize="handleResize" :class="[message.role, { 'is-editing': isEditing, 'is-generating': isActivelyGenerating }]" :data-message-id="dataMessageId" @mousemove="handleMouseMove" @mouseleave="handleMouseLeave">
     <div class="message-content" @click="handleMessageClick">
       <MessageAvatar :role="message.role" class="desktop-avatar" />
 
@@ -266,8 +276,8 @@ onUnmounted(() => {
     top: -0.375rem !important;
   }
 
-  /* Blinking cursor (typewriter effect) for the message being generated */
-  &:last-child:not(:has(.generation-time)) :deep(.markdown-body > *:last-child::after) {
+  /* Blinking cursor (typewriter effect) ONLY for the message currently being generated */
+  &.is-generating:not(.error):not(.user) :deep(.markdown-body > *:last-child::after) {
     content: '▋';
     display: inline-block;
     margin-left: 0.25rem;
