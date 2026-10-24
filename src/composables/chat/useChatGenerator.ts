@@ -616,17 +616,33 @@ export function useChatGenerator(
                 if (mcp.mcpExcludedToolsHeaderValue) {
                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
                 }
-                const mcpKey = (mcp.customApiKey || '').trim();
-                if (mcpKey) {
-                    customHeaders['x-mcp-api-key'] = mcpKey;
+
+                // 1. Ключ від MCP релея
+                const mcpRelayKey = (mcp.customApiKey || '').trim();
+                if (mcpRelayKey) {
+                    customHeaders['x-mcp-api-key'] = mcpRelayKey;
+                    customHeaders['x-relay-api-key'] = mcpRelayKey;
                 }
+
+                // 2. Базова посилання моделі (куди MCP релей буде пересилати запити до моделі)
+                const targetBaseUrl = (finalBaseUrl || auth.baseUrl || 'https://generativelanguage.googleapis.com')
+                    .trim()
+                    .replace(/\/+$/, '');
+                if (targetBaseUrl) {
+                    customHeaders['x-base-url'] = btoa(targetBaseUrl);
+                    customHeaders['x-target-base-url'] = targetBaseUrl;
+                }
+
+                // 3. Ключ від базової посилання моделі
+                const targetApiKey = (finalApiKey || auth.apiKey || '').trim();
+                if (targetApiKey) {
+                    customHeaders['x-base-api-key'] = targetApiKey;
+                    customHeaders['x-target-api-key'] = targetApiKey;
+                    customHeaders['x-goog-api-key'] = targetApiKey;
+                }
+
+                // 4. Адреса самого MCP релея (куди направляти первинний запит клієнта)
                 const proxyUrl = (mcp.customProxyUrl || auth.baseUrl || '').trim().replace(/\/+$/, '');
-                if (isCustomProvider && finalBaseUrl) {
-                    const providerUrl = finalBaseUrl.trim().replace(/\/+$/, '');
-                    if (providerUrl !== proxyUrl) {
-                        customHeaders['x-base-url'] = btoa(providerUrl);
-                    }
-                }
                 if (proxyUrl) {
                     finalBaseUrl = proxyUrl;
                 }

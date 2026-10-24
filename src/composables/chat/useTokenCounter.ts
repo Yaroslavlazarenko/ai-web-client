@@ -95,10 +95,32 @@ export function useTokenCounter() {
                 if (mcp.mcpExcludedToolsHeaderValue) {
                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
                 }
-                const mcpKey = (mcp.customApiKey || '').trim();
-                if (mcpKey) {
-                    customHeaders['x-mcp-api-key'] = mcpKey;
+
+                // 1. Ключ від MCP релея
+                const mcpRelayKey = (mcp.customApiKey || '').trim();
+                if (mcpRelayKey) {
+                    customHeaders['x-mcp-api-key'] = mcpRelayKey;
+                    customHeaders['x-relay-api-key'] = mcpRelayKey;
                 }
+
+                // 2. Базова посилання моделі
+                const targetBaseUrl = (finalBaseUrl || auth.baseUrl || 'https://generativelanguage.googleapis.com')
+                    .trim()
+                    .replace(/\/+$/, '');
+                if (targetBaseUrl) {
+                    customHeaders['x-base-url'] = btoa(targetBaseUrl);
+                    customHeaders['x-target-base-url'] = targetBaseUrl;
+                }
+
+                // 3. Ключ від базової посилання
+                const targetApiKey = (finalApiKey || auth.apiKey || '').trim();
+                if (targetApiKey) {
+                    customHeaders['x-base-api-key'] = targetApiKey;
+                    customHeaders['x-target-api-key'] = targetApiKey;
+                    customHeaders['x-goog-api-key'] = targetApiKey;
+                }
+
+                // 4. Адреса самого MCP релея
                 const proxyUrl = (mcp.customProxyUrl || auth.baseUrl || '').trim().replace(/\/+$/, '');
                 if (proxyUrl) {
                     finalBaseUrl = proxyUrl;
