@@ -690,6 +690,7 @@ export function useChatGenerator(
             const RETRY_DELAYS = [2000, 4000, 8000];
             let streamRetries = 0;
             let streamCompleted = false;
+            let hasToolActivity = false;
 
             while (!streamCompleted) {
                 try {
@@ -701,7 +702,12 @@ export function useChatGenerator(
                 }
 
                 if (chunk.text) targetText += chunk.text;
-                if (chunk.thought) targetThought += chunk.thought;
+                if (chunk.thought) {
+                    targetThought += chunk.thought;
+                    if (chunk.thought.includes('tool-') || chunk.thought.includes('Using ') || chunk.thought.includes('Calling ')) {
+                        hasToolActivity = true;
+                    }
+                }
                 if (chunk.thoughtSignature) newMsg.thoughtSignature = chunk.thoughtSignature;
                 if (chunk.usage) finalUsage = chunk.usage;
 
@@ -711,6 +717,9 @@ export function useChatGenerator(
 
                 if (chunk.rawParts && chunk.rawParts.length > 0) {
                     newMsg.rawParts = JSON.parse(JSON.stringify(chunk.rawParts));
+                    if (chunk.rawParts.some((p: any) => 'functionCall' in p || 'functionResponse' in p || 'codeExecutionResult' in p)) {
+                        hasToolActivity = true;
+                    }
                 }
 
                 if (chunk.attachments && chunk.attachments.length > 0) {
@@ -800,8 +809,25 @@ export function useChatGenerator(
                         throw streamError;
                     }
 
+                    // CRITICAL: Do NOT perform blind stream retries if:
+                    // 1. Tool calls or tool results already occurred in this generation (hasToolActivity).
+                    //    Retrying blindly re-submits the prompt to the model, causing it to re-execute
+                    //    all tools (calling Grok, Gemini, web search or sandbox tools repeatedly) and locking up servers.
+                    // 2. No partial text was generated yet (prevText is empty).
+                    //    Retrying with an empty partial text sends the identical prompt again from scratch!
+                    const hasToolCalls = hasToolActivity ||
+                        Boolean(newMsg.rawParts && newMsg.rawParts.some((p: any) => 'functionCall' in p || 'functionResponse' in p || 'codeExecutionResult' in p)) ||
+                        Boolean(targetThought && (targetThought.includes('tool-') || targetThought.includes('Using ') || targetThought.includes('Calling ')));
+
+                    if (hasToolCalls) {
+                        console.warn('Stream interrupted during/after tool execution. Skipping retry to prevent duplicate tool executions:', streamError.message);
+                        throw streamError;
+                    }
+
+                    // Only retry if we have partial text generated that can actually be continued:
                     if (isNetworkError(streamError) && streamRetries < MAX_STREAM_RETRIES &&
-                        activeGenerations.value[targetSessionId]?.runId === currentRunId) {
+                        activeGenerations.value[targetSessionId]?.runId === currentRunId &&
+                        targetText.trim().length > 0) {
                         streamRetries++;
                         const delay = RETRY_DELAYS[streamRetries - 1] || 8000;
                         console.warn(`Stream interrupted (attempt ${streamRetries}/${MAX_STREAM_RETRIES}), retrying in ${delay}ms...`, streamError.message);
