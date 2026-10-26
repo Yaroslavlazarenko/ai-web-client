@@ -250,6 +250,64 @@ const COMMON_PRINT_CSS = `
   }
 `;
 
+function executePrint(printHtml: string) {
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.bottom = '0';
+    iframe.style.right = '0';
+    iframe.style.width = '1px';
+    iframe.style.height = '1px';
+    iframe.style.border = 'none';
+    iframe.style.clipPath = 'inset(100%)';
+    document.body.appendChild(iframe);
+
+    let cleanedUp = false;
+    const cleanup = () => {
+        if (cleanedUp) return;
+        cleanedUp = true;
+        try {
+            if (iframe.parentNode) document.body.removeChild(iframe);
+        } catch {}
+    };
+
+    const doc = iframe.contentWindow?.document;
+    if (doc) {
+        doc.open();
+        doc.write(printHtml);
+        doc.close();
+
+        const doPrint = () => {
+            try {
+                iframe.contentWindow?.focus();
+                iframe.contentWindow?.print();
+            } catch (err) {
+                console.warn("Iframe printing failed or was blocked, falling back to window:", err);
+                const win = window.open('', '_blank');
+                if (win) {
+                    win.document.open();
+                    win.document.write(printHtml);
+                    win.document.close();
+                    win.focus();
+                    setTimeout(() => {
+                        win.print();
+                    }, 500);
+                }
+            }
+        };
+
+        if (iframe.contentWindow) {
+            iframe.contentWindow.onafterprint = cleanup;
+        }
+
+        // Allow KaTeX and external styles/fonts to settle before triggering print
+        setTimeout(doPrint, 600);
+        // Fallback cleanup if onafterprint does not fire
+        setTimeout(cleanup, 120000);
+    } else {
+        cleanup();
+    }
+}
+
 /** Open the browser print dialog for a full chat transcript. */
 export const printChat = (messages: Message[], sessionTitle?: string) => {
     if (!messages || messages.length === 0) return;
@@ -295,33 +353,7 @@ export const printChat = (messages: Message[], sessionTitle?: string) => {
 
     printHtml += `</body></html>`;
 
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '100vw';
-    iframe.style.height = '100vh';
-    iframe.style.zIndex = '-1';
-    iframe.style.opacity = '0';
-    iframe.style.pointerEvents = 'none';
-    document.body.appendChild(iframe);
-
-    const doc = iframe.contentWindow?.document;
-    if (doc) {
-        doc.open();
-        doc.write(printHtml);
-        doc.close();
-
-        // Give the browser time to load external styles (KaTeX) before printing
-        setTimeout(() => {
-            iframe.contentWindow?.focus();
-            iframe.contentWindow?.print();
-            
-            setTimeout(() => {
-                document.body.removeChild(iframe);
-            }, 2000);
-        }, 800);
-    }
+    executePrint(printHtml);
 };
 
 /** Open the browser print dialog for a single message's pre-rendered HTML. */
@@ -346,30 +378,5 @@ export const printSingleMessageAsPdf = (htmlContent: string, attachments?: Attac
       </html>
     `;
 
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '100vw';
-    iframe.style.height = '100vh';
-    iframe.style.zIndex = '-1';
-    iframe.style.opacity = '0';
-    iframe.style.pointerEvents = 'none';
-    document.body.appendChild(iframe);
-
-    const doc = iframe.contentWindow?.document;
-    if (doc) {
-        doc.open();
-        doc.write(printHtml);
-        doc.close();
-
-        setTimeout(() => {
-            iframe.contentWindow?.focus();
-            iframe.contentWindow?.print();
-            
-            setTimeout(() => {
-                document.body.removeChild(iframe);
-            }, 2000);
-        }, 800);
-    }
+    executePrint(printHtml);
 };
