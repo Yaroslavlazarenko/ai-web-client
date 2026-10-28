@@ -68,8 +68,8 @@ export function resolveProviderForModel(
             providerId: provider.id,
             providerType: provider.type,
             providerName: provider.name,
-            apiKey: provider.apiKey || '',
-            baseUrl: provider.baseUrl || '',
+            apiKey: provider.apiKey || defaultApiKey || '',
+            baseUrl: provider.baseUrl || defaultBaseUrl || '',
             modelName: rawModelName || modelId,
             customHeaders
         };

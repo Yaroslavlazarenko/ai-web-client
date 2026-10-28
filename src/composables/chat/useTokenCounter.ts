@@ -74,11 +74,17 @@ export function useTokenCounter() {
                 return;
             }
 
-            let finalApiKey = currentResolved.apiKey;
-            let finalBaseUrl = currentResolved.baseUrl;
+            let finalApiKey = (currentResolved.apiKey || auth.apiKey || '').trim();
+            let finalBaseUrl = (currentResolved.baseUrl || auth.baseUrl || '').trim();
             let finalModelId = currentResolved.modelName;
             let providerType = currentResolved.providerType;
             const customHeaders: Record<string, string> = { ...currentResolved.customHeaders };
+
+            if (finalApiKey) {
+                customHeaders['x-goog-api-key'] = finalApiKey;
+                customHeaders['x-api-key'] = finalApiKey;
+                customHeaders['Authorization'] = `Bearer ${finalApiKey}`;
+            }
 
             if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && providerType === 'gemini') {
                 customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;

@@ -598,11 +598,17 @@ export function useAttachmentManager() {
                         const resolved = resolveProviderForModel(targetModelId, config.customProviders, auth.apiKey, auth.baseUrl);
 
                         if (resolved) {
-                            let finalApiKey = resolved.apiKey;
-                            let finalBaseUrl = resolved.baseUrl;
+                            let finalApiKey = (resolved.apiKey || auth.apiKey || '').trim();
+                            let finalBaseUrl = (resolved.baseUrl || auth.baseUrl || '').trim();
                             let finalModelId = resolved.modelName;
                             let providerType = resolved.providerType;
                             const customHeaders: Record<string, string> = { ...resolved.customHeaders };
+
+                            if (finalApiKey) {
+                                customHeaders['x-goog-api-key'] = finalApiKey;
+                                customHeaders['x-api-key'] = finalApiKey;
+                                customHeaders['Authorization'] = `Bearer ${finalApiKey}`;
+                            }
 
                             // For small text files, trust the fast local heuristic without any network request
                             if (attachment.type === 'text-file') {

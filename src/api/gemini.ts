@@ -123,13 +123,23 @@ export async function countTokens(
     signal?: AbortSignal,
     customHeaders?: Record<string, string>
 ): Promise<number> {
-    const effectiveApiKey = apiKey || (baseUrl ? 'local-key' : '');
+    const headersKey = customHeaders?.['x-goog-api-key'] ||
+                       customHeaders?.['x-api-key'] ||
+                       customHeaders?.['x-target-api-key'] ||
+                       customHeaders?.['x-base-api-key'] ||
+                       (customHeaders?.['Authorization']?.replace(/^Bearer\s+/i, ''));
+
+    const effectiveApiKey = (apiKey || headersKey || (baseUrl ? 'local-key' : '')).trim();
     if (!effectiveApiKey || !modelName) return 0;
 
-    // ensure baseUrl ends with slash for SDK or strip depending on what works best for SDK
-    // Actually the SDK handles baseUrl fine, but we need to ensure proxy URL is clean.
-    
-    const ai = getClient(effectiveApiKey, baseUrl, customHeaders);
+    const mergedHeaders: Record<string, string> = { ...(customHeaders || {}) };
+    if (effectiveApiKey && effectiveApiKey !== 'local-key') {
+        if (!mergedHeaders['x-goog-api-key']) mergedHeaders['x-goog-api-key'] = effectiveApiKey;
+        if (!mergedHeaders['x-api-key']) mergedHeaders['x-api-key'] = effectiveApiKey;
+        if (!mergedHeaders['Authorization']) mergedHeaders['Authorization'] = `Bearer ${effectiveApiKey}`;
+    }
+
+    const ai = getClient(effectiveApiKey, baseUrl, Object.keys(mergedHeaders).length > 0 ? mergedHeaders : undefined);
 
     const contents = history
         .filter(m => m.role !== 'error')
