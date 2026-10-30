@@ -315,7 +315,8 @@ export async function* generateResponseStream(
     thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high',
     thinkingBudget?: number,
     signal?: AbortSignal,
-    customHeaders?: Record<string, string>
+    customHeaders?: Record<string, string>,
+    speechVoice?: string
 ): AsyncGenerator<{
     text?: string;
     thought?: string;
@@ -375,6 +376,19 @@ export async function* generateResponseStream(
         systemInstruction: (systemInstruction && !capabilities.isAudioOutput) ? { parts: [{ text: systemInstruction }] } : undefined,
         abortSignal: signal
     };
+
+    if (capabilities.isAudioOutput) {
+        requestConfig.responseModalities = ['AUDIO'];
+        if (speechVoice) {
+            requestConfig.speechConfig = {
+                voiceConfig: {
+                    prebuiltVoiceConfig: {
+                        voiceName: speechVoice
+                    }
+                }
+            };
+        }
+    }
     
     // When custom headers (MCP) are in use, we must NOT send an empty tools array,
     // as that could override the tools injected by the proxy server.

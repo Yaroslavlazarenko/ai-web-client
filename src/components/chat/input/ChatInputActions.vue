@@ -11,6 +11,7 @@ import { ref, computed, onMounted, onUnmounted, inject, watch, nextTick } from '
 import { useChatStore } from '../../../stores/chat';
 import { useConfigStore } from '../../../stores/config';
 import ModelSelector from '../../shared/ModelSelector.vue';
+import BaseDropdown, { type DropdownOption } from '../../ui/BaseDropdown.vue';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
 import { Mic, X, Sparkles, Square, Youtube } from 'lucide-vue-next';
@@ -26,6 +27,31 @@ const {
 
 const isMac = ref(false);
 const isMobile = ref(false);
+// Check if current model is TTS/Audio
+const isCurrentModelAudio = computed(() => {
+  const currentModel = config.sortedModels.find(m => m.name === config.selectedModelId);
+  const clean = (currentModel?.name || config.selectedModelId || '').replace(/^models\//, '');
+  return clean.includes('tts') || currentModel?.supportedActions?.some(a => a.includes('speech'));
+});
+
+// Official Google Gemini TTS Voices
+const GEMINI_SPEECH_VOICE_OPTIONS: DropdownOption[] = [
+  { value: 'Zephyr', label: 'Zephyr (Default • Balanced & Smooth)' },
+  { value: 'Puck', label: 'Puck (Playful & Energetic)' },
+  { value: 'Charon', label: 'Charon (Deep & Resonant)' },
+  { value: 'Kore', label: 'Kore (Calm & Gentle)' },
+  { value: 'Fenrir', label: 'Fenrir (Strong & Authoritative)' },
+  { value: 'Aoede', label: 'Aoede (Melodic & Expressive)' },
+  { value: 'Leda', label: 'Leda (Warm & Friendly)' },
+  { value: 'Orus', label: 'Orus (Crisp & Clear)' },
+  { value: 'Callirrhoe', label: 'Callirrhoe (Bright & Cheerful)' },
+  { value: 'Autonoe', label: 'Autonoe (Natural & Dynamic)' },
+  { value: 'Enceladus', label: 'Enceladus (Rich & Narrative)' },
+  { value: 'Iapetus', label: 'Iapetus (Steady & Confident)' },
+  { value: 'Umbriel', label: 'Umbriel (Subtle & Thoughtful)' },
+  { value: 'Fola', label: 'Fola (Expressive Voice)' },
+  { value: 'Rami', label: 'Rami (Warm Narrative)' }
+];
 const isAttachmentMenuOpen = ref(false);
 const attachmentMenuRef = ref<HTMLElement | null>(null);
 
@@ -457,6 +483,15 @@ const triggerAltGen = () => {
         />
       </div>
 
+      <!-- Voice Selector for Gemini Speech/TTS Models -->
+      <div v-if="isCurrentModelAudio && !chat.isNotesSession && !isRecording" class="voice-select-wrapper input-voice-selector">
+        <BaseDropdown
+            v-model="config.geminiSpeechVoice"
+            :options="GEMINI_SPEECH_VOICE_OPTIONS"
+            placeholder="Select Voice"
+        />
+      </div>
+
       <BaseButton
           class="action-icon-btn mic-btn"
           :class="{ 'is-recording': isRecording, 'is-transcribing': isTranscribing }"
@@ -840,6 +875,35 @@ const triggerAltGen = () => {
       border-radius: var(--radius-lg);
       &:hover { background: var(--color-background-soft); border-color: var(--color-text-muted); }
     }
+  }
+}
+
+.voice-select-wrapper {
+  flex: 0 0 auto;
+  max-width: 13rem;
+  min-width: 7.5rem;
+  display: flex;
+  align-items: center;
+
+  @media (max-width: 37.5rem) {
+    max-width: 8.5rem;
+    min-width: 5.5rem;
+  }
+
+  :deep(.dropdown-trigger) {
+    height: 2.375rem;
+    padding: 0 0.5rem;
+    font-size: 0.75rem;
+    border-radius: var(--radius-lg);
+    background: transparent;
+    border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3);
+  }
+
+  :deep(.dropdown-menu) {
+    top: auto;
+    bottom: calc(100% + 0.5rem);
+    box-shadow: 0 -0.625rem 1.5625rem rgba(0, 0, 0, 0.4);
+    max-height: 18rem;
   }
 }
 

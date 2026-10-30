@@ -668,7 +668,8 @@ export function useChatGenerator(
                         finalApiKey, finalBaseUrl, finalMessagesForGeneration,
                         finalModelId, effectiveSystemInstruction,
                         thinkingLevelToUse, thinkingBudgetToUse,
-                        abortController.signal, hdrs
+                        abortController.signal, hdrs,
+                        config.geminiSpeechVoice
                     );
                 }
             };

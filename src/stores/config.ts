@@ -32,6 +32,7 @@ const LS_TITLE_MODEL = 'gemini_title_model';
 
 // Edge TTS settings
 const LS_TTS_VOICE = 'app_tts_voice';
+const LS_GEMINI_SPEECH_VOICE = 'app_gemini_speech_voice';
 const LS_TTS_LANGUAGE = 'app_tts_language';
 const LS_TTS_RATE = 'app_tts_rate';
 const LS_TTS_PITCH = 'app_tts_pitch';
@@ -220,12 +221,14 @@ export const useConfigStore = defineStore('config', () => {
     const thinkingBudget = ref<number>(Number(localStorage.getItem(LS_THINKING_BUDGET) || '-1'));
 
     // Edge TTS settings (voice, language, rate/speed, pitch)
-    const ttsLanguage = ref(localStorage.getItem(LS_TTS_LANGUAGE) || 'auto');
     const ttsVoice = ref(localStorage.getItem(LS_TTS_VOICE) || 'auto');
+    const geminiSpeechVoice = ref(localStorage.getItem(LS_GEMINI_SPEECH_VOICE) || 'Zephyr');
+    const ttsLanguage = ref(localStorage.getItem(LS_TTS_LANGUAGE) || 'auto');
     const ttsRate = ref(localStorage.getItem(LS_TTS_RATE) || '+0%');
     const ttsPitch = ref(localStorage.getItem(LS_TTS_PITCH) || '+0Hz');
 
-    watch(ttsLanguage, (val) => localStorage.setItem(LS_TTS_LANGUAGE, val));
+    watch(ttsVoice, (val) => localStorage.setItem(LS_TTS_VOICE, val));
+    watch(geminiSpeechVoice, (val) => localStorage.setItem(LS_GEMINI_SPEECH_VOICE, val));
     watch(ttsVoice, (val) => localStorage.setItem(LS_TTS_VOICE, val));
     watch(ttsRate, (val) => localStorage.setItem(LS_TTS_RATE, val));
     watch(ttsPitch, (val) => localStorage.setItem(LS_TTS_PITCH, val));
@@ -464,6 +467,7 @@ export const useConfigStore = defineStore('config', () => {
         rawDocumentMode,
         ttsLanguage,
         ttsVoice,
+        geminiSpeechVoice,
         ttsRate,
         ttsPitch,
 
