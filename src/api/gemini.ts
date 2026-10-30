@@ -413,6 +413,9 @@ export async function* generateResponseStream(
             let funcCall: any = null;
             let lastSeenSignature: string | undefined = undefined;
 
+            let accumulatedAudioPcm: string = '';
+            let audioMimeType: string = '';
+
             for await (const chunk of currentStream) {
                 const candidate = chunk.candidates?.[0];
                 const parts = candidate?.content?.parts || [];
@@ -469,36 +472,13 @@ export async function* generateResponseStream(
                     }
 
                     if ('inlineData' in p && p.inlineData) {
-                        if (!chunkAttachments) chunkAttachments = [];
                         const mime = p.inlineData.mimeType || 'image/png';
                         if (mime.startsWith('audio/')) {
-                            // Convert PCM audio (like audio/L16 or audio/pcm) or standard audio into a valid wav/audio attachment
-                            let audioData = p.inlineData.data;
-                            let finalMime = mime;
-                            let ext = 'wav';
-                            
-                            if (mime.includes('pcm') || mime.includes('L16') || mime.includes('l16')) {
-                                try {
-                                    // Extract sample rate if present (e.g. rate=24000)
-                                    const rateMatch = mime.match(/rate=(\d+)/i);
-                                    const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
-                                    audioData = pcm16Base64ToWavBase64(audioData, sampleRate, 1);
-                                    finalMime = 'audio/wav';
-                                } catch (e) {
-                                    console.error('Failed to encode PCM to WAV:', e);
-                                }
-                            } else if (mime.includes('mp3') || mime.includes('mpeg')) {
-                                ext = 'mp3';
-                            }
-
-                            chunkAttachments.push({
-                                id: crypto.randomUUID(),
-                                name: `generated_audio_${Date.now()}.${ext}`,
-                                content: audioData,
-                                type: 'text-file',
-                                mimeType: finalMime
-                            });
+                            // Accumulate PCM audio chunks across the stream into a single coherent track
+                            accumulatedAudioPcm += p.inlineData.data;
+                            audioMimeType = mime;
                         } else {
+                            if (!chunkAttachments) chunkAttachments = [];
                             chunkAttachments.push({
                                 id: crypto.randomUUID(),
                                 name: `generated_image_${Date.now()}.png`,
@@ -529,6 +509,40 @@ export async function* generateResponseStream(
                     usage,
                     sources: chunkSources,
                     attachments: chunkAttachments,
+                    rawParts: accumulatedParts
+                };
+            }
+
+            // Once the stream completes, if we accumulated audio chunks, yield the single complete WAV file
+            if (accumulatedAudioPcm) {
+                let audioData = accumulatedAudioPcm;
+                let finalMime = audioMimeType;
+                let ext = 'wav';
+
+                if (audioMimeType.includes('pcm') || audioMimeType.includes('L16') || audioMimeType.includes('l16')) {
+                    try {
+                        const rateMatch = audioMimeType.match(/rate=(\d+)/i);
+                        const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+                        audioData = pcm16Base64ToWavBase64(accumulatedAudioPcm, sampleRate, 1);
+                        finalMime = 'audio/wav';
+                    } catch (e) {
+                        console.error('Failed to convert accumulated PCM to WAV:', e);
+                    }
+                } else if (audioMimeType.includes('mp3') || audioMimeType.includes('mpeg')) {
+                    ext = 'mp3';
+                }
+
+                yield {
+                    text: '',
+                    thought: '',
+                    thoughtSignature: lastSeenSignature,
+                    attachments: [{
+                        id: crypto.randomUUID(),
+                        name: `generated_audio_${Date.now()}.${ext}`,
+                        content: audioData,
+                        type: 'text-file',
+                        mimeType: finalMime
+                    }],
                     rawParts: accumulatedParts
                 };
             }
