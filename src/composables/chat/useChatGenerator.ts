@@ -34,6 +34,7 @@ import { useUIStore } from '../../stores/ui';
 import { generateResponseStream } from '../../api/gemini';
 import { generateOpenAIResponseStream } from '../../api/openai';
 import { generateHermesResponseStream } from '../../api/hermes';
+import { getModelCapabilities } from '../../utils/modelUtils';
 import { renderMarkdown } from '../../utils/markdown';
 import * as db from '../../utils/db';
 import type { Message, Attachment } from '../../types/chat';
@@ -565,6 +566,19 @@ export function useChatGenerator(
                     clone.text = clone.text ? `${clone.text}\n\n${timePrefix}` : timePrefix;
                     return clone;
                 });
+            }
+
+            // For TTS/Speech models (like gemini-*-tts):
+            // 1. Google TTS models have a tiny input limit (max 8192 tokens) and only accept text to synthesize.
+            // 2. Previous assistant audio blobs in history quickly exceed 8192 tokens.
+            // Therefore, send ONLY the latest user message without prior conversation history.
+            const targetModelInfo = config.sortedModels.find(m => m.name === finalModelId || m.name === `models/${finalModelId}`);
+            const modelCapabilities = getModelCapabilities(finalModelId, targetModelInfo?.supportedActions);
+            if (modelCapabilities.isAudioOutput) {
+                const lastUserMsg = messagesForGeneration[messagesForGeneration.length - 1];
+                if (lastUserMsg) {
+                    finalMessagesForGeneration = [lastUserMsg];
+                }
             }
 
             const mcp = useMcpStore();

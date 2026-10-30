@@ -11,7 +11,7 @@ import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
 import { countTokens } from '../../api/gemini';
-import { resolveProviderForModel } from '../../utils/modelUtils';
+import { resolveProviderForModel, getModelCapabilities } from '../../utils/modelUtils';
 import { safeBtoa } from '../../utils/textUtils';
 import type { Attachment } from '../../types/chat';
 
@@ -141,12 +141,20 @@ export function useTokenCounter() {
             }
 
             try {
+                const targetModelInfo = config.sortedModels.find(m => m.name === finalModelId || m.name === `models/${finalModelId}`);
+                const modelCapabilities = getModelCapabilities(finalModelId, targetModelInfo?.supportedActions);
+
+                // For TTS models, only count the latest user message to avoid hitting the 8192 token limit
+                const messagesToCount = modelCapabilities.isAudioOutput
+                    ? sessionStore.currentMessages.slice(-1)
+                    : sessionStore.currentMessages;
+
                 const tokens = await countTokens(
                     finalApiKey,
                     finalBaseUrl,
                     finalModelId,
-                    sessionStore.currentMessages,
-                    sysPrompt || undefined,
+                    messagesToCount,
+                    modelCapabilities.isAudioOutput ? undefined : (sysPrompt || undefined),
                     undefined,
                     sessionAbortController.signal,
                     Object.keys(customHeaders).length > 0 ? customHeaders : undefined
