@@ -368,8 +368,10 @@ export async function* generateResponseStream(
 
     const { supportsThinking, thinkingType } = getModelCapabilities(modelName);
 
+    // Strip systemInstruction for models that do not support it (e.g. TTS / Audio models like gemini-*-tts)
+    const isTtsModel = modelName.includes('-tts') || modelName.includes('audio');
     const requestConfig: any = {
-        systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined,
+        systemInstruction: (systemInstruction && !isTtsModel) ? { parts: [{ text: systemInstruction }] } : undefined,
         abortSignal: signal
     };
     
