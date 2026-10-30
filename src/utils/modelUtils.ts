@@ -13,6 +13,9 @@ export type ThinkingType = 'level' | 'budget' | 'none';
 export interface ModelCapabilities {
     supportsThinking: boolean;
     thinkingType: ThinkingType;
+    isAudioOutput?: boolean;
+    isLiveBidi?: boolean;
+    isEmbedOnly?: boolean;
 }
 
 export interface ThinkingLevelOption {
@@ -139,10 +142,26 @@ export function getAllowedThinkingLevels(modelName: string): ThinkingLevelOption
 }
 
 /**
- * Analyzes the model name and determines its capabilities.
+ * Analyzes the model name and its supported actions to determine its capabilities.
  */
-export function getModelCapabilities(modelName: string): ModelCapabilities {
+export function getModelCapabilities(modelName: string, supportedActions?: string[]): ModelCapabilities {
     if (!modelName) return { supportsThinking: false, thinkingType: 'none' };
+
+    const actions = supportedActions || [];
+    const isLiveBidi = actions.includes('bidiGenerateContent');
+    const isEmbedOnly = actions.length > 0 && actions.every(a => a.includes('embed'));
+    const isAudioOutput = actions.some(a => a.includes('speech')) || modelName.includes('-tts') || modelName.includes('audio');
+
+    // Models with audio output or embeddings do not support extended thinking
+    if (isAudioOutput || isEmbedOnly || isLiveBidi) {
+        return {
+            supportsThinking: false,
+            thinkingType: 'none',
+            isAudioOutput,
+            isLiveBidi,
+            isEmbedOnly
+        };
+    }
 
     // 1. BLACKLIST
     const unsupportedKeywords = [
@@ -154,14 +173,14 @@ export function getModelCapabilities(modelName: string): ModelCapabilities {
     ];
 
     if (unsupportedKeywords.some(keyword => modelName.includes(keyword))) {
-        return { supportsThinking: false, thinkingType: 'none' };
+        return { supportsThinking: false, thinkingType: 'none', isAudioOutput, isLiveBidi, isEmbedOnly };
     }
 
     // 2. Version parsing
     const match = modelName.match(/gemini-(\d+)(?:\.(\d+))?/i);
 
     if (!match) {
-        return { supportsThinking: false, thinkingType: 'none' };
+        return { supportsThinking: false, thinkingType: 'none', isAudioOutput, isLiveBidi, isEmbedOnly };
     }
 
     const major = parseInt(match[1], 10);
@@ -170,14 +189,14 @@ export function getModelCapabilities(modelName: string): ModelCapabilities {
     // 3. VERSION RULES
     // Gemini 3.0 and newer use thinkingLevel
     if (major >= 3) {
-        return { supportsThinking: true, thinkingType: 'level' };
+        return { supportsThinking: true, thinkingType: 'level', isAudioOutput, isLiveBidi, isEmbedOnly };
     }
     // Gemini 2.5 uses thinkingBudget
     else if (major === 2 && minor >= 5) {
-        return { supportsThinking: true, thinkingType: 'budget' };
+        return { supportsThinking: true, thinkingType: 'budget', isAudioOutput, isLiveBidi, isEmbedOnly };
     }
 
-    return { supportsThinking: false, thinkingType: 'none' };
+    return { supportsThinking: false, thinkingType: 'none', isAudioOutput, isLiveBidi, isEmbedOnly };
 }
 
 /**

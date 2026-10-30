@@ -50,6 +50,10 @@ const inputPlaceholder = computed(() => {
   if (!currentModel && config.sortedModels.length > 0) {
     currentModel = config.sortedModels[0];
   }
+  const cleanName = currentModel?.name ? currentModel.name.replace(/^models\//, '') : '';
+  if (cleanName.includes('tts') || currentModel?.supportedActions?.some(a => a.includes('speech'))) {
+    return `Enter text to generate speech (${currentModel?.displayName || 'TTS'})...`;
+  }
   return `Message ${currentModel?.displayName || 'Gemini'}...`;
 });
 

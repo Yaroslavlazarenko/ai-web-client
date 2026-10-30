@@ -366,12 +366,13 @@ export async function* generateResponseStream(
             return { role: m.role === 'user' ? 'user' : 'model', parts };
         });
 
-    const { supportsThinking, thinkingType } = getModelCapabilities(modelName);
+    const capabilities = getModelCapabilities(modelName);
+    const supportsThinking = capabilities.supportsThinking;
+    const thinkingType = capabilities.thinkingType;
 
-    // Strip systemInstruction for models that do not support it (e.g. TTS / Audio models like gemini-*-tts)
-    const isTtsModel = modelName.includes('-tts') || modelName.includes('audio');
+    // Models with audio output (TTS) do not support system instructions (developer instruction)
     const requestConfig: any = {
-        systemInstruction: (systemInstruction && !isTtsModel) ? { parts: [{ text: systemInstruction }] } : undefined,
+        systemInstruction: (systemInstruction && !capabilities.isAudioOutput) ? { parts: [{ text: systemInstruction }] } : undefined,
         abortSignal: signal
     };
     
