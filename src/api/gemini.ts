@@ -588,11 +588,13 @@ export async function fetchAvailableModels(apiKey: string, baseUrl: string, cust
             if (!name) continue;
 
             const supportedMethods = (model as any).supportedGenerationMethods || (model as any).methods || [];
+            const rawVoices = (model as any).capability_options?.voices || (model as any).voices || (model as any).voice_details?.map((v: any) => v.name) || [];
             models.push({
                 name,
                 displayName: (model as any).displayName || name || 'Unknown Model',
                 description: (model as any).description || '',
-                supportedActions: Array.isArray(supportedMethods) ? supportedMethods : []
+                supportedActions: Array.isArray(supportedMethods) ? supportedMethods : [],
+                voices: Array.isArray(rawVoices) ? rawVoices.filter(Boolean) : []
             });
         }
         return models;

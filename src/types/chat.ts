@@ -167,4 +167,5 @@ export interface GeminiModel {
     displayName: string;
     description: string;
     supportedActions?: string[];
+    voices?: string[];
 }

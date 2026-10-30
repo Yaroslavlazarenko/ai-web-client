@@ -34,24 +34,18 @@ const isCurrentModelAudio = computed(() => {
   return clean.includes('tts') || currentModel?.supportedActions?.some(a => a.includes('speech'));
 });
 
-// Official Google Gemini TTS Voices
-const GEMINI_SPEECH_VOICE_OPTIONS: DropdownOption[] = [
-  { value: 'Zephyr', label: 'Zephyr (Default • Balanced & Smooth)' },
-  { value: 'Puck', label: 'Puck (Playful & Energetic)' },
-  { value: 'Charon', label: 'Charon (Deep & Resonant)' },
-  { value: 'Kore', label: 'Kore (Calm & Gentle)' },
-  { value: 'Fenrir', label: 'Fenrir (Strong & Authoritative)' },
-  { value: 'Aoede', label: 'Aoede (Melodic & Expressive)' },
-  { value: 'Leda', label: 'Leda (Warm & Friendly)' },
-  { value: 'Orus', label: 'Orus (Crisp & Clear)' },
-  { value: 'Callirrhoe', label: 'Callirrhoe (Bright & Cheerful)' },
-  { value: 'Autonoe', label: 'Autonoe (Natural & Dynamic)' },
-  { value: 'Enceladus', label: 'Enceladus (Rich & Narrative)' },
-  { value: 'Iapetus', label: 'Iapetus (Steady & Confident)' },
-  { value: 'Umbriel', label: 'Umbriel (Subtle & Thoughtful)' },
-  { value: 'Fola', label: 'Fola (Expressive Voice)' },
-  { value: 'Rami', label: 'Rami (Warm Narrative)' }
-];
+// Dynamically get voices for the current model from the API catalog
+const geminiSpeechVoiceOptions = computed<DropdownOption[]>(() => {
+  const currentModel = config.sortedModels.find(m => m.name === config.selectedModelId);
+  const voicesList = currentModel?.voices && currentModel.voices.length > 0
+    ? currentModel.voices
+    : ['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Aoede', 'Leda', 'Orus', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus', 'Umbriel', 'Fola', 'Rami'];
+
+  return voicesList.map(v => ({
+    value: v,
+    label: v
+  }));
+});
 const isAttachmentMenuOpen = ref(false);
 const attachmentMenuRef = ref<HTMLElement | null>(null);
 
@@ -397,7 +391,7 @@ const triggerAltGen = () => {
 </script>
 
 <template>
-  <div class="controls-row">
+  <div class="controls-row" :class="{ 'has-tts-voice': isCurrentModelAudio }">
     <!-- LEFT SIDE -->
     <div class="actions-left">
       <div class="attachment-menu-container" ref="attachmentMenuRef">
@@ -487,8 +481,8 @@ const triggerAltGen = () => {
       <div v-if="isCurrentModelAudio && !chat.isNotesSession && !isRecording" class="voice-select-wrapper input-voice-selector">
         <BaseDropdown
             v-model="config.geminiSpeechVoice"
-            :options="GEMINI_SPEECH_VOICE_OPTIONS"
-            placeholder="Select Voice"
+            :options="geminiSpeechVoiceOptions"
+            placeholder="Voice"
         />
       </div>
 
@@ -603,7 +597,15 @@ const triggerAltGen = () => {
   gap: 0.75rem;
   width: 100%;
 
-  @media (max-width: 37.5rem) { gap: 0.5rem; }
+  @media (max-width: 37.5rem) {
+    gap: 0.35rem;
+
+    &.has-tts-voice {
+      .actions-left {
+        gap: 0.25rem;
+      }
+    }
+  }
 }
 
 .dropdown-backdrop {
@@ -790,9 +792,11 @@ const triggerAltGen = () => {
   flex: 1;
   justify-content: flex-end;
   min-width: 0;
+  flex-wrap: nowrap; /* Keep tightly on one line on mobile */
 
   @media (max-width: 37.5rem) {
-    gap: 0.375rem;
+    gap: 0.25rem;
+    flex-shrink: 1;
   }
 }
 
@@ -854,7 +858,7 @@ const triggerAltGen = () => {
         display: none;
       }
       :deep(.selector-trigger) {
-        padding: 0.5rem;
+        padding: 0 0.5rem;
         justify-content: center;
         width: 2.25rem;
         height: 2.25rem;
@@ -879,24 +883,30 @@ const triggerAltGen = () => {
 }
 
 .voice-select-wrapper {
-  flex: 0 0 auto;
-  max-width: 13rem;
-  min-width: 7.5rem;
+  flex: 0 1 auto;
+  max-width: 9.5rem;
+  min-width: 4.8rem;
   display: flex;
   align-items: center;
 
   @media (max-width: 37.5rem) {
-    max-width: 8.5rem;
-    min-width: 5.5rem;
+    max-width: 5.5rem;
+    min-width: 4.2rem;
   }
 
   :deep(.dropdown-trigger) {
-    height: 2.375rem;
-    padding: 0 0.5rem;
-    font-size: 0.75rem;
+    height: 2.25rem;
+    padding: 0 0.375rem;
+    font-size: 0.72rem;
     border-radius: var(--radius-lg);
     background: transparent;
     border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3);
+
+    .selected-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
 
   :deep(.dropdown-menu) {
@@ -923,7 +933,10 @@ const triggerAltGen = () => {
   -ms-user-select: none;
   -webkit-touch-callout: none;
 
-  @media (max-width: 37.5rem) { padding: 0 0.75rem !important; }
+  @media (max-width: 37.5rem) {
+    padding: 0 0.65rem !important;
+    min-width: 3.75rem;
+  }
 
   &:not(:disabled):not(.generating) {
     background: var(--vt-c-white-mute) !important;
