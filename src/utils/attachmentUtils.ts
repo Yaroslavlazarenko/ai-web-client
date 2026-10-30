@@ -87,7 +87,7 @@ export function getAttachmentMeta(att: Partial<Attachment>): AttachmentMeta {
     const isLink = type === 'link';
     const isImage = type === 'image' || mime.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|bmp|svg|ico|tiff)$/i.test(name);
     const isPdf = type === 'pdf' || mime === 'application/pdf' || name.endsWith('.pdf');
-    const isAudio = mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac|wma|opus)$/i.test(name);
+    const isAudio = mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac|wma|opus)$/i.test(name) || mime.includes('pcm') || mime.includes('l16');
     const isVideo = mime.startsWith('video/') || /\.(mp4|avi|mov|mkv|webm|wmv|flv|3gp)$/i.test(name);
     const isArchive = mime === 'application/zip' || mime === 'application/x-rar-compressed' || /\.(zip|rar|7z|tar|gz|bz2|xz|tgz|7zip|iso|dmg)$/i.test(name);
     const isSpreadsheet = mime.includes('spreadsheet') || mime === 'text/csv' || /\.(xlsx|xlsm|xlsb|xls|ods|csv|tsv)$/i.test(name);

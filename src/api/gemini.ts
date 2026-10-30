@@ -12,6 +12,56 @@
  */
 import { GoogleGenAI } from '@google/genai';
 import type { Attachment, GeminiModel, Message } from '../types/chat';
+
+/** Helper to wrap raw 16-bit linear PCM base64 into a valid WAV base64 container */
+function pcm16Base64ToWavBase64(pcmBase64: string, sampleRate = 24000, numChannels = 1): string {
+    const binaryStr = atob(pcmBase64);
+    const pcmLength = binaryStr.length;
+    const headerLength = 44;
+    const totalLength = headerLength + pcmLength;
+
+    const buffer = new Uint8Array(totalLength);
+    const view = new DataView(buffer.buffer);
+
+    // "RIFF" chunk descriptor
+    writeString(view, 0, 'RIFF');
+    view.setUint32(4, totalLength - 8, true);
+    writeString(view, 8, 'WAVE');
+
+    // "fmt " sub-chunk
+    writeString(view, 12, 'fmt ');
+    view.setUint32(16, 16, true); // SubChunk1Size (16 for PCM)
+    view.setUint16(20, 1, true);  // AudioFormat (1 for PCM)
+    view.setUint16(22, numChannels, true);
+    view.setUint32(24, sampleRate, true);
+    const byteRate = sampleRate * numChannels * 2; // 16-bit = 2 bytes
+    view.setUint32(28, byteRate, true);
+    view.setUint16(32, numChannels * 2, true); // BlockAlign
+    view.setUint16(34, 16, true); // BitsPerSample (16 bits)
+
+    // "data" sub-chunk
+    writeString(view, 36, 'data');
+    view.setUint32(40, pcmLength, true);
+
+    // Copy PCM bytes
+    for (let i = 0; i < pcmLength; i++) {
+        buffer[headerLength + i] = binaryStr.charCodeAt(i);
+    }
+
+    // Convert back to binary string and base64
+    let bin = '';
+    const chunk = 8192;
+    for (let i = 0; i < buffer.length; i += chunk) {
+        bin += String.fromCharCode.apply(null, Array.from(buffer.subarray(i, i + chunk)));
+    }
+    return btoa(bin);
+}
+
+function writeString(view: DataView, offset: number, string: string) {
+    for (let i = 0; i < string.length; i++) {
+        view.setUint8(offset + i, string.charCodeAt(i));
+    }
+}
 import { getModelCapabilities } from "../utils/modelUtils";
 import { closeOrphanedToolCalls } from '../utils/toolSanitizer';
 
@@ -417,13 +467,43 @@ export async function* generateResponseStream(
 
                     if ('inlineData' in p && p.inlineData) {
                         if (!chunkAttachments) chunkAttachments = [];
-                        chunkAttachments.push({
-                            id: crypto.randomUUID(),
-                            name: `generated_image_${Date.now()}.png`,
-                            content: p.inlineData.data,
-                            type: 'image',
-                            mimeType: p.inlineData.mimeType || 'image/png'
-                        });
+                        const mime = p.inlineData.mimeType || 'image/png';
+                        if (mime.startsWith('audio/')) {
+                            // Convert PCM audio (like audio/L16 or audio/pcm) or standard audio into a valid wav/audio attachment
+                            let audioData = p.inlineData.data;
+                            let finalMime = mime;
+                            let ext = 'wav';
+                            
+                            if (mime.includes('pcm') || mime.includes('L16') || mime.includes('l16')) {
+                                try {
+                                    // Extract sample rate if present (e.g. rate=24000)
+                                    const rateMatch = mime.match(/rate=(\d+)/i);
+                                    const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+                                    audioData = pcm16Base64ToWavBase64(audioData, sampleRate, 1);
+                                    finalMime = 'audio/wav';
+                                } catch (e) {
+                                    console.error('Failed to encode PCM to WAV:', e);
+                                }
+                            } else if (mime.includes('mp3') || mime.includes('mpeg')) {
+                                ext = 'mp3';
+                            }
+
+                            chunkAttachments.push({
+                                id: crypto.randomUUID(),
+                                name: `generated_audio_${Date.now()}.${ext}`,
+                                content: audioData,
+                                type: 'text-file',
+                                mimeType: finalMime
+                            });
+                        } else {
+                            chunkAttachments.push({
+                                id: crypto.randomUUID(),
+                                name: `generated_image_${Date.now()}.png`,
+                                content: p.inlineData.data,
+                                type: 'image',
+                                mimeType: mime
+                            });
+                        }
                     }
                 });
 
@@ -476,10 +556,12 @@ export async function fetchAvailableModels(apiKey: string, baseUrl: string, cust
             const name = (model as any).name || (typeof model === 'string' ? model : '');
             if (!name) continue;
 
+            const supportedMethods = (model as any).supportedGenerationMethods || (model as any).methods || [];
             models.push({
                 name,
                 displayName: (model as any).displayName || name || 'Unknown Model',
-                description: (model as any).description || ''
+                description: (model as any).description || '',
+                supportedActions: Array.isArray(supportedMethods) ? supportedMethods : []
             });
         }
         return models;

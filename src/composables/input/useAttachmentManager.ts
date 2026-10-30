@@ -20,7 +20,8 @@ import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
 import { countTokens } from '../../api/gemini';
 import { resolveProviderForModel } from '../../utils/modelUtils';
 import { PDFDocument } from 'pdf-lib';
-import { base64ToBlob } from '../../utils/gcsUtils';
+import { base64ToBlob, compressImageBase64 } from '../../utils/gcsUtils';
+import { safeBtoa } from '../../utils/textUtils';
 
 export function useAttachmentManager() {
     const attachments = ref<Attachment[]>([]);
@@ -662,7 +663,7 @@ export function useAttachmentManager() {
                                     .trim()
                                     .replace(/\/+$/, '');
                                 if (targetBaseUrl) {
-                                    customHeaders['x-base-url'] = btoa(targetBaseUrl);
+                                    customHeaders['x-base-url'] = safeBtoa(targetBaseUrl);
                                     customHeaders['x-target-base-url'] = targetBaseUrl;
                                 }
 

@@ -51,3 +51,12 @@ export function stripMarkdown(text: string): string {
         return placeholders[Number(id)] || '';
     }).trim();
 }
+
+/**
+ * UTF-8 safe base64 encoding (supports Cyrillic, emoji, and non-Latin1 characters)
+ */
+export function safeBtoa(str: string): string {
+    return btoa(encodeURIComponent(str).replace(/%([0-9A-F]{2})/g, (_, p1) => {
+        return String.fromCharCode(parseInt(p1, 16));
+    }));
+}

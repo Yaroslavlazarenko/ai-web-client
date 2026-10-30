@@ -27,6 +27,8 @@ const LS_MCP_SERVERS = 'gemini_mcp_servers';
 const LS_MCP_PROXY_URL = 'gemini_mcp_proxy_url';
 const LS_MCP_API_KEY = 'gemini_mcp_api_key';
 
+import { safeBtoa } from '../utils/textUtils';
+
 export const useMcpStore = defineStore('mcp', () => {
     const servers = ref<McpServerConfig[]>(JSON.parse(localStorage.getItem(LS_MCP_SERVERS) || '[]'));
     const customProxyUrl = ref<string>(localStorage.getItem(LS_MCP_PROXY_URL) || '');
@@ -98,7 +100,7 @@ export const useMcpStore = defineStore('mcp', () => {
 
         if (Object.keys(config).length === 0) return null;
 
-        return btoa(JSON.stringify(config));
+        return safeBtoa(JSON.stringify(config));
     });
 
     /** Base64(JSON) of **all** servers (enabled or not) — sent during tool discovery
@@ -132,12 +134,12 @@ export const useMcpStore = defineStore('mcp', () => {
             config[s.name] = serverConfig;
         });
 
-        return btoa(JSON.stringify(config));
+        return safeBtoa(JSON.stringify(config));
     });
 
     const mcpExcludedToolsHeaderValue = computed(() => {
         if (excludedTools.value.length === 0) return null;
-        return btoa(JSON.stringify(excludedTools.value));
+        return safeBtoa(JSON.stringify(excludedTools.value));
     });
 
     /** Fetch the available tools (`GET /v1/mcp/tools` with the `X-MCP-Servers` header)

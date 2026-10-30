@@ -12,6 +12,7 @@ import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
 import { countTokens } from '../../api/gemini';
 import { resolveProviderForModel } from '../../utils/modelUtils';
+import { safeBtoa } from '../../utils/textUtils';
 import type { Attachment } from '../../types/chat';
 
 export function useTokenCounter() {
@@ -105,7 +106,7 @@ export function useTokenCounter() {
                     .trim()
                     .replace(/\/+$/, '');
                 if (targetBaseUrl) {
-                    customHeaders['x-base-url'] = btoa(targetBaseUrl);
+                    customHeaders['x-base-url'] = safeBtoa(targetBaseUrl);
                     customHeaders['x-target-base-url'] = targetBaseUrl;
                 }
 

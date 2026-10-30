@@ -79,7 +79,8 @@ const audioSrc = computed(() => {
   if (ui.viewingFile.url) return ui.viewingFile.url;
   if (ui.viewingFile.gcsUri) return ui.viewingFile.gcsUri;
   if (ui.viewingFile.content) {
-    return `data:${ui.viewingFile.mimeType || 'audio/mp3'};base64,${ui.viewingFile.content}`;
+    const mime = ui.viewingFile.mimeType || 'audio/wav';
+    return `data:${mime};base64,${ui.viewingFile.content}`;
   }
   return '';
 });

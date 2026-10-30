@@ -391,7 +391,14 @@ const onTouchEnd = () => {
               </div>
 
               <div class="option-sub">
-                <div class="option-id">{{ formatModelDisplayName(model.name) }}</div>
+                <div class="option-header">
+                  <div class="option-id">{{ formatModelDisplayName(model.name) }}</div>
+                  <div v-if="model.supportedActions && model.supportedActions.length > 0" class="model-action-tags">
+                    <span v-if="model.supportedActions.some((a: string) => a.includes('embed'))" class="action-tag embed-tag">Embed</span>
+                    <span v-if="model.supportedActions.some((a: string) => a.includes('bidi'))" class="action-tag live-tag">Live</span>
+                    <span v-if="model.name.includes('tts') || model.supportedActions.some((a: string) => a.includes('speech'))" class="action-tag audio-tag">Audio</span>
+                  </div>
+                </div>
 
                 <div
                     class="copy-id-btn"
@@ -661,6 +668,46 @@ const onTouchEnd = () => {
   }
 
   .option-id { font-size: 0.7rem; color: var(--color-text-muted); }
+
+  .option-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .model-action-tags {
+    display: inline-flex;
+    gap: 0.25rem;
+    align-items: center;
+  }
+
+  .action-tag {
+    font-size: 0.6rem;
+    font-weight: 600;
+    padding: 0.05rem 0.35rem;
+    border-radius: 0.25rem;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+
+    &.audio-tag {
+      background: rgba(236, 72, 153, 0.15);
+      color: rgb(244, 114, 182);
+      border: 1px solid rgba(236, 72, 153, 0.3);
+    }
+
+    &.live-tag {
+      background: rgba(59, 130, 246, 0.15);
+      color: rgb(96, 165, 250);
+      border: 1px solid rgba(59, 130, 246, 0.3);
+    }
+
+    &.embed-tag {
+      background: rgba(168, 85, 247, 0.15);
+      color: rgb(192, 132, 252);
+      border: 1px solid rgba(168, 85, 247, 0.3);
+    }
+  }
 
   /* Copy button styles */
   .copy-id-btn {

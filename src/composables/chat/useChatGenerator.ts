@@ -40,6 +40,7 @@ import type { Message, Attachment } from '../../types/chat';
 import { ensureGcsFilesExist, base64ToBlob, compressImageBase64 } from '../../utils/gcsUtils';
 import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
 import { closeOrphanedToolCalls } from '../../utils/toolSanitizer';
+import { safeBtoa } from '../../utils/textUtils';
 
 // The typewriter pauses until this timestamp. Other components dispatch a
 // `pause-typewriter` CustomEvent (e.g. while the user interacts) to briefly hold the
@@ -629,7 +630,7 @@ export function useChatGenerator(
                     .trim()
                     .replace(/\/+$/, '');
                 if (targetBaseUrl) {
-                    customHeaders['x-base-url'] = btoa(targetBaseUrl);
+                    customHeaders['x-base-url'] = safeBtoa(targetBaseUrl);
                     customHeaders['x-target-base-url'] = targetBaseUrl;
                 }
 
