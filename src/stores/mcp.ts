@@ -17,7 +17,6 @@ export interface McpServerConfig {
     name: string;
     url: string;
     type: string;
-    provider?: string;
     apiKey?: string;
     headers: Record<string, string>;
     enabled: boolean;
@@ -130,7 +129,7 @@ export const useMcpStore = defineStore('mcp', () => {
                 url: s.url,
                 type: s.type || 'http' 
             };
-            const effectiveProvider = s.provider || customProxyUrl.value || undefined;
+            const effectiveProvider = customProxyUrl.value || undefined;
             if (effectiveProvider) {
                 serverConfig.provider = effectiveProvider;
             }
@@ -166,7 +165,7 @@ export const useMcpStore = defineStore('mcp', () => {
                 url: s.url,
                 type: s.type || 'http'
             };
-            const effectiveProvider = s.provider || customProxyUrl.value || undefined;
+            const effectiveProvider = customProxyUrl.value || undefined;
             if (effectiveProvider) {
                 serverConfig.provider = effectiveProvider;
             }

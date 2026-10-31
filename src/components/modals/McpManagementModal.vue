@@ -122,7 +122,6 @@ function openEditModal(server: McpServerConfig) {
               <div class="mcp-url">{{ server.url }}</div>
               <div class="mcp-badges">
                 <span class="mcp-badge type-badge">{{ server.type === 'sse' ? 'SSE' : 'HTTP' }}</span>
-                <span v-if="server.provider" class="mcp-badge provider-badge">Provider: {{ server.provider }}</span>
                 <span v-if="server.headers && Object.keys(server.headers).length" class="mcp-badge">Has Headers (Auth)</span>
               </div>
             </div>

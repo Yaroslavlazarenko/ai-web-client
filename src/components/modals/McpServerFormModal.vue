@@ -24,8 +24,7 @@ const emit = defineEmits([
 const mcpStore = useMcpStore();
 
 const formName = ref('');
-const formType = ref<'http' | 'sse'>('sse');
-const formProvider = ref('');
+const formType = ref<'http' | 'sse'>('http');
 const formApiKey = ref('');
 const formUrl = ref('');
 const formHeaders = ref<{ key: string; value: string }[]>([]);
@@ -37,7 +36,6 @@ watch(() => props.isOpen, (open) => {
   const s = props.server;
   formName.value = s?.name || '';
   formType.value = (s?.type as 'http' | 'sse') || (s ? 'http' : 'sse');
-  formProvider.value = s?.provider || '';
   if (props.server && props.server.id === 'srv-grok-search') {
     const s = props.server;
     if (s.apiKey) {
@@ -94,7 +92,6 @@ function saveServer() {
     if (k) headers[k] = h.value.trim();
   }
 
-  const provider = formProvider.value.trim() || undefined;
   const apiKey = formApiKey.value.trim() || undefined;
 
   if (apiKey) {
@@ -104,9 +101,9 @@ function saveServer() {
   }
 
   if (editingId) {
-    mcpStore.updateServer(editingId, { name, url, type: formType.value, provider, apiKey, headers });
+    mcpStore.updateServer(editingId, { name, url, type: formType.value, apiKey, headers });
   } else {
-    mcpStore.addServer({ name, url, type: formType.value, provider, apiKey, headers, enabled: true });
+    mcpStore.addServer({ name, url, type: formType.value, apiKey, headers, enabled: true });
   }
 
   emit('close');
@@ -134,17 +131,6 @@ function saveServer() {
             :options="[{ value: 'sse', label: 'SSE' }, { value: 'http', label: 'HTTP' }]"
           />
         </div>
-      </div>
-
-      <div class="form-group">
-        <label>MCP Provider / Host <span class="optional-hint">(Optional)</span></label>
-        <input 
-          type="text" 
-          v-model="formProvider" 
-          class="text-input" 
-          :placeholder="mcpStore.customProxyUrl ? `Default: ${mcpStore.customProxyUrl}` : 'Default: active proxy'" 
-        />
-        <div class="field-hint">Specify an explicit MCP provider for this server, or leave empty to use common relay host.</div>
       </div>
 
       <div class="form-group">
