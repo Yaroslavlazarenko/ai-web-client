@@ -105,20 +105,6 @@ export const useConfigStore = defineStore('config', () => {
         JSON.parse(localStorage.getItem('gemini_custom_providers') || '[]')
     );
 
-    // Auto-sync base Gemini credentials to customProviders so it always displays
-    const savedGeminiKey = localStorage.getItem('gemini_api_key');
-    if (savedGeminiKey && !customProviders.value.some(p => p.type === 'gemini')) {
-        const savedBaseUrl = localStorage.getItem('gemini_base_url') || import.meta.env.VITE_GEMINI_API_BASE_URL || 'https://universal-gateway.example.com';
-        customProviders.value.unshift({
-            id: crypto.randomUUID(),
-            name: savedBaseUrl.includes('google') ? 'Google Gemini' : 'Gemini Proxy',
-            type: 'gemini',
-            baseUrl: savedBaseUrl,
-            apiKey: savedGeminiKey,
-            models: ''
-        });
-    }
-
     watch(customProviders, (val) => {
         localStorage.setItem('gemini_custom_providers', JSON.stringify(val));
     }, { deep: true });
@@ -337,15 +323,18 @@ export const useConfigStore = defineStore('config', () => {
             return;
         }
 
+        // Always use custom providers array; if none exist, prompt user.
+        if (!config.customProviders || config.customProviders.length === 0) {
+            return;
+        }
+
         isLoading.value = true;
         try {
-            // Models list should always be fetched from the normal Google API / configured Base URL,
-            // without MCP headers — the /models endpoint is not MCP-aware
-            const activeBaseUrl = auth.baseUrl;
-
+            // Pick the first provider as default (or implement multiple catalogs)
+            const provider = config.customProviders[0];
             const fetchedModels = await fetchAvailableModels(
-                auth.apiKey, 
-                activeBaseUrl
+                provider.apiKey, 
+                provider.baseUrl
             );
 
             models.value = fetchedModels;

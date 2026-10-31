@@ -6,7 +6,8 @@
 // a popup + backend-polling flow (the backend completes OAuth and hands back the
 // token), which also works in iOS PWAs where popup signals are unreliable.
 import { defineStore } from 'pinia';
-import { ref, watch } from 'vue';
+import { ref, watch, computed } from 'vue';
+import { useConfigStore } from './config';
 
 const DEFAULT_BASE_URL = import.meta.env.VITE_GEMINI_API_BASE_URL || 'https://universal-gateway.example.com';
 const LS_KEY = 'gemini_api_key';
@@ -30,8 +31,21 @@ const hasConfiguredProvider = () => {
 };
 
 export const useAuthStore = defineStore('auth', () => {
-    const apiKey = ref(localStorage.getItem(LS_KEY) || '');
-    const baseUrl = ref(localStorage.getItem(LS_BASE_URL) || DEFAULT_BASE_URL || 'https://universal-gateway.example.com');
+    const apiKey = computed(() => {
+        const config = useConfigStore();
+        if (config.customProviders && config.customProviders.length > 0) {
+            return config.customProviders[0].apiKey || '';
+        }
+        return '';
+    });
+    
+    const baseUrl = computed(() => {
+        const config = useConfigStore();
+        if (config.customProviders && config.customProviders.length > 0) {
+            return config.customProviders[0].baseUrl || DEFAULT_BASE_URL || 'https://universal-gateway.example.com';
+        }
+        return DEFAULT_BASE_URL || 'https://universal-gateway.example.com';
+    });
     const showAuthModal = ref(!hasConfiguredProvider());
 
     const googleToken = ref(localStorage.getItem(LS_GOOGLE_TOKEN) || '');
@@ -50,10 +64,7 @@ export const useAuthStore = defineStore('auth', () => {
         else localStorage.removeItem(LS_GOOGLE_EMAIL);
     });
 
-    watch([apiKey, baseUrl], () => {
-        localStorage.setItem(LS_KEY, apiKey.value);
-        localStorage.setItem(LS_BASE_URL, baseUrl.value);
-    });
+    // The base URL/key watchers are removed because they are now strictly computed from customProviders
 
     watch(googleToken, (newVal) => {
         if (newVal) localStorage.setItem(LS_GOOGLE_TOKEN, newVal);
@@ -68,8 +79,23 @@ export const useAuthStore = defineStore('auth', () => {
     /** Store the API key + base URL (falling back to the default) and dismiss the
      *  auth modal. The watcher persists both to localStorage. */
     function setCredentials(key: string, url: string) {
-        apiKey.value = key;
-        baseUrl.value = url.trim() || DEFAULT_BASE_URL || 'https://universal-gateway.example.com';
+        const config = useConfigStore();
+        // 1. Ensure a primary custom provider exists with these credentials
+        const existingIdx = config.customProviders.findIndex(p => p.type === 'gemini');
+        if (existingIdx !== -1) {
+            config.customProviders[existingIdx].apiKey = key;
+            config.customProviders[existingIdx].baseUrl = url.trim() || DEFAULT_BASE_URL || 'https://universal-gateway.example.com';
+        } else {
+            config.customProviders.unshift({
+                id: crypto.randomUUID(),
+                name: url.includes('google') ? 'Google Gemini' : 'Universal Gateway',
+                type: 'gemini',
+                baseUrl: url.trim() || DEFAULT_BASE_URL || 'https://universal-gateway.example.com',
+                apiKey: key,
+                models: ''
+            });
+        }
+        
         showAuthModal.value = false;
     }
 
@@ -88,7 +114,11 @@ export const useAuthStore = defineStore('auth', () => {
         if (custom && custom.trim()) {
             return custom.trim();
         }
-        return apiKey.value;
+        const configStore = useConfigStore();
+        if (configStore.customProviders && configStore.customProviders.length > 0) {
+            return configStore.customProviders[0].apiKey || '';
+        }
+        return localStorage.getItem('gemini_api_key') || '';
     }
 
     /**
@@ -221,8 +251,8 @@ export const useAuthStore = defineStore('auth', () => {
     /** Full sign-out: clear the API key, Google session, and all localStorage, then
      *  hard-reload the page to reset every store to a clean state. */
     function logout() {
-        apiKey.value = '';
-        baseUrl.value = DEFAULT_BASE_URL || 'https://universal-gateway.example.com';
+        const config = useConfigStore();
+        config.customProviders = [];
         logoutGoogle();
         localStorage.clear();
         showAuthModal.value = true;
