@@ -31,7 +31,7 @@ import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
 import { useUIStore } from '../../stores/ui';
-import { generateResponseStream } from '../../api/gemini';
+import { generateResponseStream, generateResponseStreamWebSocket } from '../../api/gemini';
 import { generateOpenAIResponseStream } from '../../api/openai';
 import { generateHermesResponseStream } from '../../api/hermes';
 import { getModelCapabilities } from '../../utils/modelUtils';
@@ -678,6 +678,19 @@ export function useChatGenerator(
                         abortController.signal, hdrs
                     );
                 } else {
+                    const isMcpRelayConfigured = Boolean(customHeaders?.['x-mcp-servers'] && (mcp.customProxyUrl || mcp.relayUrl));
+                    if (isMcpRelayConfigured) {
+                        const relayWsUrl = (mcp.customProxyUrl || mcp.relayUrl).trim();
+                        const stableTaskId = `task_${targetSessionId}_${currentRunId}`;
+                        return generateResponseStreamWebSocket(
+                            finalApiKey, relayWsUrl, finalMessagesForGeneration,
+                            finalModelId, effectiveSystemInstruction,
+                            thinkingLevelToUse, thinkingBudgetToUse,
+                            abortController.signal, hdrs,
+                            config.geminiSpeechVoice,
+                            stableTaskId
+                        );
+                    }
                     return generateResponseStream(
                         finalApiKey, finalBaseUrl, finalMessagesForGeneration,
                         finalModelId, effectiveSystemInstruction,

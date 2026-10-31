@@ -569,12 +569,260 @@ export async function* generateResponseStream(
 }
 
 /**
- * List the models available for the given credentials, paging through the SDK's
- * model pager. Returns `[]` when no API key is set; throws on request failure.
+ * Resilient WebSocket generator for MCP Relay.
+ * Preserves execution in the relay background for up to 1 hour even if network/tab drops.
+ * Supports auto-reconnect and returns ACKs for every delivered tool and text chunk.
  */
+export async function* generateResponseStreamWebSocket(
+    apiKey: string,
+    relayWsUrl: string,
+    history: Message[],
+    modelName: string,
+    systemInstruction?: string,
+    thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high',
+    thinkingBudget?: number,
+    signal?: AbortSignal,
+    customHeaders?: Record<string, string>,
+    speechVoice?: string,
+    taskId?: string
+): AsyncGenerator<{
+    text?: string;
+    thought?: string;
+    thoughtSignature?: string;
+    usage?: {
+        historyPrompt: number;
+        historyResponse: number;
+        toolTokens: number;
+        thoughtTokens: number;
+    };
+    sources?: { uri: string; title: string }[];
+    attachments?: Attachment[];
+    rawParts?: any[];
+}> {
+    const effectiveTaskId = taskId || `turn_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
+    const contents = history
+        .filter(m => m.role !== 'error')
+        .map(m => {
+            let parts: any[] = [];
+            const effectiveText = getMessageText(m);
+            if (m.rawParts && m.rawParts.length > 0) {
+                closeOrphanedToolCalls(m, { reason: 'Previous tool execution was interrupted', updateThought: false });
+                const systemParts = m.rawParts.filter(p => !('text' in p) && !('thought' in p) && !('inlineData' in p));
+                parts = [...systemParts];
+
+                if (effectiveText || m.thought) {
+                    const textPart: any = { text: effectiveText };
+                    if (m.role === 'model' && m.thoughtSignature) {
+                        textPart.thoughtSignature = m.thoughtSignature;
+                    }
+                    parts.push(textPart);
+                }
+            } else {
+                if (m.role === 'model' && m.thoughtSignature) {
+                    parts.push({ text: effectiveText, thoughtSignature: m.thoughtSignature });
+                } else {
+                    parts.push({ text: effectiveText });
+                }
+            }
+
+            if (m.attachments) {
+                m.attachments.forEach(att => {
+                    attachFileToGeminiParts(att, parts);
+                });
+            }
+
+            return { role: m.role === 'user' ? 'user' : 'model', parts };
+        });
+
+    const capabilities = getModelCapabilities(modelName);
+    const requestConfig: any = {
+        systemInstruction: (systemInstruction && !capabilities.isAudioOutput) ? { parts: [{ text: systemInstruction }] } : undefined
+    };
+
+    if (capabilities.supportsThinking) {
+        const thinkingConfig: any = {};
+        if (capabilities.thinkingType === 'level') {
+            const mappedLevel = (thinkingLevel || 'high').toUpperCase();
+            thinkingConfig.thinkingLevel = mappedLevel;
+        } else if (capabilities.thinkingType === 'budget') {
+            if (thinkingBudget !== undefined && thinkingBudget >= 0) thinkingConfig.thinkingBudget = thinkingBudget;
+        }
+        if (Object.keys(thinkingConfig).length > 0) requestConfig.thinkingConfig = thinkingConfig;
+    }
+
+    const payload = {
+        contents,
+        config: requestConfig
+    };
+
+    const wsUrl = relayWsUrl.replace(/^http/, 'ws').replace(/\/+$/, '') + '/ws/generate';
+
+    let lastReceivedIndex = 0;
+    let isCompleted = false;
+    let accumulatedParts: any[] = [];
+    let lastSeenSignature: string | undefined = undefined;
+
+    while (!isCompleted) {
+        if (signal?.aborted) break;
+
+        let ws: WebSocket;
+        try {
+            ws = new WebSocket(wsUrl);
+        } catch (e) {
+            console.error('Failed to instantiate WebSocket for MCP Relay:', e);
+            throw e;
+        }
+
+        const openPromise = new Promise<void>((resolve, reject) => {
+            ws.onopen = () => resolve();
+            ws.onerror = (err) => reject(err);
+        });
+
+        await openPromise;
+
+        // Send start or resume payload
+        const action = lastReceivedIndex === 0 ? 'start' : 'resume';
+        ws.send(JSON.stringify({
+            action,
+            task_id: effectiveTaskId,
+            resume_from_index: lastReceivedIndex,
+            api_key: apiKey,
+            base_url: customHeaders?.['x-target-base-url'] || customHeaders?.['x-base-url'] || 'https://universal-gateway.example.com',
+            model_name: modelName,
+            mcp_servers: customHeaders?.['x-mcp-servers'],
+            mcp_excluded_tools: customHeaders?.['x-mcp-excluded-tools'],
+            payload
+        }));
+
+        // Async iterator bridge
+        type WSEvent = { type: 'chunk'; index: number; data: any } | { type: 'done'; error?: string } | { type: 'error'; message: string };
+        const eventQueue: WSEvent[] = [];
+        let notifyEvent: (() => void) | null = null;
+        let wsClosed = false;
+
+        ws.onmessage = (event) => {
+            try {
+                const parsed = JSON.parse(event.data);
+                eventQueue.push(parsed);
+                if (notifyEvent) {
+                    notifyEvent();
+                    notifyEvent = null;
+                }
+            } catch (e) {
+                console.warn('Invalid JSON from MCP Relay WS:', event.data);
+            }
+        };
+
+        ws.onclose = () => {
+            wsClosed = true;
+            if (notifyEvent) {
+                notifyEvent();
+                notifyEvent = null;
+            }
+        };
+
+        ws.onerror = (err) => {
+            wsClosed = true;
+            if (notifyEvent) {
+                notifyEvent();
+                notifyEvent = null;
+            }
+        };
+
+        while (!wsClosed || eventQueue.length > 0) {
+            if (signal?.aborted) {
+                ws.close();
+                return;
+            }
+
+            if (eventQueue.length === 0) {
+                await new Promise<void>((res) => { notifyEvent = res; });
+                continue;
+            }
+
+            const item = eventQueue.shift()!;
+            if (item.type === 'chunk') {
+                lastReceivedIndex = item.index + 1;
+                // Immediately ACK received chunk back to relay
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ action: 'ack', task_id: effectiveTaskId, index: item.index }));
+                }
+
+                const chunkData = item.data;
+                const candidate = chunkData?.candidates?.[0];
+                const parts = candidate?.content?.parts || [];
+
+                let textOutput = '';
+                let thoughtOutput = '';
+                let signatureOutput = '';
+
+                parts.forEach((p: any) => {
+                    const lastPart = accumulatedParts[accumulatedParts.length - 1];
+                    const isThought = 'thought' in p && p.thought;
+                    const isText = !isThought && 'text' in p && p.text;
+
+                    if (isText && lastPart && 'text' in lastPart && !('thought' in lastPart)) {
+                        lastPart.text += p.text;
+                    } else if (isThought && lastPart && 'thought' in lastPart && lastPart.thought) {
+                        lastPart.text += p.text;
+                    } else if (!('inlineData' in p)) {
+                        accumulatedParts.push(JSON.parse(JSON.stringify(p)));
+                    }
+
+                    if ('thought' in p && p.thought) thoughtOutput += p.text;
+                    else if ('text' in p && p.text) textOutput += p.text;
+
+                    if ('thoughtSignature' in p) {
+                        signatureOutput = p.thoughtSignature;
+                        lastSeenSignature = p.thoughtSignature;
+                    }
+
+                    if ('functionCall' in p && p.functionCall) {
+                        const toolName = p.functionCall.name;
+                        let argsStr = '';
+                        try {
+                            argsStr = typeof p.functionCall.args === 'string' ? p.functionCall.args : JSON.stringify(p.functionCall.args, null, 2);
+                        } catch(e) {
+                            argsStr = String(p.functionCall.args);
+                        }
+                        thoughtOutput += `\n<details class="tool-call" data-tool="${toolName}">\n  <summary>\n    <div class="tool-summary-left">\n      <span class="tool-spin"></span>\n      <span>Using <b>${toolName}</b>...</span>\n    </div>\n    <span class="tool-chevron"></span>\n  </summary>\n  <div class="tool-content">\n\n\`\`\`json\n${argsStr}\n\`\`\`\n\n  </div>\n</details>\n`;
+                    }
+
+                    if ('functionResponse' in p && p.functionResponse) {
+                        const toolName = p.functionResponse.name;
+                        const resultObj = p.functionResponse.response;
+                        let resultStr = '';
+                        try {
+                            resultStr = typeof resultObj === 'string' ? resultObj : JSON.stringify(resultObj, null, 2);
+                        } catch(e) {
+                            resultStr = String(resultObj);
+                        }
+                        thoughtOutput += `\n<details class="tool-call tool-completed" data-tool="${toolName}">\n  <summary>\n    <div class="tool-summary-left">\n      <span class="tool-check">✓</span>\n      <span>Used <b>${toolName}</b></span>\n    </div>\n    <span class="tool-chevron"></span>\n  </summary>\n  <div class="tool-content">\n\n\`\`\`json\n${resultStr}\n\`\`\`\n\n  </div>\n</details>\n`;
+                    }
+                });
+
+                yield {
+                    text: textOutput,
+                    thought: thoughtOutput,
+                    thoughtSignature: signatureOutput,
+                    rawParts: accumulatedParts
+                };
+            } else if (item.type === 'done') {
+                isCompleted = true;
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ action: 'ack', task_id: effectiveTaskId, final: true }));
+                    ws.close();
+                }
+                break;
+            } else if (item.type === 'error') {
+                throw new Error(item.message || 'MCP Relay task failed');
+            }
+        }
+    }
+}
+
 export async function fetchAvailableModels(apiKey: string, baseUrl: string, customHeaders?: Record<string, string>): Promise<GeminiModel[]> {
-    if (!apiKey) return [];
-    const ai = getClient(apiKey, baseUrl, customHeaders);
 
     try {
         const pager = await ai.models.list();
