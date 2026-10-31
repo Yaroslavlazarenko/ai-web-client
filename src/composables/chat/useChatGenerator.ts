@@ -1041,7 +1041,9 @@ export function useChatGenerator(
             const isAborted = activeGenerations.value[targetSessionId]?.runId !== currentRunId;
 
             // Ensure any orphaned tool calls are closed so next turns never break API schema
-            if (isAborted || hasError) {
+            // (Only if there is NO active in-flight task that is continuing on the MCP Relay!)
+            const hasInFlight = Boolean(getInFlightTask(targetSessionId));
+            if ((isAborted || hasError) && !hasInFlight) {
                 const abortReason = isAborted
                     ? 'Користувач перервав генерацію під час очікування інструменту'
                     : 'З’єднання обірвалося під час очікування інструменту';
@@ -1474,7 +1476,9 @@ export function useChatGenerator(
                 if (activeGenerations.value[currentSessionId]?.runId !== currentRunId) break;
 
                 if (chunk.text) accumulatedText += chunk.text;
-                if (chunk.thought) accumulatedThought += chunk.thought;
+                if (chunk.thought) {
+                    accumulatedThought += chunk.thought;
+                }
                 if (chunk.thoughtSignature) targetMessage.thoughtSignature = chunk.thoughtSignature;
                 if (chunk.rawParts) targetMessage.rawParts = chunk.rawParts;
 
@@ -1484,11 +1488,25 @@ export function useChatGenerator(
                     targetMessage.thought = accumulatedThought;
                     targetMessage.thoughtHtml = renderMarkdown(accumulatedThought, { isCodeBlockOpen: false });
                 }
+                if (sessionStore.currentSessionId === currentSessionId) {
+                    const idx = sessionStore.currentMessages.findIndex(m => m.id === existingMsg.id);
+                    if (idx !== -1) {
+                        sessionStore.currentMessages[idx] = { ...targetMessage };
+                        sessionStore.currentMessages = [...sessionStore.currentMessages];
+                    }
+                }
             }
 
             targetMessage.html = renderMarkdown(accumulatedText, { isCodeBlockOpen: false });
             targetMessage.generationTime = Date.now() - taskInfo.startTime;
-            await db.putMessage(targetMessage);
+            await db.putMessage(JSON.parse(JSON.stringify(targetMessage)));
+            if (sessionStore.currentSessionId === currentSessionId) {
+                const idx = sessionStore.currentMessages.findIndex(m => m.id === existingMsg.id);
+                if (idx !== -1) {
+                    sessionStore.currentMessages[idx] = { ...targetMessage };
+                    sessionStore.currentMessages = [...sessionStore.currentMessages];
+                }
+            }
             sessionStore.touchSession(currentSessionId, false);
             console.log(`✅ [MCP Relay] In-flight task '${taskInfo.taskId}' recovered successfully!`);
         } catch (e) {
