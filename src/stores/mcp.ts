@@ -59,17 +59,22 @@ export const useMcpStore = defineStore('mcp', () => {
     const defaultRelayUrl = import.meta.env.VITE_MCP_RELAY_URL || 'https://mcp-relay.example.com';
     const defaultApiKey = import.meta.env.VITE_MCP_RELAY_API_KEY || 'your-access-api-key';
     
-    const customApiKey = ref<string>(
-        localStorage.getItem(LS_MCP_API_KEY) !== null
-            ? localStorage.getItem(LS_MCP_API_KEY)!
-            : (customProxyUrl.value === defaultRelayUrl ? defaultApiKey : '')
-    );
+    // If the relay URL matches the default official relay, always ensure defaultApiKey is populated!
+    const savedApiKey = localStorage.getItem(LS_MCP_API_KEY);
+    const initialApiKey = customProxyUrl.value === defaultRelayUrl
+        ? (savedApiKey && savedApiKey.trim() ? savedApiKey : defaultApiKey)
+        : (savedApiKey || '');
+
+    const customApiKey = ref<string>(initialApiKey);
     const relayUrl = customProxyUrl;
     const relayApiKey = customApiKey;
 
     function setRelayConfig(url: string, key: string) {
         customProxyUrl.value = url.trim();
-        customApiKey.value = key.trim();
+        const effectiveKey = (customProxyUrl.value === defaultRelayUrl && !key.trim())
+            ? defaultApiKey
+            : key.trim();
+        customApiKey.value = effectiveKey;
         localStorage.setItem(LS_MCP_PROXY_URL, customProxyUrl.value);
         localStorage.setItem(LS_MCP_API_KEY, customApiKey.value);
     }
