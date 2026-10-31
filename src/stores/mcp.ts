@@ -29,10 +29,29 @@ const LS_MCP_API_KEY = 'gemini_mcp_api_key';
 
 import { safeBtoa } from '../utils/textUtils';
 
+const DEFAULT_SERVERS_FALLBACK: McpServerConfig[] = [
+    {
+        id: 'srv-grok-search',
+        name: 'Grok Search',
+        url: 'https://grok-mcp.example.com/mcp/sse',
+        apiKey: 'your-access-api-key',
+        enabled: true
+    },
+    {
+        id: 'srv-e2b-sandbox',
+        name: 'E2B Cloud Sandbox',
+        url: 'https://e2b-mcp.example.com/sse',
+        apiKey: '',
+        enabled: true
+    }
+];
+
 export const useMcpStore = defineStore('mcp', () => {
-    const servers = ref<McpServerConfig[]>(JSON.parse(localStorage.getItem(LS_MCP_SERVERS) || '[]'));
-    const customProxyUrl = ref<string>(localStorage.getItem(LS_MCP_PROXY_URL) || '');
-    const customApiKey = ref<string>(localStorage.getItem(LS_MCP_API_KEY) || '');
+    const rawSavedServers = localStorage.getItem(LS_MCP_SERVERS);
+    const initialServers: McpServerConfig[] = rawSavedServers ? JSON.parse(rawSavedServers) : DEFAULT_SERVERS_FALLBACK;
+    const servers = ref<McpServerConfig[]>(initialServers);
+    const customProxyUrl = ref<string>(localStorage.getItem(LS_MCP_PROXY_URL) || import.meta.env.VITE_MCP_RELAY_URL || 'https://mcp-relay.example.com');
+    const customApiKey = ref<string>(localStorage.getItem(LS_MCP_API_KEY) || import.meta.env.VITE_MCP_RELAY_API_KEY || 'your-access-api-key');
     const relayUrl = customProxyUrl;
     const relayApiKey = customApiKey;
 

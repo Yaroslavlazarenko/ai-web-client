@@ -14,8 +14,6 @@ import BaseInput from '../ui/BaseInput.vue';
 import BaseButton from '../ui/BaseButton.vue';
 import { Sparkles, Zap, Server, Plug, AlertCircle, ExternalLink, X } from 'lucide-vue-next';
 
-type ProviderType = 'gemini' | 'openai' | 'hermes';
-
 const auth = useAuthStore();
 const config = useConfigStore();
 const mcp = useMcpStore();
@@ -23,6 +21,12 @@ const mcp = useMcpStore();
 const hasConfiguredProvider = computed(() => {
   return Boolean(auth.apiKey || config.customProviders.length > 0);
 });
+
+// Setup modes: 'quick' (simple 1-key login for entire network) vs 'custom' (granular URLs/keys)
+const setupMode = ref<'quick' | 'custom'>(hasConfiguredProvider.value ? 'custom' : 'quick');
+const quickApiKey = ref(auth.apiKey || '');
+
+type ProviderType = 'gemini' | 'openai' | 'hermes';
 
 // Initial provider type: Gemini if configured or default, otherwise if custom provider exists use its type
 const initialProviderType = (): ProviderType => {
@@ -87,6 +91,43 @@ const handleSave = async () => {
   isSaving.value = true;
 
   try {
+    // QUICK MODE: One unified key configures AI Gateway, UtilityHub, and MCP Relay!
+    if (setupMode.value === 'quick') {
+      const key = quickApiKey.value.trim();
+      if (!key) {
+        throw new Error('Please enter your API Key to log in.');
+      }
+
+      const defaultGatewayUrl = import.meta.env.VITE_GEMINI_API_BASE_URL || 'https://universal-gateway.example.com';
+      const defaultRelayUrl = import.meta.env.VITE_MCP_RELAY_URL || 'https://mcp-relay.example.com';
+      const defaultUtilsUrl = import.meta.env.VITE_UTILS_API_BASE_URL || 'https://utils.example.com';
+
+      // 1. Set Auth Store credentials (AI Gateway)
+      auth.setCredentials(key, defaultGatewayUrl);
+
+      // 2. Set MCP Relay credentials
+      mcp.setRelayConfig(defaultRelayUrl, key);
+
+      // 3. Set UtilityHub Tools credentials
+      config.toolsApiKey = key;
+      config.toolsBackendUrl = defaultUtilsUrl;
+
+      // 4. Refresh available models from gateway
+      await config.refreshModels(true);
+
+      if (config.models.length === 0) {
+        throw new Error('Could not connect to AI Gateway with this key. Please verify credentials.');
+      }
+
+      if (!config.selectedModelId) {
+        config.selectedModelId = 'gemini-smartest';
+      }
+
+      auth.showAuthModal = false;
+      return;
+    }
+
+    // CUSTOM MODE: Detailed manual settings
     // 1. Save optional MCP relay config if entered
     mcp.setRelayConfig(mcpRelayUrl.value, mcpRelayKey.value);
 
@@ -269,8 +310,50 @@ const handleSave = async () => {
 
     <template #default>
       <div class="form-body" @keydown.enter.prevent="handleSave">
-        <!-- Provider Type Selector -->
-        <div class="section-title">Select Provider</div>
+        <!-- Mode Switcher: Quick Single-Key Login vs Advanced Custom URLs -->
+        <div class="mode-tabs">
+          <button
+            type="button"
+            class="mode-tab-btn"
+            :class="{ active: setupMode === 'quick' }"
+            @click="setupMode = 'quick'"
+          >
+            ⚡ Quick Key Login
+          </button>
+          <button
+            type="button"
+            class="mode-tab-btn"
+            :class="{ active: setupMode === 'custom' }"
+            @click="setupMode = 'custom'"
+          >
+            ⚙️ Custom URLs & Providers
+          </button>
+        </div>
+
+        <!-- QUICK MODE -->
+        <template v-if="setupMode === 'quick'">
+          <div class="quick-intro-box">
+            <span class="quick-intro-title">🔑 Unified Network Access</span>
+            <p class="quick-intro-desc">
+              Entering your access key automatically configures the AI Gateway, MCP Relay Tools (Grok / E2B Sandbox), and UtilityHub services in one click.
+            </p>
+          </div>
+
+          <div class="input-group">
+            <BaseInput
+              v-model="quickApiKey"
+              type="password"
+              label="Unified Access API Key"
+              placeholder="your-access-api-key..."
+            />
+            <small>Used seamlessly across Universal Gateway, MCP Relay, and UtilityHub.</small>
+          </div>
+        </template>
+
+        <!-- CUSTOM / ADVANCED MODE -->
+        <template v-else>
+          <!-- Provider Type Selector -->
+          <div class="section-title">Select Provider</div>
         <div class="provider-grid">
           <button
             v-for="opt in providerOptions"
@@ -408,6 +491,7 @@ const handleSave = async () => {
             </div>
           </div>
         </div>
+        </template>
 
         <!-- Error Message -->
         <div v-if="localError" class="error-msg">
@@ -441,6 +525,61 @@ const handleSave = async () => {
 </template>
 
 <style scoped lang="scss">
+.mode-tabs {
+  display: flex;
+  gap: 0.5rem;
+  background: var(--surface-secondary, rgba(255, 255, 255, 0.05));
+  padding: 0.25rem;
+  border-radius: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.mode-tab-btn {
+  flex: 1;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary, #94a3b8);
+  border-radius: 0.375rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  &:hover {
+    color: var(--text-primary, #f8fafc);
+  }
+
+  &.active {
+    background: var(--surface-primary, #1e293b);
+    color: var(--text-primary, #f8fafc);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  }
+}
+
+.quick-intro-box {
+  background: rgba(59, 130, 246, 0.08);
+  border: 1px solid rgba(59, 130, 246, 0.2);
+  padding: 0.85rem 1rem;
+  border-radius: 0.5rem;
+  margin-bottom: 1.25rem;
+
+  .quick-intro-title {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #60a5fa;
+    display: block;
+    margin-bottom: 0.25rem;
+  }
+
+  .quick-intro-desc {
+    font-size: 0.8rem;
+    color: var(--text-secondary, #94a3b8);
+    margin: 0;
+    line-height: 1.4;
+  }
+}
+
 :deep(.modal-content) {
   border-radius: 1.25rem;
   box-shadow: 0 1.25rem 3.125rem rgba(0, 0, 0, 0.5);
