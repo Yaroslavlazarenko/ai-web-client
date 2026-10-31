@@ -568,19 +568,6 @@ export function useChatGenerator(
                 });
             }
 
-            // For TTS/Speech models (like gemini-*-tts):
-            // 1. Google TTS models have a tiny input limit (max 8192 tokens) and only accept text to synthesize.
-            // 2. Previous assistant audio blobs in history quickly exceed 8192 tokens.
-            // Therefore, send ONLY the latest user message without prior conversation history.
-            const targetModelInfo = config.sortedModels.find(m => m.name === finalModelId || m.name === `models/${finalModelId}`);
-            const modelCapabilities = getModelCapabilities(finalModelId, targetModelInfo?.supportedActions);
-            if (modelCapabilities.isAudioOutput) {
-                const lastUserMsg = messagesForGeneration[messagesForGeneration.length - 1];
-                if (lastUserMsg) {
-                    finalMessagesForGeneration = [lastUserMsg];
-                }
-            }
-
             const mcp = useMcpStore();
             const customHeaders: Record<string, string> = {};
 
@@ -601,6 +588,19 @@ export function useChatGenerator(
             let finalModelId = modelIdToUse;
             let providerType = 'gemini';
             let isCustomProvider = false;
+
+            // For TTS/Speech models (like gemini-*-tts or gemini-audio):
+            // 1. Google TTS models have a tiny input limit (max 8192 tokens) and only accept text to synthesize.
+            // 2. Previous assistant audio blobs in history quickly exceed 8192 tokens.
+            // Therefore, send ONLY the latest user message without prior conversation history.
+            const targetModelInfo = config.sortedModels.find(m => m.name === finalModelId || m.name === `models/${finalModelId}`);
+            const modelCapabilities = getModelCapabilities(finalModelId, targetModelInfo?.supportedActions);
+            if (modelCapabilities.isAudioOutput) {
+                const lastUserMsg = messagesForGeneration[messagesForGeneration.length - 1];
+                if (lastUserMsg) {
+                    finalMessagesForGeneration = [lastUserMsg];
+                }
+            }
 
             if (modelIdToUse && modelIdToUse.includes('::')) {
                 const [providerId, rawModelName] = modelIdToUse.split('::');
