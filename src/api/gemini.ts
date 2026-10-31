@@ -823,6 +823,8 @@ export async function* generateResponseStreamWebSocket(
 }
 
 export async function fetchAvailableModels(apiKey: string, baseUrl: string, customHeaders?: Record<string, string>): Promise<GeminiModel[]> {
+    if (!apiKey) return [];
+    const ai = getClient(apiKey, baseUrl, customHeaders);
 
     try {
         const pager = await ai.models.list();

@@ -8,7 +8,7 @@
 import { defineStore } from 'pinia';
 import { ref, watch } from 'vue';
 
-const DEFAULT_BASE_URL = import.meta.env.VITE_GEMINI_API_BASE_URL;
+const DEFAULT_BASE_URL = import.meta.env.VITE_GEMINI_API_BASE_URL || 'https://universal-gateway.example.com';
 const LS_KEY = 'gemini_api_key';
 const LS_BASE_URL = 'gemini_base_url';
 
@@ -31,7 +31,7 @@ const hasConfiguredProvider = () => {
 
 export const useAuthStore = defineStore('auth', () => {
     const apiKey = ref(localStorage.getItem(LS_KEY) || '');
-    const baseUrl = ref(localStorage.getItem(LS_BASE_URL) || DEFAULT_BASE_URL);
+    const baseUrl = ref(localStorage.getItem(LS_BASE_URL) || DEFAULT_BASE_URL || 'https://universal-gateway.example.com');
     const showAuthModal = ref(!hasConfiguredProvider());
 
     const googleToken = ref(localStorage.getItem(LS_GOOGLE_TOKEN) || '');
@@ -69,7 +69,7 @@ export const useAuthStore = defineStore('auth', () => {
      *  auth modal. The watcher persists both to localStorage. */
     function setCredentials(key: string, url: string) {
         apiKey.value = key;
-        baseUrl.value = url.trim() || DEFAULT_BASE_URL;
+        baseUrl.value = url.trim() || DEFAULT_BASE_URL || 'https://universal-gateway.example.com';
         showAuthModal.value = false;
     }
 
@@ -79,7 +79,7 @@ export const useAuthStore = defineStore('auth', () => {
         if (custom && custom.trim()) {
             return custom.trim().replace(/\/+$/, '').replace('0.0.0.0', 'localhost');
         }
-        let base = import.meta.env.VITE_UTILS_API_BASE_URL || '';
+        let base = import.meta.env.VITE_UTILS_API_BASE_URL || 'https://utils.example.com';
         return base.replace(/\/$/, '').replace('0.0.0.0', 'localhost');
     }
 
@@ -222,7 +222,7 @@ export const useAuthStore = defineStore('auth', () => {
      *  hard-reload the page to reset every store to a clean state. */
     function logout() {
         apiKey.value = '';
-        baseUrl.value = DEFAULT_BASE_URL;
+        baseUrl.value = DEFAULT_BASE_URL || 'https://universal-gateway.example.com';
         logoutGoogle();
         localStorage.clear();
         showAuthModal.value = true;

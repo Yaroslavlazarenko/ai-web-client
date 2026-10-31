@@ -47,7 +47,7 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
 
     const getBaseUrl = () => {
         const custom = localStorage.getItem('gemini_tools_backend_url');
-        let base = (custom && custom.trim()) ? custom.trim().replace(/\/+$/, '') : import.meta.env.VITE_UTILS_API_BASE_URL || '';
+        let base = (custom && custom.trim()) ? custom.trim().replace(/\/+$/, '') : import.meta.env.VITE_UTILS_API_BASE_URL || 'https://utils.example.com';
         base = base.replace(/\/$/, '');
         if (base.startsWith('http://')) {
             return base.replace('http://', 'ws://');

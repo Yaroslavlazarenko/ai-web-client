@@ -55,7 +55,7 @@ const getTtsBaseUrl = () => {
     if (custom && custom.trim()) {
         return custom.trim().replace(/\/+$/, '');
     }
-    let base = import.meta.env.VITE_UTILS_API_BASE_URL || import.meta.env.VITE_YT_API_BASE_URL || 'http://localhost:8899';
+    let base = import.meta.env.VITE_UTILS_API_BASE_URL || import.meta.env.VITE_YT_API_BASE_URL || 'https://utils.example.com';
     return base.replace(/\/$/, '');
 };
 

@@ -108,7 +108,7 @@ export const useConfigStore = defineStore('config', () => {
     // Auto-sync base Gemini credentials to customProviders so it always displays
     const savedGeminiKey = localStorage.getItem('gemini_api_key');
     if (savedGeminiKey && !customProviders.value.some(p => p.type === 'gemini')) {
-        const savedBaseUrl = localStorage.getItem('gemini_base_url') || import.meta.env.VITE_GEMINI_API_BASE_URL || '';
+        const savedBaseUrl = localStorage.getItem('gemini_base_url') || import.meta.env.VITE_GEMINI_API_BASE_URL || 'https://universal-gateway.example.com';
         customProviders.value.unshift({
             id: crypto.randomUUID(),
             name: savedBaseUrl.includes('google') ? 'Google Gemini' : 'Gemini Proxy',
@@ -255,14 +255,15 @@ export const useConfigStore = defineStore('config', () => {
     const getEffectiveToolsUrl = () => {
         const explicit = toolsBackendUrl.value.trim().replace(/\/+$/, '');
         if (explicit) return explicit;
-        const envBase = (import.meta.env.VITE_UTILS_API_BASE_URL || import.meta.env.VITE_YT_API_BASE_URL || '').trim().replace(/\/+$/, '');
+        const envBase = (import.meta.env.VITE_UTILS_API_BASE_URL || import.meta.env.VITE_YT_API_BASE_URL || 'https://utils.example.com').trim().replace(/\/+$/, '');
         return envBase.replace('0.0.0.0', 'localhost');
     };
 
     const getEffectiveToolsApiKey = () => {
         const explicit = toolsApiKey.value.trim();
         if (explicit) return explicit;
-        return localStorage.getItem('gemini_api_key') || '';
+        const authStore = useAuthStore();
+        return authStore.apiKey || localStorage.getItem('gemini_api_key') || '';
     };
 
     // Watchers for auto-saving thinking settings
