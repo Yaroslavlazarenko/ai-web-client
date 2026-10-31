@@ -28,40 +28,9 @@ const LS_MCP_API_KEY = 'gemini_mcp_api_key';
 
 import { safeBtoa } from '../utils/textUtils';
 
-const DEFAULT_SERVERS_FALLBACK: McpServerConfig[] = [
-    {
-        id: 'srv-grok-search',
-        name: 'Grok Search',
-        url: 'https://grok-mcp.example.com/mcp/sse',
-        apiKey: '',
-        headers: {},
-        enabled: true
-    },
-    {
-        id: 'srv-e2b-sandbox',
-        name: 'E2B Cloud Sandbox',
-        url: 'https://e2b-mcp.example.com/sse',
-        apiKey: '',
-        headers: {},
-        enabled: true
-    }
-];
-
 export const useMcpStore = defineStore('mcp', () => {
     const rawSavedServers = localStorage.getItem(LS_MCP_SERVERS);
-    let initialServers: McpServerConfig[] = rawSavedServers ? JSON.parse(rawSavedServers) : DEFAULT_SERVERS_FALLBACK;
-    // Clean up any legacy hardcoded keys on default servers
-    initialServers = initialServers.map(s => {
-        if (s.id === 'srv-grok-search' && s.apiKey) {
-            const copy = { ...s, apiKey: '' };
-            if (copy.headers) {
-                delete copy.headers['X-API-Key'];
-                delete copy.headers['x-api-key'];
-            }
-            return copy;
-        }
-        return s;
-    });
+    const initialServers: McpServerConfig[] = rawSavedServers ? JSON.parse(rawSavedServers) : [];
     const servers = ref<McpServerConfig[]>(initialServers);
     const customProxyUrl = ref<string>(
         localStorage.getItem(LS_MCP_PROXY_URL) !== null

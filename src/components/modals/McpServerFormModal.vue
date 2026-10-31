@@ -36,16 +36,6 @@ watch(() => props.isOpen, (open) => {
   const s = props.server;
   formName.value = s?.name || '';
   formType.value = (s?.type as 'http' | 'sse') || (s ? 'http' : 'sse');
-  if (props.server && props.server.id === 'srv-grok-search') {
-    const s = props.server;
-    if (s.apiKey) {
-      s.apiKey = '';
-      if (s.headers) {
-        delete s.headers['X-API-Key'];
-        delete s.headers['x-api-key'];
-      }
-    }
-  }
   formApiKey.value = s?.apiKey || (s?.headers?.['X-API-Key'] || s?.headers?.['x-api-key'] || '');
   formUrl.value = s?.url || '';
   formHeaders.value = s?.headers

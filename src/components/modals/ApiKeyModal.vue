@@ -335,7 +335,7 @@ const handleSave = async () => {
           <div class="quick-intro-box">
             <span class="quick-intro-title">🔑 Unified Network Access</span>
             <p class="quick-intro-desc">
-              Entering your access key automatically configures the AI Gateway, MCP Relay Tools (Grok / E2B Sandbox), and UtilityHub services in one click.
+              Entering your access key automatically configures the AI Gateway, MCP Relay Tools, and UtilityHub services in one click.
             </p>
           </div>
 
