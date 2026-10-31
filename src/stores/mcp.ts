@@ -34,7 +34,8 @@ const DEFAULT_SERVERS_FALLBACK: McpServerConfig[] = [
         id: 'srv-grok-search',
         name: 'Grok Search',
         url: 'https://grok-mcp.example.com/mcp/sse',
-        apiKey: 'your-access-api-key',
+        apiKey: '',
+        headers: {},
         enabled: true
     },
     {
@@ -42,13 +43,26 @@ const DEFAULT_SERVERS_FALLBACK: McpServerConfig[] = [
         name: 'E2B Cloud Sandbox',
         url: 'https://e2b-mcp.example.com/sse',
         apiKey: '',
+        headers: {},
         enabled: true
     }
 ];
 
 export const useMcpStore = defineStore('mcp', () => {
     const rawSavedServers = localStorage.getItem(LS_MCP_SERVERS);
-    const initialServers: McpServerConfig[] = rawSavedServers ? JSON.parse(rawSavedServers) : DEFAULT_SERVERS_FALLBACK;
+    let initialServers: McpServerConfig[] = rawSavedServers ? JSON.parse(rawSavedServers) : DEFAULT_SERVERS_FALLBACK;
+    // Clean up any legacy hardcoded keys on default servers
+    initialServers = initialServers.map(s => {
+        if (s.id === 'srv-grok-search' && s.apiKey) {
+            const copy = { ...s, apiKey: '' };
+            if (copy.headers) {
+                delete copy.headers['X-API-Key'];
+                delete copy.headers['x-api-key'];
+            }
+            return copy;
+        }
+        return s;
+    });
     const servers = ref<McpServerConfig[]>(initialServers);
     const customProxyUrl = ref<string>(
         localStorage.getItem(LS_MCP_PROXY_URL) !== null
