@@ -263,7 +263,7 @@ export const useConfigStore = defineStore('config', () => {
         const explicit = toolsApiKey.value.trim();
         if (explicit) return explicit;
         const authStore = useAuthStore();
-        return authStore.apiKey || localStorage.getItem('gemini_api_key') || '';
+        return authStore.getToolsApiKey() || localStorage.getItem('gemini_api_key') || '';
     };
 
     // Watchers for auto-saving thinking settings

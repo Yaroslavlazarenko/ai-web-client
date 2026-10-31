@@ -43,7 +43,7 @@ export function useCookieManager() {
 
     // Request headers carrying the API key as a Bearer token
     const getHeaders = () => {
-        const token = auth.apiKey;
+        const token = auth.getToolsApiKey() || localStorage.getItem('gemini_api_key') || '';
         return {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json'

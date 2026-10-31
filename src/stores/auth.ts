@@ -232,6 +232,6 @@ export const useAuthStore = defineStore('auth', () => {
     return {
         apiKey, baseUrl, showAuthModal, setCredentials, logout,
         googleToken, googleEmail, isGoogleSyncing,
-        loginWithGoogle, logoutGoogle, ensureValidToken
+        loginWithGoogle, logoutGoogle, ensureValidToken, getToolsApiKey
     };
 });

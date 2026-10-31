@@ -60,9 +60,8 @@ const getTtsBaseUrl = () => {
 };
 
 const getTtsApiKey = (authApiKey?: string) => {
-    const custom = localStorage.getItem('gemini_tools_api_key');
-    if (custom && custom.trim()) return custom.trim();
-    return authApiKey || localStorage.getItem('gemini_api_key') || '';
+    const authStore = useAuthStore();
+    return authStore.getToolsApiKey() || localStorage.getItem('gemini_api_key') || '';
 };
 
 export function useTts() {
