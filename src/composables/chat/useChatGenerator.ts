@@ -379,6 +379,10 @@ export function useChatGenerator(
             attachments: []
         });
 
+        const initialModelId = useAltModel
+            ? config.altModelId
+            : ((targetSessionId === sessionStore.currentSessionId && config.selectedModelId) ? config.selectedModelId : (session.model || config.selectedModelId || 'gemini-smartest'));
+
         // Pre-register in-flight task immediately if MCP Relay is configured,
         // so that an abrupt disconnect BEFORE any chunk or tool execution is still recoverable!
         const mcpStore = useMcpStore();
@@ -389,7 +393,7 @@ export function useChatGenerator(
                 taskId: `task_${newMsg.id}`,
                 sessionId: targetSessionId,
                 messageId: newMsg.id,
-                modelId: modelIdToUse,
+                modelId: initialModelId,
                 startTime: startTime,
                 relayWsUrl: relayWsUrl
             });
