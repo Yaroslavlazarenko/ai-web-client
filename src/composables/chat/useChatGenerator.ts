@@ -381,7 +381,8 @@ export function useChatGenerator(
 
         // Pre-register in-flight task immediately if MCP Relay is configured,
         // so that an abrupt disconnect BEFORE any chunk or tool execution is still recoverable!
-        const relayWsUrl = (mcp.customProxyUrl || mcp.relayUrl || '').trim();
+        const mcpStore = useMcpStore();
+        const relayWsUrl = (mcpStore.customProxyUrl || mcpStore.relayUrl || '').trim();
         const isMcpRelayConfigured = Boolean(relayWsUrl);
         if (isMcpRelayConfigured) {
             saveInFlightTask({
