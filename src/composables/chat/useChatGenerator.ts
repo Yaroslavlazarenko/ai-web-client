@@ -43,6 +43,47 @@ import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
 import { closeOrphanedToolCalls } from '../../utils/toolSanitizer';
 import { safeBtoa } from '../../utils/textUtils';
 
+const LS_IN_FLIGHT_TASKS = 'gemini_in_flight_tasks';
+
+interface InFlightTaskInfo {
+    taskId: string;
+    sessionId: string;
+    messageId: string;
+    modelId: string;
+    startTime: number;
+    relayWsUrl: string;
+}
+
+function saveInFlightTask(task: InFlightTaskInfo) {
+    try {
+        const raw = localStorage.getItem(LS_IN_FLIGHT_TASKS);
+        const map: Record<string, InFlightTaskInfo> = raw ? JSON.parse(raw) : {};
+        map[task.sessionId] = task;
+        localStorage.setItem(LS_IN_FLIGHT_TASKS, JSON.stringify(map));
+    } catch (e) {}
+}
+
+function removeInFlightTask(sessionId: string) {
+    try {
+        const raw = localStorage.getItem(LS_IN_FLIGHT_TASKS);
+        if (!raw) return;
+        const map: Record<string, InFlightTaskInfo> = JSON.parse(raw);
+        delete map[sessionId];
+        localStorage.setItem(LS_IN_FLIGHT_TASKS, JSON.stringify(map));
+    } catch (e) {}
+}
+
+function getInFlightTask(sessionId: string): InFlightTaskInfo | null {
+    try {
+        const raw = localStorage.getItem(LS_IN_FLIGHT_TASKS);
+        if (!raw) return null;
+        const map: Record<string, InFlightTaskInfo> = JSON.parse(raw);
+        return map[sessionId] || null;
+    } catch (e) {
+        return null;
+    }
+}
+
 // The typewriter pauses until this timestamp. Other components dispatch a
 // `pause-typewriter` CustomEvent (e.g. while the user interacts) to briefly hold the
 // animation so it doesn't fight with them; the detail is the pause duration in ms.
@@ -203,6 +244,7 @@ export function useChatGenerator(
             }
 
             delete activeGenerations.value[targetId];
+            removeInFlightTask(targetId);
         }
 
         // Clear the queue of pending messages for this specific session on manual stop
@@ -681,7 +723,16 @@ export function useChatGenerator(
                     const isMcpRelayConfigured = Boolean(customHeaders?.['x-mcp-servers'] && (mcp.customProxyUrl || mcp.relayUrl));
                     if (isMcpRelayConfigured) {
                         const relayWsUrl = (mcp.customProxyUrl || mcp.relayUrl).trim();
-                        const stableTaskId = `task_${targetSessionId}_${currentRunId}`;
+                        // Tie stable task ID to the target message ID so it survives page refresh!
+                        const stableTaskId = `task_${newMsg.id}`;
+                        saveInFlightTask({
+                            taskId: stableTaskId,
+                            sessionId: targetSessionId,
+                            messageId: newMsg.id,
+                            modelId: finalModelId,
+                            startTime: startTime,
+                            relayWsUrl: relayWsUrl
+                        });
                         return generateResponseStreamWebSocket(
                             finalApiKey, relayWsUrl, finalMessagesForGeneration,
                             finalModelId, effectiveSystemInstruction,
@@ -1058,6 +1109,7 @@ export function useChatGenerator(
 
             if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
                 delete activeGenerations.value[targetSessionId];
+                removeInFlightTask(targetSessionId);
             }
 
             // Once generation finishes, check whether there are queued messages for this session
@@ -1295,6 +1347,116 @@ export function useChatGenerator(
         retry(lastMsg.id, useAltModel);
     }
 
+    /**
+     * Reconnect to any background tasks running on MCP Relay that were left in-flight
+     * when the page was refreshed or closed.
+     */
+    async function resumeInFlightTasks() {
+        const currentSessionId = sessionStore.currentSessionId;
+        if (!currentSessionId) return;
+
+        const taskInfo = getInFlightTask(currentSessionId);
+        if (!taskInfo) return;
+
+        // Verify task age: if older than 1 hour (3600s), discard it
+        if (Date.now() - taskInfo.startTime > 3600 * 1000) {
+            removeInFlightTask(currentSessionId);
+            return;
+        }
+
+        const sessionMessages = await db.getMessagesBySession(currentSessionId);
+        const existingMsg = sessionMessages.find(m => m.id === taskInfo.messageId);
+        if (!existingMsg) {
+            removeInFlightTask(currentSessionId);
+            return;
+        }
+
+        console.log(`🔌 [MCP Relay] Resuming in-flight task '${taskInfo.taskId}' for session '${currentSessionId}'...`);
+
+        const currentRunId = crypto.randomUUID();
+        const abortController = new AbortController();
+
+        activeGenerations.value[currentSessionId] = {
+            runId: currentRunId,
+            startTime: taskInfo.startTime,
+            generatingMessage: existingMsg,
+            abortController: abortController
+        };
+
+        const targetMessage = reactive(existingMsg);
+        if (sessionStore.currentSessionId === currentSessionId) {
+            const idx = sessionStore.currentMessages.findIndex(m => m.id === existingMsg.id);
+            if (idx !== -1) {
+                sessionStore.currentMessages[idx] = targetMessage;
+            }
+        }
+
+        try {
+            const auth = useAuthStore();
+            const config = useConfigStore();
+            const mcp = useMcpStore();
+
+            const customHeaders: Record<string, string> = {};
+            if (mcp.mcpHeaderValue) {
+                customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
+            }
+            if (mcp.mcpExcludedToolsHeaderValue) {
+                customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
+            }
+            const mcpRelayKey = (mcp.customApiKey || mcp.relayApiKey || '').trim();
+            if (mcpRelayKey) {
+                customHeaders['x-mcp-api-key'] = mcpRelayKey;
+            }
+            customHeaders['x-base-url'] = auth.baseUrl || 'https://universal-gateway.example.com';
+
+            const stream = generateResponseStreamWebSocket(
+                auth.apiKey,
+                taskInfo.relayWsUrl,
+                sessionMessages,
+                taskInfo.modelId,
+                config.systemPrompt,
+                config.thinkingLevel,
+                config.thinkingBudget,
+                abortController.signal,
+                customHeaders,
+                config.geminiSpeechVoice,
+                taskInfo.taskId
+            );
+
+            let accumulatedText = targetMessage.text || '';
+            let accumulatedThought = targetMessage.thought || '';
+
+            for await (const chunk of stream) {
+                if (activeGenerations.value[currentSessionId]?.runId !== currentRunId) break;
+
+                if (chunk.text) accumulatedText += chunk.text;
+                if (chunk.thought) accumulatedThought += chunk.thought;
+                if (chunk.thoughtSignature) targetMessage.thoughtSignature = chunk.thoughtSignature;
+                if (chunk.rawParts) targetMessage.rawParts = chunk.rawParts;
+
+                targetMessage.text = accumulatedText;
+                targetMessage.html = renderMarkdown(accumulatedText, { isCodeBlockOpen: true });
+                if (accumulatedThought) {
+                    targetMessage.thought = accumulatedThought;
+                    targetMessage.thoughtHtml = renderMarkdown(accumulatedThought, { isCodeBlockOpen: false });
+                }
+            }
+
+            targetMessage.html = renderMarkdown(accumulatedText, { isCodeBlockOpen: false });
+            targetMessage.generationTime = Date.now() - taskInfo.startTime;
+            await db.putMessage(targetMessage);
+            sessionStore.touchSession(currentSessionId, false);
+            console.log(`✅ [MCP Relay] In-flight task '${taskInfo.taskId}' recovered successfully!`);
+        } catch (e) {
+            console.warn(`[MCP Relay] Failed to resume in-flight task '${taskInfo.taskId}':`, e);
+        } finally {
+            if (activeGenerations.value[currentSessionId]?.runId === currentRunId) {
+                delete activeGenerations.value[currentSessionId];
+            }
+            removeInFlightTask(currentSessionId);
+        }
+    }
+
     return {
         isGenerating,
         generatingMessageId,
@@ -1310,6 +1472,7 @@ export function useChatGenerator(
         cancelEditQueuedItem,
         saveEditQueuedItem,
         deleteQueuedItem,
-        checkAndProcessQueue
+        checkAndProcessQueue,
+        resumeInFlightTasks
     };
 }

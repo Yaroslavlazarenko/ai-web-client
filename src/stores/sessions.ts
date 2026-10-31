@@ -1081,6 +1081,8 @@ export const useSessionStore = defineStore('sessions', () => {
         forceSaveCurrentSession();
         currentSessionId.value = id;
         await loadMessagesForSession(id);
+        const { useChatStore } = await import('./chat');
+        useChatStore().resumeInFlightTasks();
     }
 
     function deleteSession(id: string, localOnly: boolean = false) {

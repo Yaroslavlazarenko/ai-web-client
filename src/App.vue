@@ -346,6 +346,7 @@ const handlePageShow = (e: PageTransitionEvent) => {
 
 onMounted(async () => {
   await sessionStore.initDB();
+  chat.resumeInFlightTasks();
   config.refreshAllProviders(true);
   window.addEventListener('keydown', handleShortcuts);
   window.addEventListener('copy', handleGlobalCopy);
