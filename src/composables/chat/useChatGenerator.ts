@@ -379,6 +379,21 @@ export function useChatGenerator(
             attachments: []
         });
 
+        // Pre-register in-flight task immediately if MCP Relay is configured,
+        // so that an abrupt disconnect BEFORE any chunk or tool execution is still recoverable!
+        const relayWsUrl = (mcp.customProxyUrl || mcp.relayUrl || '').trim();
+        const isMcpRelayConfigured = Boolean(relayWsUrl);
+        if (isMcpRelayConfigured) {
+            saveInFlightTask({
+                taskId: `task_${newMsg.id}`,
+                sessionId: targetSessionId,
+                messageId: newMsg.id,
+                modelId: modelIdToUse,
+                startTime: startTime,
+                relayWsUrl: relayWsUrl
+            });
+        }
+
         activeGenerations.value[targetSessionId] = {
             runId: currentRunId,
             startTime: startTime,
@@ -481,6 +496,9 @@ export function useChatGenerator(
                 sessionStore.incrementUnreadCount(targetSessionId);
             }
 
+            // Immediately persist message placeholder in DB so that even if the connection
+            // drops before any chunk or tool call arrives, the message exists and can be resumed!
+            await db.putMessage(JSON.parse(JSON.stringify(newMsg)));
             sessionStore.touchSession(targetSessionId, true);
 
             // Verify that the files exist in GCS and try to restore them if needed (when the bucket is enabled)
@@ -1042,7 +1060,10 @@ export function useChatGenerator(
             }
 
             try {
-                if (isEmpty && (isAborted || hasError)) {
+                // If message was aborted by user explicitly without any content, remove it.
+                // But if an MCP in-flight task exists for this session, preserve the message so reconnection recovers it!
+                const hasInFlight = Boolean(getInFlightTask(targetSessionId));
+                if (isEmpty && (isAborted || hasError) && !hasInFlight) {
                     if (sessionStore.currentSessionId === targetSessionId) {
                         sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== newMsg.id);
                     }
@@ -1364,11 +1385,29 @@ export function useChatGenerator(
             return;
         }
 
-        const sessionMessages = await db.getMessagesBySession(currentSessionId);
-        const existingMsg = sessionMessages.find(m => m.id === taskInfo.messageId);
+        let sessionMessages = await db.getMessagesBySession(currentSessionId);
+        let existingMsg = sessionMessages.find(m => m.id === taskInfo.messageId);
+        
+        // If message was not flushed to DB yet before disconnect, recreate it in-place
         if (!existingMsg) {
-            removeInFlightTask(currentSessionId);
-            return;
+            existingMsg = {
+                id: taskInfo.messageId,
+                sessionId: currentSessionId,
+                role: 'model',
+                text: '',
+                thought: '',
+                thoughtSignature: '',
+                html: '',
+                thoughtHtml: '',
+                timestamp: taskInfo.startTime,
+                generationTime: 0,
+                attachments: []
+            };
+            await db.putMessage(existingMsg);
+            if (sessionStore.currentSessionId === currentSessionId) {
+                sessionStore.currentMessages = [...sessionStore.currentMessages, existingMsg];
+            }
+            sessionMessages = await db.getMessagesBySession(currentSessionId);
         }
 
         console.log(`🔌 [MCP Relay] Resuming in-flight task '${taskInfo.taskId}' for session '${currentSessionId}'...`);
