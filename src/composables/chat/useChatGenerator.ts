@@ -376,6 +376,7 @@ export function useChatGenerator(
             thoughtHtml: '',
             timestamp: startTime,
             generationTime: 0,
+            model: initialModelId,
             attachments: []
         });
 
@@ -675,6 +676,7 @@ export function useChatGenerator(
                     finalApiKey = provider.apiKey;
                     finalBaseUrl = provider.baseUrl;
                     finalModelId = rawModelName;
+                    newMsg.model = finalModelId;
                     providerType = provider.type;
                     
                     if (provider.customHeaders) {
@@ -770,7 +772,10 @@ export function useChatGenerator(
                         finalModelId, effectiveSystemInstruction,
                         thinkingLevelToUse, thinkingBudgetToUse,
                         abortController.signal, hdrs,
-                        config.geminiSpeechVoice
+                        config.geminiSpeechVoice,
+                        (headerModel: string) => {
+                            if (headerModel) newMsg.model = headerModel;
+                        }
                     );
                 }
             };
@@ -805,6 +810,9 @@ export function useChatGenerator(
                 }
 
                 if (chunk.text) targetText += chunk.text;
+                if (chunk.model) {
+                    newMsg.model = chunk.model;
+                }
                 if (chunk.thought) {
                     targetThought += chunk.thought;
                     if (chunk.thought.includes('tool-') || chunk.thought.includes('Using ') || chunk.thought.includes('Calling ')) {
@@ -1476,6 +1484,7 @@ export function useChatGenerator(
                 if (activeGenerations.value[currentSessionId]?.runId !== currentRunId) break;
 
                 if (chunk.text) accumulatedText += chunk.text;
+                if (chunk.model) targetMessage.model = chunk.model;
                 if (chunk.thought) {
                     accumulatedThought += chunk.thought;
                 }
@@ -1499,6 +1508,9 @@ export function useChatGenerator(
 
             targetMessage.html = renderMarkdown(accumulatedText, { isCodeBlockOpen: false });
             targetMessage.generationTime = Date.now() - taskInfo.startTime;
+            if (!targetMessage.model) {
+                targetMessage.model = taskInfo.modelId;
+            }
             await db.putMessage(JSON.parse(JSON.stringify(targetMessage)));
             if (sessionStore.currentSessionId === currentSessionId) {
                 const idx = sessionStore.currentMessages.findIndex(m => m.id === existingMsg.id);

@@ -84,6 +84,8 @@ export interface Message {
     branchedTo?: string[];
     /** Wall-clock generation duration (ms). */
     generationTime?: number;
+    /** The actual model that produced the reply (from upstream headers or request). */
+    model?: string;
     sources?: Source[];
     /** Unprocessed API response parts — kept for token calibration and re-sending tool turns. */
     rawParts?: any[];

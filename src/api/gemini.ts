@@ -316,11 +316,13 @@ export async function* generateResponseStream(
     thinkingBudget?: number,
     signal?: AbortSignal,
     customHeaders?: Record<string, string>,
-    speechVoice?: string
+    speechVoice?: string,
+    onHeaderModel?: (model: string) => void
 ): AsyncGenerator<{
     text?: string;
     thought?: string;
     thoughtSignature?: string;
+    model?: string;
     usage?: {
         historyPrompt: number;
         historyResponse: number;
@@ -521,6 +523,7 @@ export async function* generateResponseStream(
                     thought: thoughtOutput,
                     thoughtSignature: signatureOutput,
                     usage,
+                    model: (chunk as any).modelVersion || undefined,
                     sources: chunkSources,
                     attachments: chunkAttachments,
                     rawParts: accumulatedParts
@@ -806,6 +809,7 @@ export async function* generateResponseStreamWebSocket(
                     text: textOutput,
                     thought: thoughtOutput,
                     thoughtSignature: signatureOutput,
+                    model: chunkData?.modelVersion || (item as any)?.model || undefined,
                     rawParts: accumulatedParts
                 };
             } else if (item.type === 'done') {

@@ -162,9 +162,10 @@ export async function* generateOpenAIResponseStream(
                 };
             }
 
-            if (content || mappedUsage) {
+            if (content || mappedUsage || chunk.model) {
                 yield { 
                     text: content,
+                    model: chunk.model || undefined,
                     usage: mappedUsage
                 };
             }

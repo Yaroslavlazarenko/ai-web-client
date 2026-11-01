@@ -199,7 +199,7 @@ onUnmounted(() => {
 
       <div class="text-block">
         <div class="mobile-top-row">
-          <MessageHeader :role="message.role" :generation-time="message.generationTime" />
+          <MessageHeader :role="message.role" :generation-time="message.generationTime" :model="message.model" />
           <div class="sticky-actions-container desktop-only-actions" @click.stop>
             <MessageActions />
           </div>
