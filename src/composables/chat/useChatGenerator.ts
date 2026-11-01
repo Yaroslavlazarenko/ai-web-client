@@ -365,6 +365,10 @@ export function useChatGenerator(
         const startTime = Date.now();
         const abortController = new AbortController();
 
+        const initialModelId = useAltModel
+            ? config.altModelId
+            : ((targetSessionId === sessionStore.currentSessionId && config.selectedModelId) ? config.selectedModelId : (session.model || config.selectedModelId || 'gemini-smartest'));
+
         const newMsg = reactive<Message>({
             id: crypto.randomUUID(),
             sessionId: targetSessionId,
@@ -379,10 +383,6 @@ export function useChatGenerator(
             model: initialModelId,
             attachments: []
         });
-
-        const initialModelId = useAltModel
-            ? config.altModelId
-            : ((targetSessionId === sessionStore.currentSessionId && config.selectedModelId) ? config.selectedModelId : (session.model || config.selectedModelId || 'gemini-smartest'));
 
         // Pre-register in-flight task immediately if MCP Relay is configured,
         // so that an abrupt disconnect BEFORE any chunk or tool execution is still recoverable!
