@@ -6,6 +6,7 @@
  */
 import { ref, computed, watch } from 'vue';
 import { useUIStore } from '../../stores/ui';
+import { useAuthStore } from '../../stores/auth';
 import { useConfigStore, type CustomProvider } from '../../stores/config';
 import { useMcpStore, type McpServerConfig } from '../../stores/mcp';
 import BaseModal from '../ui/BaseModal.vue';
@@ -16,6 +17,7 @@ import {
 } from 'lucide-vue-next';
 
 const ui = useUIStore();
+const auth = useAuthStore();
 const configStore = useConfigStore();
 const mcpStore = useMcpStore();
 
@@ -299,6 +301,11 @@ function handleApplyImport() {
 
   if (parsedImport.value.mcpProxyUrl) {
     mcpStore.customProxyUrl = parsedImport.value.mcpProxyUrl;
+  }
+
+  // Dismiss auth/welcome modal since providers are now imported
+  if (configStore.customProviders.length > 0) {
+    auth.showAuthModal = false;
   }
 
   importSuccessMsg.value = `Successfully imported ${addedProvidersCount} provider(s) and ${addedMcpsCount} MCP server(s)!`;

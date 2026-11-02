@@ -377,8 +377,10 @@ onMounted(async () => {
   // Check for shared config hash or query
   const hash = window.location.hash;
   if (hash && hash.includes('config=')) {
+    auth.showAuthModal = false;
     ui.openConfigShareModal();
   } else if (urlParams.get('config')) {
+    auth.showAuthModal = false;
     ui.openConfigShareModal();
   }
 });

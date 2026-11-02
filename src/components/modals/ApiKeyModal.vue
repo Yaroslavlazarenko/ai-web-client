@@ -9,14 +9,16 @@ import { ref, computed } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore, type CustomProvider, fetchModelsForProvider } from '../../stores/config';
 import { useMcpStore } from '../../stores/mcp';
+import { useUIStore } from '../../stores/ui';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseInput from '../ui/BaseInput.vue';
 import BaseButton from '../ui/BaseButton.vue';
-import { Sparkles, Zap, Server, Plug, AlertCircle, ExternalLink, X } from 'lucide-vue-next';
+import { Sparkles, Zap, Server, Plug, AlertCircle, ExternalLink, X, Share2 } from 'lucide-vue-next';
 
 const auth = useAuthStore();
 const config = useConfigStore();
 const mcp = useMcpStore();
+const ui = useUIStore();
 
 const hasConfiguredProvider = computed(() => {
   return Boolean(auth.apiKey || config.customProviders.length > 0);
@@ -330,6 +332,17 @@ const handleSave = async () => {
           </button>
         </div>
 
+        <div style="margin-bottom: 1rem; text-align: center;">
+          <button 
+            type="button" 
+            class="import-invite-btn"
+            @click="auth.showAuthModal = false; ui.openConfigShareModal();"
+          >
+            <Share2 :size="14" />
+            <span>Have a configuration link or file? Import here</span>
+          </button>
+        </div>
+
         <!-- QUICK MODE -->
         <template v-if="setupMode === 'quick'">
           <div class="quick-intro-box">
@@ -551,9 +564,27 @@ const handleSave = async () => {
   }
 
   &.active {
-    background: var(--surface-primary, #1e293b);
+    background: var(--surface-primary, rgba(255, 255, 255, 0.1));
     color: var(--text-primary, #f8fafc);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  }
+}
+
+.import-invite-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.85rem;
+  font-size: 0.78rem;
+  color: var(--color-primary, #4285f4);
+  background: rgba(66, 133, 244, 0.08);
+  border: 1px dashed rgba(66, 133, 244, 0.4);
+  border-radius: 0.375rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover {
+    background: rgba(66, 133, 244, 0.15);
+    border-color: var(--color-primary, #4285f4);
   }
 }
 
