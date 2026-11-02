@@ -2,8 +2,9 @@ import { ref, onMounted, onUnmounted, type Ref } from 'vue';
 
 /**
  * useRubberBandScroll
- * Adds physics-based rubber-band overscroll stretch effect (iOS/macOS style)
- * to scrollable containers on both wheel (trackpad/mouse) and touch events.
+ * Physics-based rubber-band overscroll stretch effect with momentum inertia dampening.
+ * When scrolling at high velocity and hitting the top or bottom boundary, the kinetic
+ * momentum naturally transfers into an elastic stretch before smoothly springing back.
  */
 export function useRubberBandScroll(
   scrollContainerRef: Ref<HTMLElement | null>,
@@ -14,42 +15,67 @@ export function useRubberBandScroll(
 
   let currentY = 0;
   let targetY = 0;
+  let springVelocity = 0; // Kinetic momentum for spring physics
   let rafId: number | null = null;
-  let wheelTimeout: any = null;
+  let wheelReleaseTimeout: any = null;
 
-  // Touch tracking
+  // Velocity tracking during normal scrolling
+  let lastScrollTop = 0;
+  let lastScrollTime = performance.now();
+  let scrollVelocity = 0; // px/ms
+
+  // Touch velocity tracking
   let touchStartY = 0;
+  let touchLastY = 0;
+  let touchLastTime = performance.now();
+  let touchVelocity = 0;
   let isTouching = false;
 
-  const SPRING_TENSION = 0.18; // Spring return speed
-  const FRICTION = 0.72; // Resistance dampening
-  const MAX_STRETCH = 120; // Max stretch in pixels
+  // Physics constants
+  const SPRING_TENSION = 0.08;   // Natural harmonic spring stiffness
+  const SPRING_DAMPING = 0.76;   // Fluid resistance (braking friction)
+  const MAX_STRETCH = 140;       // Max visual displacement limit
 
-  function applyDampening(delta: number): number {
-    // Logarithmic/resistance curve for stretching
-    const sign = Math.sign(delta);
-    const abs = Math.abs(delta);
-    return sign * (1 - Math.exp(-abs / 200)) * MAX_STRETCH;
+  function applyTransform(y: number) {
+    const el = contentContainerRef?.value || scrollContainerRef.value;
+    if (!el) return;
+
+    if (Math.abs(y) < 0.05) {
+      el.style.transform = '';
+      el.style.transformOrigin = '';
+    } else {
+      // Elastic resistance: subtle scaleY accentuates the rubber stretch feel
+      const stretchRatio = 1 + Math.abs(y) / 2200;
+      el.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0) scaleY(${stretchRatio.toFixed(4)})`;
+      el.style.transformOrigin = y > 0 ? 'top center' : 'bottom center';
+    }
   }
 
-  function startSpringAnimation() {
+  function startPhysicsLoop() {
     if (rafId !== null) return;
 
     function step() {
-      // Spring physics: move currentY toward targetY (0)
-      const diff = targetY - currentY;
-      if (Math.abs(diff) < 0.3) {
+      // Spring Force: Hooke's Law F = -k * x
+      const displacement = currentY - targetY;
+      const springForce = -SPRING_TENSION * displacement;
+
+      // Apply force to velocity and dampen with friction
+      springVelocity = (springVelocity + springForce) * SPRING_DAMPING;
+      currentY += springVelocity;
+      offsetY.value = currentY;
+
+      applyTransform(currentY);
+
+      // Stop loop when settled near rest position (targetY = 0, velocity ≈ 0)
+      if (Math.abs(currentY - targetY) < 0.25 && Math.abs(springVelocity) < 0.25) {
         currentY = targetY;
-        offsetY.value = currentY;
+        springVelocity = 0;
+        offsetY.value = 0;
         isStretching.value = false;
         rafId = null;
         applyTransform(0);
         return;
       }
-
-      currentY += diff * SPRING_TENSION;
-      offsetY.value = currentY;
-      applyTransform(currentY);
 
       rafId = requestAnimationFrame(step);
     }
@@ -57,18 +83,40 @@ export function useRubberBandScroll(
     rafId = requestAnimationFrame(step);
   }
 
-  function applyTransform(y: number) {
-    const el = contentContainerRef?.value || scrollContainerRef.value;
-    if (!el) return;
+  // Track regular scrolling velocity to capture kinetic energy on collision with boundaries
+  function onScroll() {
+    const container = scrollContainerRef.value;
+    if (!container) return;
 
-    if (y === 0) {
-      el.style.transform = '';
-      el.style.transformOrigin = '';
-    } else {
-      // Slight scaleY creates an authentic tactile stretch feel
-      const stretchRatio = 1 + Math.abs(y) / 2500;
-      el.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0) scaleY(${stretchRatio.toFixed(4)})`;
-      el.style.transformOrigin = y > 0 ? 'top center' : 'bottom center';
+    const now = performance.now();
+    const dt = Math.max(1, now - lastScrollTime);
+    const dy = container.scrollTop - lastScrollTop;
+
+    // Smooth moving average for velocity (px / ms)
+    const instantVelocity = dy / dt;
+    scrollVelocity = scrollVelocity * 0.4 + instantVelocity * 0.6;
+
+    lastScrollTop = container.scrollTop;
+    lastScrollTime = now;
+
+    // Check if high-speed scroll just collided with a boundary
+    const atTop = container.scrollTop <= 0;
+    const atBottom = container.scrollTop + container.clientHeight >= container.scrollHeight - 1;
+
+    if (atTop && scrollVelocity < -0.35 && !isStretching.value) {
+      // Upward inertia hit top boundary -> push into stretch
+      const impactInertia = Math.min(MAX_STRETCH, Math.abs(scrollVelocity) * 45);
+      springVelocity += impactInertia * 0.35;
+      targetY = 0;
+      isStretching.value = true;
+      startPhysicsLoop();
+    } else if (atBottom && scrollVelocity > 0.35 && !isStretching.value) {
+      // Downward inertia hit bottom boundary -> push into stretch
+      const impactInertia = Math.min(MAX_STRETCH, Math.abs(scrollVelocity) * 45);
+      springVelocity -= impactInertia * 0.35;
+      targetY = 0;
+      isStretching.value = true;
+      startPhysicsLoop();
     }
   }
 
@@ -80,34 +128,36 @@ export function useRubberBandScroll(
     const atTop = container.scrollTop <= 1;
     const atBottom = container.scrollTop + container.clientHeight >= container.scrollHeight - 1;
 
-    // Scrolling up at top boundary
     const isOverscrollingTop = atTop && e.deltaY < 0;
-    // Scrolling down at bottom boundary
     const isOverscrollingBottom = atBottom && e.deltaY > 0;
 
     if (isOverscrollingTop || isOverscrollingBottom || isStretching.value) {
-      // Accumulate delta with dampening
-      targetY -= e.deltaY * 0.45;
-      targetY = Math.max(-MAX_STRETCH, Math.min(MAX_STRETCH, targetY));
-
-      currentY = targetY;
-      offsetY.value = currentY;
       isStretching.value = true;
+
+      // Transfer wheel delta into displacement with dynamic resistance
+      const resistance = Math.max(0.12, 1 - Math.abs(currentY) / MAX_STRETCH);
+      const impulse = -e.deltaY * 0.35 * resistance;
+      currentY = Math.max(-MAX_STRETCH, Math.min(MAX_STRETCH, currentY + impulse));
+      springVelocity = impulse * 0.5;
+
+      offsetY.value = currentY;
       applyTransform(currentY);
 
-      // Debounce spring back to 0 once user stops scrolling
-      clearTimeout(wheelTimeout);
-      wheelTimeout = setTimeout(() => {
+      clearTimeout(wheelReleaseTimeout);
+      wheelReleaseTimeout = setTimeout(() => {
         targetY = 0;
-        startSpringAnimation();
-      }, 70);
+        startPhysicsLoop();
+      }, 65);
     }
   }
 
-  // Handle Touch overscroll
+  // Handle Touch gesture overscroll with momentum release
   function onTouchStart(e: TouchEvent) {
     if (e.touches.length !== 1) return;
     touchStartY = e.touches[0].clientY;
+    touchLastY = touchStartY;
+    touchLastTime = performance.now();
+    touchVelocity = 0;
     isTouching = true;
   }
 
@@ -116,16 +166,24 @@ export function useRubberBandScroll(
     const container = scrollContainerRef.value;
     if (!container) return;
 
+    const now = performance.now();
     const touchY = e.touches[0].clientY;
-    const deltaY = touchY - touchStartY;
+    const dt = Math.max(1, now - touchLastTime);
+    const dy = touchY - touchLastY;
+
+    touchVelocity = dy / dt; // Instantaneous finger velocity
+    touchLastY = touchY;
+    touchLastTime = now;
 
     const atTop = container.scrollTop <= 1;
     const atBottom = container.scrollTop + container.clientHeight >= container.scrollHeight - 1;
 
-    if ((atTop && deltaY > 0) || (atBottom && deltaY < 0)) {
+    const totalDeltaY = touchY - touchStartY;
+
+    if ((atTop && totalDeltaY > 0) || (atBottom && totalDeltaY < 0) || isStretching.value) {
       isStretching.value = true;
-      targetY = applyDampening(deltaY);
-      currentY = targetY;
+      const resistance = Math.max(0.1, 1 - Math.abs(currentY) / MAX_STRETCH);
+      currentY = Math.max(-MAX_STRETCH, Math.min(MAX_STRETCH, currentY + dy * 0.45 * resistance));
       offsetY.value = currentY;
       applyTransform(currentY);
     }
@@ -134,14 +192,20 @@ export function useRubberBandScroll(
   function onTouchEnd() {
     if (!isTouching) return;
     isTouching = false;
-    targetY = 0;
-    startSpringAnimation();
+
+    // Transfer finger velocity on release into spring bounce momentum
+    if (isStretching.value) {
+      springVelocity = touchVelocity * 14;
+      targetY = 0;
+      startPhysicsLoop();
+    }
   }
 
   onMounted(() => {
     const container = scrollContainerRef.value;
     if (!container) return;
 
+    container.addEventListener('scroll', onScroll, { passive: true });
     container.addEventListener('wheel', onWheel, { passive: true });
     container.addEventListener('touchstart', onTouchStart, { passive: true });
     container.addEventListener('touchmove', onTouchMove, { passive: true });
@@ -151,11 +215,12 @@ export function useRubberBandScroll(
 
   onUnmounted(() => {
     if (rafId !== null) cancelAnimationFrame(rafId);
-    clearTimeout(wheelTimeout);
+    clearTimeout(wheelReleaseTimeout);
 
     const container = scrollContainerRef.value;
     if (!container) return;
 
+    container.removeEventListener('scroll', onScroll);
     container.removeEventListener('wheel', onWheel);
     container.removeEventListener('touchstart', onTouchStart);
     container.removeEventListener('touchmove', onTouchMove);
