@@ -26,6 +26,7 @@ import ApiKeyModal from './components/modals/ApiKeyModal.vue';
 import RenameSessionModal from './components/modals/RenameSessionModal.vue';
 import BtwChatWindow from './components/chat/BtwChatWindow.vue';
 import BackupModal from './components/modals/BackupModal.vue';
+import ConfigShareModal from './components/modals/ConfigShareModal.vue';
 import CategoryModal from './components/modals/CategoryModal.vue';
 
 import { printChat } from './utils/printService';
@@ -372,6 +373,14 @@ onMounted(async () => {
     window.history.replaceState({}, document.title, window.location.pathname);
     await handleImport();
   }
+
+  // Check for shared config hash or query
+  const hash = window.location.hash;
+  if (hash && hash.includes('config=')) {
+    ui.openConfigShareModal();
+  } else if (urlParams.get('config')) {
+    ui.openConfigShareModal();
+  }
 });
 
 const handleImport = async () => {
@@ -421,6 +430,7 @@ onUnmounted(() => {
     <!-- Floating "by the way" side chat (opened from the text-selection toolbar) -->
     <BtwChatWindow />
     <BackupModal />
+    <ConfigShareModal />
     <CategoryModal />
 
     <BaseModal 

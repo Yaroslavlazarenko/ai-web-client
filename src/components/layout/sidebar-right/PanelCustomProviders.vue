@@ -14,7 +14,10 @@ import { useAuthStore } from '../../../stores/auth';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseModal from '../../ui/BaseModal.vue';
 import BaseDropdown from '../../ui/BaseDropdown.vue';
-import { Plus, X, RefreshCw, Plug } from 'lucide-vue-next';
+import { Plus, X, RefreshCw, Plug, Share2 } from 'lucide-vue-next';
+import { useUIStore } from '../../../stores/ui';
+
+const ui = useUIStore();
 
 type ProviderType = CustomProvider['type'];
 
@@ -216,9 +219,14 @@ const refreshModels = async (provider: CustomProvider) => {
   <div class="settings-group">
     <div class="group-header">
       <label class="group-label">Custom Providers</label>
-      <button class="header-btn" @click="openAddModal" title="Add Provider">
-        <Plus :size="14" />
-      </button>
+      <div style="display: flex; align-items: center; gap: 0.25rem;">
+        <button class="header-btn" @click="ui.openConfigShareModal()" title="Transfer & Share Configuration">
+          <Share2 :size="14" />
+        </button>
+        <button class="header-btn" @click="openAddModal" title="Add Provider">
+          <Plus :size="14" />
+        </button>
+      </div>
     </div>
 
     <div class="providers-list">

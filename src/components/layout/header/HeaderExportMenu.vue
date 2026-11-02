@@ -382,6 +382,12 @@ const isFavorite = computed(() => {
           <div class="item-text"><span>Backup & Restore</span><small>Export / import archive</small></div>
         </button>
 
+        <!-- SECTION: SHARE & TRANSFER CONFIG (PROVIDERS & MCP) -->
+        <button class="menu-item highlight-item" @click="ui.openConfigShareModal(); showMenu = false;">
+          <Share2 :size="16" />
+          <div class="item-text"><span>Share AI Config</span><small>Export / import providers & MCP</small></div>
+        </button>
+
       </div>
     </Transition>
   </div>

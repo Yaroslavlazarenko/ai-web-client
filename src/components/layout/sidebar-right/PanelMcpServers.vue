@@ -11,9 +11,12 @@ import { useConfigStore } from '../../../stores/config';
 import { useMcpStore } from '../../../stores/mcp';
 import BaseSwitch from '../../ui/BaseSwitch.vue';
 import BaseDropdown from '../../ui/BaseDropdown.vue';
-import { Search, Server, Settings, Plus, Edit2 } from 'lucide-vue-next';
+import { Search, Server, Settings, Plus, Edit2, Share2 } from 'lucide-vue-next';
 import McpManagementModal from '../../modals/McpManagementModal.vue';
 import McpServerFormModal from '../../modals/McpServerFormModal.vue';
+import { useUIStore } from '../../../stores/ui';
+
+const ui = useUIStore();
 
 const config = useConfigStore();
 const mcpStore = useMcpStore();
@@ -90,6 +93,9 @@ const getServerTools = (serverName: string) => {
     <div class="group-header">
       <label class="group-label">MCP Servers</label>
       <div class="header-actions">
+        <button class="edit-mcp-btn" @click="ui.openConfigShareModal()" title="Transfer & Share Configuration">
+          <Share2 :size="14" />
+        </button>
         <button v-if="mcpStore.servers.length > 0" class="edit-mcp-btn" @click="isMcpModalOpen = true" title="Manage MCP">
           <Edit2 :size="14" />
         </button>

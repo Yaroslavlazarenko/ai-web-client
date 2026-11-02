@@ -404,6 +404,7 @@ export const useUIStore = defineStore('ui', () => {
     const isChatFilesModalOpen = ref(false);
     const isBackupModalOpen = ref(false);
     const backupModalTab = ref<'export' | 'import'>('export');
+    const isConfigShareModalOpen = ref(false);
     const isCategoryModalOpen = ref(false);
     const editingCategory = ref<any | null>(null);
     const renamingSessionId = ref<string | null>(null);
@@ -417,6 +418,10 @@ export const useUIStore = defineStore('ui', () => {
     const openBackupModal = (tab: 'export' | 'import' = 'export') => {
         backupModalTab.value = tab;
         isBackupModalOpen.value = true;
+    };
+
+    const openConfigShareModal = () => {
+        isConfigShareModalOpen.value = true;
     };
 
     const openCategoryModal = (cat?: any | null) => {
@@ -493,9 +498,9 @@ export const useUIStore = defineStore('ui', () => {
     return {
         isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, subwaySurfersSpeed, themeMode, isDark, accentColor, customColors, customThemes,
         leftSidebarWidth, rightSidebarWidth, isDraggingLeft, isDraggingRight, isClickSuppressed, suppressNextClick, composerHasContent, sidebarTab, sidebarView,
-        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isCameraModalOpen, isChatFilesModalOpen, isBackupModalOpen, backupModalTab, isCategoryModalOpen, editingCategory, renamingSessionId, isPrinting, errorMessage,
+        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isCameraModalOpen, isChatFilesModalOpen, isBackupModalOpen, backupModalTab, isConfigShareModalOpen, isCategoryModalOpen, editingCategory, renamingSessionId, isPrinting, errorMessage,
         onFileSave, onImageSave, onLinkAttach, onCameraCapture,
-        showError, viewMedia, openFileEditor, openImageEditor, openLinkModal, openCameraModal, openBackupModal, openCategoryModal,
+        showError, viewMedia, openFileEditor, openImageEditor, openLinkModal, openCameraModal, openBackupModal, openConfigShareModal, openCategoryModal,
         toggleLeft, toggleRight, closeAll, updateCustomColor, resetToDefaults,
         saveCurrentAsTheme, applyCustomTheme, deleteTheme, applyFullTheme, reloadFromLocalStorage,
         currentSettings, lightSettings, darkSettings,
