@@ -10,6 +10,11 @@ const router = createRouter({
             name: 'chat',
             component: ChatView
         },
+        {
+            path: '/join',
+            name: 'join',
+            component: ChatView
+        },
         { path: '/stats', name: 'stats', component: StatsView },
         {
             path: '/:pathMatch(.*)*',

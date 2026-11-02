@@ -32,7 +32,8 @@ const includeMcpRelayUrl = ref(true);
 // State for results & copying
 const generatedCode = ref('');
 const shareUrl = ref('');
-const copiedField = ref<'code' | 'url' | null>(null);
+const permanentJoinUrl = ref('');
+const copiedField = ref<'code' | 'url' | 'join' | null>(null);
 
 // Import state
 const importInput = ref('');
@@ -172,13 +173,14 @@ function buildExportPayload() {
   currentUrl.searchParams.delete('config');
   currentUrl.hash = `config=${b64}`;
   shareUrl.value = currentUrl.toString();
+  permanentJoinUrl.value = `${window.location.origin}/join`;
 }
 
 watch(includeApiKeys, () => {
   buildExportPayload();
 });
 
-function copyToClipboard(text: string, type: 'code' | 'url') {
+function copyToClipboard(text: string, type: 'code' | 'url' | 'join') {
   navigator.clipboard.writeText(text);
   copiedField.value = type;
   setTimeout(() => {
@@ -459,6 +461,23 @@ function handleFileInput(e: Event) {
 
         <!-- Output sharing tools -->
         <div v-if="totalSelectedCount > 0" class="export-results">
+          <!-- Permanent Quick Join Link -->
+          <div class="result-box">
+            <div class="result-header">
+              <div class="result-title"><Sparkles :size="14" style="color: #4285f4;" /> Permanent Auto-Login Link (Fast Join)</div>
+              <button 
+                class="copy-btn" 
+                :class="{ copied: copiedField === 'join' }"
+                @click="copyToClipboard(permanentJoinUrl, 'join')"
+              >
+                <Check v-if="copiedField === 'join'" :size="14" />
+                <Copy v-else :size="14" />
+                {{ copiedField === 'join' ? 'Copied' : 'Copy' }}
+              </button>
+            </div>
+            <input type="text" readonly :value="permanentJoinUrl" class="result-input" @click="($event.target as HTMLInputElement).select()" />
+          </div>
+
           <!-- Share URL -->
           <div class="result-box">
             <div class="result-header">

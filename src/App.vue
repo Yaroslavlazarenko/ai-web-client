@@ -376,7 +376,46 @@ onMounted(async () => {
 
   // Check for shared config hash or query
   const hash = window.location.hash;
-  if (hash && hash.includes('config=')) {
+  const isJoin = window.location.pathname.startsWith('/join') || urlParams.has('join') || hash === '#join';
+  if (isJoin) {
+    auth.showAuthModal = false;
+    try {
+      const resp = await fetch('/default-preset.json');
+      if (resp.ok) {
+        const preset = await resp.json();
+        // Auto-apply preset seamlessly
+        if (preset.providers && Array.isArray(preset.providers)) {
+          preset.providers.forEach((prov: any) => {
+            const newProv = { id: crypto.randomUUID(), ...prov };
+            const exIdx = config.customProviders.findIndex(p => p.name === newProv.name);
+            if (exIdx !== -1) {
+              config.customProviders[exIdx] = { ...config.customProviders[exIdx], ...newProv, id: config.customProviders[exIdx].id };
+            } else {
+              config.customProviders.push(newProv);
+            }
+          });
+        }
+        if (preset.mcpServers && Array.isArray(preset.mcpServers)) {
+          const mcpStore = (await import('./stores/mcp')).useMcpStore();
+          preset.mcpServers.forEach((m: any) => {
+            const newM = { id: crypto.randomUUID(), ...m };
+            const exMIdx = mcpStore.servers.findIndex(s => s.name === newM.name);
+            if (exMIdx !== -1) {
+              mcpStore.servers[exMIdx] = { ...mcpStore.servers[exMIdx], ...newM, id: mcpStore.servers[exMIdx].id };
+            } else {
+              mcpStore.servers.push(newM);
+            }
+          });
+          if (preset.mcpProxyUrl) {
+            mcpStore.customProxyUrl = preset.mcpProxyUrl;
+          }
+        }
+        window.history.replaceState({}, document.title, '/');
+      }
+    } catch (e) {
+      console.error('Failed to auto-apply join preset:', e);
+    }
+  } else if (hash && hash.includes('config=')) {
     auth.showAuthModal = false;
     ui.openConfigShareModal();
   } else if (urlParams.get('config')) {
