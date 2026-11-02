@@ -147,7 +147,7 @@ export const useConfigStore = defineStore('config', () => {
     const isLoading = ref(false);
 
     // Load basic settings from localStorage
-    const selectedModelId = ref(localStorage.getItem(LS_SELECTED_MODEL) || '');
+    const selectedModelId = ref(localStorage.getItem(LS_SELECTED_MODEL) || 'gemini-smartest');
     const systemPrompt = ref(localStorage.getItem(LS_SYSTEM_PROMPT) || '');
     const includeCurrentTime = ref(localStorage.getItem(LS_INCLUDE_CURRENT_TIME) !== 'false');
     const includeMessageTime = ref(localStorage.getItem(LS_INCLUDE_MESSAGE_TIME) === 'true');
@@ -176,15 +176,7 @@ export const useConfigStore = defineStore('config', () => {
     // Pick a Flash model id from the cache for cheap defaults (title/alt model).
     // Falls back to a hard-coded Flash id if the cache is empty/unparseable.
     const getDynamicFlashFallback = () => {
-        const cached = localStorage.getItem('gemini_cached_models');
-        if (cached) {
-            try {
-                const list = JSON.parse(cached);
-                const found = list.find((m: any) => m.name.toLowerCase().includes('flash'));
-                if (found) return found.name;
-            } catch {}
-        }
-        return 'models/gemini-2.5-flash';
+        return 'gemini-smartest';
     };
 
     const titleModelId = ref(localStorage.getItem(LS_TITLE_MODEL) || getDynamicFlashFallback());

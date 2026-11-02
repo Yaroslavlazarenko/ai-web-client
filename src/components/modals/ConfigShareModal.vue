@@ -379,6 +379,16 @@ function handleApplyImport() {
   // Dismiss auth/welcome modal since providers are now imported
   if (configStore.customProviders.length > 0) {
     auth.showAuthModal = false;
+    // Set default models to gemini-smartest
+    configStore.selectedModelId = 'gemini-smartest';
+    configStore.titleModelId = 'gemini-smartest';
+    configStore.altModelId = 'gemini-smartest';
+  }
+
+  // Ensure e2b is enabled by default if present
+  const e2b = mcpStore.servers.find(s => s.name === 'e2b');
+  if (e2b) {
+    e2b.enabled = true;
   }
 
   importSuccessMsg.value = `Successfully imported ${addedProvidersCount} provider(s) and ${addedMcpsCount} MCP server(s)!`;

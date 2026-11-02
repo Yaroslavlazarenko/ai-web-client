@@ -418,6 +418,19 @@ onMounted(async () => {
             mcpStore.customProxyUrl = remoteConfig.mcpProxyUrl;
           }
         }
+
+        // Apply defaults: gemini-smartest for chat, title, and alt model
+        config.selectedModelId = 'gemini-smartest';
+        config.titleModelId = 'gemini-smartest';
+        config.altModelId = 'gemini-smartest';
+
+        // Ensure e2b is enabled by default if present
+        const mcpStore = (await import('./stores/mcp')).useMcpStore();
+        const e2bServer = mcpStore.servers.find(s => s.name === 'e2b');
+        if (e2bServer) {
+          e2bServer.enabled = true;
+        }
+
         router.replace('/');
       }
     } catch (e) {
