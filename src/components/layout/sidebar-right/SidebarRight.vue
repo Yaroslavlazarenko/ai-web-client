@@ -34,15 +34,9 @@ const ui = useUIStore();
 const activeTab = ref<'main' | 'extra'>('main');
 
 const sidebarContainerRef = ref<HTMLElement | null>(null);
-const mainTabContentRef = ref<HTMLElement | null>(null);
-const extraTabContentRef = ref<HTMLElement | null>(null);
+const sidebarContentRef = ref<HTMLElement | null>(null);
 
-const currentContentRef = ref<HTMLElement | null>(null);
-watch([activeTab, mainTabContentRef, extraTabContentRef], () => {
-  currentContentRef.value = activeTab.value === 'main' ? mainTabContentRef.value : extraTabContentRef.value;
-}, { immediate: true });
-
-useRubberBandScroll(sidebarContainerRef, currentContentRef);
+useRubberBandScroll(sidebarContainerRef, sidebarContentRef);
 
 // Spawn a material-style ripple at the pointer position on the clicked element.
 const createRipple = (e: MouseEvent | TouchEvent) => {
@@ -79,59 +73,60 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 
 <template>
   <aside ref="sidebarContainerRef" class="sidebar-right">
-    <!-- Header -->
-    <div class="sidebar-header-row">
-      <div class="header-main-info">
-        <div class="panel-header">Configuration</div>
-      </div>
-      
-      <BaseButton variant="ghost" size="icon" class="mobile-close-btn" @click="ui.toggleRight">
-        <X :size="22" />
-      </BaseButton>
-    </div>
-
-    <!-- Tabs -->
-    <div class="nav-tabs">
-      <button :class="{ active: activeTab === 'main' }" @click="activeTab = 'main'">Main</button>
-      <button :class="{ active: activeTab === 'extra' }" @click="activeTab = 'extra'">Extra</button>
-    </div>
-
-    <div v-show="activeTab === 'main'" ref="mainTabContentRef" class="tab-content">
-      <!-- 1. System Prompt -->
-      <PanelSystemPrompt />
-
-      <!-- 2. Chat Files -->
-      <PanelChatFiles />
-
-      <!-- 3. MCP Servers -->
-      <PanelMcpServers />
-
-      <!-- 5. Subway Surfers -->
-      <PanelSubwaySurfers />
-    </div>
-
-    <div v-show="activeTab === 'extra'" ref="extraTabContentRef" class="tab-content">
-      <!-- Theme & UI -->
-      <div class="settings-group">
-        <label class="group-label">Appearance</label>
-        <ThemeSettings />
+    <div ref="sidebarContentRef" class="sidebar-right-inner">
+      <!-- Header -->
+      <div class="sidebar-header-row">
+        <div class="header-main-info">
+          <div class="panel-header">Configuration</div>
+        </div>
+        
+        <BaseButton variant="ghost" size="icon" class="mobile-close-btn" @click="ui.toggleRight">
+          <X :size="22" />
+        </BaseButton>
       </div>
 
-      <!-- Custom Providers -->
-      <PanelCustomProviders />
+      <!-- Tabs -->
+      <div class="nav-tabs">
+        <button :class="{ active: activeTab === 'main' }" @click="activeTab = 'main'">Main</button>
+        <button :class="{ active: activeTab === 'extra' }" @click="activeTab = 'extra'">Extra</button>
+      </div>
 
-      <!-- Skills -->
-      <PanelSkills />
+      <div v-show="activeTab === 'main'" class="tab-content">
+        <!-- 1. System Prompt -->
+        <PanelSystemPrompt />
 
-      <!-- Main Model Reasoning -->
-      <PanelReasoning />
+        <!-- 2. Chat Files -->
+        <PanelChatFiles />
 
-      <PanelTitleModel />
+        <!-- 3. MCP Servers -->
+        <PanelMcpServers />
 
-      <!-- Tools Server (Backend URL, API Key, GCS Bucket, Google Drive, TTS) -->
-      <PanelToolsServer />
+        <!-- 5. Subway Surfers -->
+        <PanelSubwaySurfers />
+      </div>
+
+      <div v-show="activeTab === 'extra'" class="tab-content">
+        <!-- Theme & UI -->
+        <div class="settings-group">
+          <label class="group-label">Appearance</label>
+          <ThemeSettings />
+        </div>
+
+        <!-- Custom Providers -->
+        <PanelCustomProviders />
+
+        <!-- Skills -->
+        <PanelSkills />
+
+        <!-- Main Model Reasoning -->
+        <PanelReasoning />
+
+        <PanelTitleModel />
+
+        <!-- Tools Server (Backend URL, API Key, GCS Bucket, Google Drive, TTS) -->
+        <PanelToolsServer />
+      </div>
     </div>
-
   </aside>
 </template>
 
@@ -142,9 +137,6 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
   background: transparent;
   border-left: none;
   padding: 1.5rem 1.25rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1.75rem;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
@@ -154,11 +146,18 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
   &::-webkit-scrollbar { display: none; }
 }
 
+.sidebar-right-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  width: 100%;
+  will-change: transform;
+}
+
 .tab-content {
   display: flex;
   flex-direction: column;
   gap: 1.75rem;
-  will-change: transform;
 }
 
 .sidebar-header-row { display: flex; justify-content: space-between; align-items: center; }
