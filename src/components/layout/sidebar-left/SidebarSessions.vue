@@ -619,6 +619,8 @@ const measureElement = (el: Element | unknown | null) => {
 
   .sessions-scroll-area {
     flex: 1; overflow-y: auto; padding: 0 0.625rem;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
     scrollbar-width: thin; scrollbar-color: var(--color-border) transparent;
     &::-webkit-scrollbar { width: 0.25rem; }
     &::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: var(--radius-lg); &:hover { background: var(--color-border-hover); } }

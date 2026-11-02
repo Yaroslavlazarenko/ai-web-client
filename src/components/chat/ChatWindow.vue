@@ -528,6 +528,8 @@ useEscapeKey(() => {
 }
 .chat-window {
   flex: 1; overflow-y: auto; overflow-x: auto; display: flex; flex-direction: column; position: relative; padding-top: calc(var(--header-height) + 1.25rem); overflow-anchor: none; z-index: 1;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
   transition: padding-top 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
   scrollbar-width: thin;
   scrollbar-color: var(--color-border) transparent;

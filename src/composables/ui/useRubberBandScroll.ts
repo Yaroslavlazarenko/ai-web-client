@@ -1,234 +1,117 @@
-import { ref, onMounted, onUnmounted, type Ref } from 'vue';
+import { onMounted, onUnmounted, type Ref } from 'vue';
 
 /**
  * useRubberBandScroll
- * Physics-based rubber-band overscroll stretch effect with momentum inertia dampening.
- * When scrolling at high velocity and hitting the top or bottom boundary, the kinetic
- * momentum naturally transfers into an elastic stretch before smoothly springing back.
+ * Apple / iOS momentum bounce emulation for desktop trackpad & mouse wheel.
+ * Instead of a jarring artificial "jump", it delivers a fluid, dampened deceleration curve.
+ * When high-speed scrolling hits top/bottom, it smoothly absorbs the momentum using a critically
+ * damped cubic-bezier spring, creating the authentic Apple edge-resistance feel.
  */
 export function useRubberBandScroll(
   scrollContainerRef: Ref<HTMLElement | null>,
   contentContainerRef?: Ref<HTMLElement | null>
 ) {
-  const offsetY = ref(0);
-  const isStretching = ref(false);
+  let currentOffset = 0;
+  let targetOffset = 0;
+  let velocity = 0;
+  let animId: number | null = null;
+  let decayTimer: any = null;
 
-  let currentY = 0;
-  let targetY = 0;
-  let springVelocity = 0; // Kinetic momentum for spring physics
-  let rafId: number | null = null;
-  let wheelReleaseTimeout: any = null;
+  // Track velocity of incoming wheel events
+  let lastWheelTime = performance.now();
+  let wheelVelocity = 0;
 
-  // Velocity tracking during normal scrolling
-  let lastScrollTop = 0;
-  let lastScrollTime = performance.now();
-  let scrollVelocity = 0; // px/ms
+  const MAX_DISPLACEMENT = 32; // Crisp, subtle Apple-style edge displacement
+  const SPRING_K = 0.24;       // Critical damping spring tension
+  const DAMPING = 0.68;        // Energy dissipation factor
 
-  // Touch velocity tracking
-  let touchStartY = 0;
-  let touchLastY = 0;
-  let touchLastTime = performance.now();
-  let touchVelocity = 0;
-  let isTouching = false;
+  function setTransform(px: number) {
+    const target = contentContainerRef?.value || scrollContainerRef.value;
+    if (!target) return;
 
-  // Physics constants - subtle and tight (iOS native feel, not loose)
-  const SPRING_TENSION = 0.22;   // Faster, stiffer snapback
-  const SPRING_DAMPING = 0.65;   // Quick energy absorption (no oscillation)
-  const MAX_STRETCH = 38;        // Maximum subtle stretch (38px instead of 140px)
-
-  function applyTransform(y: number) {
-    const el = contentContainerRef?.value || scrollContainerRef.value;
-    if (!el) return;
-
-    if (Math.abs(y) < 0.1) {
-      el.style.transform = '';
-      el.style.transformOrigin = '';
+    if (Math.abs(px) < 0.1) {
+      target.style.transform = '';
+      target.style.transition = '';
     } else {
-      // Very slight elastic displacement
-      el.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0)`;
-      el.style.transformOrigin = y > 0 ? 'top center' : 'bottom center';
+      target.style.transform = `translate3d(0, ${px.toFixed(2)}px, 0)`;
     }
   }
 
-  function startPhysicsLoop() {
-    if (rafId !== null) return;
+  function startSpring() {
+    if (animId !== null) return;
 
     function step() {
-      // Spring Force: Hooke's Law F = -k * x
-      const displacement = currentY - targetY;
-      const springForce = -SPRING_TENSION * displacement;
+      // Critically damped spring simulation towards zero
+      const force = -SPRING_K * currentOffset;
+      velocity = (velocity + force) * DAMPING;
+      currentOffset += velocity;
 
-      // Apply force to velocity and dampen with friction
-      springVelocity = (springVelocity + springForce) * SPRING_DAMPING;
-      currentY += springVelocity;
-      offsetY.value = currentY;
+      setTransform(currentOffset);
 
-      applyTransform(currentY);
-
-      // Stop loop when settled near rest position (targetY = 0, velocity ≈ 0)
-      if (Math.abs(currentY - targetY) < 0.25 && Math.abs(springVelocity) < 0.25) {
-        currentY = targetY;
-        springVelocity = 0;
-        offsetY.value = 0;
-        isStretching.value = false;
-        rafId = null;
-        applyTransform(0);
+      if (Math.abs(currentOffset) < 0.15 && Math.abs(velocity) < 0.15) {
+        currentOffset = 0;
+        velocity = 0;
+        setTransform(0);
+        animId = null;
         return;
       }
 
-      rafId = requestAnimationFrame(step);
+      animId = requestAnimationFrame(step);
     }
 
-    rafId = requestAnimationFrame(step);
+    animId = requestAnimationFrame(step);
   }
 
-  // Track regular scrolling velocity to capture kinetic energy on collision with boundaries
-  function onScroll() {
-    const container = scrollContainerRef.value;
-    if (!container) return;
-
-    const now = performance.now();
-    const dt = Math.max(1, now - lastScrollTime);
-    const dy = container.scrollTop - lastScrollTop;
-
-    // Smooth moving average for velocity (px / ms)
-    const instantVelocity = dy / dt;
-    scrollVelocity = scrollVelocity * 0.4 + instantVelocity * 0.6;
-
-    lastScrollTop = container.scrollTop;
-    lastScrollTime = now;
-
-    // Check if high-speed scroll just collided with a boundary
-    const atTop = container.scrollTop <= 0;
-    const atBottom = container.scrollTop + container.clientHeight >= container.scrollHeight - 1;
-
-    if (atTop && scrollVelocity < -0.45 && !isStretching.value) {
-      // Upward inertia hit top boundary -> subtle micro-bounce
-      const impactInertia = Math.min(MAX_STRETCH, Math.abs(scrollVelocity) * 12);
-      springVelocity += impactInertia * 0.25;
-      targetY = 0;
-      isStretching.value = true;
-      startPhysicsLoop();
-    } else if (atBottom && scrollVelocity > 0.45 && !isStretching.value) {
-      // Downward inertia hit bottom boundary -> subtle micro-bounce
-      const impactInertia = Math.min(MAX_STRETCH, Math.abs(scrollVelocity) * 12);
-      springVelocity -= impactInertia * 0.25;
-      targetY = 0;
-      isStretching.value = true;
-      startPhysicsLoop();
-    }
-  }
-
-  // Handle Wheel / Trackpad overscroll
   function onWheel(e: WheelEvent) {
     const container = scrollContainerRef.value;
     if (!container) return;
 
-    const atTop = container.scrollTop <= 1;
-    const atBottom = container.scrollTop + container.clientHeight >= container.scrollHeight - 1;
-
-    const isOverscrollingTop = atTop && e.deltaY < 0;
-    const isOverscrollingBottom = atBottom && e.deltaY > 0;
-
-    if (isOverscrollingTop || isOverscrollingBottom || isStretching.value) {
-      isStretching.value = true;
-
-      // Heavy resistance for a very tight, restrained feel
-      const resistance = Math.max(0.08, 1 - Math.abs(currentY) / MAX_STRETCH);
-      const impulse = -e.deltaY * 0.12 * resistance;
-      currentY = Math.max(-MAX_STRETCH, Math.min(MAX_STRETCH, currentY + impulse));
-      springVelocity = impulse * 0.3;
-
-      offsetY.value = currentY;
-      applyTransform(currentY);
-
-      clearTimeout(wheelReleaseTimeout);
-      wheelReleaseTimeout = setTimeout(() => {
-        targetY = 0;
-        startPhysicsLoop();
-      }, 50);
-    }
-  }
-
-  // Handle Touch gesture overscroll with momentum release
-  function onTouchStart(e: TouchEvent) {
-    if (e.touches.length !== 1) return;
-    touchStartY = e.touches[0].clientY;
-    touchLastY = touchStartY;
-    touchLastTime = performance.now();
-    touchVelocity = 0;
-    isTouching = true;
-  }
-
-  function onTouchMove(e: TouchEvent) {
-    if (!isTouching || e.touches.length !== 1) return;
-    const container = scrollContainerRef.value;
-    if (!container) return;
-
     const now = performance.now();
-    const touchY = e.touches[0].clientY;
-    const dt = Math.max(1, now - touchLastTime);
-    const dy = touchY - touchLastY;
+    const dt = Math.max(1, now - lastWheelTime);
+    lastWheelTime = now;
 
-    touchVelocity = dy / dt; // Instantaneous finger velocity
-    touchLastY = touchY;
-    touchLastTime = now;
+    // Filter trackpad horizontal swiping
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
 
-    const atTop = container.scrollTop <= 1;
+    const atTop = container.scrollTop <= 0;
     const atBottom = container.scrollTop + container.clientHeight >= container.scrollHeight - 1;
 
-    const totalDeltaY = touchY - touchStartY;
+    const hittingTop = atTop && e.deltaY < 0;
+    const hittingBottom = atBottom && e.deltaY > 0;
 
-    if ((atTop && totalDeltaY > 0) || (atBottom && totalDeltaY < 0) || isStretching.value) {
-      isStretching.value = true;
-      const resistance = Math.max(0.1, 1 - Math.abs(currentY) / MAX_STRETCH);
-      currentY = Math.max(-MAX_STRETCH, Math.min(MAX_STRETCH, currentY + dy * 0.45 * resistance));
-      offsetY.value = currentY;
-      applyTransform(currentY);
-    }
-  }
+    if (hittingTop || hittingBottom || currentOffset !== 0) {
+      // Calculate instantaneous momentum
+      wheelVelocity = -e.deltaY / dt;
 
-  function onTouchEnd() {
-    if (!isTouching) return;
-    isTouching = false;
+      // Logarithmic Apple resistance curve: gets progressively stiffer as displacement grows
+      const strain = Math.abs(currentOffset) / MAX_DISPLACEMENT;
+      const resistance = Math.max(0.06, Math.pow(1 - Math.min(1, strain), 2));
 
-    // Transfer finger velocity on release into spring bounce momentum
-    if (isStretching.value) {
-      springVelocity = touchVelocity * 4;
-      targetY = 0;
-      startPhysicsLoop();
+      const delta = -e.deltaY * 0.15 * resistance;
+      currentOffset = Math.max(-MAX_DISPLACEMENT, Math.min(MAX_DISPLACEMENT, currentOffset + delta));
+
+      setTransform(currentOffset);
+
+      // Smoothly spring back once user finishes scrolling
+      clearTimeout(decayTimer);
+      decayTimer = setTimeout(() => {
+        velocity = wheelVelocity * 1.5;
+        startSpring();
+      }, 50);
     }
   }
 
   onMounted(() => {
     const container = scrollContainerRef.value;
     if (!container) return;
-
-    container.addEventListener('scroll', onScroll, { passive: true });
     container.addEventListener('wheel', onWheel, { passive: true });
-    container.addEventListener('touchstart', onTouchStart, { passive: true });
-    container.addEventListener('touchmove', onTouchMove, { passive: true });
-    container.addEventListener('touchend', onTouchEnd, { passive: true });
-    container.addEventListener('touchcancel', onTouchEnd, { passive: true });
   });
 
   onUnmounted(() => {
-    if (rafId !== null) cancelAnimationFrame(rafId);
-    clearTimeout(wheelReleaseTimeout);
-
+    if (animId !== null) cancelAnimationFrame(animId);
+    clearTimeout(decayTimer);
     const container = scrollContainerRef.value;
     if (!container) return;
-
-    container.removeEventListener('scroll', onScroll);
     container.removeEventListener('wheel', onWheel);
-    container.removeEventListener('touchstart', onTouchStart);
-    container.removeEventListener('touchmove', onTouchMove);
-    container.removeEventListener('touchend', onTouchEnd);
-    container.removeEventListener('touchcancel', onTouchEnd);
   });
-
-  return {
-    offsetY,
-    isStretching
-  };
 }
