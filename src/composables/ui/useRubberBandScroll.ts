@@ -31,22 +31,21 @@ export function useRubberBandScroll(
   let touchVelocity = 0;
   let isTouching = false;
 
-  // Physics constants
-  const SPRING_TENSION = 0.08;   // Natural harmonic spring stiffness
-  const SPRING_DAMPING = 0.76;   // Fluid resistance (braking friction)
-  const MAX_STRETCH = 140;       // Max visual displacement limit
+  // Physics constants - subtle and tight (iOS native feel, not loose)
+  const SPRING_TENSION = 0.22;   // Faster, stiffer snapback
+  const SPRING_DAMPING = 0.65;   // Quick energy absorption (no oscillation)
+  const MAX_STRETCH = 38;        // Maximum subtle stretch (38px instead of 140px)
 
   function applyTransform(y: number) {
     const el = contentContainerRef?.value || scrollContainerRef.value;
     if (!el) return;
 
-    if (Math.abs(y) < 0.05) {
+    if (Math.abs(y) < 0.1) {
       el.style.transform = '';
       el.style.transformOrigin = '';
     } else {
-      // Elastic resistance: subtle scaleY accentuates the rubber stretch feel
-      const stretchRatio = 1 + Math.abs(y) / 2200;
-      el.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0) scaleY(${stretchRatio.toFixed(4)})`;
+      // Very slight elastic displacement
+      el.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0)`;
       el.style.transformOrigin = y > 0 ? 'top center' : 'bottom center';
     }
   }
@@ -103,17 +102,17 @@ export function useRubberBandScroll(
     const atTop = container.scrollTop <= 0;
     const atBottom = container.scrollTop + container.clientHeight >= container.scrollHeight - 1;
 
-    if (atTop && scrollVelocity < -0.35 && !isStretching.value) {
-      // Upward inertia hit top boundary -> push into stretch
-      const impactInertia = Math.min(MAX_STRETCH, Math.abs(scrollVelocity) * 45);
-      springVelocity += impactInertia * 0.35;
+    if (atTop && scrollVelocity < -0.45 && !isStretching.value) {
+      // Upward inertia hit top boundary -> subtle micro-bounce
+      const impactInertia = Math.min(MAX_STRETCH, Math.abs(scrollVelocity) * 12);
+      springVelocity += impactInertia * 0.25;
       targetY = 0;
       isStretching.value = true;
       startPhysicsLoop();
-    } else if (atBottom && scrollVelocity > 0.35 && !isStretching.value) {
-      // Downward inertia hit bottom boundary -> push into stretch
-      const impactInertia = Math.min(MAX_STRETCH, Math.abs(scrollVelocity) * 45);
-      springVelocity -= impactInertia * 0.35;
+    } else if (atBottom && scrollVelocity > 0.45 && !isStretching.value) {
+      // Downward inertia hit bottom boundary -> subtle micro-bounce
+      const impactInertia = Math.min(MAX_STRETCH, Math.abs(scrollVelocity) * 12);
+      springVelocity -= impactInertia * 0.25;
       targetY = 0;
       isStretching.value = true;
       startPhysicsLoop();
@@ -134,11 +133,11 @@ export function useRubberBandScroll(
     if (isOverscrollingTop || isOverscrollingBottom || isStretching.value) {
       isStretching.value = true;
 
-      // Transfer wheel delta into displacement with dynamic resistance
-      const resistance = Math.max(0.12, 1 - Math.abs(currentY) / MAX_STRETCH);
-      const impulse = -e.deltaY * 0.35 * resistance;
+      // Heavy resistance for a very tight, restrained feel
+      const resistance = Math.max(0.08, 1 - Math.abs(currentY) / MAX_STRETCH);
+      const impulse = -e.deltaY * 0.12 * resistance;
       currentY = Math.max(-MAX_STRETCH, Math.min(MAX_STRETCH, currentY + impulse));
-      springVelocity = impulse * 0.5;
+      springVelocity = impulse * 0.3;
 
       offsetY.value = currentY;
       applyTransform(currentY);
@@ -147,7 +146,7 @@ export function useRubberBandScroll(
       wheelReleaseTimeout = setTimeout(() => {
         targetY = 0;
         startPhysicsLoop();
-      }, 65);
+      }, 50);
     }
   }
 
@@ -195,7 +194,7 @@ export function useRubberBandScroll(
 
     // Transfer finger velocity on release into spring bounce momentum
     if (isStretching.value) {
-      springVelocity = touchVelocity * 14;
+      springVelocity = touchVelocity * 4;
       targetY = 0;
       startPhysicsLoop();
     }
