@@ -13,7 +13,7 @@ import { useUIStore } from '../../../stores/ui';
 
 import BaseButton from '../../ui/BaseButton.vue';
 import PanelTitleModel from './PanelTitleModel.vue';
-import { X, Settings2, Activity } from 'lucide-vue-next';
+import { X } from 'lucide-vue-next';
 import PanelMcpServers from './PanelMcpServers.vue';
 import ThemeSettings from '../header/ThemeSettings.vue';
 
@@ -91,26 +91,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
       <!-- 2. Chat Files -->
       <PanelChatFiles />
 
-      <!-- 3. Accounts (Hidden by user request; may be removed completely in future cleanup) -->
-      <!--
-      <div class="settings-group account-management-group">
-        <label class="group-label">Accounts</label>
-        <BaseButton variant="secondary" size="md" @click="router.push({ name: 'cookies' })" style="justify-content: space-between; width: 100%; margin-bottom: 0.5rem;">
-          <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <Settings2 :size="16" />
-            Google Accounts
-          </div>
-        </BaseButton>
-        <BaseButton variant="secondary" size="md" @click="router.push({ name: 'metrics' })" style="justify-content: space-between; width: 100%;">
-          <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <Activity :size="16" />
-            Accounts Logs
-          </div>
-        </BaseButton>
-      </div>
-      -->
-
-      <!-- 4. MCP Servers -->
+      <!-- 3. MCP Servers -->
       <PanelMcpServers />
 
       <!-- 5. Subway Surfers -->
