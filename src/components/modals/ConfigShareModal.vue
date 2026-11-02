@@ -27,6 +27,7 @@ const activeTab = ref<'export' | 'import'>('export');
 const selectedProviderIds = ref<string[]>([]);
 const selectedMcpIds = ref<string[]>([]);
 const includeApiKeys = ref(true);
+const includeMcpRelayUrl = ref(true);
 
 // State for results & copying
 const generatedCode = ref('');
@@ -44,6 +45,7 @@ const parsedImport = ref<{
 
 const importSelectedProviders = ref<string[]>([]);
 const importSelectedMcps = ref<string[]>([]);
+const importMcpRelay = ref(false);
 const importSuccessMsg = ref('');
 
 // Auto-select all on modal open or auto-load if opened with a share link
@@ -159,7 +161,7 @@ function buildExportPayload() {
     createdAt: new Date().toISOString(),
     providers: providersToExport,
     mcpServers: mcpsToExport,
-    mcpProxyUrl: mcpStore.customProxyUrl || undefined
+    mcpProxyUrl: includeMcpRelayUrl.value ? (mcpStore.customProxyUrl || undefined) : undefined
   };
 
   const jsonStr = JSON.stringify(payload);
@@ -228,6 +230,8 @@ function handleParseInput() {
     parsedImport.value = data;
     importSelectedProviders.value = (data.providers || []).map((_: any, idx: number) => String(idx));
     importSelectedMcps.value = (data.mcpServers || []).map((_: any, idx: number) => String(idx));
+    // Only pre-check relay overwrite if user doesn't have an existing one configured
+    importMcpRelay.value = Boolean(data.mcpProxyUrl && !mcpStore.customProxyUrl);
   } catch (e: any) {
     importError.value = `Failed to parse config: ${e.message || 'Corrupted or invalid code'}`;
   }
@@ -299,7 +303,7 @@ function handleApplyImport() {
     });
   }
 
-  if (parsedImport.value.mcpProxyUrl) {
+  if (parsedImport.value.mcpProxyUrl && importMcpRelay.value) {
     mcpStore.customProxyUrl = parsedImport.value.mcpProxyUrl;
   }
 
@@ -437,11 +441,18 @@ function handleFileInput(e: Event) {
 
         <!-- Options -->
         <div class="export-options">
-          <label class="option-row">
+          <label class="option-row" style="margin-bottom: 0.65rem;">
             <input type="checkbox" v-model="includeApiKeys" />
             <div>
               <span class="option-title">Include API Keys & Auth Headers</span>
               <span class="option-desc">Keep keys inside the export. Uncheck if sharing publicly with others.</span>
+            </div>
+          </label>
+          <label class="option-row" v-if="mcpStore.customProxyUrl">
+            <input type="checkbox" v-model="includeMcpRelayUrl" />
+            <div>
+              <span class="option-title">Include MCP Relay Bridge URL</span>
+              <span class="option-desc">{{ mcpStore.customProxyUrl }} (uncheck if recipient uses their own relay)</span>
             </div>
           </label>
         </div>
@@ -577,6 +588,23 @@ function handleFileInput(e: Event) {
                 </div>
               </label>
             </div>
+          </div>
+
+          <!-- MCP Relay URL to import (optional override) -->
+          <div v-if="parsedImport.mcpProxyUrl" class="import-subgroup">
+            <div class="subgroup-name">MCP Relay Bridge:</div>
+            <label class="item-checkbox-card" :class="{ selected: importMcpRelay }">
+              <input type="checkbox" v-model="importMcpRelay" />
+              <div class="item-info">
+                <div class="item-name">Apply Bridge URL: {{ parsedImport.mcpProxyUrl }}</div>
+                <div class="item-sub" v-if="mcpStore.customProxyUrl">
+                  Current: {{ mcpStore.customProxyUrl }} (will be overwritten if checked)
+                </div>
+                <div class="item-sub" v-else>
+                  Configures the remote tool execution bridge
+                </div>
+              </div>
+            </label>
           </div>
 
           <div v-if="importSuccessMsg" class="import-success-banner">
