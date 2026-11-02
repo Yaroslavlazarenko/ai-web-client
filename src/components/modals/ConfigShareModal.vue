@@ -54,7 +54,10 @@ const importSuccessMsg = ref('');
 watch(() => ui.isConfigShareModalOpen, (isOpen) => {
   if (isOpen) {
     selectedProviderIds.value = configStore.customProviders.map(p => p.id);
-    selectedMcpIds.value = mcpStore.servers.map(s => s.id);
+    // Exclude Agent / internal execution MCP by default from export
+    selectedMcpIds.value = mcpStore.servers
+      .filter(s => !/agent/i.test(s.name))
+      .map(s => s.id);
     generatedCode.value = '';
     shareUrl.value = '';
     copiedField.value = null;
@@ -136,7 +139,7 @@ function buildExportPayload() {
     });
 
   const mcpsToExport = mcpStore.servers
-    .filter(s => selectedMcpIds.value.includes(s.id))
+    .filter(s => selectedMcpIds.value.includes(s.id) && !/agent/i.test(s.name))
     .map(s => {
       const copy: any = { ...s };
       delete copy.id;
@@ -486,22 +489,23 @@ function handleFileInput(e: Event) {
             No MCP servers configured yet.
           </div>
           <div v-else class="items-list">
-            <label 
-              v-for="s in mcpStore.servers" 
-              :key="s.id" 
-              class="item-checkbox-card"
-              :class="{ selected: selectedMcpIds.includes(s.id) }"
-            >
-              <input 
-                type="checkbox" 
-                :checked="selectedMcpIds.includes(s.id)"
-                @change="toggleMcp(s.id)"
-              />
-              <div class="item-info">
-                <div class="item-name">{{ s.name }}</div>
-                <div class="item-sub">{{ s.type.toUpperCase() }} · {{ s.url }}</div>
-              </div>
-            </label>
+            <template v-for="s in mcpStore.servers" :key="s.id">
+              <label 
+                v-if="!/agent/i.test(s.name)"
+                class="item-checkbox-card"
+                :class="{ selected: selectedMcpIds.includes(s.id) }"
+              >
+                <input 
+                  type="checkbox" 
+                  :checked="selectedMcpIds.includes(s.id)"
+                  @change="toggleMcp(s.id)"
+                />
+                <div class="item-info">
+                  <div class="item-name">{{ s.name }}</div>
+                  <div class="item-sub">{{ s.type.toUpperCase() }} · {{ s.url }}</div>
+                </div>
+              </label>
+            </template>
           </div>
         </div>
 
