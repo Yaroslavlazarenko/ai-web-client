@@ -91,7 +91,8 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
       <!-- 2. Chat Files -->
       <PanelChatFiles />
 
-      <!-- 3. Accounts -->
+      <!-- 3. Accounts (Hidden by user request; may be removed completely in future cleanup) -->
+      <!--
       <div class="settings-group account-management-group">
         <label class="group-label">Accounts</label>
         <BaseButton variant="secondary" size="md" @click="router.push({ name: 'cookies' })" style="justify-content: space-between; width: 100%; margin-bottom: 0.5rem;">
@@ -107,6 +108,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
           </div>
         </BaseButton>
       </div>
+      -->
 
       <!-- 4. MCP Servers -->
       <PanelMcpServers />

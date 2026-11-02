@@ -1,5 +1,6 @@
 <!-- src/views/CookiesView.vue -->
 <script setup lang="ts">
+// DEPRECATED / CANDIDATE FOR REMOVAL: Hidden from sidebar; may be removed in future cleanups.
 // CookiesView — the /cookies route: manage the proxy's Google accounts via
 // CookieManager. Gated behind an API key (shows a locked state otherwise), with a
 // back link to the chat.

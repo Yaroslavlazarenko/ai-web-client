@@ -1,5 +1,6 @@
 <!-- src/views/MetricsView.vue -->
 <script setup lang="ts">
+// DEPRECATED / CANDIDATE FOR REMOVAL: Hidden from sidebar; may be removed in future cleanups.
 // MetricsView — the /metrics route: a proxy health & telemetry dashboard backed by
 // useInfluxMetrics. Offers time-range and status/error-type filters, a
 // success-vs-error line chart, a sortable per-account table with email masking, and a
