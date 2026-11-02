@@ -44,7 +44,7 @@ const importSelectedProviders = ref<string[]>([]);
 const importSelectedMcps = ref<string[]>([]);
 const importSuccessMsg = ref('');
 
-// Auto-select all on modal open
+// Auto-select all on modal open or auto-load if opened with a share link
 watch(() => ui.isConfigShareModalOpen, (isOpen) => {
   if (isOpen) {
     selectedProviderIds.value = configStore.customProviders.map(p => p.id);
@@ -52,12 +52,30 @@ watch(() => ui.isConfigShareModalOpen, (isOpen) => {
     generatedCode.value = '';
     shareUrl.value = '';
     copiedField.value = null;
-    importInput.value = '';
     importError.value = '';
     parsedImport.value = null;
     importSuccessMsg.value = '';
-    activeTab.value = 'export';
-    buildExportPayload();
+
+    // Check if opened with a share link in the URL hash or search
+    const currentHash = window.location.hash || '';
+    const currentSearch = window.location.search || '';
+    let foundConfig = '';
+    if (currentHash.includes('config=')) {
+      foundConfig = currentHash.split('config=')[1]?.split('&')[0] || '';
+    } else if (currentSearch.includes('config=')) {
+      const match = currentSearch.match(/[?&]config=([^&]+)/);
+      if (match) foundConfig = decodeURIComponent(match[1]);
+    }
+
+    if (foundConfig) {
+      activeTab.value = 'import';
+      importInput.value = foundConfig;
+      handleParseInput();
+    } else {
+      activeTab.value = 'export';
+      importInput.value = '';
+      buildExportPayload();
+    }
   }
 });
 
@@ -284,6 +302,9 @@ function handleApplyImport() {
   }
 
   importSuccessMsg.value = `Successfully imported ${addedProvidersCount} provider(s) and ${addedMcpsCount} MCP server(s)!`;
+  if (window.location.hash.includes('config=')) {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
   setTimeout(() => {
     ui.isConfigShareModalOpen = false;
   }, 1600);
