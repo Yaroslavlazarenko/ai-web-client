@@ -6,7 +6,7 @@
  * accounts, MCP, providers, reasoning, cloud sync, environment, etc.) plus ThemeSettings.
  * Pure container/layout; each panel owns its own state via the relevant stores.
  */
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useConfigStore } from '../../../stores/config';
 import { useUIStore } from '../../../stores/ui';
@@ -25,12 +25,24 @@ import PanelSubwaySurfers from './PanelSubwaySurfers.vue';
 import PanelToolsServer from './PanelToolsServer.vue';
 import PanelCustomProviders from './PanelCustomProviders.vue';
 import PanelSkills from './PanelSkills.vue';
+import { useRubberBandScroll } from '../../../composables/ui/useRubberBandScroll';
 
 const router = useRouter();
 const config = useConfigStore();
 const ui = useUIStore();
 
 const activeTab = ref<'main' | 'extra'>('main');
+
+const sidebarContainerRef = ref<HTMLElement | null>(null);
+const mainTabContentRef = ref<HTMLElement | null>(null);
+const extraTabContentRef = ref<HTMLElement | null>(null);
+
+const currentContentRef = ref<HTMLElement | null>(null);
+watch([activeTab, mainTabContentRef, extraTabContentRef], () => {
+  currentContentRef.value = activeTab.value === 'main' ? mainTabContentRef.value : extraTabContentRef.value;
+}, { immediate: true });
+
+useRubberBandScroll(sidebarContainerRef, currentContentRef);
 
 // Spawn a material-style ripple at the pointer position on the clicked element.
 const createRipple = (e: MouseEvent | TouchEvent) => {
@@ -66,7 +78,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 </script>
 
 <template>
-  <aside class="sidebar-right">
+  <aside ref="sidebarContainerRef" class="sidebar-right">
     <!-- Header -->
     <div class="sidebar-header-row">
       <div class="header-main-info">
@@ -84,7 +96,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
       <button :class="{ active: activeTab === 'extra' }" @click="activeTab = 'extra'">Extra</button>
     </div>
 
-    <div v-show="activeTab === 'main'" class="tab-content">
+    <div v-show="activeTab === 'main'" ref="mainTabContentRef" class="tab-content">
       <!-- 1. System Prompt -->
       <PanelSystemPrompt />
 
@@ -98,7 +110,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
       <PanelSubwaySurfers />
     </div>
 
-    <div v-show="activeTab === 'extra'" class="tab-content">
+    <div v-show="activeTab === 'extra'" ref="extraTabContentRef" class="tab-content">
       <!-- Theme & UI -->
       <div class="settings-group">
         <label class="group-label">Appearance</label>
@@ -134,10 +146,19 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
   flex-direction: column;
   gap: 1.75rem;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
 
   /* Hide the scrollbar for aesthetics, but keep scrolling */
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
+}
+
+.tab-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  will-change: transform;
 }
 
 .sidebar-header-row { display: flex; justify-content: space-between; align-items: center; }
