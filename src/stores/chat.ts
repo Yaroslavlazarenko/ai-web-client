@@ -109,15 +109,21 @@ export const useChatStore = defineStore('chat', () => {
         if (newId && sessionStore.currentSession) {
             // Skip syncing settings if this is the system "Notes" session
             if (!sessionStore.currentSession.isNotes) {
-                if (sessionStore.currentSession.model) {
+                if (sessionStore.currentSession.model && config.selectedModelId !== sessionStore.currentSession.model) {
                     config.selectedModelId = sessionStore.currentSession.model;
-                } else if (config.selectedModelId) {
+                } else if (config.selectedModelId && sessionStore.currentSession.model !== config.selectedModelId) {
                     sessionStore.currentSession.model = config.selectedModelId;
                 }
-                config.systemPrompt = sessionStore.currentSession.systemInstruction || '';
+                if (config.systemPrompt !== (sessionStore.currentSession.systemInstruction || '')) {
+                    config.systemPrompt = sessionStore.currentSession.systemInstruction || '';
+                }
 
-                config.thinkingLevel = sessionStore.currentSession.thinkingLevel || 'high';
-                config.thinkingBudget = sessionStore.currentSession.thinkingBudget ?? -1;
+                if (sessionStore.currentSession.thinkingLevel && config.thinkingLevel !== sessionStore.currentSession.thinkingLevel) {
+                    config.thinkingLevel = sessionStore.currentSession.thinkingLevel;
+                }
+                if (sessionStore.currentSession.thinkingBudget !== undefined && config.thinkingBudget !== sessionStore.currentSession.thinkingBudget) {
+                    config.thinkingBudget = sessionStore.currentSession.thinkingBudget;
+                }
             }
             tokenCounter.totalSessionTokens.value = sessionStore.currentSession.tokenCount || 0;
         } else {

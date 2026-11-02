@@ -284,9 +284,9 @@ export const useConfigStore = defineStore('config', () => {
         });
     });
 
-    // Auto-select the most used/first model if none is selected
-    if (!selectedModelId.value && sortedModels.value.length > 0) {
-        selectedModelId.value = sortedModels.value[0].name;
+    // Auto-select gemini-smartest or the most used model if none is selected
+    if (!selectedModelId.value) {
+        selectedModelId.value = 'gemini-smartest';
     }
 
     // --- ACTIONS ---

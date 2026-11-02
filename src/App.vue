@@ -425,13 +425,14 @@ onMounted(async () => {
         config.altModelId = 'gemini-smartest';
 
         // Ensure e2b is enabled by default if present
-        const mcpStore = (await import('./stores/mcp')).useMcpStore();
         const e2bServer = mcpStore.servers.find(s => s.name === 'e2b');
         if (e2bServer) {
           e2bServer.enabled = true;
         }
 
-        router.replace('/');
+        if (window.location.pathname.startsWith('/c/')) {
+          router.replace('/');
+        }
       }
     } catch (e) {
       console.error('Failed to auto-apply cloud config:', e);

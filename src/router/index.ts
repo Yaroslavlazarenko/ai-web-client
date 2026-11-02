@@ -12,7 +12,7 @@ const router = createRouter({
         },
         {
             path: '/c/:token',
-            name: 'chat',
+            name: 'cloud-share',
             component: ChatView
         },
         { path: '/stats', name: 'stats', component: StatsView },
