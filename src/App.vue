@@ -418,7 +418,7 @@ onMounted(async () => {
             mcpStore.customProxyUrl = remoteConfig.mcpProxyUrl;
           }
         }
-        window.history.replaceState({}, document.title, '/');
+        router.replace('/');
       }
     } catch (e) {
       console.error('Failed to auto-apply cloud config:', e);
@@ -539,7 +539,7 @@ onUnmounted(() => {
     <Transition name="slide-left-panel">
       <div
           class="sidebar-left-wrapper"
-          v-if="$route.name === 'chat' && !ui.isReadMode && ui.isLeftSidebarOpen"
+          v-if="($route.name === 'chat' || $route.path === '/' || $route.path.startsWith('/c/')) && !ui.isReadMode && ui.isLeftSidebarOpen"
           :inert="!ui.isLeftSidebarOpen"
           :class="{ 'no-transition': isDraggingLeft }"
       >
@@ -548,7 +548,7 @@ onUnmounted(() => {
     </Transition>
 
     <div 
-        v-if="$route.name === 'chat' && ui.isLeftSidebarOpen && !ui.isReadMode"
+        v-if="($route.name === 'chat' || $route.path === '/' || $route.path.startsWith('/c/')) && ui.isLeftSidebarOpen && !ui.isReadMode"
         class="sidebar-resizer" 
         @mousedown="startDragLeft"
         :style="{ left: `calc(${ui.leftSidebarWidth}px - var(--sidebar-resizer-width) / 2)` }"
