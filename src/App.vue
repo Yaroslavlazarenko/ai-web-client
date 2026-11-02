@@ -374,18 +374,26 @@ onMounted(async () => {
     await handleImport();
   }
 
-  // Check for shared config hash or query
+  // Check for shared config token, join route, or hash
   const hash = window.location.hash;
-  const isJoin = window.location.pathname.startsWith('/join') || urlParams.has('join') || hash === '#join';
-  if (isJoin) {
+  const path = window.location.pathname;
+  let token = urlParams.get('c') || urlParams.get('token') || '';
+  if (!token && path.startsWith('/c/')) {
+    token = path.slice(3).split('/')[0];
+  } else if (!token && hash.startsWith('#c=')) {
+    token = hash.slice(3).split('&')[0];
+  }
+
+  if (token) {
     auth.showAuthModal = false;
     try {
-      const resp = await fetch('/default-preset.json');
+      const utilsBase = config.getEffectiveToolsUrl();
+      const resp = await fetch(`${utilsBase}/share/${encodeURIComponent(token)}`);
       if (resp.ok) {
-        const preset = await resp.json();
+        const remoteConfig = await resp.json();
         // Auto-apply preset seamlessly
-        if (preset.providers && Array.isArray(preset.providers)) {
-          preset.providers.forEach((prov: any) => {
+        if (remoteConfig.providers && Array.isArray(remoteConfig.providers)) {
+          remoteConfig.providers.forEach((prov: any) => {
             const newProv = { id: crypto.randomUUID(), ...prov };
             const exIdx = config.customProviders.findIndex(p => p.name === newProv.name);
             if (exIdx !== -1) {
@@ -395,9 +403,9 @@ onMounted(async () => {
             }
           });
         }
-        if (preset.mcpServers && Array.isArray(preset.mcpServers)) {
+        if (remoteConfig.mcpServers && Array.isArray(remoteConfig.mcpServers)) {
           const mcpStore = (await import('./stores/mcp')).useMcpStore();
-          preset.mcpServers.forEach((m: any) => {
+          remoteConfig.mcpServers.forEach((m: any) => {
             const newM = { id: crypto.randomUUID(), ...m };
             const exMIdx = mcpStore.servers.findIndex(s => s.name === newM.name);
             if (exMIdx !== -1) {
@@ -406,14 +414,14 @@ onMounted(async () => {
               mcpStore.servers.push(newM);
             }
           });
-          if (preset.mcpProxyUrl) {
-            mcpStore.customProxyUrl = preset.mcpProxyUrl;
+          if (remoteConfig.mcpProxyUrl) {
+            mcpStore.customProxyUrl = remoteConfig.mcpProxyUrl;
           }
         }
         window.history.replaceState({}, document.title, '/');
       }
     } catch (e) {
-      console.error('Failed to auto-apply join preset:', e);
+      console.error('Failed to auto-apply cloud config:', e);
     }
   } else if (hash && hash.includes('config=')) {
     auth.showAuthModal = false;

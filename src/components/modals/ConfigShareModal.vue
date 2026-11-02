@@ -32,8 +32,9 @@ const includeMcpRelayUrl = ref(true);
 // State for results & copying
 const generatedCode = ref('');
 const shareUrl = ref('');
-const permanentJoinUrl = ref('');
-const copiedField = ref<'code' | 'url' | 'join' | null>(null);
+const shortCloudUrl = ref('');
+const isCreatingCloudLink = ref(false);
+const copiedField = ref<'code' | 'url' | 'cloud' | null>(null);
 
 // Import state
 const importInput = ref('');
@@ -173,14 +174,49 @@ function buildExportPayload() {
   currentUrl.searchParams.delete('config');
   currentUrl.hash = `config=${b64}`;
   shareUrl.value = currentUrl.toString();
-  permanentJoinUrl.value = `${window.location.origin}/join`;
+
+  // Create short cloud share link via Utils backend
+  createShortCloudLink(payload);
+}
+
+let createCloudTimer: any = null;
+async function createShortCloudLink(payload: any) {
+  if (createCloudTimer) clearTimeout(createCloudTimer);
+  createCloudTimer = setTimeout(async () => {
+    try {
+      isCreatingCloudLink.value = true;
+      const utilsBase = configStore.getEffectiveToolsUrl();
+      const apiKey = configStore.getEffectiveToolsApiKey();
+      const resp = await fetch(`${utilsBase}/share`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-API-Key': apiKey
+        },
+        body: JSON.stringify({
+          name: 'Shared Preset',
+          config: payload
+        })
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.token) {
+          shortCloudUrl.value = `${window.location.origin}/c/${data.token}`;
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to generate short cloud link:', e);
+    } finally {
+      isCreatingCloudLink.value = false;
+    }
+  }, 300);
 }
 
 watch(includeApiKeys, () => {
   buildExportPayload();
 });
 
-function copyToClipboard(text: string, type: 'code' | 'url' | 'join') {
+function copyToClipboard(text: string, type: 'code' | 'url' | 'cloud') {
   navigator.clipboard.writeText(text);
   copiedField.value = type;
   setTimeout(() => {
@@ -200,13 +236,41 @@ function downloadJsonFile() {
 }
 
 // Parse input in Import Tab
-function handleParseInput() {
+async function handleParseInput() {
   importError.value = '';
   parsedImport.value = null;
   importSuccessMsg.value = '';
 
   let raw = importInput.value.trim();
   if (!raw) return;
+
+  // Handle /c/<token> short cloud links or token input
+  let token = '';
+  if (raw.includes('/c/')) {
+    token = raw.split('/c/')[1]?.split('?')[0]?.split('#')[0] || '';
+  } else if (/^[a-zA-Z0-9_-]{8,16}$/.test(raw) && !raw.startsWith('{')) {
+    token = raw;
+  }
+
+  if (token) {
+    try {
+      const utilsBase = configStore.getEffectiveToolsUrl();
+      const resp = await fetch(`${utilsBase}/share/${encodeURIComponent(token)}`);
+      if (resp.ok) {
+        const data = await resp.json();
+        parsedImport.value = data;
+        importSelectedProviders.value = (data.providers || []).map((_: any, idx: number) => String(idx));
+        importSelectedMcps.value = (data.mcpServers || []).map((_: any, idx: number) => String(idx));
+        importMcpRelay.value = Boolean(data.mcpProxyUrl && !mcpStore.customProxyUrl);
+        return;
+      } else {
+        throw new Error('Config token not found or expired on server');
+      }
+    } catch (e: any) {
+      importError.value = `Failed to fetch cloud config: ${e.message}`;
+      return;
+    }
+  }
 
   // Handle URL with hash or query parameter
   if (raw.includes('#config=')) {
@@ -461,27 +525,34 @@ function handleFileInput(e: Event) {
 
         <!-- Output sharing tools -->
         <div v-if="totalSelectedCount > 0" class="export-results">
-          <!-- Permanent Quick Join Link -->
-          <div class="result-box">
+          <!-- Short Cloud Share Link -->
+          <div class="result-box" v-if="shortCloudUrl || isCreatingCloudLink">
             <div class="result-header">
-              <div class="result-title"><Sparkles :size="14" style="color: #4285f4;" /> Permanent Auto-Login Link (Fast Join)</div>
+              <div class="result-title"><Sparkles :size="14" style="color: #4285f4;" /> Short Cloud Link (Auto-Sync)</div>
               <button 
+                v-if="shortCloudUrl"
                 class="copy-btn" 
-                :class="{ copied: copiedField === 'join' }"
-                @click="copyToClipboard(permanentJoinUrl, 'join')"
+                :class="{ copied: copiedField === 'cloud' }"
+                @click="copyToClipboard(shortCloudUrl, 'cloud')"
               >
-                <Check v-if="copiedField === 'join'" :size="14" />
+                <Check v-if="copiedField === 'cloud'" :size="14" />
                 <Copy v-else :size="14" />
-                {{ copiedField === 'join' ? 'Copied' : 'Copy' }}
+                {{ copiedField === 'cloud' ? 'Copied Link' : 'Copy Short Link' }}
               </button>
             </div>
-            <input type="text" readonly :value="permanentJoinUrl" class="result-input" @click="($event.target as HTMLInputElement).select()" />
+            <input 
+              type="text" 
+              readonly 
+              :value="shortCloudUrl || 'Generating short link...'" 
+              class="result-input" 
+              @click="($event.target as HTMLInputElement).select()" 
+            />
           </div>
 
-          <!-- Share URL -->
+          <!-- Direct Base64 Share URL -->
           <div class="result-box">
             <div class="result-header">
-              <div class="result-title"><Link :size="14" /> Direct Share Link</div>
+              <div class="result-title"><Link :size="14" /> Direct Standalone Link</div>
               <button 
                 class="copy-btn" 
                 :class="{ copied: copiedField === 'url' }"

@@ -11,8 +11,8 @@ const router = createRouter({
             component: ChatView
         },
         {
-            path: '/join',
-            name: 'join',
+            path: '/c/:token',
+            name: 'cloud-config',
             component: ChatView
         },
         { path: '/stats', name: 'stats', component: StatsView },
