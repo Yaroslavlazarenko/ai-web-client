@@ -176,7 +176,11 @@ export function getModelCapabilities(modelName: string, supportedActions?: strin
         return { supportsThinking: false, thinkingType: 'none', isAudioOutput, isLiveBidi, isEmbedOnly };
     }
 
-    // 2. Version parsing
+    // 2. Version parsing & virtual tiered models
+    if (modelName.includes('smartest') || modelName.includes('smart') || modelName.includes('tiered')) {
+        return { supportsThinking: true, thinkingType: 'level', isAudioOutput, isLiveBidi, isEmbedOnly };
+    }
+
     const match = modelName.match(/gemini-(\d+)(?:\.(\d+))?/i);
 
     if (!match) {
