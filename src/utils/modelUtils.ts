@@ -120,8 +120,8 @@ export function formatModelDisplayName(modelId?: string): string {
 export function getAllowedThinkingLevels(modelName: string): ThinkingLevelOption[] {
     const model = (modelName || '').toLowerCase();
 
-    // 1. Gemini 3 Flash (supports EVERYTHING)
-    if (model.includes('flash')) {
+    // 1. Gemini 3 Flash and smart/smartest/tiered (supports EVERYTHING)
+    if (model.includes('flash') || model.includes('smart') || model.includes('tiered')) {
         return ALL_THINKING_LEVELS;
     }
 
