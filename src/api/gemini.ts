@@ -665,6 +665,8 @@ export async function* generateResponseStreamWebSocket(
     let isCompleted = false;
     let accumulatedParts: any[] = [];
     let lastSeenSignature: string | undefined = undefined;
+    let accumulatedAudioPcm: string = '';
+    let audioMimeType: string = 'audio/wav';
 
     while (!isCompleted) {
         if (signal?.aborted) break;
@@ -759,6 +761,7 @@ export async function* generateResponseStreamWebSocket(
                 let textOutput = '';
                 let thoughtOutput = '';
                 let signatureOutput = '';
+                let chunkAttachments: Attachment[] | undefined = undefined;
 
                 parts.forEach((p: any) => {
                     const lastPart = accumulatedParts[accumulatedParts.length - 1];
@@ -803,6 +806,24 @@ export async function* generateResponseStreamWebSocket(
                         }
                         thoughtOutput += `\n<details class="tool-completed" data-tool="${toolName}">\n  <summary>\n    <div class="tool-summary-left">\n      <span class="tool-check"></span>\n      <span><b>${toolName}</b> returned a result</span>\n    </div>\n    <span class="tool-chevron"></span>\n  </summary>\n  <div class="tool-content">\n\n\`\`\`json\n${resultStr}\n\`\`\`\n\n  </div>\n</details>\n`;
                     }
+
+                    if ('inlineData' in p && p.inlineData) {
+                        const mime = p.inlineData.mimeType || 'image/png';
+                        if (mime.startsWith('audio/')) {
+                            // Accumulate PCM audio chunks across the stream into a single coherent track
+                            accumulatedAudioPcm += p.inlineData.data;
+                            audioMimeType = mime;
+                        } else {
+                            if (!chunkAttachments) chunkAttachments = [];
+                            chunkAttachments.push({
+                                id: crypto.randomUUID(),
+                                name: `generated_image_${Date.now()}.png`,
+                                content: p.inlineData.data,
+                                type: 'image',
+                                mimeType: mime
+                            });
+                        }
+                    }
                 });
 
                 yield {
@@ -810,6 +831,7 @@ export async function* generateResponseStreamWebSocket(
                     thought: thoughtOutput,
                     thoughtSignature: signatureOutput,
                     model: chunkData?.modelVersion || (item as any)?.model || undefined,
+                    attachments: chunkAttachments,
                     rawParts: accumulatedParts
                 };
             } else if (item.type === 'done') {
