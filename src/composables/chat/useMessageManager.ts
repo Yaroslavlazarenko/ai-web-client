@@ -29,9 +29,10 @@ export function useMessageManager(
         const msgIndex = newMsgs.findIndex(m => m.id === messageId);
 
         if (msgIndex !== -1) {
-            // Edited down to nothing (no text, no attachments) → delete the message instead
+            // Edited down to nothing (no text, no attachments, no thought) → delete the message instead
             const remainingAttachments = newAttachments ?? newMsgs[msgIndex].attachments ?? [];
-            if (!newText.trim() && remainingAttachments.length === 0) {
+            const hasNoThought = !newMsgs[msgIndex].thought?.trim();
+            if (!newText.trim() && remainingAttachments.length === 0 && hasNoThought) {
                 await deleteMessage(messageId);
                 return;
             }
@@ -109,10 +110,21 @@ export function useMessageManager(
         const msgIndex = newMsgs.findIndex(m => m.id === messageId);
 
         if (msgIndex !== -1 && newMsgs[msgIndex].attachments) {
+            const targetMsg = newMsgs[msgIndex];
+            const remainingAttachments = targetMsg.attachments.filter(a => a.id !== attachmentId);
+
+            // If the message has no text, no thought, and no remaining attachments -> delete the entire message!
+            const hasNoText = !targetMsg.text?.trim();
+            const hasNoThought = !targetMsg.thought?.trim();
+            if (hasNoText && hasNoThought && remainingAttachments.length === 0) {
+                await deleteMessage(messageId);
+                return;
+            }
+
             // Create a NEW message object so Vue reactivity is triggered
             const updatedMsg = {
-                ...newMsgs[msgIndex],
-                attachments: newMsgs[msgIndex].attachments.filter(a => a.id !== attachmentId)
+                ...targetMsg,
+                attachments: remainingAttachments
             };
 
             newMsgs[msgIndex] = updatedMsg;
