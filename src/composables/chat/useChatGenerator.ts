@@ -851,6 +851,15 @@ export function useChatGenerator(
                                     att.mimeType = 'image/jpeg';
                                     att.name = att.name.replace(/\.[^/.]+$/, "") + ".jpg";
 
+                                    // Trigger immediate reactivity so UI sees the image instantly
+                                    if (sessionStore.currentSessionId === targetSessionId) {
+                                        const idx = sessionStore.currentMessages.findIndex(m => m.id === newMsg.id);
+                                        if (idx !== -1) {
+                                            sessionStore.currentMessages[idx] = { ...newMsg };
+                                            sessionStore.currentMessages = [...sessionStore.currentMessages];
+                                        }
+                                    }
+
                                     // 3. If the bucket is enabled, upload only the compressed version
                                     if (config.useGcsBucket) {
                                         const compressedBlob = base64ToBlob(att.content, att.mimeType);
@@ -910,6 +919,16 @@ export function useChatGenerator(
                     persistIncremental(true);
                 } else if (chunk.text || chunk.thought) {
                     persistIncremental(false);
+                }
+
+                if (chunk.attachments && chunk.attachments.length > 0) {
+                    if (sessionStore.currentSessionId === targetSessionId) {
+                        const idx = sessionStore.currentMessages.findIndex(m => m.id === newMsg.id);
+                        if (idx !== -1) {
+                            sessionStore.currentMessages[idx] = { ...newMsg };
+                            sessionStore.currentMessages = [...sessionStore.currentMessages];
+                        }
+                    }
                 }
             }
 
@@ -1490,6 +1509,10 @@ export function useChatGenerator(
                 }
                 if (chunk.thoughtSignature) targetMessage.thoughtSignature = chunk.thoughtSignature;
                 if (chunk.rawParts) targetMessage.rawParts = chunk.rawParts;
+                if (chunk.attachments && chunk.attachments.length > 0) {
+                    if (!targetMessage.attachments) targetMessage.attachments = [];
+                    targetMessage.attachments.push(...chunk.attachments);
+                }
 
                 targetMessage.text = accumulatedText;
                 targetMessage.html = renderMarkdown(accumulatedText, { isCodeBlockOpen: true });
