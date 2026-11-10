@@ -15,7 +15,7 @@ export function useAttachmentActions() {
         }
     };
 
-    const handleView = (file: Attachment) => ui.viewMedia(file);
+    const handleView = (file: Attachment, gallery?: Attachment[]) => ui.viewMedia(file, gallery);
 
     return { handleEdit, handleView };
 }

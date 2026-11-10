@@ -397,6 +397,7 @@ export const useUIStore = defineStore('ui', () => {
     // --- MODALS ---
     const viewingFile = ref<Attachment | null>(null);
     const fullScreenImage = ref<Attachment | null>(null);
+    const activeImageGallery = ref<Attachment[] | null>(null);
     const editingFile = ref<Attachment | null>(null);
     const editingImageFile = ref<Attachment | null>(null);
     const isLinkModalOpen = ref(false);
@@ -435,7 +436,12 @@ export const useUIStore = defineStore('ui', () => {
      *  Google Docs Viewer (if a public URL exists), PDFs → a browser tab (URL or a
      *  blob built from base64), images → the fullscreen lightbox, everything else →
      *  the in-app text/file viewer. */
-    const viewMedia = (file: Attachment) => {
+    const viewMedia = (file: Attachment, gallery?: Attachment[]) => {
+        if (gallery && gallery.length > 0) {
+            activeImageGallery.value = gallery;
+        } else {
+            activeImageGallery.value = null;
+        }
         const nameLower = file.name?.toLowerCase() || '';
         const isWordDoc = nameLower.endsWith('.docx') || nameLower.endsWith('.doc');
 
@@ -498,7 +504,7 @@ export const useUIStore = defineStore('ui', () => {
     return {
         isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, subwaySurfersSpeed, themeMode, isDark, accentColor, customColors, customThemes,
         leftSidebarWidth, rightSidebarWidth, isDraggingLeft, isDraggingRight, isClickSuppressed, suppressNextClick, composerHasContent, sidebarTab, sidebarView,
-        viewingFile, fullScreenImage, editingFile, editingImageFile, isLinkModalOpen, isCameraModalOpen, isChatFilesModalOpen, isBackupModalOpen, backupModalTab, isConfigShareModalOpen, isCategoryModalOpen, editingCategory, renamingSessionId, isPrinting, errorMessage,
+        viewingFile, fullScreenImage, activeImageGallery, editingFile, editingImageFile, isLinkModalOpen, isCameraModalOpen, isChatFilesModalOpen, isBackupModalOpen, backupModalTab, isConfigShareModalOpen, isCategoryModalOpen, editingCategory, renamingSessionId, isPrinting, errorMessage,
         onFileSave, onImageSave, onLinkAttach, onCameraCapture,
         showError, viewMedia, openFileEditor, openImageEditor, openLinkModal, openCameraModal, openBackupModal, openConfigShareModal, openCategoryModal,
         toggleLeft, toggleRight, closeAll, updateCustomColor, resetToDefaults,

@@ -53,7 +53,7 @@ const { handleEdit, handleView } = useAttachmentActions();
 provide('attachmentContext', {
   remove: (id: string) => chat.deleteAttachment(props.message.id, id),
   expand: undefined,
-  view: handleView,
+  view: (file: Attachment) => handleView(file, props.message.attachments),
   edit: (file: Attachment) => handleEdit(file, (newContent, regenerate) => {
     chat.updateAttachment(props.message.id, file.id, newContent);
     if (regenerate) chat.retry(props.message.id);

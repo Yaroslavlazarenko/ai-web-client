@@ -9,6 +9,7 @@ import type { Attachment, Message } from "../../../types/chat";
 import { useEscapeKey } from "../../../composables/useEscapeKey";
 import { useZoomPan } from "../../../composables/useZoomPan";
 import { useSessionStore } from "../../../stores/sessions";
+import { useUIStore } from "../../../stores/ui";
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next';
 
 const props = defineProps<{
@@ -20,9 +21,26 @@ const emit = defineEmits<{
 }>();
 
 const sessionStore = useSessionStore();
+const ui = useUIStore();
 
-// Collect all images present in the current chat session in chronological order
+// Collect all images present in either the active gallery (e.g. composer draft) or the chat session
 const galleryImages = computed<Attachment[]>(() => {
+  // If a specific gallery was provided (e.g. from draft attachments before sending), use it!
+  if (ui.activeImageGallery && ui.activeImageGallery.length > 0) {
+    const images: Attachment[] = [];
+    const seenIds = new Set<string>();
+    for (const att of ui.activeImageGallery) {
+      const isImg = att.type === 'image' || 
+        att.mimeType?.startsWith('image/') || 
+        /\.(jpg|jpeg|png|webp|gif|bmp|svg|ico)$/i.test(att.name || '');
+      if (isImg && !seenIds.has(att.id)) {
+        seenIds.add(att.id);
+        images.push(att);
+      }
+    }
+    if (images.length > 0) return images;
+  }
+
   const images: Attachment[] = [];
   const seenIds = new Set<string>();
 
