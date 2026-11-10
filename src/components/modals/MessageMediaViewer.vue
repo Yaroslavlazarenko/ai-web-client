@@ -247,7 +247,7 @@ onUnmounted(() => {
     </template>
   </BaseModal>
 
-  <ImageLightbox :image="ui.fullScreenImage" @close="ui.fullScreenImage = null" />
+  <ImageLightbox :image="ui.fullScreenImage" @update:image="ui.fullScreenImage = $event" @close="ui.fullScreenImage = null" />
 </template>
 
 <!-- 1. GLOBAL STYLES (PIERCE THROUGH TELEPORT) -->
