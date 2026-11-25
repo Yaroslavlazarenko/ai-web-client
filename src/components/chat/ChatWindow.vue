@@ -28,7 +28,6 @@ import ChatScrollButton from './window/ChatScrollButton.vue';
 import ChatLocalSearch from './window/ChatLocalSearch.vue';
 import { useSearchStore } from '../../stores/search';
 import { useQuoteJump } from '../../composables/chat/useQuoteJump';
-import { useRubberBandScroll } from '../../composables/ui/useRubberBandScroll';
 
 const chat = useChatStore();
 const ui = useUIStore();
@@ -112,8 +111,6 @@ const {
 
 // Clicking a quote attachment jumps back to the quoted place (listens for `jump-to-quote`)
 useQuoteJump(containerRef, teleportToIndex);
-const chatListContentRef = ref<HTMLDivElement | null>(null);
-useRubberBandScroll(containerRef, chatListContentRef);
 
 // Jump to a message selected in the local in-chat search bar
 const handleSearchJump = (messageId: string) => {
@@ -407,7 +404,7 @@ useEscapeKey(() => {
     >
       <ChatEmptyState v-if="chat.messages.length === 0" />
 
-      <div v-else v-show="!ui.isPrinting" ref="chatListContentRef" class="chat-lists-container">
+      <div v-else v-show="!ui.isPrinting" class="chat-lists-container">
         <div class="virtual-list-inner" :style="{ height: `${totalSize}px` }">
           <div
               v-for="virtualRow in virtualItems"
@@ -550,7 +547,7 @@ useEscapeKey(() => {
 .chat-window *, .virtual-list-inner *, .virtual-row-item * { overflow-anchor: none !important; }
 .virtual-list-inner { width: 100%; position: relative; flex-shrink: 0; overflow-anchor: none; }
 .virtual-row-item { box-sizing: border-box; overflow-anchor: none; }
-.chat-lists-container { width: 100%; position: relative; display: flex; flex-direction: column; will-change: transform; }
+.chat-lists-container { width: 100%; position: relative; display: flex; flex-direction: column; }
 .active-generation-item {
   width: 100%;
   flex-shrink: 0;

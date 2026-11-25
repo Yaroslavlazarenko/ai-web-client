@@ -25,18 +25,12 @@ import PanelSubwaySurfers from './PanelSubwaySurfers.vue';
 import PanelToolsServer from './PanelToolsServer.vue';
 import PanelCustomProviders from './PanelCustomProviders.vue';
 import PanelSkills from './PanelSkills.vue';
-import { useRubberBandScroll } from '../../../composables/ui/useRubberBandScroll';
 
 const router = useRouter();
 const config = useConfigStore();
 const ui = useUIStore();
 
 const activeTab = ref<'main' | 'extra'>('main');
-
-const sidebarContainerRef = ref<HTMLElement | null>(null);
-const sidebarContentRef = ref<HTMLElement | null>(null);
-
-useRubberBandScroll(sidebarContainerRef, sidebarContentRef);
 
 // Spawn a material-style ripple at the pointer position on the clicked element.
 const createRipple = (e: MouseEvent | TouchEvent) => {
@@ -72,8 +66,8 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 </script>
 
 <template>
-  <aside ref="sidebarContainerRef" class="sidebar-right">
-    <div ref="sidebarContentRef" class="sidebar-right-inner">
+  <aside class="sidebar-right">
+    <div class="sidebar-right-inner">
       <!-- Header -->
       <div class="sidebar-header-row">
         <div class="header-main-info">
@@ -151,7 +145,6 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
   flex-direction: column;
   gap: 1.75rem;
   width: 100%;
-  will-change: transform;
 }
 
 .tab-content {

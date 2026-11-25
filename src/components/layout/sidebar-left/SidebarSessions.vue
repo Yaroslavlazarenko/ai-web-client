@@ -8,7 +8,6 @@
  */
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
-import { useRubberBandScroll } from '../../../composables/ui/useRubberBandScroll';
 import { useRouter, useRoute } from 'vue-router';
 import { useChatStore } from '../../../stores/chat';
 import { useSessionStore } from '../../../stores/sessions';
@@ -257,8 +256,6 @@ const virtualizerOptions = computed(() => ({
 }));
 
 const virtualizer = useVirtualizer(virtualizerOptions);
-const sessionContentRef = ref<HTMLDivElement | null>(null);
-useRubberBandScroll(containerRef, sessionContentRef);
 const virtualItems = computed(() => virtualizer.value.getVirtualItems());
 const totalSize = computed(() => virtualizer.value.getTotalSize());
 
@@ -314,7 +311,7 @@ const measureElement = (el: Element | unknown | null) => {
       </div>
 
       <!-- Virtualized list -->
-      <div v-else ref="sessionContentRef" class="virtual-list-inner" :style="{ height: `${totalSize}px`, position: 'relative', width: '100%' }">
+      <div v-else class="virtual-list-inner" :style="{ height: `${totalSize}px`, position: 'relative', width: '100%' }">
         <div
             v-for="virtualRow in virtualItems"
             :key="filteredSessions[virtualRow.index].id"
@@ -624,10 +621,6 @@ const measureElement = (el: Element | unknown | null) => {
     scrollbar-width: thin; scrollbar-color: var(--color-border) transparent;
     &::-webkit-scrollbar { width: 0.25rem; }
     &::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: var(--radius-lg); &:hover { background: var(--color-border-hover); } }
-
-    .virtual-list-inner {
-      will-change: transform;
-    }
 
     .empty-nav { 
       padding: 1.5rem 1rem; 
