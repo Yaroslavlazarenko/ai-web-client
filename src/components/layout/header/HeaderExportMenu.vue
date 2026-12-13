@@ -131,6 +131,24 @@ const handleForceSync = async () => {
   showMenu.value = false;
 };
 
+// Connect Google Drive if disconnected, then upload the current chat to Drive.
+const handleUploadToDrive = () => {
+  const sessionId = chat.currentSessionId;
+  const isTemp = chat.currentSession?.isTemporary;
+  if (!auth.googleToken) {
+    showMenu.value = false;
+    auth.loginWithGoogle()
+      .then(() => {
+        if (auth.googleToken && sessionId && !isTemp) {
+          return sessionStore.forceSyncToDrive(sessionId);
+        }
+      })
+      .catch((err) => console.warn('Google Drive connect cancelled or failed:', err));
+    return;
+  }
+  handleForceSync();
+};
+
 const handleUnlinkFromDrive = () => {
   if (chat.currentSessionId) {
     sessionStore.unlinkFromDrive(chat.currentSessionId);
@@ -264,7 +282,22 @@ const isFavorite = computed(() => {
           </button>
 
           <!-- SECTION: GOOGLE DRIVE SYNC SETTINGS (never for temporary chats) -->
-          <template v-if="auth.googleToken && !chat.currentSession.isTemporary">
+          <template v-if="!auth.googleToken && !chat.currentSession.isTemporary">
+            <button
+              class="menu-item"
+              @click="handleUploadToDrive"
+              :disabled="auth.isGoogleSyncing"
+            >
+              <BaseSpinner v-if="auth.isGoogleSyncing" size="sm" />
+              <Cloud v-else :size="16" />
+              <div class="item-text">
+                <span>Upload to Google Drive</span>
+                <small>Connect Drive &amp; upload</small>
+              </div>
+            </button>
+          </template>
+
+          <template v-else-if="auth.googleToken && !chat.currentSession.isTemporary">
             <!-- Enabling/disabling auto-sync -->
             <button class="menu-item" @click.stop="handleToggleCloudSync(!chat.currentSession.cloudSync)">
               <BaseSwitch 
@@ -295,17 +328,17 @@ const isFavorite = computed(() => {
             </button>
 
             <!-- Link to Drive for chats without a driveFileId -->
-            <button 
+            <button
               v-if="!chat.currentSession.driveFileId"
-              class="menu-item" 
+              class="menu-item"
               @click="handleForceSync"
               :disabled="sessionStore.isSessionSaving(chat.currentSessionId)"
             >
               <BaseSpinner v-slot:default v-if="sessionStore.isSessionSaving(chat.currentSessionId)" size="sm" />
               <Cloud v-else :size="16" />
               <div class="item-text">
-                <span>Link to Drive</span>
-                <small>Upload chat to Google Drive</small>
+                <span>Upload to Google Drive</span>
+                <small>Save chat to Google Drive</small>
               </div>
             </button>
 

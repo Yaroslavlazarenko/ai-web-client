@@ -126,15 +126,15 @@ const displayedEmail = computed(() => {
               :disabled="auth.isGoogleSyncing"
               @click="auth.loginWithGoogle()"
             >
-              <BaseSpinner v-if="auth.isGoogleSyncing" size="sm" color="var(--vt-c-white)" />
+              <BaseSpinner v-if="auth.isGoogleSyncing" size="sm" color="var(--accent-color)" />
               <template v-else>
                 <svg class="drive-logo" viewBox="0 0 87.3 78" xmlns="http://www.w3.org/2000/svg">
                   <path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/>
                   <path d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0 -1.2 4.5h27.5z" fill="#00ac47"/>
-                  <path d="m73.55 76.8 3.85-6.65c.8-1.4 1.2-2.95 1.2-4.5h-55l13.75 23.8c1.35-.8 2.5-1.9 3.3-3.3z" fill="#ea4335"/>
-                  <path d="m43.65 25 13.75-23.8c-1.35-.8-2.95-1.2-4.5-1.2h-18.5c-1.55 0-3.15.4-4.5 1.2z" fill="#00832d"/>
-                  <path d="m59.8 53.1h27.5c0-1.55-.4-3.1-1.2-4.5l-13.75-23.8c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8z" fill="#ffba00"/>
-                  <path d="m73.55 76.8 13.75-23.7c.8-1.4 1.2-2.95 1.2-4.5h-27.5l-13.75 23.8c.8 1.4 1.95 2.5 3.3 3.3z" fill="#2684fc"/>
+                  <path d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z" fill="#ea4335"/>
+                  <path d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z" fill="#00832d"/>
+                  <path d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc"/>
+                  <path d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 27h27.45c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00"/>
                 </svg>
                 Connect Drive
               </template>
@@ -371,25 +371,32 @@ const displayedEmail = computed(() => {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  background: #1a73e8;
-  color: #fff;
-  border: none;
+  background: var(--color-input);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  padding: 0.45rem 0.85rem;
-  font-size: 0.78rem;
+  padding: 0.5rem 0.85rem;
+  font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
   width: 100%;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease;
 
   &:hover:not(:disabled) {
-    background: #1557b0;
+    background: var(--color-border);
+    border-color: var(--color-text-muted);
+  }
+
+  &.is-loading {
+    opacity: 0.75;
+    cursor: wait;
   }
 }
 
 .drive-logo {
-  width: 16px;
+  width: 18px;
   height: 16px;
+  flex-shrink: 0;
 }
 
 .drive-connected-box {
