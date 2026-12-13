@@ -168,7 +168,7 @@ export const useConfigStore = defineStore('config', () => {
     const includeCurrentTime = ref(localStorage.getItem(LS_INCLUDE_CURRENT_TIME) !== 'false');
     const includeMessageTime = ref(localStorage.getItem(LS_INCLUDE_MESSAGE_TIME) === 'true');
 
-    const cloudSyncMode = ref<'auto'|'manual'>((localStorage.getItem(LS_CLOUD_SYNC_MODE) as any) || 'auto');
+    const cloudSyncMode = ref<'auto'|'manual'>((localStorage.getItem(LS_CLOUD_SYNC_MODE) as any) || 'manual');
 
     // Clean up deprecated Cloud Bucket keys if present
     localStorage.removeItem('gemini_use_gcs_bucket');
@@ -543,7 +543,7 @@ export const useConfigStore = defineStore('config', () => {
         systemPrompt.value = localStorage.getItem(LS_SYSTEM_PROMPT) || '';
         includeCurrentTime.value = localStorage.getItem(LS_INCLUDE_CURRENT_TIME) !== 'false';
         includeMessageTime.value = localStorage.getItem(LS_INCLUDE_MESSAGE_TIME) === 'true';
-        cloudSyncMode.value = (localStorage.getItem(LS_CLOUD_SYNC_MODE) as 'auto' | 'manual') || 'auto';
+        cloudSyncMode.value = (localStorage.getItem(LS_CLOUD_SYNC_MODE) as 'auto' | 'manual') || 'manual';
 
         localStorage.removeItem('gemini_use_gcs_bucket');
         localStorage.removeItem('gemini_raw_document_mode');
