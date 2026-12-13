@@ -44,19 +44,21 @@ const removeSkill = (id: string) => {
 const importSkillFile = () => {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.md,.txt';
+  input.accept = '.md,.txt,text/markdown,text/plain';
+  input.multiple = true;
   input.onchange = async () => {
-    const file = input.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    const name = file.name.replace(/\.(md|txt)$/, '');
-    const skill: Skill = {
-      id: `skill-${Date.now()}`,
-      name,
-      content: text,
-      enabled: true,
-    };
-    config.skills.push(skill);
+    const files = Array.from(input.files || []);
+    for (const file of files) {
+      const text = await file.text();
+      const name = file.name.replace(/\.(md|txt)$/i, '') || file.name;
+      const skill: Skill = {
+        id: `skill-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name,
+        content: text,
+        enabled: true,
+      };
+      config.skills.push(skill);
+    }
   };
   input.click();
 };
@@ -137,9 +139,9 @@ const formatSize = (content: string) => {
         <Plus :size="14" />
         New Skill
       </BaseButton>
-      <BaseButton variant="secondary" size="sm" @click="importSkillFile" style="flex: 1;">
+      <BaseButton variant="secondary" size="sm" @click="importSkillFile" style="flex: 1;" title="Import .md or .txt skill file">
         <Upload :size="14" />
-        Import .md
+        Import .md/.txt
       </BaseButton>
     </div>
   </div>
