@@ -146,6 +146,8 @@ export function useChatGenerator(
     const activeGenerations = ref<Record<string, GenerationState>>({});
     // sessionId → list of queued items for that specific session.
     const sessionQueues = ref<Record<string, Array<QueuedItem>>>({});
+    // Guard against concurrent resumeInFlightTasks() calls while async DB read is in progress.
+    const resumingSessions = new Set<string>();
 
     // The pending queue for the currently active session (reactive for the UI).
     const pendingQueue = computed<Array<QueuedItem>>(() => {
@@ -239,6 +241,7 @@ export function useChatGenerator(
                 if (sessionStore.currentSessionId === targetId) {
                     sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== msg.id);
                 }
+                sessionStore.recordDeletedMessages(targetId, [msg.id]);
                 db.deleteMessage(msg.id).catch(console.error);
             } else {
                 db.putMessage(msg).catch(console.error);
@@ -384,11 +387,11 @@ export function useChatGenerator(
             attachments: []
         });
 
-        // Pre-register in-flight task immediately if MCP Relay is configured,
-        // so that an abrupt disconnect BEFORE any chunk or tool execution is still recoverable!
+        // Pre-register in-flight task only when MCP Relay with active MCP servers will handle it over WS,
+        // so that an abrupt disconnect BEFORE any chunk or tool execution is still recoverable.
         const mcpStore = useMcpStore();
         const relayWsUrl = (mcpStore.customProxyUrl || mcpStore.relayUrl || '').trim();
-        const isMcpRelayConfigured = Boolean(relayWsUrl);
+        const isMcpRelayConfigured = Boolean(mcpStore.mcpHeaderValue && relayWsUrl);
         if (isMcpRelayConfigured) {
             saveInFlightTask({
                 taskId: `task_${newMsg.id}`,
@@ -1032,9 +1035,7 @@ export function useChatGenerator(
             const isAborted = activeGenerations.value[targetSessionId]?.runId !== currentRunId;
 
             // Ensure any orphaned tool calls are closed so next turns never break API schema
-            // (Only if there is NO active in-flight task that is continuing on the MCP Relay!)
-            const hasInFlight = Boolean(getInFlightTask(targetSessionId));
-            if ((isAborted || hasError) && !hasInFlight) {
+            if (isAborted || hasError) {
                 const abortReason = isAborted
                     ? 'Користувач перервав генерацію під час очікування інструменту'
                     : 'З’єднання обірвалося під час очікування інструменту';
@@ -1058,14 +1059,16 @@ export function useChatGenerator(
             }
 
             try {
-                // If message was aborted by user explicitly without any content, remove it.
-                // But if an MCP in-flight task exists for this session, preserve the message so reconnection recovers it!
-                const hasInFlight = Boolean(getInFlightTask(targetSessionId));
-                if (isEmpty && (isAborted || hasError) && !hasInFlight) {
+                // Never persist an empty placeholder message (whether aborted, errored, or completed empty).
+                if (isEmpty) {
                     if (sessionStore.currentSessionId === targetSessionId) {
                         sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== newMsg.id);
                     }
+                    sessionStore.recordDeletedMessages(targetSessionId, [newMsg.id]);
                     await db.deleteMessage(newMsg.id);
+                    if (!isAborted && !hasError) {
+                        ui.showError('Model returned an empty response. Please try again.');
+                    }
                 } else {
                     newMsg.generationTime = Date.now() - startTime;
 
@@ -1330,6 +1333,7 @@ export function useChatGenerator(
             if (idx === -1) return;
             const toDelete = msgs.slice(msgs[idx].role === 'user' ? idx + 1 : idx).map(m => m.id);
             await db.deleteMessagesBulk(toDelete);
+            sessionStore.recordDeletedMessages(sessionId, toDelete);
             config.recordModelUsage(session.model || config.selectedModelId);
             sessionStore.touchSession(sessionId, true);
             _executeAI(sessionId, undefined, useAltModel);
@@ -1351,6 +1355,7 @@ export function useChatGenerator(
 
         const idsToDelete = messagesToDelete.map(m => m.id);
         await db.deleteMessagesBulk(idsToDelete);
+        sessionStore.recordDeletedMessages(sessionStore.currentSession.id, idsToDelete);
 
         config.recordModelUsage(sessionStore.currentSession.model || config.selectedModelId);
         sessionStore.touchSession(sessionStore.currentSession.id, true);
@@ -1373,6 +1378,7 @@ export function useChatGenerator(
     async function resumeInFlightTasks() {
         const currentSessionId = sessionStore.currentSessionId;
         if (!currentSessionId) return;
+        if (activeGenerations.value[currentSessionId] || resumingSessions.has(currentSessionId)) return;
 
         const taskInfo = getInFlightTask(currentSessionId);
         if (!taskInfo) return;
@@ -1383,138 +1389,180 @@ export function useChatGenerator(
             return;
         }
 
-        let sessionMessages = await db.getMessagesBySession(currentSessionId);
-        let existingMsg = sessionMessages.find(m => m.id === taskInfo.messageId);
-        
-        // If message was not flushed to DB yet before disconnect, recreate it in-place
-        if (!existingMsg) {
-            existingMsg = {
-                id: taskInfo.messageId,
-                sessionId: currentSessionId,
-                role: 'model',
-                text: '',
-                thought: '',
-                thoughtSignature: '',
-                html: '',
-                thoughtHtml: '',
-                timestamp: taskInfo.startTime,
-                generationTime: 0,
-                attachments: []
-            };
-            await db.putMessage(existingMsg);
-            if (sessionStore.currentSessionId === currentSessionId) {
-                sessionStore.currentMessages = [...sessionStore.currentMessages, existingMsg];
-            }
-            sessionMessages = await db.getMessagesBySession(currentSessionId);
-        }
-
-        console.log(`🔌 [MCP Relay] Resuming in-flight task '${taskInfo.taskId}' for session '${currentSessionId}'...`);
-
-        const currentRunId = crypto.randomUUID();
-        const abortController = new AbortController();
-
-        activeGenerations.value[currentSessionId] = {
-            runId: currentRunId,
-            startTime: taskInfo.startTime,
-            generatingMessage: existingMsg,
-            abortController: abortController
-        };
-
-        const targetMessage = reactive(existingMsg);
-        if (sessionStore.currentSessionId === currentSessionId) {
-            const idx = sessionStore.currentMessages.findIndex(m => m.id === existingMsg.id);
-            if (idx !== -1) {
-                sessionStore.currentMessages[idx] = targetMessage;
-            }
-        }
-
+        resumingSessions.add(currentSessionId);
         try {
-            const auth = useAuthStore();
-            const config = useConfigStore();
-            const mcp = useMcpStore();
+            let sessionMessages = await db.getMessagesBySession(currentSessionId);
+            // Re-check concurrency after async DB fetch
+            if (activeGenerations.value[currentSessionId]) return;
 
-            const customHeaders: Record<string, string> = {};
-            if (mcp.mcpHeaderValue) {
-                customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
-            }
-            if (mcp.mcpExcludedToolsHeaderValue) {
-                customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
-            }
-            const mcpRelayKey = (mcp.customApiKey || mcp.relayApiKey || '').trim();
-            if (mcpRelayKey) {
-                customHeaders['x-mcp-api-key'] = mcpRelayKey;
-            }
-            customHeaders['x-base-url'] = auth.baseUrl || 'https://universal-gateway.example.com';
+            let existingMsg = sessionMessages.find(m => m.id === taskInfo.messageId);
 
-            const stream = generateResponseStreamWebSocket(
-                auth.apiKey,
-                taskInfo.relayWsUrl,
-                sessionMessages,
-                taskInfo.modelId,
-                config.systemPrompt,
-                config.thinkingLevel,
-                config.thinkingBudget,
-                abortController.signal,
-                customHeaders,
-                config.geminiSpeechVoice,
-                taskInfo.taskId
-            );
+            // If message was not flushed to DB yet before disconnect, recreate it in-place
+            if (!existingMsg) {
+                existingMsg = {
+                    id: taskInfo.messageId,
+                    sessionId: currentSessionId,
+                    role: 'model',
+                    text: '',
+                    thought: '',
+                    thoughtSignature: '',
+                    html: '',
+                    thoughtHtml: '',
+                    timestamp: taskInfo.startTime,
+                    generationTime: 0,
+                    attachments: []
+                };
+                await db.putMessage(existingMsg);
+                if (sessionStore.currentSessionId === currentSessionId) {
+                    sessionStore.currentMessages = [...sessionStore.currentMessages, existingMsg];
+                }
+                sessionMessages = await db.getMessagesBySession(currentSessionId);
+            }
+
+            console.log(`🔌 [MCP Relay] Resuming in-flight task '${taskInfo.taskId}' for session '${currentSessionId}'...`);
+
+            const currentRunId = crypto.randomUUID();
+            const abortController = new AbortController();
+
+            activeGenerations.value[currentSessionId] = {
+                runId: currentRunId,
+                startTime: taskInfo.startTime,
+                generatingMessage: existingMsg,
+                abortController: abortController
+            };
+
+            const targetMessage = reactive(existingMsg);
+            if (sessionStore.currentSessionId === currentSessionId) {
+                const idx = sessionStore.currentMessages.findIndex(m => m.id === existingMsg!.id);
+                if (idx !== -1) {
+                    const updated = [...sessionStore.currentMessages];
+                    updated[idx] = targetMessage;
+                    sessionStore.currentMessages = updated;
+                }
+            }
 
             let accumulatedText = targetMessage.text || '';
             let accumulatedThought = targetMessage.thought || '';
+            let finalUsage: any = undefined;
+            let hasError = false;
 
-            for await (const chunk of stream) {
-                if (activeGenerations.value[currentSessionId]?.runId !== currentRunId) break;
+            try {
+                const auth = useAuthStore();
+                const config = useConfigStore();
+                const mcp = useMcpStore();
 
-                if (chunk.text) accumulatedText += chunk.text;
-                if (chunk.model) targetMessage.model = chunk.model;
-                if (chunk.thought) {
-                    accumulatedThought += chunk.thought;
+                const customHeaders: Record<string, string> = {};
+                if (mcp.mcpHeaderValue) {
+                    customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
                 }
-                if (chunk.thoughtSignature) targetMessage.thoughtSignature = chunk.thoughtSignature;
-                if (chunk.rawParts) targetMessage.rawParts = chunk.rawParts;
-                if (chunk.attachments && chunk.attachments.length > 0) {
-                    if (!targetMessage.attachments) targetMessage.attachments = [];
-                    targetMessage.attachments.push(...chunk.attachments);
+                if (mcp.mcpExcludedToolsHeaderValue) {
+                    customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
                 }
+                const mcpRelayKey = (mcp.customApiKey || mcp.relayApiKey || '').trim();
+                if (mcpRelayKey) {
+                    customHeaders['x-mcp-api-key'] = mcpRelayKey;
+                }
+                customHeaders['x-base-url'] = auth.baseUrl || 'https://universal-gateway.example.com';
 
-                targetMessage.text = accumulatedText;
-                targetMessage.html = renderMarkdown(accumulatedText, { isCodeBlockOpen: true });
-                if (accumulatedThought) {
-                    targetMessage.thought = accumulatedThought;
-                    targetMessage.thoughtHtml = renderMarkdown(accumulatedThought, { isCodeBlockOpen: false });
-                }
-                if (sessionStore.currentSessionId === currentSessionId) {
-                    const idx = sessionStore.currentMessages.findIndex(m => m.id === existingMsg.id);
-                    if (idx !== -1) {
-                        sessionStore.currentMessages[idx] = { ...targetMessage };
-                        sessionStore.currentMessages = [...sessionStore.currentMessages];
+                const stream = generateResponseStreamWebSocket(
+                    auth.apiKey,
+                    taskInfo.relayWsUrl,
+                    sessionMessages,
+                    taskInfo.modelId,
+                    config.systemPrompt,
+                    config.thinkingLevel,
+                    config.thinkingBudget,
+                    abortController.signal,
+                    customHeaders,
+                    config.geminiSpeechVoice,
+                    taskInfo.taskId
+                );
+
+                for await (const chunk of stream) {
+                    if (activeGenerations.value[currentSessionId]?.runId !== currentRunId) break;
+
+                    if (chunk.text) accumulatedText += chunk.text;
+                    if (chunk.model) targetMessage.model = chunk.model;
+                    if (chunk.thought) {
+                        accumulatedThought += chunk.thought;
+                    }
+                    if (chunk.thoughtSignature) targetMessage.thoughtSignature = chunk.thoughtSignature;
+                    if (chunk.usage) finalUsage = chunk.usage;
+                    if (chunk.rawParts) targetMessage.rawParts = chunk.rawParts;
+                    if (chunk.attachments && chunk.attachments.length > 0) {
+                        if (!targetMessage.attachments) targetMessage.attachments = [];
+                        targetMessage.attachments.push(...chunk.attachments);
+                    }
+
+                    targetMessage.text = accumulatedText;
+                    targetMessage.html = renderMarkdown(accumulatedText, { isCodeBlockOpen: true });
+                    if (accumulatedThought) {
+                        targetMessage.thought = accumulatedThought;
+                        targetMessage.thoughtHtml = renderMarkdown(accumulatedThought, { isCodeBlockOpen: false });
+                    }
+                    if (sessionStore.currentSessionId === currentSessionId) {
+                        const idx = sessionStore.currentMessages.findIndex(m => m.id === existingMsg!.id);
+                        if (idx !== -1) {
+                            sessionStore.currentMessages[idx] = { ...targetMessage };
+                            sessionStore.currentMessages = [...sessionStore.currentMessages];
+                        }
                     }
                 }
-            }
+            } catch (e) {
+                hasError = true;
+                console.warn(`[MCP Relay] Failed to resume in-flight task '${taskInfo.taskId}':`, e);
+            } finally {
+                const isAborted = activeGenerations.value[currentSessionId]?.runId !== currentRunId;
+                const isEmpty = !accumulatedText.trim() && !accumulatedThought.trim() && (!targetMessage.attachments || targetMessage.attachments.length === 0);
 
-            targetMessage.html = renderMarkdown(accumulatedText, { isCodeBlockOpen: false });
-            targetMessage.generationTime = Date.now() - taskInfo.startTime;
-            if (!targetMessage.model) {
-                targetMessage.model = taskInfo.modelId;
-            }
-            await db.putMessage(JSON.parse(JSON.stringify(targetMessage)));
-            if (sessionStore.currentSessionId === currentSessionId) {
-                const idx = sessionStore.currentMessages.findIndex(m => m.id === existingMsg.id);
-                if (idx !== -1) {
-                    sessionStore.currentMessages[idx] = { ...targetMessage };
-                    sessionStore.currentMessages = [...sessionStore.currentMessages];
+                if (isEmpty) {
+                    if (sessionStore.currentSessionId === currentSessionId) {
+                        sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== existingMsg!.id);
+                    }
+                    sessionStore.recordDeletedMessages(currentSessionId, [existingMsg!.id]);
+                    await db.deleteMessage(existingMsg!.id).catch(console.error);
+                    if (!isAborted && !hasError) {
+                        ui.showError('Model returned an empty response. Please try again.');
+                    }
+                } else if (!isAborted && !hasError) {
+                    targetMessage.text = accumulatedText;
+                    targetMessage.html = renderMarkdown(accumulatedText, { isCodeBlockOpen: false });
+                    if (accumulatedThought) {
+                        targetMessage.thought = accumulatedThought;
+                        targetMessage.thoughtHtml = renderMarkdown(accumulatedThought, { isCodeBlockOpen: false });
+                    }
+                    targetMessage.generationTime = Date.now() - taskInfo.startTime;
+                    if (!targetMessage.model) {
+                        targetMessage.model = taskInfo.modelId;
+                    }
+                    await db.putMessage(JSON.parse(JSON.stringify(targetMessage)));
+                    if (sessionStore.currentSessionId === currentSessionId) {
+                        const idx = sessionStore.currentMessages.findIndex(m => m.id === existingMsg!.id);
+                        if (idx !== -1) {
+                            sessionStore.currentMessages[idx] = { ...targetMessage };
+                            sessionStore.currentMessages = [...sessionStore.currentMessages];
+                        }
+                    }
+                    sessionStore.touchSession(currentSessionId, false);
+                    if (finalUsage) {
+                        const historyTokens = finalUsage.historyPrompt + finalUsage.historyResponse;
+                        const billedInput = finalUsage.historyPrompt + finalUsage.toolTokens;
+                        const billedOutput = finalUsage.historyResponse + finalUsage.thoughtTokens;
+                        const cachedTokens = (finalUsage as any).cachedPromptTokens || 0;
+                        callbacks.onTokensUpdate(currentSessionId, historyTokens, billedInput, billedOutput, 0, cachedTokens);
+                    } else if (sessionStore.currentSessionId === currentSessionId) {
+                        callbacks.onTokensRefresh();
+                    }
+                    console.log(`✅ [MCP Relay] In-flight task '${taskInfo.taskId}' recovered successfully!`);
                 }
+
+                if (activeGenerations.value[currentSessionId]?.runId === currentRunId) {
+                    delete activeGenerations.value[currentSessionId];
+                }
+                removeInFlightTask(currentSessionId);
             }
-            sessionStore.touchSession(currentSessionId, false);
-            console.log(`✅ [MCP Relay] In-flight task '${taskInfo.taskId}' recovered successfully!`);
-        } catch (e) {
-            console.warn(`[MCP Relay] Failed to resume in-flight task '${taskInfo.taskId}':`, e);
         } finally {
-            if (activeGenerations.value[currentSessionId]?.runId === currentRunId) {
-                delete activeGenerations.value[currentSessionId];
-            }
-            removeInFlightTask(currentSessionId);
+            resumingSessions.delete(currentSessionId);
         }
     }
 

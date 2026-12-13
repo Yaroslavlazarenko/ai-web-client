@@ -141,6 +141,8 @@ export interface ChatSession {
     version?: number;
     /** Last known revision synced to/from Google Drive. */
     driveVersion?: number;
+    /** Deleted message IDs kept as sync tombstones so Drive merges do not resurrect them. */
+    deletedMessageIds?: string[];
     // --- Unsent draft ---
     draftText?: string;
     draftAttachments?: Attachment[];

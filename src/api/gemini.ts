@@ -593,7 +593,9 @@ export async function* generateResponseStreamWebSocket(
         historyResponse: number;
         toolTokens: number;
         thoughtTokens: number;
+        cachedPromptTokens?: number;
     };
+    model?: string;
     sources?: { uri: string; title: string }[];
     attachments?: Attachment[];
     rawParts?: any[];
@@ -642,10 +644,15 @@ export async function* generateResponseStreamWebSocket(
     if (capabilities.supportsThinking) {
         const thinkingConfig: any = {};
         if (capabilities.thinkingType === 'level') {
-            const mappedLevel = (thinkingLevel || 'high').toUpperCase();
-            thinkingConfig.thinkingLevel = mappedLevel;
+            let safeLevel = thinkingLevel || 'high';
+            if (modelName.includes('-pro') && (safeLevel === 'minimal' || safeLevel === 'medium')) {
+                safeLevel = 'high';
+            }
+            thinkingConfig.thinkingLevel = safeLevel.toUpperCase();
+            thinkingConfig.includeThoughts = true;
         } else if (capabilities.thinkingType === 'budget') {
             if (thinkingBudget !== undefined && thinkingBudget >= 0) thinkingConfig.thinkingBudget = thinkingBudget;
+            if (thinkingBudget !== 0) thinkingConfig.includeThoughts = true;
         }
         if (Object.keys(thinkingConfig).length > 0) requestConfig.thinkingConfig = thinkingConfig;
     }
@@ -822,10 +829,23 @@ export async function* generateResponseStreamWebSocket(
                     }
                 });
 
+                let usage = undefined;
+                if (chunkData?.usageMetadata) {
+                    const meta = chunkData.usageMetadata;
+                    usage = {
+                        historyPrompt: meta.promptTokenCount || 0,
+                        historyResponse: meta.candidatesTokenCount || 0,
+                        toolTokens: meta.toolUsePromptTokenCount || 0,
+                        thoughtTokens: meta.thoughtsTokenCount || 0,
+                        cachedPromptTokens: meta.cachedContentTokenCount || 0
+                    };
+                }
+
                 yield {
                     text: textOutput,
                     thought: thoughtOutput,
                     thoughtSignature: signatureOutput,
+                    usage,
                     model: chunkData?.modelVersion || (item as any)?.model || undefined,
                     attachments: chunkAttachments,
                     rawParts: accumulatedParts

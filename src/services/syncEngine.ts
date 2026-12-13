@@ -127,33 +127,69 @@ export function hasUnsyncedLocalChanges(session: ChatSession): boolean {
     return (session.version || 1) > (session.driveVersion || 0);
 }
 
+const MAX_DELETED_TOMBSTONES = 500;
+
 /**
- * Merge two sets of messages non-destructively by unique message ID.
+ * Merge local and remote deletion tombstones without duplicates, capped to the latest entries.
+ */
+export function mergeDeletedMessageIds(localIds?: string[], remoteIds?: string[]): string[] | undefined {
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    for (const src of [localIds, remoteIds]) {
+        if (!Array.isArray(src)) continue;
+        for (const id of src) {
+            if (typeof id === 'string' && id && !seen.has(id)) {
+                seen.add(id);
+                merged.push(id);
+            }
+        }
+    }
+    if (merged.length === 0) return undefined;
+    return merged.length > MAX_DELETED_TOMBSTONES
+        ? merged.slice(merged.length - MAX_DELETED_TOMBSTONES)
+        : merged;
+}
+
+/**
+ * Merge two sets of messages non-destructively by unique message ID,
+ * while respecting deletion tombstones so deleted/retried messages are not resurrected.
  * - If a message exists in both, selects the most complete / latest one.
  * - Preserves all local-only messages (e.g. un-synced edits or offline additions).
- * - Preserves all remote-only messages.
+ * - Preserves all remote-only messages not present in `deletedMessageIds`.
  * - Sorts the result chronologically by timestamp.
  */
-export function mergeMessagesById(localMessages: Message[], remoteMessages: Message[]): Message[] {
+export function mergeMessagesById(
+    localMessages: Message[],
+    remoteMessages: Message[],
+    deletedMessageIds?: string[]
+): Message[] {
+    const deletedSet = new Set(Array.isArray(deletedMessageIds) ? deletedMessageIds : []);
+
     if (!localMessages || localMessages.length === 0) {
-        return remoteMessages ? [...remoteMessages].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0)) : [];
+        return remoteMessages
+            ? remoteMessages
+                .filter(m => m && m.id && !deletedSet.has(m.id))
+                .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
+            : [];
     }
     if (!remoteMessages || remoteMessages.length === 0) {
-        return [...localMessages].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+        return localMessages
+            .filter(m => m && m.id && !deletedSet.has(m.id))
+            .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
     }
 
     const messageMap = new Map<string, Message>();
 
-    // 1. Add remote messages first
+    // 1. Add remote messages first (skipping deleted tombstones)
     for (const remoteMsg of remoteMessages) {
-        if (remoteMsg && remoteMsg.id) {
+        if (remoteMsg && remoteMsg.id && !deletedSet.has(remoteMsg.id)) {
             messageMap.set(remoteMsg.id, remoteMsg);
         }
     }
 
-    // 2. Merge local messages
+    // 2. Merge local messages (skipping deleted tombstones)
     for (const localMsg of localMessages) {
-        if (!localMsg || !localMsg.id) continue;
+        if (!localMsg || !localMsg.id || deletedSet.has(localMsg.id)) continue;
 
         const existingRemote = messageMap.get(localMsg.id);
         if (!existingRemote) {
@@ -215,6 +251,9 @@ export function mergeSessionMetadata(
         ? { ...remoteSession, ...localSession }
         : { ...localSession, ...remoteSession };
 
+    const mergedDeletedIds = mergeDeletedMessageIds(localSession.deletedMessageIds, remoteSession.deletedMessageIds);
+    const localHasExtraDeletions = (mergedDeletedIds?.length || 0) > (remoteSession.deletedMessageIds?.length || 0);
+
     return {
         ...merged,
         // Crucial invariants:
@@ -224,12 +263,13 @@ export function mergeSessionMetadata(
         driveVersion: remoteVersion,
         driveModifiedTime: remoteModifiedTimeMs || localSession.driveModifiedTime || remoteSession.driveModifiedTime,
         lastMessageAt: Math.max(localSession.lastMessageAt || 0, remoteSession.lastMessageAt || 0),
+        deletedMessageIds: mergedDeletedIds,
         // Preserve user explicit sync preferences:
         cloudSync: localSession.cloudSyncExplicit ? localSession.cloudSync : (remoteSession.cloudSync ?? localSession.cloudSync),
         cloudSyncExplicit: localSession.cloudSyncExplicit,
         isFavorite: remoteVersion >= localVersion
             ? (remoteSession.isFavorite ?? localSession.isFavorite ?? false)
             : (localSession.isFavorite ?? remoteSession.isFavorite ?? false),
-        isCloudSynced: !localAhead
+        isCloudSynced: !localAhead && !localHasExtraDeletions
     };
 }

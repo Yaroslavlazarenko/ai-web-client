@@ -561,12 +561,20 @@ export const useSessionStore = defineStore('sessions', () => {
                             await saveCategories();
                         }
 
-                        // Non-destructive message merge: preserve any local-only messages
+                        // Non-destructive message merge: preserve any local-only messages while respecting deletion tombstones
                         const localMessages = await db.getMessagesBySession(finalSession.id);
-                        const mergedMessages = mergeMessagesById(localMessages, chatData.messages || []);
+                        const mergedMessages = mergeMessagesById(localMessages, chatData.messages || [], finalSession.deletedMessageIds);
                         finalSession.messageCount = mergedMessages.length;
 
-                        await db.set(`session_${finalSession.id}`, finalSession);
+                        await db.set(`session_${finalSession.id}`, JSON.parse(JSON.stringify(finalSession)));
+                        const deletedSet = new Set(finalSession.deletedMessageIds || []);
+                        const obsoleteLocalIds = localMessages.filter(m => deletedSet.has(m.id)).map(m => m.id);
+                        if (obsoleteLocalIds.length > 0) {
+                            await db.deleteMessagesBulk(obsoleteLocalIds);
+                            if (currentSessionId.value === finalSession.id) {
+                                currentChatNeedsRefresh = true;
+                            }
+                        }
                         if (mergedMessages.length > 0) {
                             await db.putMessagesBulk(mergedMessages);
                         }
@@ -792,17 +800,27 @@ export const useSessionStore = defineStore('sessions', () => {
                     await saveCategories();
                 }
 
-                // Non-destructive message merge: preserve any local-only messages
+                // Non-destructive message merge: preserve any local-only messages while respecting deletion tombstones
                 const localMessages = await db.getMessagesBySession(session.id);
                 const updatedRemoteMessages = chatData.messages.map((m: any) => ({ ...m, sessionId: session.id }));
-                const mergedMessages = mergeMessagesById(localMessages, updatedRemoteMessages);
-                
-                await db.set(`session_${session.id}`, updatedSession);
-                await db.putMessagesBulk(mergedMessages);
+                const mergedMessages = mergeMessagesById(localMessages, updatedRemoteMessages, updatedSession.deletedMessageIds);
+                updatedSession.messageCount = mergedMessages.length;
+
+                await db.set(`session_${session.id}`, JSON.parse(JSON.stringify(updatedSession)));
+                const deletedSet = new Set(updatedSession.deletedMessageIds || []);
+                const obsoleteLocalIds = localMessages.filter(m => deletedSet.has(m.id)).map(m => m.id);
+                if (obsoleteLocalIds.length > 0) {
+                    await db.deleteMessagesBulk(obsoleteLocalIds);
+                }
+                if (mergedMessages.length > 0) {
+                    await db.putMessagesBulk(mergedMessages);
+                }
 
                 const index = sessions.value.findIndex(s => s.id === sessionId);
                 if (index !== -1) {
                     sessions.value[index] = updatedSession;
+                    sessions.value = [...sessions.value];
+                    if (typeof triggerRef === 'function') triggerRef(sessions);
                 }
                 
                 // If this is the current session, reload its messages and synchronize config
@@ -1366,6 +1384,41 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
+    const MAX_DELETED_TOMBSTONES = 500;
+
+    /** Record deleted message IDs on a session so subsequent Drive syncs do not resurrect them. */
+    function recordDeletedMessages(sessionId: string, messageIds: string[]) {
+        if (!messageIds || messageIds.length === 0) return;
+        const session = sessions.value.find(s => s.id === sessionId);
+        if (!session || session.isTemporary) return;
+
+        const existing = session.deletedMessageIds || [];
+        const seen = new Set(existing);
+        const added: string[] = [];
+        for (const id of messageIds) {
+            if (id && !seen.has(id)) {
+                seen.add(id);
+                added.push(id);
+            }
+        }
+        if (added.length === 0) return;
+
+        const combined = [...existing, ...added];
+        session.deletedMessageIds = combined.length > MAX_DELETED_TOMBSTONES
+            ? combined.slice(combined.length - MAX_DELETED_TOMBSTONES)
+            : combined;
+        session.version = (session.version || 0) + 1;
+        session.isCloudSynced = false;
+
+        const index = sessions.value.findIndex(s => s.id === sessionId);
+        if (index !== -1) {
+            sessions.value[index] = { ...session };
+            sessions.value = [...sessions.value];
+            if (typeof triggerRef === 'function') triggerRef(sessions);
+        }
+        triggerSave(sessionId);
+    }
+
     /** Bump `lastMessageAt`, mark the session dirty, re-sort, and schedule save +
      *  (optionally) cloud sync. Called whenever a session's content changes. */
     function touchSession(sessionId: string, skipCloudSync: boolean = false) {
@@ -1632,7 +1685,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
     return {
         sessions, categories, activeCategoryId, currentSessionId, currentSession, currentMessages, isLoaded,
-        initDB, createSession, switchSession, deleteSession, clearAllSessions, touchSession, toggleCloudSync,
+        initDB, createSession, switchSession, deleteSession, clearAllSessions, touchSession, recordDeletedMessages, toggleCloudSync,
         createCategory, renameCategory, deleteCategory, setSessionCategory, setActiveCategory,
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,
         updateSessionTokenCount, saveDraft, findEmptySession, createBtwSession, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,

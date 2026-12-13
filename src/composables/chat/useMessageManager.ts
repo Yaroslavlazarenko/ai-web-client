@@ -61,6 +61,7 @@ export function useMessageManager(
     async function deleteMessage(messageId: string) {
         if (!sessionStore.currentSession) return;
 
+        const sessionId = sessionStore.currentSession.id;
         const newMsgs = [...sessionStore.currentMessages];
         const idx = newMsgs.findIndex(m => m.id === messageId);
         if (idx !== -1) {
@@ -68,7 +69,8 @@ export function useMessageManager(
             sessionStore.currentMessages = newMsgs;
             await db.deleteMessage(messageId);
 
-            sessionStore.touchSession(sessionStore.currentSession.id);
+            sessionStore.recordDeletedMessages(sessionId, [messageId]);
+            sessionStore.touchSession(sessionId);
             updateSessionTokens();
         }
     }
