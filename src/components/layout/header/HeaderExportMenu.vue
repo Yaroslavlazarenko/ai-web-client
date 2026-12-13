@@ -37,19 +37,29 @@ const checkMobile = () => {
   isMobile.value = window.innerWidth < 768;
 };
 
-// Close the dropdown when a click lands outside of it.
+const closeMenu = () => {
+  if (showMenu.value) ui.suppressNextClick();
+  showMenu.value = false;
+};
+
+// Close the dropdown in capture phase when clicking outside so message taps
+// on mobile dismiss this menu instead of also opening MobileMessageMenu.
 const handleClickOutside = (e: MouseEvent) => {
-  if (menuRef.value && !menuRef.value.contains(e.target as Node)) showMenu.value = false;
+  if (showMenu.value && menuRef.value && !menuRef.value.contains(e.target as Node)) {
+    ui.suppressNextClick();
+    showMenu.value = false;
+    e.stopPropagation();
+  }
 };
 
 onMounted(() => {
-  document.addEventListener('click', handleClickOutside);
+  document.addEventListener('click', handleClickOutside, true);
   checkMobile();
   window.addEventListener('resize', checkMobile);
 });
 
 onUnmounted(() => {
-  document.removeEventListener('click', handleClickOutside);
+  document.removeEventListener('click', handleClickOutside, true);
   window.removeEventListener('resize', checkMobile);
 });
 
@@ -173,7 +183,7 @@ const isFavorite = computed(() => {
       <MoreVertical :size="20" />
     </BaseButton>
 
-    <div v-if="showMenu" class="dropdown-backdrop" @click.stop="showMenu = false" @touchstart.stop.prevent="showMenu = false"></div>
+    <div v-if="showMenu" class="dropdown-backdrop" @click.stop="closeMenu" @touchstart.stop.prevent="closeMenu"></div>
 
     <Transition name="fade-scale">
       <div v-if="showMenu" class="export-menu">
