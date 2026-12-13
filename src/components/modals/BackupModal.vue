@@ -5,11 +5,10 @@
  * of all chat sessions (IndexedDB) and localStorage configuration using JSZip.
  * Includes real-time progress indicators for both export and import workflows.
  */
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import { useSessionStore } from '../../stores/sessions';
-import { useAuthStore } from '../../stores/auth';
-import { useConfigStore } from '../../stores/config';
+import { useBackupRestore } from '../../composables/useBackupRestore';
 import {
   exportFullBackupArchive,
   exportChatsArchive,
@@ -34,10 +33,15 @@ import {
 
 const ui = useUIStore();
 const sessionStore = useSessionStore();
-const auth = useAuthStore();
-const config = useConfigStore();
+const { syncStoresBeforeExport, reloadStoresAfterRestore, summarizeConfigBackup } = useBackupRestore();
 
 const activeTab = ref<'export' | 'import'>(ui.backupModalTab || 'export');
+
+watch(() => ui.isBackupModalOpen, (isOpen) => {
+  if (isOpen) {
+    activeTab.value = ui.backupModalTab || 'export';
+  }
+});
 
 // Progress tracking
 const activeProgress = ref<BackupProgress | null>(null);
@@ -103,6 +107,14 @@ const localStorageMergeMode = ref<'merge' | 'replace'>('merge');
 // Temporary / Btw chats live only in memory and are never backed up
 const totalChatsCount = computed(() => sessionStore.sessions.filter(s => !s.isTemporary).length);
 
+// Summary of detected config items inside the uploaded archive for the import preview
+const configSummary = computed(() => {
+  if (!parsedBackup.value) return null;
+  const ls = parsedBackup.value.localStorageData;
+  if (!ls || Object.keys(ls).length === 0) return null;
+  return summarizeConfigBackup(ls);
+});
+
 const handleClose = () => {
   if (isAnyExporting.value || isRestoring.value) return; // Prevent accidental close while working
   ui.isBackupModalOpen = false;
@@ -120,6 +132,7 @@ const handleExportFull = async () => {
   readyDownload.value = null;
   activeProgress.value = { stage: 'reading_db', message: 'Starting full backup...', percent: 0 };
   try {
+    syncStoresBeforeExport();
     const res = await exportFullBackupArchive((prog) => {
       activeProgress.value = prog;
     });
@@ -164,6 +177,7 @@ const handleExportLS = async () => {
   readyDownload.value = null;
   activeProgress.value = { stage: 'packaging', message: 'Starting settings backup...', percent: 0 };
   try {
+    syncStoresBeforeExport();
     const res = await exportLocalStorageArchive(true, (prog) => {
       activeProgress.value = prog;
     });
@@ -253,24 +267,11 @@ const handleExecuteRestore = async () => {
       }
     );
 
-    // Refresh application stores and state
-    if (restoreChats.value) {
-      await sessionStore.initDB();
-    }
-
-    if (restoreLocalStorage.value) {
-      const savedApiKey = localStorage.getItem('gemini_api_key') || '';
-      const savedBaseUrl = localStorage.getItem('gemini_base_url') || '';
-      if (savedApiKey) {
-        auth.apiKey = savedApiKey;
-      }
-      if (savedBaseUrl) {
-        auth.baseUrl = savedBaseUrl;
-      }
-      
-      config.refreshAllProviders(true).catch(() => {});
-      ui.reloadFromLocalStorage();
-    }
+    // Refresh all application stores from the restored storage
+    await reloadStoresAfterRestore({
+      restoredChats: restoreChats.value,
+      restoredLocalStorage: restoreLocalStorage.value
+    });
 
     restoreSuccess.value = `Successfully restored ${result.sessionsRestored} chat(s) (${result.messagesRestored} messages) and ${result.localStorageKeysRestored} settings.`;
     parsedBackup.value = null;
@@ -452,7 +453,7 @@ const handleExecuteRestore = async () => {
             <div class="card-info">
               <span class="card-title">Local Store (Config) Archive (.zip)</span>
               <p class="card-desc">
-                Exports all API keys, custom providers, prompts, model statistics, and UI theme preferences.
+                Exports all API keys, custom providers, MCP servers & relay settings, skills, prompts, tools server, TTS, model statistics, and UI theme preferences.
               </p>
               <div class="card-actions">
                 <BaseButton 
@@ -539,6 +540,32 @@ const handleExecuteRestore = async () => {
                   <Settings :size="16" class="col-icon" />
                   <span>Settings: <strong>{{ Object.keys(parsedBackup.localStorageData).length }}</strong> keys</span>
                 </div>
+              </div>
+              <div v-if="configSummary" class="config-pills">
+                <span v-if="configSummary.providersCount > 0" class="config-pill">
+                  Providers: <strong>{{ configSummary.providersCount }}</strong>
+                </span>
+                <span v-if="configSummary.mcpServersCount > 0" class="config-pill">
+                  MCP Servers: <strong>{{ configSummary.mcpServersCount }}</strong>
+                </span>
+                <span v-if="configSummary.hasMcpRelay" class="config-pill">
+                  MCP Relay
+                </span>
+                <span v-if="configSummary.skillsCount > 0" class="config-pill">
+                  Skills: <strong>{{ configSummary.skillsCount }}</strong>
+                </span>
+                <span v-if="configSummary.hasSystemPrompt" class="config-pill">
+                  System Prompt
+                </span>
+                <span v-if="configSummary.hasToolsServer" class="config-pill">
+                  Tools Server
+                </span>
+                <span v-if="configSummary.customThemesCount > 0" class="config-pill">
+                  Themes: <strong>{{ configSummary.customThemesCount }}</strong>
+                </span>
+                <span v-if="configSummary.hasStats" class="config-pill">
+                  Cost Stats
+                </span>
               </div>
             </div>
 
@@ -1065,6 +1092,28 @@ const handleExecuteRestore = async () => {
 
         .col-icon {
           color: var(--accent-color);
+        }
+      }
+    }
+
+    .config-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.375rem;
+      margin-top: 0.625rem;
+      padding-top: 0.625rem;
+      border-top: 0.0625rem solid var(--color-border);
+
+      .config-pill {
+        font-size: 0.72rem;
+        color: var(--color-text-secondary);
+        background: var(--color-card);
+        border: 0.0625rem solid var(--color-border);
+        border-radius: var(--radius-round);
+        padding: 0.15rem 0.55rem;
+
+        strong {
+          color: var(--color-text-primary);
         }
       }
     }

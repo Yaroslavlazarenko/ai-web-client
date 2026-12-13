@@ -10,6 +10,7 @@ import { useChatStore } from '../../../stores/chat';
 import { useAuthStore } from '../../../stores/auth';
 import { useUIStore } from '../../../stores/ui';
 import { useStorageStats } from '../../../composables/useStorageStats';
+import { useBackupRestore } from '../../../composables/useBackupRestore';
 import { exportChatsArchive, exportLocalStorageArchive } from '../../../utils/backup';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
@@ -22,6 +23,7 @@ const router = useRouter();
 const route = useRoute();
 
 const { lsUsage, dbUsage, formatBytes, updateStorageStats } = useStorageStats();
+const { syncStoresBeforeExport } = useBackupRestore();
 
 const isExportingChats = ref(false);
 const isExportingLS = ref(false);
@@ -44,6 +46,7 @@ const handleExportChats = async () => {
 const handleExportLS = async () => {
   isExportingLS.value = true;
   try {
+    syncStoresBeforeExport();
     await exportLocalStorageArchive(true);
   } catch (err: any) {
     ui.showError(`Failed to export settings: ${err.message || err}`);

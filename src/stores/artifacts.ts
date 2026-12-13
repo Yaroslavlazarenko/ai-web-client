@@ -142,6 +142,30 @@ export const useArtifactStore = defineStore('artifacts', () => {
         }
     }
 
+    /** Flush pinned artifact IDs to localStorage before export. */
+    function syncToLocalStorage() {
+        if (pinnedIds.value.size > 0) {
+            localStorage.setItem(LS_PINNED, JSON.stringify([...pinnedIds.value]));
+        }
+    }
+
+    /** Re-read pinned artifact IDs from localStorage and sync flags on loaded entries. */
+    function reloadFromLocalStorage() {
+        try {
+            const raw = localStorage.getItem(LS_PINNED);
+            const parsed = raw ? JSON.parse(raw) : [];
+            pinnedIds.value = new Set(Array.isArray(parsed) ? parsed : []);
+        } catch {
+            pinnedIds.value = new Set();
+        }
+        if (artifacts.value.length > 0) {
+            artifacts.value = artifacts.value.map(a => ({
+                ...a,
+                isPinned: pinnedIds.value.has(a.id)
+            }));
+        }
+    }
+
     return {
         artifacts,
         sortedArtifacts,
@@ -153,5 +177,7 @@ export const useArtifactStore = defineStore('artifacts', () => {
         togglePin,
         addArtifactFromMessage,
         removeArtifactsForSession,
+        syncToLocalStorage,
+        reloadFromLocalStorage,
     };
 });

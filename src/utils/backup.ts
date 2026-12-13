@@ -130,16 +130,26 @@ function getTimestampString(): string {
     return `${y}-${m}-${d}_${h}-${min}`;
 }
 
-/** Extract all key-value entries from window.localStorage */
-export function getLocalStorageDump(): Record<string, string> {
+/** Transient runtime keys that should never be exported or restored across sessions/sites. */
+const EPHEMERAL_LS_KEYS = new Set<string>([
+    'gemini_in_flight_tasks'
+]);
+
+/** Session-bound keys that only make sense when chat sessions are also included. */
+const SESSION_BOUND_LS_KEYS = new Set<string>([
+    'gemini_current_session_id'
+]);
+
+/** Extract all key-value entries from window.localStorage, skipping transient runtime keys. */
+export function getLocalStorageDump(options?: { excludeSessionKeys?: boolean }): Record<string, string> {
     const dump: Record<string, string> = {};
     for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (key) {
-            const val = localStorage.getItem(key);
-            if (val !== null) {
-                dump[key] = val;
-            }
+        if (!key || EPHEMERAL_LS_KEYS.has(key)) continue;
+        if (options?.excludeSessionKeys && SESSION_BOUND_LS_KEYS.has(key)) continue;
+        const val = localStorage.getItem(key);
+        if (val !== null) {
+            dump[key] = val;
         }
     }
     return dump;
@@ -266,7 +276,7 @@ async function streamChatsIntoZip(
 }
 
 /** Export full archive containing all chats (IndexedDB) and localStorage */
-export async function exportFullBackupArchive(onProgress?: ProgressCallback): Promise<void> {
+export async function exportFullBackupArchive(onProgress?: ProgressCallback): Promise<ExportResult> {
     onProgress?.({
         stage: 'reading_db',
         message: 'Starting full backup export...',
@@ -275,7 +285,7 @@ export async function exportFullBackupArchive(onProgress?: ProgressCallback): Pr
     await sleep(5);
 
     const zip = new JSZip();
-    const localStorageData = getLocalStorageDump();
+    const localStorageData = getLocalStorageDump({ excludeSessionKeys: false });
 
     // Stream chats one-by-one to avoid mobile out-of-memory
     const { sessions, messageCount } = await streamChatsIntoZip(zip, onProgress, 10, 50);
@@ -409,7 +419,7 @@ export async function exportLocalStorageArchive(asZip = true, onProgress?: Progr
     });
     await sleep(10);
 
-    const localStorageData = getLocalStorageDump();
+    const localStorageData = getLocalStorageDump({ excludeSessionKeys: true });
 
     if (!asZip) {
         const jsonStr = JSON.stringify(localStorageData, null, 2);
@@ -821,15 +831,27 @@ export async function restoreBackupData(
         });
         await sleep(10);
 
+        const preservedSessionId = !options.restoreChats
+            ? localStorage.getItem('gemini_current_session_id')
+            : null;
+
         if (options.localStorageMergeMode === 'replace') {
             localStorage.clear();
+            if (preservedSessionId) {
+                localStorage.setItem('gemini_current_session_id', preservedSessionId);
+            }
         }
 
         for (const [key, value] of Object.entries(parsed.localStorageData)) {
-            if (key && typeof value === 'string') {
-                localStorage.setItem(key, value);
-                localStorageKeysRestored++;
-            }
+            if (!key || EPHEMERAL_LS_KEYS.has(key)) continue;
+            if (!options.restoreChats && SESSION_BOUND_LS_KEYS.has(key)) continue;
+            if (value === undefined || value === null) continue;
+
+            const serialized = typeof value === 'string'
+                ? value
+                : (typeof value === 'object' ? JSON.stringify(value) : String(value));
+            localStorage.setItem(key, serialized);
+            localStorageKeysRestored++;
         }
     }
 

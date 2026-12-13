@@ -13,6 +13,7 @@ import { ref, computed, onMounted, watch } from 'vue';
 import { useConfigStore } from '../../../stores/config';
 import { useAuthStore } from '../../../stores/auth';
 import { useSessionStore } from '../../../stores/sessions';
+import { useUIStore } from '../../../stores/ui';
 import { useTts } from '../../../composables/useTts';
 
 import BaseSwitch from '../../ui/BaseSwitch.vue';
@@ -42,6 +43,7 @@ import {
 const config = useConfigStore();
 const auth = useAuthStore();
 const sessionStore = useSessionStore();
+const ui = useUIStore();
 const tts = useTts();
 
 // ---------------------------------------------------------------------------
@@ -52,9 +54,9 @@ const syncModeOptions = [
   { value: 'manual', label: 'Manual', description: 'Save manually via toggle' }
 ];
 
-const isEmailVisible = ref(localStorage.getItem('gemini_email_visible') === 'true');
-watch(isEmailVisible, (val) => {
-  localStorage.setItem('gemini_email_visible', String(val));
+const isEmailVisible = computed({
+  get: () => ui.isEmailVisible,
+  set: (val: boolean) => { ui.isEmailVisible = val; }
 });
 
 const displayedEmail = computed(() => {

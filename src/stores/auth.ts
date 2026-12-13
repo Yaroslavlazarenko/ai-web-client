@@ -259,9 +259,29 @@ export const useAuthStore = defineStore('auth', () => {
         window.location.reload();
     }
 
+    /** Re-read Google Drive auth, clientId, and provider-gate state from localStorage. */
+    function reloadFromLocalStorage() {
+        googleToken.value = localStorage.getItem(LS_GOOGLE_TOKEN) || '';
+        googleEmail.value = localStorage.getItem(LS_GOOGLE_EMAIL) || '';
+        tokenExpiry.value = Number(localStorage.getItem(LS_GOOGLE_EXPIRY)) || 0;
+
+        const savedClientId = localStorage.getItem(LS_CLIENT_ID);
+        if (savedClientId) {
+            clientId.value = savedClientId;
+        } else {
+            localStorage.setItem(LS_CLIENT_ID, clientId.value);
+        }
+
+        const config = useConfigStore();
+        if (config.customProviders.length > 0 || hasConfiguredProvider()) {
+            showAuthModal.value = false;
+        }
+    }
+
     return {
         apiKey, baseUrl, showAuthModal, setCredentials, logout,
         googleToken, googleEmail, isGoogleSyncing,
-        loginWithGoogle, logoutGoogle, ensureValidToken, getToolsApiKey
+        loginWithGoogle, logoutGoogle, ensureValidToken, getToolsApiKey,
+        reloadFromLocalStorage
     };
 });

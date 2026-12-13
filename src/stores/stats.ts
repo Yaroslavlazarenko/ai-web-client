@@ -235,5 +235,57 @@ export const useStatsStore = defineStore('stats', () => {
         recalculateAllStats();
     }
 
-    return { totalSaved, dailyStats, addCost, recalculateAllStats, deleteModelStats };
+    const createEmptyCostBreakdown = (): CostBreakdown => ({
+        total: 0,
+        input: 0,
+        cache: 0,
+        output: 0,
+        requests: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cachedTokens: 0
+    });
+
+    /** Flush current cost statistics to localStorage before export. */
+    function syncToLocalStorage() {
+        if (totalSaved.value.requests || Object.keys(dailyStats.value).length > 0) {
+            localStorage.setItem(LS_KEY, JSON.stringify({
+                totalSaved: totalSaved.value,
+                dailyStats: dailyStats.value
+            }));
+        }
+    }
+
+    /** Re-read cost statistics from localStorage (called after backup import). */
+    function reloadFromLocalStorage() {
+        const raw = localStorage.getItem(LS_KEY);
+        if (!raw) {
+            totalSaved.value = createEmptyCostBreakdown();
+            dailyStats.value = {};
+            return;
+        }
+        try {
+            const parsed = JSON.parse(raw);
+            totalSaved.value = parsed.totalSaved
+                ? { ...createEmptyCostBreakdown(), ...parsed.totalSaved }
+                : createEmptyCostBreakdown();
+            dailyStats.value = parsed.dailyStats && typeof parsed.dailyStats === 'object'
+                ? parsed.dailyStats
+                : {};
+        } catch (e) {
+            console.error('Failed to reload stats from localStorage', e);
+            totalSaved.value = createEmptyCostBreakdown();
+            dailyStats.value = {};
+        }
+    }
+
+    return {
+        totalSaved,
+        dailyStats,
+        addCost,
+        recalculateAllStats,
+        deleteModelStats,
+        syncToLocalStorage,
+        reloadFromLocalStorage
+    };
 });

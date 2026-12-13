@@ -13,7 +13,7 @@ import { useUIStore } from '../../stores/ui';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseInput from '../ui/BaseInput.vue';
 import BaseButton from '../ui/BaseButton.vue';
-import { Sparkles, Zap, Server, Plug, AlertCircle, ExternalLink, X, Share2 } from 'lucide-vue-next';
+import { Sparkles, Zap, Server, Plug, AlertCircle, ExternalLink, X, Share2, Archive } from 'lucide-vue-next';
 
 const auth = useAuthStore();
 const config = useConfigStore();
@@ -332,14 +332,22 @@ const handleSave = async () => {
           </button>
         </div>
 
-        <div style="margin-bottom: 1rem; text-align: center;">
+        <div class="import-shortcuts-row">
           <button 
             type="button" 
             class="import-invite-btn"
             @click="auth.showAuthModal = false; ui.openConfigShareModal();"
           >
             <Share2 :size="14" />
-            <span>Have a configuration link or file? Import here</span>
+            <span>Import config link or JSON</span>
+          </button>
+          <button 
+            type="button" 
+            class="import-invite-btn"
+            @click="auth.showAuthModal = false; ui.openBackupModal('import');"
+          >
+            <Archive :size="14" />
+            <span>Restore Backup (.zip)</span>
           </button>
         </div>
 
@@ -567,6 +575,14 @@ const handleSave = async () => {
     background: var(--surface-primary, rgba(255, 255, 255, 0.1));
     color: var(--text-primary, #f8fafc);
   }
+}
+
+.import-shortcuts-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
 }
 
 .import-invite-btn {

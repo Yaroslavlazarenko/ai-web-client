@@ -287,6 +287,48 @@ export const useMcpStore = defineStore('mcp', () => {
         }
     }
 
+    /** Flush active MCP config (including env-derived relay defaults) to localStorage before export. */
+    function syncToLocalStorage() {
+        localStorage.setItem(LS_MCP_SERVERS, JSON.stringify(servers.value));
+        localStorage.setItem(LS_MCP_PROXY_URL, customProxyUrl.value);
+        localStorage.setItem(LS_MCP_API_KEY, customApiKey.value);
+        localStorage.setItem('gemini_mcp_excluded_tools', JSON.stringify(excludedTools.value));
+    }
+
+    /** Re-read all MCP server, relay, and tool-exclusion settings from localStorage. */
+    function reloadFromLocalStorage() {
+        try {
+            const raw = localStorage.getItem(LS_MCP_SERVERS);
+            const parsed = raw ? JSON.parse(raw) : [];
+            servers.value = Array.isArray(parsed) ? parsed : [];
+        } catch {
+            servers.value = [];
+        }
+
+        const savedProxy = localStorage.getItem(LS_MCP_PROXY_URL);
+        customProxyUrl.value = savedProxy !== null ? savedProxy : defaultRelayUrl;
+
+        const savedKey = localStorage.getItem(LS_MCP_API_KEY);
+        customApiKey.value = customProxyUrl.value === defaultRelayUrl
+            ? (savedKey && savedKey.trim() ? savedKey : defaultApiKey)
+            : (savedKey || '');
+
+        try {
+            const rawExcluded = localStorage.getItem('gemini_mcp_excluded_tools');
+            const parsedExcluded = rawExcluded ? JSON.parse(rawExcluded) : [];
+            excludedTools.value = Array.isArray(parsedExcluded) ? parsedExcluded : [];
+        } catch {
+            excludedTools.value = [];
+        }
+
+        availableTools.value = [];
+        toolsError.value = '';
+
+        if (servers.value.length > 0) {
+            fetchTools().catch(() => {});
+        }
+    }
+
     // Initial tool discovery on startup if any servers are configured
     if (servers.value.length > 0) {
         fetchTools();
@@ -311,6 +353,8 @@ export const useMcpStore = defineStore('mcp', () => {
         addServer,
         removeServer,
         updateServer,
-        toggleServer
+        toggleServer,
+        syncToLocalStorage,
+        reloadFromLocalStorage
     };
 });

@@ -207,7 +207,7 @@ export const useConfigStore = defineStore('config', () => {
 
     watch(ttsVoice, (val) => localStorage.setItem(LS_TTS_VOICE, val));
     watch(geminiSpeechVoice, (val) => localStorage.setItem(LS_GEMINI_SPEECH_VOICE, val));
-    watch(ttsVoice, (val) => localStorage.setItem(LS_TTS_VOICE, val));
+    watch(ttsLanguage, (val) => localStorage.setItem(LS_TTS_LANGUAGE, val));
     watch(ttsRate, (val) => localStorage.setItem(LS_TTS_RATE, val));
     watch(ttsPitch, (val) => localStorage.setItem(LS_TTS_PITCH, val));
 
@@ -315,18 +315,23 @@ export const useConfigStore = defineStore('config', () => {
             return;
         }
 
-        // Always use custom providers array; if none exist, prompt user.
-        if (!config.customProviders || config.customProviders.length === 0) {
+        // Always use custom providers array; if no Gemini provider exists, skip legacy Gemini catalog fetch.
+        if (!customProviders.value || customProviders.value.length === 0) {
+            return;
+        }
+
+        const provider = customProviders.value.find(p => p.type === 'gemini');
+        if (!provider) {
             return;
         }
 
         isLoading.value = true;
         try {
-            // Pick the first provider as default (or implement multiple catalogs)
-            const provider = config.customProviders[0];
+            const headers = parseCustomHeaders(provider.customHeaders);
             const fetchedModels = await fetchAvailableModels(
-                provider.apiKey, 
-                provider.baseUrl
+                provider.apiKey,
+                provider.baseUrl,
+                headers
             );
 
             models.value = fetchedModels;
@@ -397,6 +402,123 @@ export const useConfigStore = defineStore('config', () => {
             refreshModels(force),
             refreshCustomProviders()
         ]);
+    }
+
+    /** Flush all active config state to localStorage so backup exports capture untouched defaults too. */
+    function syncToLocalStorage() {
+        localStorage.setItem('gemini_custom_providers', JSON.stringify(customProviders.value));
+        const skillsToSave = skills.value.map(s =>
+            s.builtin ? { id: s.id, name: s.name, enabled: s.enabled, builtin: true, content: '' } : s
+        );
+        localStorage.setItem(LS_SKILLS, JSON.stringify(skillsToSave));
+        localStorage.setItem(LS_SELECTED_MODEL, selectedModelId.value);
+        localStorage.setItem(LS_SYSTEM_PROMPT, systemPrompt.value);
+        localStorage.setItem(LS_INCLUDE_CURRENT_TIME, String(includeCurrentTime.value));
+        localStorage.setItem(LS_INCLUDE_MESSAGE_TIME, String(includeMessageTime.value));
+        localStorage.setItem(LS_CLOUD_SYNC_MODE, cloudSyncMode.value);
+        localStorage.setItem('gemini_use_gcs_bucket', String(useGcsBucket.value));
+        localStorage.setItem('gemini_raw_document_mode', String(rawDocumentMode.value));
+        localStorage.setItem(LS_MODEL_USAGE, JSON.stringify(modelUsageStats.value));
+        localStorage.setItem(LS_TITLE_MODEL, titleModelId.value);
+        localStorage.setItem(LS_ALT_MODEL, altModelId.value);
+        localStorage.setItem(LS_ALT_THINKING_LEVEL, altThinkingLevel.value);
+        localStorage.setItem(LS_ALT_THINKING_BUDGET, String(altThinkingBudget.value));
+        localStorage.setItem(LS_THINKING_LEVEL, thinkingLevel.value);
+        localStorage.setItem(LS_THINKING_BUDGET, String(thinkingBudget.value));
+        localStorage.setItem(LS_TTS_VOICE, ttsVoice.value);
+        localStorage.setItem(LS_GEMINI_SPEECH_VOICE, geminiSpeechVoice.value);
+        localStorage.setItem(LS_TTS_LANGUAGE, ttsLanguage.value);
+        localStorage.setItem(LS_TTS_RATE, ttsRate.value);
+        localStorage.setItem(LS_TTS_PITCH, ttsPitch.value);
+
+        const trimmedToolsUrl = toolsBackendUrl.value.trim();
+        if (trimmedToolsUrl) localStorage.setItem(LS_TOOLS_BACKEND_URL, trimmedToolsUrl);
+        else localStorage.removeItem(LS_TOOLS_BACKEND_URL);
+
+        const trimmedToolsKey = toolsApiKey.value.trim();
+        if (trimmedToolsKey) localStorage.setItem(LS_TOOLS_API_KEY, trimmedToolsKey);
+        else localStorage.removeItem(LS_TOOLS_API_KEY);
+    }
+
+    /** Re-read all config settings from localStorage (called after backup import). */
+    function reloadFromLocalStorage() {
+        let parsedProviders: CustomProvider[] = [];
+        try {
+            const raw = localStorage.getItem('gemini_custom_providers');
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) parsedProviders = parsed;
+            }
+        } catch {}
+
+        // Backwards compatibility with older backups that only stored legacy gemini_api_key/base_url
+        if (parsedProviders.length === 0) {
+            const legacyKey = localStorage.getItem('gemini_api_key')?.trim() || '';
+            if (legacyKey) {
+                const legacyUrl = localStorage.getItem('gemini_base_url')?.trim()
+                    || import.meta.env.VITE_GEMINI_API_BASE_URL
+                    || 'https://universal-gateway.example.com';
+                parsedProviders = [{
+                    id: crypto.randomUUID(),
+                    name: legacyUrl.includes('google') ? 'Google Gemini' : 'Universal Gateway',
+                    type: 'gemini',
+                    baseUrl: legacyUrl,
+                    apiKey: legacyKey,
+                    models: ''
+                }];
+            }
+        }
+        customProviders.value = parsedProviders;
+
+        skills.value = loadSkills();
+
+        const rawModels = localStorage.getItem(LS_MODELS);
+        if (rawModels) {
+            try {
+                const parsed = JSON.parse(rawModels);
+                models.value = Array.isArray(parsed) ? parsed : [];
+            } catch {
+                models.value = [];
+            }
+        } else {
+            models.value = [];
+        }
+
+        selectedModelId.value = localStorage.getItem(LS_SELECTED_MODEL) || 'gemini-smartest';
+        systemPrompt.value = localStorage.getItem(LS_SYSTEM_PROMPT) || '';
+        includeCurrentTime.value = localStorage.getItem(LS_INCLUDE_CURRENT_TIME) !== 'false';
+        includeMessageTime.value = localStorage.getItem(LS_INCLUDE_MESSAGE_TIME) === 'true';
+        cloudSyncMode.value = (localStorage.getItem(LS_CLOUD_SYNC_MODE) as 'auto' | 'manual') || 'manual';
+
+        const nextGcsRaw = localStorage.getItem('gemini_use_gcs_bucket');
+        const nextUseGcs = nextGcsRaw === null ? false : nextGcsRaw === 'true';
+        useGcsBucket.value = nextUseGcs;
+
+        const nextRawDocRaw = localStorage.getItem('gemini_raw_document_mode');
+        rawDocumentMode.value = (nextRawDocRaw === null ? false : nextRawDocRaw === 'true') && nextUseGcs;
+
+        try {
+            const rawUsage = localStorage.getItem(LS_MODEL_USAGE);
+            modelUsageStats.value = rawUsage ? JSON.parse(rawUsage) : {};
+        } catch {
+            modelUsageStats.value = {};
+        }
+
+        titleModelId.value = localStorage.getItem(LS_TITLE_MODEL) || getDynamicFlashFallback();
+        altModelId.value = localStorage.getItem(LS_ALT_MODEL) || getDynamicFlashFallback();
+        altThinkingLevel.value = (localStorage.getItem(LS_ALT_THINKING_LEVEL) as any) || 'minimal';
+        altThinkingBudget.value = Number(localStorage.getItem(LS_ALT_THINKING_BUDGET) || '-1');
+        thinkingLevel.value = (localStorage.getItem(LS_THINKING_LEVEL) as any) || 'high';
+        thinkingBudget.value = Number(localStorage.getItem(LS_THINKING_BUDGET) || '-1');
+
+        ttsVoice.value = localStorage.getItem(LS_TTS_VOICE) || 'auto';
+        geminiSpeechVoice.value = localStorage.getItem(LS_GEMINI_SPEECH_VOICE) || 'Zephyr';
+        ttsLanguage.value = localStorage.getItem(LS_TTS_LANGUAGE) || 'auto';
+        ttsRate.value = localStorage.getItem(LS_TTS_RATE) || '+0%';
+        ttsPitch.value = localStorage.getItem(LS_TTS_PITCH) || '+0Hz';
+
+        toolsBackendUrl.value = localStorage.getItem(LS_TOOLS_BACKEND_URL) || '';
+        toolsApiKey.value = localStorage.getItem(LS_TOOLS_API_KEY) || '';
     }
 
     // --- WATCHERS (Auto-save) ---
@@ -473,6 +595,8 @@ export const useConfigStore = defineStore('config', () => {
         refreshCustomProviders,
         refreshAllProviders,
         isRefreshingCustomProviders,
-        recordModelUsage
+        recordModelUsage,
+        syncToLocalStorage,
+        reloadFromLocalStorage
     };
 });

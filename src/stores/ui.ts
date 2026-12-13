@@ -124,6 +124,13 @@ export const useUIStore = defineStore('ui', () => {
         localStorage.setItem('ai_client_haptic_feedback', String(val));
     });
 
+    // --- EMAIL MASKING (Google Drive panels) ---
+    const isEmailVisible = ref(localStorage.getItem('gemini_email_visible') === 'true');
+
+    watch(isEmailVisible, (val) => {
+        localStorage.setItem('gemini_email_visible', String(val));
+    });
+
     // --- THEMES (CORE) ---
     const savedMode = localStorage.getItem('gemini_ui_theme_mode');
     const legacyDark = localStorage.getItem('gemini_ui_theme');
@@ -355,7 +362,26 @@ export const useUIStore = defineStore('ui', () => {
         customThemes.value = customThemes.value.filter(t => t.id !== id);
     };
 
-    /** Re-read theme and appearance settings from localStorage and apply them */
+    /** Flush all active UI preferences to localStorage before export. */
+    const syncToLocalStorage = () => {
+        localStorage.setItem('gemini_ui_left_open', String(isLeftSidebarOpen.value));
+        localStorage.setItem('gemini_ui_right_open', String(isRightSidebarOpen.value));
+        localStorage.setItem('gemini_ui_left_width', String(leftSidebarWidth.value));
+        localStorage.setItem('gemini_ui_right_width', String(rightSidebarWidth.value));
+        localStorage.setItem('gemini_ui_theme_mode', themeMode.value);
+        localStorage.setItem('gemini_ui_light_settings', JSON.stringify(lightSettings.value));
+        localStorage.setItem('gemini_ui_dark_settings', JSON.stringify(darkSettings.value));
+        localStorage.setItem('gemini_ui_custom_themes', JSON.stringify(customThemes.value));
+        localStorage.setItem('gemini_ui_glassmorphism', String(isGlassmorphismEnabled.value));
+        localStorage.setItem('ai_client_haptic_feedback', String(isHapticFeedbackEnabled.value));
+        localStorage.setItem('gemini_ui_is_read_mode', String(isReadMode.value));
+        localStorage.setItem('gemini_ui_subwaysurfers', String(isSubwaySurfersMode.value));
+        localStorage.setItem('gemini_ui_subwaysurfers_vis', subwaySurfersVisibility.value);
+        localStorage.setItem('gemini_ui_subwaysurfers_speed', String(subwaySurfersSpeed.value));
+        localStorage.setItem('gemini_email_visible', String(isEmailVisible.value));
+    };
+
+    /** Re-read all theme, appearance, and layout settings from localStorage and apply them */
     const reloadFromLocalStorage = () => {
         const savedMode = localStorage.getItem('gemini_ui_theme_mode');
         const legacyDark = localStorage.getItem('gemini_ui_theme');
@@ -363,33 +389,68 @@ export const useUIStore = defineStore('ui', () => {
             themeMode.value = savedMode;
         } else if (legacyDark !== null) {
             themeMode.value = legacyDark === 'true' ? 'dark' : 'light';
+        } else {
+            themeMode.value = 'system';
         }
 
         const savedLight = localStorage.getItem('gemini_ui_light_settings');
         if (savedLight) {
             try {
                 lightSettings.value = { ...defaultLightSettings, ...JSON.parse(savedLight) };
-            } catch {}
+            } catch {
+                lightSettings.value = { ...defaultLightSettings };
+            }
+        } else {
+            lightSettings.value = { ...defaultLightSettings };
         }
 
         const savedDark = localStorage.getItem('gemini_ui_dark_settings');
         if (savedDark) {
             try {
                 darkSettings.value = { ...defaultDarkSettings, ...JSON.parse(savedDark) };
-            } catch {}
+            } catch {
+                darkSettings.value = { ...defaultDarkSettings };
+            }
+        } else {
+            darkSettings.value = { ...defaultDarkSettings };
         }
 
         const savedCustom = localStorage.getItem('gemini_ui_custom_themes');
         if (savedCustom) {
             try {
-                customThemes.value = JSON.parse(savedCustom);
-            } catch {}
+                const parsed = JSON.parse(savedCustom);
+                customThemes.value = Array.isArray(parsed) ? parsed : [];
+            } catch {
+                customThemes.value = [];
+            }
+        } else {
+            customThemes.value = [];
         }
 
         const savedGlass = localStorage.getItem('gemini_ui_glassmorphism');
-        if (savedGlass !== null) {
-            isGlassmorphismEnabled.value = savedGlass === 'true';
-        }
+        isGlassmorphismEnabled.value = savedGlass !== null ? savedGlass === 'true' : true;
+
+        isHapticFeedbackEnabled.value = localStorage.getItem('ai_client_haptic_feedback') !== 'false';
+        isEmailVisible.value = localStorage.getItem('gemini_email_visible') === 'true';
+
+        isSubwaySurfersMode.value = localStorage.getItem('gemini_ui_subwaysurfers') === 'true';
+        subwaySurfersVisibility.value = localStorage.getItem('gemini_ui_subwaysurfers_vis') || 'generating';
+        subwaySurfersSpeed.value = Number(localStorage.getItem('gemini_ui_subwaysurfers_speed')) || 1.0;
+
+        leftSidebarWidth.value = Number(localStorage.getItem('gemini_ui_left_width')) || 260;
+        rightSidebarWidth.value = Number(localStorage.getItem('gemini_ui_right_width')) || 320;
+
+        const savedLeftOpen = localStorage.getItem('gemini_ui_left_open');
+        const nextLeftOpen = savedLeftOpen !== null ? savedLeftOpen === 'true' : window.innerWidth >= 768;
+        const nextRightOpen = localStorage.getItem('gemini_ui_right_open') === 'true';
+        const nextReadMode = localStorage.getItem('gemini_ui_is_read_mode') === 'true';
+
+        // Prime pre-read-mode snapshots so transitioning isReadMode doesn't clobber restored sidebar states
+        preReadModeLeftOpen.value = nextLeftOpen;
+        preReadModeRightOpen.value = nextRightOpen;
+        isLeftSidebarOpen.value = nextReadMode ? false : nextLeftOpen;
+        isRightSidebarOpen.value = nextReadMode ? false : nextRightOpen;
+        isReadMode.value = nextReadMode;
 
         applyFullTheme();
     };
@@ -508,8 +569,8 @@ export const useUIStore = defineStore('ui', () => {
         onFileSave, onImageSave, onLinkAttach, onCameraCapture,
         showError, viewMedia, openFileEditor, openImageEditor, openLinkModal, openCameraModal, openBackupModal, openConfigShareModal, openCategoryModal,
         toggleLeft, toggleRight, closeAll, updateCustomColor, resetToDefaults,
-        saveCurrentAsTheme, applyCustomTheme, deleteTheme, applyFullTheme, reloadFromLocalStorage,
+        saveCurrentAsTheme, applyCustomTheme, deleteTheme, applyFullTheme, syncToLocalStorage, reloadFromLocalStorage,
         currentSettings, lightSettings, darkSettings,
-        isReadMode, isBackgroundLight, isGlassmorphismEnabled, isHapticFeedbackEnabled
+        isReadMode, isBackgroundLight, isGlassmorphismEnabled, isHapticFeedbackEnabled, isEmailVisible
     };
 });

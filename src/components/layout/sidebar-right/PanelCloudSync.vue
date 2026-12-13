@@ -11,6 +11,7 @@ import { ref, computed, watch } from 'vue';
 import { useAuthStore } from '../../../stores/auth';
 import { useConfigStore } from '../../../stores/config';
 import { useSessionStore } from '../../../stores/sessions';
+import { useUIStore } from '../../../stores/ui';
 
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseBadge from '../../ui/BaseBadge.vue';
@@ -23,6 +24,7 @@ import { Cloud, CheckCircle2, MonitorDown, RefreshCw, Eye, EyeOff, Unplug } from
 const auth = useAuthStore();
 const config = useConfigStore();
 const sessionStore = useSessionStore();
+const ui = useUIStore();
 
 const syncModeOptions =[
   { value: 'auto', label: 'Auto Save', description: 'Automatically syncs to Drive' },
@@ -30,10 +32,9 @@ const syncModeOptions =[
 ];
 
 // Hide/Show Email (Hidden by default for streaming)
-const isEmailVisible = ref(localStorage.getItem('gemini_email_visible') === 'true');
-
-watch(isEmailVisible, (val) => {
-  localStorage.setItem('gemini_email_visible', String(val));
+const isEmailVisible = computed({
+  get: () => ui.isEmailVisible,
+  set: (val: boolean) => { ui.isEmailVisible = val; }
 });
 
 // The account email, fully shown or partially masked depending on the visibility toggle.
