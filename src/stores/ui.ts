@@ -507,8 +507,8 @@ export const useUIStore = defineStore('ui', () => {
         const isWordDoc = nameLower.endsWith('.docx') || nameLower.endsWith('.doc');
 
         if (isWordDoc) {
-            // If there's a public URL (uploaded to GCS or attached manually), open it in Google Docs Viewer
-            const publicUrl = file.gcsUri || file.url;
+            // If there's a public URL (attached manually), open it in Google Docs Viewer
+            const publicUrl = file.url;
             if (publicUrl) {
                 window.open(`https://docs.google.com/viewer?url=${encodeURIComponent(publicUrl)}`, '_blank', 'noopener,noreferrer');
                 return;

@@ -35,6 +35,13 @@ const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 
 import { PDFDocument } from 'pdf-lib';
 
+// Module-level hook allowing useChatGenerator to register its in-memory message resolver
+let liveGeneratingMessageResolver: ((sessionId: string) => Message | null) | null = null;
+
+export function registerLiveGeneratingMessageResolver(fn: (sessionId: string) => Message | null) {
+    liveGeneratingMessageResolver = fn;
+}
+
 export const useSessionStore = defineStore('sessions', () => {
     const sessions = shallowRef<ChatSession[]>([]);
     const categories = ref<ChatCategory[]>([]);
@@ -787,7 +794,19 @@ export const useSessionStore = defineStore('sessions', () => {
      *  pdf-lib — skipped for files > ~5 MB to avoid OOM on mobile (defaults to 1 page). */
     async function loadMessagesForSession(id: string) {
         currentMessages.value = [];
-        const msgs = await db.getMessagesBySession(id);
+        const msgs = (await db.getMessagesBySession(id)) || [];
+
+        // If this session is actively generating in-memory right now, do NOT let a stale or
+        // partial disk snapshot overwrite the live reactive model message!
+        const liveMsg = liveGeneratingMessageResolver ? liveGeneratingMessageResolver(id) : null;
+        if (liveMsg) {
+            const existingIdx = msgs.findIndex(m => m.id === liveMsg.id);
+            if (existingIdx !== -1) {
+                msgs[existingIdx] = liveMsg;
+            } else {
+                msgs.push(liveMsg);
+            }
+        }
         
         let dbModified = false;
         if (msgs && msgs.length > 0) {

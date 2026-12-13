@@ -67,7 +67,6 @@ const canCopyText = computed(() => {
 const pdfSrc = computed(() => {
   if (!ui.viewingFile) return '';
   if (ui.viewingFile.url) return ui.viewingFile.url;
-  if (ui.viewingFile.gcsUri) return ui.viewingFile.gcsUri;
   if (ui.viewingFile.content) {
     return `data:application/pdf;base64,${ui.viewingFile.content}`;
   }
@@ -77,7 +76,6 @@ const pdfSrc = computed(() => {
 const audioSrc = computed(() => {
   if (!ui.viewingFile) return '';
   if (ui.viewingFile.url) return ui.viewingFile.url;
-  if (ui.viewingFile.gcsUri) return ui.viewingFile.gcsUri;
   if (ui.viewingFile.content) {
     const mime = ui.viewingFile.mimeType || 'audio/wav';
     return `data:${mime};base64,${ui.viewingFile.content}`;
@@ -88,7 +86,6 @@ const audioSrc = computed(() => {
 const videoSrc = computed(() => {
   if (!ui.viewingFile) return '';
   if (ui.viewingFile.url) return ui.viewingFile.url;
-  if (ui.viewingFile.gcsUri) return ui.viewingFile.gcsUri;
   if (ui.viewingFile.content) {
     return `data:${ui.viewingFile.mimeType || 'video/mp4'};base64,${ui.viewingFile.content}`;
   }
@@ -97,7 +94,7 @@ const videoSrc = computed(() => {
 
 const googleDocsUrl = computed(() => {
   if (!ui.viewingFile) return '';
-  const publicUrl = ui.viewingFile.gcsUri || ui.viewingFile.url;
+  const publicUrl = ui.viewingFile.url;
   const name = (ui.viewingFile.name || '').toLowerCase();
   if (publicUrl && /\.(docx|doc|dot|pptx|ppt)$/.test(name)) {
     return `https://docs.google.com/viewer?url=${encodeURIComponent(publicUrl)}`;

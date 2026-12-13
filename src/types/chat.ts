@@ -11,10 +11,10 @@ export type Role = 'user' | 'model' | 'error';
  * Kind of attachment, which controls how it is rendered, stored, and serialized
  * into a provider request:
  * - `text-file` — extracted plain text, embedded inline (stays local).
- * - `image` / `pdf` — media; sent as `inlineData` or via a `gcsUri`/`url`.
+ * - `image` / `pdf` — media; sent as `inlineData` or via a `url`.
  * - `link` — a web resource passed as a file URI.
  * - `quote` — quoted context, rendered as a blockquote inside the message text.
- * - `sandbox-link` — a download link given to the model for sandbox use (not uploaded inline).
+ * - `sandbox-link` — binary media/file attachment kept locally (or via optional web `url`).
  */
 export type AttachmentType = 'text-file' | 'image' | 'pdf' | 'link' | 'quote' | 'sandbox-link';
 
@@ -35,8 +35,7 @@ export interface QuoteSource {
     text: string;
 }
 
-/** A file/quote/link attached to a message. An attachment may live locally
- *  (`content`), in the cloud (`gcsUri`), or both. */
+/** A file/quote/link attached to a message, stored locally (`content`) or by web `url`. */
 export interface Attachment {
     id: string;
     name: string;
@@ -50,10 +49,8 @@ export interface Attachment {
     quoteSource?: QuoteSource;
     /** External web URL (for `link` attachments). */
     url?: string;
-    /** Google Cloud Storage URI — the cloud copy, set after upload. */
-    gcsUri?: string;
     uploadStatus?: 'uploading' | 'ready' | 'error';
-    /** Resolves when the GCS upload settles; awaited before a message is sent. */
+    /** Resolves when async processing settles; awaited before a message is sent. */
     uploadPromise?: Promise<void>;
     sizeBytes?: number;
     /** Duration in seconds for audio/video — used for exact token math. */

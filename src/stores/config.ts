@@ -2,7 +2,7 @@
 //
 // Config store — model selection, system prompt, extended-thinking settings, the
 // alternate ("alt") model, custom providers, and assorted global toggles (time
-// injection, GCS bucket, raw-document mode, cloud-sync mode). Every field auto-saves
+// injection, cloud-sync mode). Every field auto-saves
 // to localStorage via watchers. The model list is cached for 24h. The `chat` store
 // watches several of these and mirrors them onto the active session.
 import { defineStore } from 'pinia';
@@ -118,16 +118,36 @@ export const useConfigStore = defineStore('config', () => {
         builtin: true,
     };
 
+    const BUILTIN_SKILLS: Skill[] = [BUILTIN_ARTIFACTS_SKILL];
+
     const loadSkills = (): Skill[] => {
         try {
             const saved: Skill[] = JSON.parse(localStorage.getItem(LS_SKILLS) || '[]');
-            const hasBuiltin = saved.some(s => s.id === BUILTIN_ARTIFACTS_SKILL.id);
-            if (!hasBuiltin) saved.unshift({ ...BUILTIN_ARTIFACTS_SKILL });
-            return saved.map(s => s.id === BUILTIN_ARTIFACTS_SKILL.id
-                ? { ...s, content: builtinArtifactsSkill, builtin: true }
-                : s
-            );
-        } catch { return [{ ...BUILTIN_ARTIFACTS_SKILL }]; }
+            const merged: Skill[] = [];
+            for (const s of saved) {
+                // Migrate legacy hardcoded Deep Research builtin entry to backend-managed skill
+                if (s.id === 'builtin-deep-research') {
+                    if (s.content) {
+                        merged.push({ ...s, id: 'deep-research', builtin: false });
+                    } else if (s.enabled === false) {
+                        localStorage.setItem('gemini_migrated_disabled_deep_research', '1');
+                    }
+                    continue;
+                }
+                merged.push(s);
+            }
+            for (const builtin of BUILTIN_SKILLS) {
+                if (!merged.some(s => s.id === builtin.id)) {
+                    merged.unshift({ ...builtin });
+                }
+            }
+            return merged.map(s => {
+                const match = BUILTIN_SKILLS.find(b => b.id === s.id);
+                return match
+                    ? { ...s, name: match.name, content: match.content, builtin: true }
+                    : s;
+            });
+        } catch { return BUILTIN_SKILLS.map(b => ({ ...b })); }
     };
 
     const skills = ref<Skill[]>(loadSkills());
@@ -154,16 +174,9 @@ export const useConfigStore = defineStore('config', () => {
 
     const cloudSyncMode = ref<'auto'|'manual'>((localStorage.getItem(LS_CLOUD_SYNC_MODE) as any) || 'manual');
 
-    const savedGcs = localStorage.getItem('gemini_use_gcs_bucket');
-    const useGcsBucket = ref(savedGcs === null ? false : savedGcs === 'true');
-    watch(useGcsBucket, (val) => {
-        localStorage.setItem('gemini_use_gcs_bucket', String(val));
-        if (!val) rawDocumentMode.value = false;
-    });
-
-    const savedRawDoc = localStorage.getItem('gemini_raw_document_mode');
-    const rawDocumentMode = ref((savedRawDoc === null ? false : savedRawDoc === 'true') && useGcsBucket.value);
-    watch(rawDocumentMode, (val) => localStorage.setItem('gemini_raw_document_mode', String(val)));
+    // Clean up deprecated Cloud Bucket keys if present
+    localStorage.removeItem('gemini_use_gcs_bucket');
+    localStorage.removeItem('gemini_raw_document_mode');
 
     // Model usage statistics: { 'models/gemini-1.5-flash': 12, ... }
     const modelUsageStats = ref<Record<string, number>>(
@@ -395,6 +408,61 @@ export const useConfigStore = defineStore('config', () => {
     }
 
     /**
+     * Fetch backend-managed skills (e.g., Deep Research) from UtilityHubAPI
+     * without overwriting the user's local enable/disable toggle.
+     */
+    async function syncManagedSkills(): Promise<void> {
+        const url = getEffectiveToolsUrl();
+        const key = getEffectiveToolsApiKey();
+        if (!url || !key) return;
+        try {
+            const resp = await fetch(`${url}/share/managed-skills?_t=${Date.now()}`, {
+                headers: { 'X-API-Key': key },
+                cache: 'no-store',
+            });
+            if (!resp.ok) return;
+            const data = await resp.json();
+            if (!Array.isArray(data?.skills)) return;
+
+            for (const incoming of data.skills) {
+                if (!incoming?.id || !incoming?.name || !incoming?.content) continue;
+                const existing = skills.value.find(
+                    s =>
+                        s.id === incoming.id ||
+                        (incoming.id === 'deep-research' && s.id === 'builtin-deep-research') ||
+                        s.name.trim().toLowerCase() === String(incoming.name).trim().toLowerCase()
+                );
+                if (existing) {
+                    if (existing.id !== 'builtin-artifacts') {
+                        existing.id = incoming.id;
+                        existing.name = incoming.name;
+                        existing.content = incoming.content;
+                        existing.builtin = Boolean(incoming.builtin);
+                    }
+                } else {
+                    let enabled = incoming.enabled !== false;
+                    if (
+                        incoming.id === 'deep-research' &&
+                        localStorage.getItem('gemini_migrated_disabled_deep_research') === '1'
+                    ) {
+                        enabled = false;
+                        localStorage.removeItem('gemini_migrated_disabled_deep_research');
+                    }
+                    skills.value.push({
+                        id: incoming.id,
+                        name: incoming.name,
+                        content: incoming.content,
+                        enabled,
+                        builtin: Boolean(incoming.builtin),
+                    });
+                }
+            }
+        } catch (e) {
+            console.warn('Failed to sync managed skills from backend:', e);
+        }
+    }
+
+    /**
      * Re-fetches models for all providers (Gemini + all custom providers).
      */
     async function refreshAllProviders(force = true): Promise<void> {
@@ -416,8 +484,6 @@ export const useConfigStore = defineStore('config', () => {
         localStorage.setItem(LS_INCLUDE_CURRENT_TIME, String(includeCurrentTime.value));
         localStorage.setItem(LS_INCLUDE_MESSAGE_TIME, String(includeMessageTime.value));
         localStorage.setItem(LS_CLOUD_SYNC_MODE, cloudSyncMode.value);
-        localStorage.setItem('gemini_use_gcs_bucket', String(useGcsBucket.value));
-        localStorage.setItem('gemini_raw_document_mode', String(rawDocumentMode.value));
         localStorage.setItem(LS_MODEL_USAGE, JSON.stringify(modelUsageStats.value));
         localStorage.setItem(LS_TITLE_MODEL, titleModelId.value);
         localStorage.setItem(LS_ALT_MODEL, altModelId.value);
@@ -490,12 +556,8 @@ export const useConfigStore = defineStore('config', () => {
         includeMessageTime.value = localStorage.getItem(LS_INCLUDE_MESSAGE_TIME) === 'true';
         cloudSyncMode.value = (localStorage.getItem(LS_CLOUD_SYNC_MODE) as 'auto' | 'manual') || 'manual';
 
-        const nextGcsRaw = localStorage.getItem('gemini_use_gcs_bucket');
-        const nextUseGcs = nextGcsRaw === null ? false : nextGcsRaw === 'true';
-        useGcsBucket.value = nextUseGcs;
-
-        const nextRawDocRaw = localStorage.getItem('gemini_raw_document_mode');
-        rawDocumentMode.value = (nextRawDocRaw === null ? false : nextRawDocRaw === 'true') && nextUseGcs;
+        localStorage.removeItem('gemini_use_gcs_bucket');
+        localStorage.removeItem('gemini_raw_document_mode');
 
         try {
             const rawUsage = localStorage.getItem(LS_MODEL_USAGE);
@@ -567,8 +629,6 @@ export const useConfigStore = defineStore('config', () => {
         modelUsageStats,
         thinkingLevel,
         thinkingBudget,
-        useGcsBucket,
-        rawDocumentMode,
         ttsLanguage,
         ttsVoice,
         geminiSpeechVoice,
@@ -590,6 +650,7 @@ export const useConfigStore = defineStore('config', () => {
         cloudSyncMode,
 
         // Actions
+        syncManagedSkills,
         refreshModels,
         refreshCustomProvider,
         refreshCustomProviders,

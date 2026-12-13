@@ -263,7 +263,7 @@ const handleStartDrag = (e: MouseEvent) => {
         >
           <img
               :key="image.id || image.url"
-              :src="image.url || image.gcsUri || (image.originalContent ? `data:${image.mimeType || 'image/jpeg'};base64,${image.originalContent}` : `data:${image.mimeType || 'image/jpeg'};base64,${image.content}`)"
+              :src="image.url || (image.originalContent ? `data:${image.mimeType || 'image/jpeg'};base64,${image.originalContent}` : `data:${image.mimeType || 'image/jpeg'};base64,${image.content}`)"
               :alt="image.name"
               :style="[transformStyle, { cursor: scale > 1 ? (isDragging ? 'grabbing' : 'grab') : 'default' }]"
               @mousedown.prevent="handleStartDrag"

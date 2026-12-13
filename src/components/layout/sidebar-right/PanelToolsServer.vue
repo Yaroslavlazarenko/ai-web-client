@@ -4,7 +4,6 @@
  * PanelToolsServer — unified configuration panel in the Extra tab for all auxiliary
  * tools server capabilities:
  * - Tools Backend URL & Tools API Key (overriding environment defaults)
- * - Cloud Bucket (GCS presigned uploads & sandbox links)
  * - Google Drive (Cloud Sync, OAuth backup, and sharing)
  * - Text-to-Speech (Edge Neural TTS voice, speed, pitch, audition preview)
  * - Speech-to-Text (Voice dictation status and real-time WebSocket transcription)
@@ -16,7 +15,6 @@ import { useSessionStore } from '../../../stores/sessions';
 import { useUIStore } from '../../../stores/ui';
 import { useTts } from '../../../composables/useTts';
 
-import BaseSwitch from '../../ui/BaseSwitch.vue';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseBadge from '../../ui/BaseBadge.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
@@ -25,7 +23,6 @@ import BaseRange from '../../ui/BaseRange.vue';
 
 import {
   Wrench,
-  CloudUpload,
   Cloud,
   Volume2,
   CheckCircle2,
@@ -174,43 +171,6 @@ const handleAudition = async () => {
     await tts.auditionVoice();
   }
 };
-
-// ---------------------------------------------------------------------------
-// Ripple Effect
-// ---------------------------------------------------------------------------
-const createRipple = (e: MouseEvent | TouchEvent) => {
-  const target = e.currentTarget as HTMLElement;
-  const circle = document.createElement('span');
-  const diameter = Math.max(target.clientWidth, target.clientHeight);
-  const radius = diameter / 2;
-
-  let clientX = 0, clientY = 0;
-  if ('touches' in e && (e as TouchEvent).touches.length > 0) {
-    clientX = (e as TouchEvent).touches[0].clientX;
-    clientY = (e as TouchEvent).touches[0].clientY;
-  } else {
-    clientX = (e as MouseEvent).clientX;
-    clientY = (e as MouseEvent).clientY;
-  }
-
-  const rect = target.getBoundingClientRect();
-  circle.style.width = circle.style.height = `${diameter}px`;
-  circle.style.left = `${clientX - rect.left - radius}px`;
-  circle.style.top = `${clientY - rect.top - radius}px`;
-  circle.classList.add('ripple');
-
-  const container = target.querySelector('.ripple-container');
-  if (container) {
-    container.appendChild(circle);
-  }
-  setTimeout(() => circle.remove(), 600);
-};
-
-const toggleBucketUpload = (e: MouseEvent | TouchEvent) => {
-  if ((e.target as HTMLElement).closest('.base-switch')) return;
-  createRipple(e);
-  config.useGcsBucket = !config.useGcsBucket;
-};
 </script>
 
 <template>
@@ -236,7 +196,7 @@ const toggleBucketUpload = (e: MouseEvent | TouchEvent) => {
             class="text-input"
             :placeholder="`Default: ${config.getEffectiveToolsUrl() || 'http://localhost:8899'}`"
           />
-          <span class="field-hint">Backend host for GCS Bucket, Drive OAuth, Edge-TTS, and Voice Dictation.</span>
+          <span class="field-hint">Backend host for Drive OAuth, Edge-TTS, and Voice Dictation.</span>
         </div>
 
         <div class="field-item">
@@ -257,23 +217,8 @@ const toggleBucketUpload = (e: MouseEvent | TouchEvent) => {
 
     <!-- 2. Services Grid / Sections -->
     <div class="services-container">
-      
-      <!-- A. Cloud Bucket Upload (File Storage & Sandbox) -->
-      <div class="service-card interactive-card" @click="toggleBucketUpload">
-        <div class="ripple-container"></div>
-        <div class="service-header-row">
-          <div class="tool-info">
-            <CloudUpload class="tool-icon accent-blue" :size="18" />
-            <div class="tool-text">
-              <span class="tool-title">Cloud Bucket (GCS)</span>
-              <span class="tool-desc">Upload files to bucket as download links for sandbox</span>
-            </div>
-          </div>
-          <BaseSwitch v-model="config.useGcsBucket" size="md" />
-        </div>
-      </div>
 
-      <!-- B. Google Drive (Cloud Sync & Backup) -->
+      <!-- A. Google Drive (Cloud Sync & Backup) -->
       <div class="service-card drive-card">
         <div class="service-header-row">
           <div class="tool-info">
@@ -555,16 +500,6 @@ const toggleBucketUpload = (e: MouseEvent | TouchEvent) => {
   z-index: 4;
 }
 
-.interactive-card {
-  cursor: pointer;
-  user-select: none;
-  transition: border-color var(--transition-normal), background-color var(--transition-normal);
-
-  &:hover {
-    border-color: rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.5);
-  }
-}
-
 .service-header-row {
   display: flex;
   justify-content: space-between;
@@ -778,13 +713,5 @@ const toggleBucketUpload = (e: MouseEvent | TouchEvent) => {
 @keyframes spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
-}
-
-.ripple-container {
-  position: absolute;
-  top: 0; left: 0; right: 0; bottom: 0;
-  overflow: hidden;
-  border-radius: inherit;
-  pointer-events: none;
 }
 </style>

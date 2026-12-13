@@ -15,6 +15,16 @@ const router = createRouter({
             name: 'cloud-share',
             component: ChatView
         },
+        {
+            path: '/invite',
+            name: 'invite',
+            component: ChatView
+        },
+        {
+            path: '/join',
+            name: 'join',
+            component: ChatView
+        },
         { path: '/stats', name: 'stats', component: StatsView },
         {
             path: '/:pathMatch(.*)*',

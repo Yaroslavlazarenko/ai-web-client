@@ -521,10 +521,10 @@ export async function* generateHermesResponseStream(
                         type: 'image_url',
                         image_url: { url: imgUrl }
                     });
-                } else if (att.gcsUri || (att.type === 'link' && att.url && !att.url.startsWith('data:'))) {
+                } else if (att.type === 'link' && att.url && !att.url.startsWith('data:')) {
                     contentParts.push({
                         type: 'text',
-                        text: `${NL}[Attached File: ${att.name || 'file'}] Download link: ${att.gcsUri || att.url}${NL}`
+                        text: `${NL}[Attached File: ${att.name || 'file'}] Download link: ${att.url}${NL}`
                     });
                 } else if (att.type === 'quote' && att.content) {
                     const quoteText = att.content.split(/\r?\n/).map(l => `> ${l}`).join(NL);

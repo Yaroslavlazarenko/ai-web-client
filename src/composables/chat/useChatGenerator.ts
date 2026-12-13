@@ -6,8 +6,7 @@
 //    and MCP proxy headers when MCP servers are enabled;
 //  • streaming with a requestAnimationFrame "typewriter" that reveals ~1/4 of the
 //    not-yet-shown buffer per frame, renders Markdown live, and fires haptics;
-//  • attachments — awaits uploads, recovers missing GCS files, compresses & re-uploads
-//    model-generated images;
+//  • attachments — awaits attachment processing and compresses model-generated images;
 //  • robust error/abort handling (empty aborted messages are removed); and
 //  • post-generation token calibration + cost accounting via injected callbacks.
 // src/composables/chat/useChatGenerator.ts
@@ -28,7 +27,7 @@
 import { ref, computed, reactive, watch, nextTick } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
-import { useSessionStore } from '../../stores/sessions';
+import { useSessionStore, registerLiveGeneratingMessageResolver } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
 import { useUIStore } from '../../stores/ui';
 import { generateResponseStream, generateResponseStreamWebSocket } from '../../api/gemini';
@@ -38,8 +37,7 @@ import { getModelCapabilities } from '../../utils/modelUtils';
 import { renderMarkdown } from '../../utils/markdown';
 import * as db from '../../utils/db';
 import type { Message, Attachment } from '../../types/chat';
-import { ensureGcsFilesExist, base64ToBlob, compressImageBase64 } from '../../utils/gcsUtils';
-import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
+import { compressImageBase64 } from '../../utils/attachmentUtils';
 import { closeOrphanedToolCalls } from '../../utils/toolSanitizer';
 import { safeBtoa } from '../../utils/textUtils';
 
@@ -215,6 +213,9 @@ export function useChatGenerator(
         return msg && msg.role !== 'user' ? msg : null;
     }
 
+    // Connect sessions store so loading a generating session preserves its live in-flight message instance
+    registerLiveGeneratingMessageResolver(getGeneratingMessage);
+
     /** Abort a session's generation: signal the AbortController, delete the
      *  in-progress model message if it's still empty, and clear that session's queue. */
     function stopGeneration(sessionId?: string) {
@@ -342,12 +343,11 @@ export function useChatGenerator(
      *  1. **Setup** — create the reactive model message, register the run in
      *     `activeGenerations`, snapshot the history (current list or DB for a background
      *     session), and add the placeholder message to the UI.
-     *  2. **Pre-flight** — verify/recover GCS files (abort the message if unrecoverable);
-     *     inject current time and per-message timestamps if configured.
+     *  2. **Pre-flight** — inject current time and per-message timestamps if configured.
      *  3. **Provider resolution** — pick MCP proxy + headers, the (alt) model and thinking
      *     settings, and a custom `providerId::model` provider; choose Gemini vs OpenAI.
      *  4. **Stream** — accumulate text/thought/usage/sources/rawParts; for model-generated
-     *     images, keep the original, compress, and (if enabled) upload to GCS; the rAF
+     *     images, keep the original and compress for storage; the rAF
      *     typewriter animates the buffered text into the message.
      *  5. **Finalize** (`finally`) — drop empty aborted/errored messages; otherwise persist,
      *     emit cost via `onTokensUpdate`, trigger calibration, swap the reactive message for
@@ -506,21 +506,6 @@ export function useChatGenerator(
             // drops before any chunk or tool call arrives, the message exists and can be resumed!
             await db.putMessage(JSON.parse(JSON.stringify(newMsg)));
             sessionStore.touchSession(targetSessionId, true);
-
-            // Verify that the files exist in GCS and try to restore them if needed (when the bucket is enabled)
-            if (config.useGcsBucket) {
-                const API_BASE = config.getEffectiveToolsUrl();
-                const allFilesExist = await ensureGcsFilesExist(messagesForGeneration, config.getEffectiveToolsApiKey(), API_BASE);
-                if (!allFilesExist) {
-                    // Remove the created message if the files are lost permanently
-                    delete activeGenerations.value[targetSessionId];
-                    if (sessionStore.currentSessionId === targetSessionId) {
-                        sessionStore.currentMessages = sessionStore.currentMessages.filter(m => m.id !== newMsg.id);
-                    }
-                    await db.deleteMessage(newMsg.id);
-                    return;
-                }
-            }
 
             // rAF loop that closes the gap between the received buffer (targetText/
             // targetThought) and what's displayed (newMsg.text/thought), a quarter at a
@@ -690,10 +675,10 @@ export function useChatGenerator(
                 }
             }
 
-            // When MCP is enabled, route through the MCP relay (or base proxy).
-            // For custom Gemini providers whose URL differs from the proxy, pass the
-            // provider's URL in x-base-url so the proxy knows where to forward.
-            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && providerType === 'gemini') {
+            // When MCP is enabled, route through the MCP relay (or base proxy) for both
+            // Gemini and OpenAI-compatible providers. Pass the provider's original URL in
+            // x-base-url so the relay knows where to forward upstream requests.
+            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && (providerType === 'gemini' || providerType === 'openai')) {
                 customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
                 if (mcp.mcpExcludedToolsHeaderValue) {
                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
@@ -703,11 +688,16 @@ export function useChatGenerator(
                 if (mcpRelayKey) {
                     customHeaders['x-mcp-api-key'] = mcpRelayKey;
                     customHeaders['x-relay-api-key'] = mcpRelayKey;
-                    customHeaders['x-api-key'] = mcpRelayKey;
+                    if (providerType === 'gemini') {
+                        customHeaders['x-api-key'] = mcpRelayKey;
+                    }
                 }
 
                 // 2. Базова посилання моделі (куди MCP релей буде пересилати запити до моделі)
-                const targetBaseUrl = (finalBaseUrl || (isCustomProvider ? '' : auth.baseUrl) || 'https://generativelanguage.googleapis.com')
+                const defaultUpstreamUrl = providerType === 'openai'
+                    ? 'https://api.openai.com/v1'
+                    : 'https://generativelanguage.googleapis.com';
+                const targetBaseUrl = (finalBaseUrl || (isCustomProvider ? '' : auth.baseUrl) || defaultUpstreamUrl)
                     .trim()
                     .replace(/\/+$/, '');
                 if (targetBaseUrl) {
@@ -720,13 +710,25 @@ export function useChatGenerator(
                 if (targetApiKey) {
                     customHeaders['x-base-api-key'] = targetApiKey;
                     customHeaders['x-target-api-key'] = targetApiKey;
-                    customHeaders['x-goog-api-key'] = targetApiKey;
+                    if (providerType === 'gemini') {
+                        customHeaders['x-goog-api-key'] = targetApiKey;
+                    }
                 }
 
                 // 4. Адреса самого MCP релея (куди направляти первинний запит клієнта)
-                const proxyUrl = (mcp.customProxyUrl || mcp.relayUrl || auth.baseUrl || '').trim().replace(/\/+$/, '');
+                const defaultRelayFallback = import.meta.env.VITE_MCP_RELAY_URL || 'https://mcp-relay.example.com';
+                const proxyUrl = (
+                    mcp.customProxyUrl ||
+                    mcp.relayUrl ||
+                    (providerType === 'openai' ? defaultRelayFallback : auth.baseUrl) ||
+                    ''
+                ).trim().replace(/\/+$/, '');
                 if (proxyUrl) {
-                    finalBaseUrl = proxyUrl;
+                    if (providerType === 'openai') {
+                        finalBaseUrl = /\/v\d+(?:beta)?$/i.test(proxyUrl) ? proxyUrl : `${proxyUrl}/v1`;
+                    } else {
+                        finalBaseUrl = proxyUrl;
+                    }
                 }
             }
 
@@ -837,64 +839,26 @@ export function useChatGenerator(
                     if (!newMsg.attachments) newMsg.attachments = [];
 
                     for (const att of chunk.attachments) {
-                        if (att.content && !att.gcsUri) {
+                        if (att.content && att.type === 'image') {
                             try {
-                                const API_BASE = config.getEffectiveToolsUrl();
-                                const toolsApiKey = config.getEffectiveToolsApiKey();
+                                // 1. Keep the original locally for viewing/downloading
+                                att.originalContent = att.content;
 
-                                if (att.type === 'image') {
-                                    // 1. Keep the original locally for viewing/downloading
-                                    att.originalContent = att.content;
+                                // 2. Compress the image for the local DB (content) and for sending to the model
+                                att.content = await compressImageBase64(att.content, att.mimeType || 'image/jpeg');
+                                att.mimeType = 'image/jpeg';
+                                att.name = att.name.replace(/\.[^/.]+$/, "") + ".jpg";
 
-                                    // 2. Compress the image for the local DB (content) and for sending to the model
-                                    att.content = await compressImageBase64(att.content, att.mimeType || 'image/jpeg');
-                                    att.mimeType = 'image/jpeg';
-                                    att.name = att.name.replace(/\.[^/.]+$/, "") + ".jpg";
-
-                                    // Trigger immediate reactivity so UI sees the image instantly
-                                    if (sessionStore.currentSessionId === targetSessionId) {
-                                        const idx = sessionStore.currentMessages.findIndex(m => m.id === newMsg.id);
-                                        if (idx !== -1) {
-                                            sessionStore.currentMessages[idx] = { ...newMsg };
-                                            sessionStore.currentMessages = [...sessionStore.currentMessages];
-                                        }
+                                // Trigger immediate reactivity so UI sees the image instantly
+                                if (sessionStore.currentSessionId === targetSessionId) {
+                                    const idx = sessionStore.currentMessages.findIndex(m => m.id === newMsg.id);
+                                    if (idx !== -1) {
+                                        sessionStore.currentMessages[idx] = { ...newMsg };
+                                        sessionStore.currentMessages = [...sessionStore.currentMessages];
                                     }
-
-                                    // 3. If the bucket is enabled, upload only the compressed version
-                                    if (config.useGcsBucket) {
-                                        const compressedBlob = base64ToBlob(att.content, att.mimeType);
-                                        const compressedFile = new File([compressedBlob], att.name, { type: att.mimeType });
-
-                                        const optFilename = `${Date.now()}_model_gen_opt_${att.name}`;
-                                        const optGcsData = await generateUploadUrl(
-                                            toolsApiKey,
-                                            API_BASE,
-                                            optFilename,
-                                            compressedFile.size,
-                                            compressedFile.type
-                                        );
-                                        await uploadFileToGCS(compressedFile, optGcsData.upload_url);
-                                        att.gcsUri = optGcsData.external_url;
-                                        console.log(`Model generated OPTIMIZED file uploaded to GCS: ${att.gcsUri}`);
-                                    }
-                                } else if (config.useGcsBucket) {
-                                    // For non-images (pdf, audio, etc.) upload as-is
-                                    const blob = base64ToBlob(att.content, att.mimeType || 'application/octet-stream');
-                                    const fileToUpload = new File([blob], att.name, { type: att.mimeType || 'application/octet-stream' });
-                                    const uniqueFilename = `${Date.now()}_model_gen_${att.name}`;
-                                    const gcsData = await generateUploadUrl(
-                                        toolsApiKey,
-                                        API_BASE,
-                                        uniqueFilename,
-                                        fileToUpload.size,
-                                        fileToUpload.type
-                                    );
-
-                                    await uploadFileToGCS(fileToUpload, gcsData.upload_url);
-                                    att.gcsUri = gcsData.external_url;
                                 }
                             } catch (e) {
-                                console.warn('Failed to upload/compress model generated attachment:', e);
+                                console.warn('Failed to compress model generated attachment:', e);
                             }
                         }
                         newMsg.attachments.push(att);

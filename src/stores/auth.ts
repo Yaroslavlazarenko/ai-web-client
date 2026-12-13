@@ -76,8 +76,8 @@ export const useAuthStore = defineStore('auth', () => {
         else localStorage.removeItem(LS_GOOGLE_EXPIRY);
     });
 
-    /** Store the API key + base URL (falling back to the default) and dismiss the
-     *  auth modal. The watcher persists both to localStorage. */
+    /** Store the API key + base URL (falling back to the default).
+     *  The watcher persists both to localStorage. */
     function setCredentials(key: string, url: string) {
         const config = useConfigStore();
         // 1. Ensure a primary custom provider exists with these credentials
@@ -95,8 +95,6 @@ export const useAuthStore = defineStore('auth', () => {
                 models: ''
             });
         }
-        
-        showAuthModal.value = false;
     }
 
     /** Resolve the helper-backend base URL, respecting user-configured Tools Server URL */

@@ -14,7 +14,6 @@ defineProps<{
 
 const getAudioSrc = (file: Attachment) => {
   if (file.url) return file.url;
-  if (file.gcsUri) return file.gcsUri;
   if (file.content) {
     const mime = file.mimeType || 'audio/wav';
     return `data:${mime};base64,${file.content}`;

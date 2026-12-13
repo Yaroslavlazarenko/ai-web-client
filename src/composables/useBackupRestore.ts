@@ -133,9 +133,12 @@ export function useBackupRestore() {
             await sessionStore.initDB();
         }
 
-        // 7. Refresh remote model catalogs AFTER customProviders has been rehydrated
-        if (options.restoredLocalStorage && config.customProviders.length > 0) {
-            config.refreshAllProviders(true).catch(() => {});
+        // 7. Refresh remote model catalogs and managed skills AFTER customProviders has been rehydrated
+        if (options.restoredLocalStorage) {
+            if (config.customProviders.length > 0) {
+                config.refreshAllProviders(true).catch(() => {});
+            }
+            config.syncManagedSkills().catch(() => {});
         }
     }
 

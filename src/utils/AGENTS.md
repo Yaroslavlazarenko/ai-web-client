@@ -19,7 +19,5 @@ reference: [`../../docs/DATA-MODEL.md`](../../docs/DATA-MODEL.md).
 - **`markdown.ts`** anchors code-block animation delays to a global `Date.now()/1000`
   clock so they stay in sync across `v-html` re-renders — don't switch to per-render
   timing.
-- **`gcsUtils.ensureGcsFilesExist`** re-uploads missing bucket files from local
-  content before generation; recovered files get a `${Date.now()}_recovered_` prefix.
 - **`textUtils.stripMarkdown`** protects `$$`/`$` math with placeholders before
   stripping and restores it after — preserve that ordering.

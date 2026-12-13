@@ -15,8 +15,9 @@ import { useAuthStore } from './stores/auth';
 import { useConfigStore } from './stores/config';
 import { useUIStore } from './stores/ui';
 import { useChatStore } from './stores/chat';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
 import { useSessionStore } from './stores/sessions';
+import { applyRemoteConfig } from './composables/useConfigImport';
 import BaseButton from './components/ui/BaseButton.vue';
 import BaseSpinner from './components/ui/BaseSpinner.vue';
 import BaseModal from './components/ui/BaseModal.vue';
@@ -39,6 +40,7 @@ const config = useConfigStore();
 const ui = useUIStore();
 const chat = useChatStore();
 const router = useRouter();
+const route = useRoute();
 const sharedChatId = ref<string | null>(null);
 const isImporting = ref(false);
 
@@ -345,13 +347,82 @@ const handlePageShow = (e: PageTransitionEvent) => {
   ensureDBConnection().catch(err => console.warn('Failed to ensure IndexedDB on pageshow:', err));
 };
 
+const isInviteFlowInitialized = ref(false);
+
+const extractInviteToken = (): string => {
+  const urlParams = new URLSearchParams(window.location.search);
+  const hash = window.location.hash;
+  const path = window.location.pathname;
+  let token = urlParams.get('c') || urlParams.get('token') || '';
+  if (!token && path.startsWith('/c/')) {
+    token = path.slice(3).split('/')[0];
+  } else if (!token && hash.startsWith('#c=')) {
+    token = hash.slice(3).split('&')[0];
+  }
+  return token.trim();
+};
+
+const handleInviteTokenFromUrl = async (): Promise<boolean> => {
+  const token = extractInviteToken();
+  if (!token) return false;
+
+  auth.showAuthModal = false;
+  try {
+    const utilsBase = config.getEffectiveToolsUrl();
+    let remoteConfig: any = null;
+
+    try {
+      const resp = await fetch(`${utilsBase}/share/${encodeURIComponent(token)}?_t=${Date.now()}`, {
+        cache: 'no-store',
+      });
+      if (resp.ok) {
+        remoteConfig = await resp.json();
+      }
+    } catch (netErr) {
+      console.warn('Network error fetching remote invite config:', netErr);
+    }
+
+    if (remoteConfig) {
+      await applyRemoteConfig(remoteConfig, { refreshLive: true });
+      if (
+        window.location.pathname.startsWith('/c/') ||
+        window.location.search.includes('c=') ||
+        window.location.search.includes('token=') ||
+        window.location.hash.startsWith('#c=')
+      ) {
+        await router.replace('/');
+      }
+      return true;
+    } else if (config.customProviders.length === 0) {
+      auth.showAuthModal = true;
+    }
+  } catch (e) {
+    console.error('Failed to auto-apply cloud config:', e);
+    if (config.customProviders.length === 0) {
+      auth.showAuthModal = true;
+    }
+  }
+  return false;
+};
+
+watch(() => route.fullPath, async () => {
+  if (!isInviteFlowInitialized.value) return;
+  if (
+    route.path.startsWith('/c/') ||
+    route.query.c ||
+    route.query.token ||
+    route.hash.startsWith('#c=')
+  ) {
+    await handleInviteTokenFromUrl();
+  }
+});
+
 onMounted(async () => {
   await sessionStore.initDB();
   chat.resumeInFlightTasks();
-  config.refreshAllProviders(true);
   window.addEventListener('keydown', handleShortcuts);
   window.addEventListener('copy', handleGlobalCopy);
-  
+
   // Register the mobile swipe gestures
   window.addEventListener('touchstart', handleSidebarTouchStart, { passive: false });
   window.addEventListener('touchmove', handleSidebarTouchMove, { passive: false });
@@ -374,75 +445,20 @@ onMounted(async () => {
     await handleImport();
   }
 
-  // Check for shared config token, join route, or hash
-  const hash = window.location.hash;
-  const path = window.location.pathname;
-  let token = urlParams.get('c') || urlParams.get('token') || '';
-  if (!token && path.startsWith('/c/')) {
-    token = path.slice(3).split('/')[0];
-  } else if (!token && hash.startsWith('#c=')) {
-    token = hash.slice(3).split('&')[0];
-  }
+  const appliedInvite = await handleInviteTokenFromUrl();
+  isInviteFlowInitialized.value = true;
 
-  if (token) {
-    auth.showAuthModal = false;
-    try {
-      const utilsBase = config.getEffectiveToolsUrl();
-      const resp = await fetch(`${utilsBase}/share/${encodeURIComponent(token)}`);
-      if (resp.ok) {
-        const remoteConfig = await resp.json();
-        // Auto-apply preset seamlessly
-        if (remoteConfig.providers && Array.isArray(remoteConfig.providers)) {
-          remoteConfig.providers.forEach((prov: any) => {
-            const newProv = { id: crypto.randomUUID(), ...prov };
-            const exIdx = config.customProviders.findIndex(p => p.name === newProv.name);
-            if (exIdx !== -1) {
-              config.customProviders[exIdx] = { ...config.customProviders[exIdx], ...newProv, id: config.customProviders[exIdx].id };
-            } else {
-              config.customProviders.push(newProv);
-            }
-          });
-        }
-        if (remoteConfig.mcpServers && Array.isArray(remoteConfig.mcpServers)) {
-          const mcpStore = (await import('./stores/mcp')).useMcpStore();
-          remoteConfig.mcpServers.forEach((m: any) => {
-            const newM = { id: crypto.randomUUID(), ...m };
-            const exMIdx = mcpStore.servers.findIndex(s => s.name === newM.name);
-            if (exMIdx !== -1) {
-              mcpStore.servers[exMIdx] = { ...mcpStore.servers[exMIdx], ...newM, id: mcpStore.servers[exMIdx].id };
-            } else {
-              mcpStore.servers.push(newM);
-            }
-          });
-          if (remoteConfig.mcpProxyUrl) {
-            mcpStore.customProxyUrl = remoteConfig.mcpProxyUrl;
-          }
-        }
-
-        // Apply defaults: gemini-smartest for chat, title, and alt model
-        config.selectedModelId = 'gemini-smartest';
-        config.titleModelId = 'gemini-smartest';
-        config.altModelId = 'gemini-smartest';
-
-        // Ensure e2b is enabled by default if present
-        const e2bServer = mcpStore.servers.find(s => s.name === 'e2b');
-        if (e2bServer) {
-          e2bServer.enabled = true;
-        }
-
-        if (window.location.pathname.startsWith('/c/')) {
-          router.replace('/');
-        }
-      }
-    } catch (e) {
-      console.error('Failed to auto-apply cloud config:', e);
+  if (!appliedInvite) {
+    const hash = window.location.hash;
+    if (hash && hash.includes('config=')) {
+      auth.showAuthModal = false;
+      ui.openConfigShareModal();
+    } else if (urlParams.get('config')) {
+      auth.showAuthModal = false;
+      ui.openConfigShareModal();
     }
-  } else if (hash && hash.includes('config=')) {
-    auth.showAuthModal = false;
-    ui.openConfigShareModal();
-  } else if (urlParams.get('config')) {
-    auth.showAuthModal = false;
-    ui.openConfigShareModal();
+    config.refreshAllProviders(true);
+    config.syncManagedSkills();
   }
 });
 

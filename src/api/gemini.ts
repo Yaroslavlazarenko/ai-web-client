@@ -89,10 +89,8 @@ let currentHeadersKey: string = '';
  * Rules:
  * - `quote`: appended as blockquote text.
  * - `text-file`: appended as text with name.
- * - `gcsUri` / `url`: attached purely as a text download link (NO native fileData part,
- *   as Gemini deprecated external fileData URIs, and NO inlineData base64).
- * - `sandbox-link`: appended as text download link.
- * - `content` (base64 / local media without cloud link): sent as `inlineData` for supported
+ * - `link` / `sandbox-link` with external `url`: attached as a text download link.
+ * - `content` (base64 / local media): sent as `inlineData` for supported
  *   media types (image, audio, video, pdf), or as a descriptive text line for others.
  */
 function attachFileToGeminiParts(att: Attachment, parts: any[]) {
@@ -112,14 +110,12 @@ function attachFileToGeminiParts(att: Attachment, parts: any[]) {
     } else if (att.type === 'text-file') {
         const textPart = ensureTextPart();
         textPart.text += `\n\n[Attached File: ${att.name}]\n${att.content || ''}`;
-    } else if (att.gcsUri || (att.type === 'link' && att.url && !att.url.startsWith('data:'))) {
+    } else if (att.type === 'link' && att.url && !att.url.startsWith('data:')) {
         const textPart = ensureTextPart();
-        const uri = att.gcsUri || att.url;
-        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] Download link: ${uri}`;
-    } else if (att.type === 'sandbox-link') {
+        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] Download link: ${att.url}`;
+    } else if (att.type === 'sandbox-link' && att.url && !att.url.startsWith('data:')) {
         const textPart = ensureTextPart();
-        const uri = att.gcsUri || (att.url && !att.url.startsWith('data:') ? att.url : undefined) || 'Not available';
-        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] - This file is provided for sandbox usage. Download link: ${uri}`;
+        textPart.text += `\n\n[Attached File: ${att.name || 'file'}] - This file is provided for sandbox usage. Download link: ${att.url}`;
     } else if (att.content) {
         const mime = att.mimeType || '';
         const isSupportedInlineMedia =
@@ -155,7 +151,7 @@ function attachFileToGeminiParts(att: Attachment, parts: any[]) {
  * in-progress user draft, using the Gemini `countTokens` endpoint.
  *
  * The history is rebuilt into Gemini `Content` parts; attachments are mapped by
- * type (quotes → blockquote text, text files → inline text, GCS/web files →
+ * type (quotes → blockquote text, text files → inline text, web link files →
  * text link, base64 media → `inlineData`). When a message has `rawParts` (a prior
  * model turn), the original text/thought parts are dropped and the possibly-edited
  * `m.text` is re-appended, so user edits are respected and content isn't double-counted.

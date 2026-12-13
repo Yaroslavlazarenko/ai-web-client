@@ -27,6 +27,7 @@ const isThisMessageGenerating = computed(() => {
 
 const detailsRef = ref<HTMLDetailsElement | null>(null);
 const isOpen = ref(false);
+const isMountedAndStable = ref(false);
 
 const onRootToggle = (event: Event) => {
   if (event.target === detailsRef.value) {
@@ -394,6 +395,10 @@ watch(processedHtmlText, () => {
 });
 
 onMounted(() => {
+  // Delay enabling transition animations so existing tools on mount don't pop/cascade in simultaneously
+  setTimeout(() => {
+    isMountedAndStable.value = true;
+  }, 100);
   setTimeout(() => {
     enhanceCodeBlocks();
   }, 50);
@@ -411,7 +416,7 @@ onUpdated(() => {
     <details ref="detailsRef" @toggle="onRootToggle">
       <summary>
         <div class="summary-feed-container">
-          <TransitionGroup name="feed-list" tag="div" class="feed-list-wrapper" v-if="groupedTools.length > 0">
+          <TransitionGroup :name="isMountedAndStable ? 'feed-list' : ''" tag="div" class="feed-list-wrapper" v-if="groupedTools.length > 0">
             <div 
               v-for="(tool, index) in feedTools" 
               :key="tool.id" 

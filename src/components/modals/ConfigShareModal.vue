@@ -12,7 +12,8 @@ import { useMcpStore, type McpServerConfig } from '../../stores/mcp';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseButton from '../ui/BaseButton.vue';
 import { safeBtoa, safeAtob } from '../../utils/textUtils';
-import { 
+import { applyRemoteConfig, type RemoteShareConfig } from '../../composables/useConfigImport';
+import {
   Share2, Download, Upload, Copy, Check, Server, Cpu, Link, Code2, AlertCircle, Sparkles
 } from 'lucide-vue-next';
 
@@ -33,17 +34,14 @@ const includeMcpRelayUrl = ref(true);
 const generatedCode = ref('');
 const shareUrl = ref('');
 const shortCloudUrl = ref('');
+const liveInviteUrl = ref('');
 const isCreatingCloudLink = ref(false);
-const copiedField = ref<'code' | 'url' | 'cloud' | null>(null);
+const copiedField = ref<'code' | 'url' | 'cloud' | 'live' | null>(null);
 
 // Import state
 const importInput = ref('');
 const importError = ref('');
-const parsedImport = ref<{
-  providers?: Partial<CustomProvider>[];
-  mcpServers?: Partial<McpServerConfig>[];
-  mcpProxyUrl?: string;
-} | null>(null);
+const parsedImport = ref<RemoteShareConfig | null>(null);
 
 const importSelectedProviders = ref<string[]>([]);
 const importSelectedMcps = ref<string[]>([]);
@@ -83,10 +81,32 @@ watch(() => ui.isConfigShareModalOpen, (isOpen) => {
     } else {
       activeTab.value = 'export';
       importInput.value = '';
+      liveInviteUrl.value = '';
+      fetchLiveInviteLink();
       buildExportPayload();
     }
   }
 });
+
+async function fetchLiveInviteLink() {
+  try {
+    const apiKey = configStore.getEffectiveToolsApiKey();
+    if (!apiKey) return;
+    const utilsBase = configStore.getEffectiveToolsUrl();
+    const resp = await fetch(`${utilsBase}/share/live-token?_t=${Date.now()}`, {
+      headers: { 'X-API-Key': apiKey },
+      cache: 'no-store'
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data.token) {
+        liveInviteUrl.value = `${window.location.origin}/c/${data.token}`;
+      }
+    }
+  } catch (e) {
+    console.warn('Failed to fetch live invite token:', e);
+  }
+}
 
 const allProvidersSelected = computed({
   get: () => selectedProviderIds.value.length === configStore.customProviders.length && configStore.customProviders.length > 0,
@@ -161,12 +181,22 @@ function buildExportPayload() {
     });
 
   const payload = {
-    version: 1,
+    version: 2,
     app: 'ai-web-client',
     createdAt: new Date().toISOString(),
     providers: providersToExport,
     mcpServers: mcpsToExport,
-    mcpProxyUrl: includeMcpRelayUrl.value ? (mcpStore.customProxyUrl || undefined) : undefined
+    mcpProxyUrl: includeMcpRelayUrl.value ? (mcpStore.customProxyUrl || undefined) : undefined,
+    mcpApiKey: (includeMcpRelayUrl.value && includeApiKeys.value) ? (mcpStore.customApiKey || undefined) : undefined,
+    toolsBackendUrl: configStore.getEffectiveToolsUrl() || undefined,
+    toolsApiKey: includeApiKeys.value ? (configStore.getEffectiveToolsApiKey() || undefined) : undefined,
+    skills: configStore.skills.map(s => ({
+      id: s.id,
+      name: s.name,
+      enabled: s.enabled,
+      builtin: Boolean(s.builtin),
+      ...(s.builtin ? {} : { content: s.content })
+    }))
   };
 
   const jsonStr = JSON.stringify(payload);
@@ -219,7 +249,7 @@ watch(includeApiKeys, () => {
   buildExportPayload();
 });
 
-function copyToClipboard(text: string, type: 'code' | 'url' | 'cloud') {
+function copyToClipboard(text: string, type: 'code' | 'url' | 'cloud' | 'live') {
   navigator.clipboard.writeText(text);
   copiedField.value = type;
   setTimeout(() => {
@@ -258,13 +288,15 @@ async function handleParseInput() {
   if (token) {
     try {
       const utilsBase = configStore.getEffectiveToolsUrl();
-      const resp = await fetch(`${utilsBase}/share/${encodeURIComponent(token)}`);
+      const resp = await fetch(`${utilsBase}/share/${encodeURIComponent(token)}?_t=${Date.now()}`, {
+        cache: 'no-store'
+      });
       if (resp.ok) {
         const data = await resp.json();
         parsedImport.value = data;
         importSelectedProviders.value = (data.providers || []).map((_: any, idx: number) => String(idx));
         importSelectedMcps.value = (data.mcpServers || []).map((_: any, idx: number) => String(idx));
-        importMcpRelay.value = Boolean(data.mcpProxyUrl && !mcpStore.customProxyUrl);
+        importMcpRelay.value = Boolean(data.mcpProxyUrl && (!mcpStore.customProxyUrl || data.isLiveInvite));
         return;
       } else {
         throw new Error('Config token not found or expired on server');
@@ -306,90 +338,15 @@ async function handleParseInput() {
   }
 }
 
-function handleApplyImport() {
+async function handleApplyImport() {
   if (!parsedImport.value) return;
 
-  let addedProvidersCount = 0;
-  let addedMcpsCount = 0;
-
-  // 1. Providers
-  if (parsedImport.value.providers && Array.isArray(parsedImport.value.providers)) {
-    parsedImport.value.providers.forEach((prov, idx) => {
-      if (!importSelectedProviders.value.includes(String(idx))) return;
-      if (!prov.name || !prov.baseUrl) return;
-
-      const newProvider: CustomProvider = {
-        id: crypto.randomUUID(),
-        name: prov.name,
-        type: prov.type || 'gemini',
-        baseUrl: prov.baseUrl,
-        apiKey: prov.apiKey || '',
-        models: prov.models || '',
-        customHeaders: prov.customHeaders || ''
-      };
-
-      const existingIdx = configStore.customProviders.findIndex(p => p.name === newProvider.name);
-      if (existingIdx !== -1) {
-        configStore.customProviders[existingIdx] = {
-          ...configStore.customProviders[existingIdx],
-          ...newProvider,
-          id: configStore.customProviders[existingIdx].id
-        };
-      } else {
-        configStore.customProviders.push(newProvider);
-      }
-      addedProvidersCount++;
-    });
-  }
-
-  // 2. MCP Servers
-  if (parsedImport.value.mcpServers && Array.isArray(parsedImport.value.mcpServers)) {
-    parsedImport.value.mcpServers.forEach((mcp, idx) => {
-      if (!importSelectedMcps.value.includes(String(idx))) return;
-      if (!mcp.name || !mcp.url) return;
-
-      const newMcp: McpServerConfig = {
-        id: crypto.randomUUID(),
-        name: mcp.name,
-        url: mcp.url,
-        type: mcp.type || 'http',
-        apiKey: mcp.apiKey || '',
-        headers: mcp.headers || {},
-        enabled: mcp.enabled !== false
-      };
-
-      const existingIdx = mcpStore.servers.findIndex(s => s.name === newMcp.name);
-      if (existingIdx !== -1) {
-        mcpStore.servers[existingIdx] = {
-          ...mcpStore.servers[existingIdx],
-          ...newMcp,
-          id: mcpStore.servers[existingIdx].id
-        };
-      } else {
-        mcpStore.servers.push(newMcp);
-      }
-      addedMcpsCount++;
-    });
-  }
-
-  if (parsedImport.value.mcpProxyUrl && importMcpRelay.value) {
-    mcpStore.customProxyUrl = parsedImport.value.mcpProxyUrl;
-  }
-
-  // Dismiss auth/welcome modal since providers are now imported
-  if (configStore.customProviders.length > 0) {
-    auth.showAuthModal = false;
-    // Set default models to gemini-smartest
-    configStore.selectedModelId = 'gemini-smartest';
-    configStore.titleModelId = 'gemini-smartest';
-    configStore.altModelId = 'gemini-smartest';
-  }
-
-  // Ensure e2b is enabled by default if present
-  const e2b = mcpStore.servers.find(s => s.name === 'e2b');
-  if (e2b) {
-    e2b.enabled = true;
-  }
+  const { addedProvidersCount, addedMcpsCount } = await applyRemoteConfig(parsedImport.value, {
+    selectedProviderIndices: importSelectedProviders.value.map(Number),
+    selectedMcpIndices: importSelectedMcps.value.map(Number),
+    applyMcpRelay: importMcpRelay.value,
+    refreshLive: true
+  });
 
   importSuccessMsg.value = `Successfully imported ${addedProvidersCount} provider(s) and ${addedMcpsCount} MCP server(s)!`;
   if (window.location.hash.includes('config=')) {
@@ -535,6 +492,29 @@ function handleFileInput(e: Event) {
               <span class="option-desc">{{ mcpStore.customProxyUrl }} (uncheck if recipient uses their own relay)</span>
             </div>
           </label>
+        </div>
+
+        <!-- Live Invite Link (always pulls current available services) -->
+        <div v-if="liveInviteUrl" class="result-box">
+          <div class="result-header">
+            <div class="result-title"><Sparkles :size="14" style="color: #10b981;" /> Live Invite Link (Always Up-to-Date Services)</div>
+            <button
+              class="copy-btn"
+              :class="{ copied: copiedField === 'live' }"
+              @click="copyToClipboard(liveInviteUrl, 'live')"
+            >
+              <Check v-if="copiedField === 'live'" :size="14" />
+              <Copy v-else :size="14" />
+              {{ copiedField === 'live' ? 'Copied Invite' : 'Copy Invite Link' }}
+            </button>
+          </div>
+          <input
+            type="text"
+            readonly
+            :value="liveInviteUrl"
+            class="result-input"
+            @click="($event.target as HTMLInputElement).select()"
+          />
         </div>
 
         <!-- Output sharing tools -->

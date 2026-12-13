@@ -4,7 +4,59 @@
 // Ensures consistent detection of file kinds, prevents binary/base64 data from ever
 // being rendered as raw character strings, and provides unified download & format helpers.
 import type { Attachment, AttachmentType } from '../types/chat';
-import { base64ToBlob } from './gcsUtils';
+
+/** Decode a base64 string into a Blob, chunking to avoid large intermediate arrays. */
+export function base64ToBlob(base64: string, mimeType: string): Blob {
+    const byteCharacters = atob(base64);
+    const byteArrays = [];
+    for (let offset = 0; offset < byteCharacters.length; offset += 512) {
+        const slice = byteCharacters.slice(offset, offset + 512);
+        const byteNumbers = new Array(slice.length);
+        for (let i = 0; i < slice.length; i++) {
+            byteNumbers[i] = slice.charCodeAt(i);
+        }
+        const byteArray = new Uint8Array(byteNumbers);
+        byteArrays.push(byteArray);
+    }
+    return new Blob(byteArrays, { type: mimeType });
+}
+
+/** Downscale an image to fit within 1920×1080 and re-encode as JPEG (quality 0.85),
+ *  flattening transparency onto white. Returns the original base64 unchanged if it's
+ *  already small enough or if decoding fails. Resolves to bare base64 (no data-URL prefix). */
+export function compressImageBase64(base64: string, mimeType: string): Promise<string> {
+    return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+            let { width, height } = img;
+            const MAX_WIDTH = 1920;
+            const MAX_HEIGHT = 1080;
+            if (width > MAX_WIDTH || height > MAX_HEIGHT) {
+                const ratio = Math.min(MAX_WIDTH / width, MAX_HEIGHT / height);
+                width = Math.round(width * ratio);
+                height = Math.round(height * ratio);
+            } else {
+                resolve(base64);
+                return;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(0, 0, width, height);
+                ctx.drawImage(img, 0, 0, width, height);
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                resolve(dataUrl.split(',')[1]);
+            } else {
+                resolve(base64);
+            }
+        };
+        img.onerror = () => resolve(base64);
+        img.src = `data:${mimeType};base64,${base64}`;
+    });
+}
 
 export interface AttachmentMeta {
     label: string;
@@ -158,9 +210,9 @@ export function getAttachmentMeta(att: Partial<Attachment>): AttachmentMeta {
     }
 
     const bytes = getAttachmentByteSize(att);
-    const formattedSize = isQuote 
-        ? `${att.content?.length || 0} chars` 
-        : (bytes > 0 ? formatBytes(bytes) : (att.url || att.gcsUri ? 'Remote' : '0 B'));
+    const formattedSize = isQuote
+        ? `${att.content?.length || 0} chars`
+        : (bytes > 0 ? formatBytes(bytes) : (att.url ? 'Remote' : '0 B'));
 
     return {
         label,
@@ -188,10 +240,10 @@ export function getAttachmentMeta(att: Partial<Attachment>): AttachmentMeta {
 export function downloadAttachment(att: Partial<Attachment>): void {
     if (!att) return;
 
-    // Cloud file with no local content: direct navigation/open
-    if ((att.url || att.gcsUri) && !att.content) {
+    // Remote link file with no local content: direct navigation/open
+    if (att.url && !att.content) {
         const a = document.createElement('a');
-        a.href = att.gcsUri || att.url!;
+        a.href = att.url;
         a.download = att.name || 'download';
         a.target = '_blank';
         a.rel = 'noopener noreferrer';

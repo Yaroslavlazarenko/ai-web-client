@@ -2,10 +2,9 @@
 // Accepts files / pasted text / links and processes them by type: images are resized to
 // max 1920×1080 JPEG with EXIF stripped (compressed + original kept); PDFs over ~15MB are
 // split into <14.5MB chunks (model size limit); DOCX/XLSX/EPUB are extracted to text/CSV;
-// binaries (audio/video/archives) are kept as base64. Non-text files are uploaded to GCS
-// when the bucket is enabled; text stays local. Tokens are counted with the fast heuristic
+// binaries (audio/video/archives) are kept as base64. Tokens are counted with the fast heuristic
 // for small text and a background API call for large/binary files. Exposes a reactive
-// `attachments` array (updated in place during async upload to avoid desync), add/remove/
+// `attachments` array (updated in place during async processing to avoid desync), add/remove/
 // clear helpers, and a `registerContext` injection used by child preview components.
 import { ref, provide, nextTick, type Ref } from 'vue';
 import type { Attachment } from '../../types/chat';
@@ -16,11 +15,9 @@ import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
-import { generateUploadUrl, uploadFileToGCS } from '../../api/gcs';
 import { countTokens } from '../../api/gemini';
 import { resolveProviderForModel } from '../../utils/modelUtils';
 import { PDFDocument } from 'pdf-lib';
-import { base64ToBlob, compressImageBase64 } from '../../utils/gcsUtils';
 import { safeBtoa } from '../../utils/textUtils';
 
 export function useAttachmentManager() {
@@ -110,7 +107,7 @@ export function useAttachmentManager() {
                 const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
                 const base64String = dataUrl.split(',')[1];
 
-                // Keep the original full-size Base64 for local download/viewing when the bucket is disabled
+                // Keep the original full-size Base64 for local download/viewing
                 const reader = new FileReader();
                 reader.onloadend = () => {
                     const originalBase64 = (reader.result as string).split(',')[1];
@@ -238,7 +235,7 @@ export function useAttachmentManager() {
     };
 
     // For large binary files (video, audio, archives)
-    const processBinaryFile = async (file: File, shouldUseGcs: boolean): Promise<Attachment> => {
+    const processBinaryFile = async (file: File): Promise<Attachment> => {
         // Always read into base64 for local storage and recoverability
         const content: string = await new Promise((resolve) => {
             const reader = new FileReader();
@@ -443,17 +440,14 @@ export function useAttachmentManager() {
     };
 
     const addFiles = async (files: FileList | File[]) => {
-        const API_BASE = config.getEffectiveToolsUrl();
-        const toolsApiKey = config.getEffectiveToolsApiKey();
-
         // Track the current session's total size
         let currentSessionSize = sessionStore.currentSession?.sizeBytes || 0;
 
-        // Pre-process the file list (split large PDFs only when bucket upload is disabled)
+        // Pre-process the file list (split large PDFs into <14.5MB chunks)
         const processedFiles: File[] = [];
         for (const file of Array.from(files)) {
             const name = file.name.toLowerCase();
-            if (!config.useGcsBucket && (file.type === 'application/pdf' || name.endsWith('.pdf')) && file.size > 15 * 1024 * 1024) {
+            if ((file.type === 'application/pdf' || name.endsWith('.pdf')) && file.size > 15 * 1024 * 1024) {
                 const chunks = await splitPdf(file);
                 processedFiles.push(...chunks);
             } else {
@@ -465,24 +459,20 @@ export function useAttachmentManager() {
             const name = file.name.toLowerCase();
             const isImage = file.type.startsWith('image/');
             const isPdf = file.type === 'application/pdf' || name.endsWith('.pdf');
-            
-            // When Sandbox mode (rawDocumentMode) is on, we send docx and xlsx unparsed (as binaries)
+
             const isStrictExcel = /\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name);
             const isDocx = name.endsWith('.docx');
             const isDoc = /\.(doc|dot)$/.test(name);
-            
-            const isExcel = !config.rawDocumentMode && (isStrictExcel || name.endsWith('.csv'));
+
+            const isExcel = isStrictExcel || name.endsWith('.csv');
             const isEpub = name.endsWith('.epub');
-            
-            // If it's a document but rawDocumentMode = true, treat it as binary (so it uploads to the cloud as a link)
-            const isForcedBinary = config.rawDocumentMode && (isStrictExcel || isDocx);
-            
+
             const isAudio = file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac|wma|opus)$/i.test(name);
             const isVideo = file.type.startsWith('video/') || /\.(mp4|avi|mov|mkv|webm|wmv|flv|3gp)$/i.test(name);
             const isArchive = file.type === 'application/zip' || file.type === 'application/x-rar-compressed' ||
                               /\.(zip|rar|7z|tar|gz|bz2|xz|tgz|7zip|iso|dmg)$/i.test(name);
-            
-            let isBinary = isForcedBinary || isVideo || isAudio || isArchive || isDoc ||
+
+            let isBinary = isVideo || isAudio || isArchive || isDoc ||
                              /\.(mp4|avi|mov|mkv|webm|wmv|flv|3gp|mp3|wav|ogg|m4a|aac|flac|wma|opus|zip|rar|7z|tar|gz|bz2|xz|tgz|7zip|iso|dmg|apk|exe|dll|bin|msi|deb|rpm|wasm|dat|sqlite|db|so|dylib|doc|dot|ppt|pps|pot)$/i.test(name) ||
                              (file.size > 2 * 1024 * 1024 && !isImage && !isPdf && !isExcel && !isEpub); // Any large non-text file
 
@@ -493,23 +483,11 @@ export function useAttachmentManager() {
             }
 
             currentSessionSize += file.size;
-            
-            // Automatically switch to GCS for ALL non-text files (if enabled in settings)
-            const shouldUseGcs = config.useGcsBucket && (isImage || isPdf || isBinary || isForcedBinary);
 
             try {
-                // When bucket is enabled, allow up to 100MB; when bucket is disabled, limit direct media transfers to 20MB
                 const maxDirectSize = 20 * 1024 * 1024; // 20 MB direct API payload limit
-                const maxGcsSize = 100 * 1024 * 1024; // 100 MB bucket limit
-                
-                if (shouldUseGcs) {
-                    if (file.size > maxGcsSize) {
-                        throw new Error(`File size limit exceeded. Max size for cloud upload is ${maxGcsSize / (1024 * 1024)}MB.`);
-                    }
-                } else {
-                    if (file.size > maxDirectSize && !isExcel && !isEpub && !isDocx) {
-                        throw new Error(`File size (${(file.size / (1024 * 1024)).toFixed(1)}MB) exceeds direct transfer limit (20MB). Enable "Bucket Upload" to upload larger files.`);
-                    }
+                if (file.size > maxDirectSize && !isExcel && !isEpub && !isDocx) {
+                    throw new Error(`File size (${(file.size / (1024 * 1024)).toFixed(1)}MB) exceeds direct transfer limit (20MB).`);
                 }
 
                 const placeholderId = crypto.randomUUID();
@@ -517,7 +495,7 @@ export function useAttachmentManager() {
                 if (isImage) placeholderType = 'image';
                 else if (isPdf) placeholderType = 'pdf';
                 else if (isBinary) placeholderType = 'sandbox-link';
-                
+
                 const placeholder: Attachment = {
                     id: placeholderId,
                     name: file.name,
@@ -526,13 +504,13 @@ export function useAttachmentManager() {
                     uploadStatus: 'uploading',
                     sizeBytes: file.size
                 };
-                
+
                 attachments.value.push(placeholder);
-                
+
                 // Capture the reactive proxy of the item so we can update it even if the array is cleared when the message is sent
                 const reactiveItem = attachments.value[attachments.value.length - 1];
 
-                // Process and upload the file asynchronously without blocking the UI
+                // Process the file asynchronously without blocking the UI
                 const uploadPromise = (async () => {
                     try {
                         let attachment: Attachment;
@@ -543,53 +521,22 @@ export function useAttachmentManager() {
                             attachment = await processPdfFile(file);
                         } else if (isExcel) {
                             attachment = await processXlsxFile(file);
-                        } else if (isDocx && !isForcedBinary) {
+                        } else if (isDocx) {
                             attachment = await processDocxFile(file);
                         } else if (isEpub) {
                             attachment = await processEpubFile(file);
                         } else if (isBinary) {
-                            attachment = await processBinaryFile(file, shouldUseGcs);
+                            attachment = await processBinaryFile(file);
                         } else {
                             attachment = await processTextFile(file);
                         }
 
                         // Update the captured item directly
-                        Object.assign(reactiveItem, attachment, { 
-                            id: placeholderId, 
+                        Object.assign(reactiveItem, attachment, {
+                            id: placeholderId,
                             uploadStatus: 'uploading',
                             sizeBytes: file.size
                         });
-
-                        const isWordDoc = file.name?.toLowerCase().endsWith('.docx') || file.name?.toLowerCase().endsWith('.doc');
-
-                        // IMPORTANT: Direct upload to Google Cloud Storage for Gemini
-                        if (shouldUseGcs && (['image', 'pdf', 'link', 'sandbox-link'].includes(attachment.type) || isWordDoc || isForcedBinary)) {
-                            try {
-                                const fileToUpload = file;
-                                const contentType = attachment.mimeType || detectFileMimeType(file);
-                                const fileSize = file.size;
-
-                                const uniqueFilename = `${Date.now()}_${attachment.name || file.name}`;
-                                
-                                const gcsData = await generateUploadUrl(
-                                    toolsApiKey,
-                                    API_BASE,
-                                    uniqueFilename,
-                                    fileSize,
-                                    contentType
-                                );
-
-                                await uploadFileToGCS(fileToUpload, gcsData.upload_url);
-                                
-                                reactiveItem.gcsUri = gcsData.external_url;
-                                console.log(`File uploaded to GCS: ${gcsData.external_url}`);
-                            } catch (gcsErr: any) {
-                                console.warn(`GCS Upload failed for ${file.name}:`, gcsErr);
-                                if (gcsErr.message && gcsErr.message.includes('2 ГБ')) {
-                                    alert(gcsErr.message);
-                                }
-                            }
-                        }
 
                         reactiveItem.uploadStatus = 'ready';
                         

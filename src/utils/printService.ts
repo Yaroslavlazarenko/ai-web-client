@@ -28,7 +28,7 @@ function renderAttachmentsHtml(attachments: Attachment[]): string {
         if (att.type === 'image') {
             const imgSrc = att.content
                 ? `data:${att.mimeType || 'image/jpeg'};base64,${att.content}`
-                : (att.url || att.gcsUri || '');
+                : (att.url || '');
             html += `
                 <div class="attachment-image-wrap">
                     <img src="${imgSrc}" alt="${escapeHtml(att.name || 'Image')}" />

@@ -5,11 +5,12 @@
  * (Gemini, OpenAI, Hermes) and optional MCP Relay settings (base URL and key).
  * Visibility is driven by the auth store's `showAuthModal` flag.
  */
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore, type CustomProvider, fetchModelsForProvider } from '../../stores/config';
 import { useMcpStore } from '../../stores/mcp';
 import { useUIStore } from '../../stores/ui';
+import { applyRemoteConfig } from '../../composables/useConfigImport';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseInput from '../ui/BaseInput.vue';
 import BaseButton from '../ui/BaseButton.vue';
@@ -60,6 +61,18 @@ const mcpRelayKey = ref(mcp.relayApiKey || '');
 const localError = ref('');
 const isSaving = ref(false);
 
+watch(() => auth.showAuthModal, (isOpen) => {
+  if (isOpen) {
+    setupMode.value = hasConfiguredProvider.value ? 'custom' : 'quick';
+    quickApiKey.value = auth.apiKey || '';
+    geminiKey.value = auth.apiKey || '';
+    geminiBaseUrl.value = auth.baseUrl || '';
+    mcpRelayUrl.value = mcp.relayUrl || '';
+    mcpRelayKey.value = mcp.relayApiKey || '';
+    localError.value = '';
+  }
+});
+
 const providerOptions = [
   {
     type: 'gemini' as ProviderType,
@@ -91,6 +104,7 @@ const closeModal = () => {
 const handleSave = async () => {
   localError.value = '';
   isSaving.value = true;
+  const hadConfiguredProvider = hasConfiguredProvider.value;
 
   try {
     // QUICK MODE: One unified key configures AI Gateway, UtilityHub, and MCP Relay!
@@ -104,18 +118,52 @@ const handleSave = async () => {
       const defaultRelayUrl = import.meta.env.VITE_MCP_RELAY_URL || 'https://mcp-relay.example.com';
       const defaultUtilsUrl = import.meta.env.VITE_UTILS_API_BASE_URL || 'https://utils.example.com';
 
-      // 1. Set Auth Store credentials (AI Gateway)
-      auth.setCredentials(key, defaultGatewayUrl);
+      // 1. Try to bootstrap live services with the user-provided key via UtilityHub
+      let liveConfigApplied = false;
+      try {
+        const liveTokenResp = await fetch(`${defaultUtilsUrl}/share/live-token?_t=${Date.now()}`, {
+          headers: { 'X-API-Key': key }
+        });
+        if (liveTokenResp.ok) {
+          const tokenData = await liveTokenResp.json();
+          if (tokenData.token) {
+            const configResp = await fetch(`${defaultUtilsUrl}/share/${encodeURIComponent(tokenData.token)}?_t=${Date.now()}`, {
+              cache: 'no-store'
+            });
+            if (configResp.ok) {
+              const remotePreset = await configResp.json();
+              remotePreset.toolsApiKey = key;
+              remotePreset.mcpApiKey = key;
+              if (Array.isArray(remotePreset.providers)) {
+                for (const p of remotePreset.providers) {
+                  if (p.baseUrl && p.baseUrl.includes('universal-gateway')) {
+                    p.apiKey = key;
+                  }
+                }
+              }
+              if (Array.isArray(remotePreset.mcpServers)) {
+                for (const s of remotePreset.mcpServers) {
+                  if (s.headers && s.headers['X-API-Key']) {
+                    s.headers['X-API-Key'] = key;
+                  }
+                }
+              }
+              await applyRemoteConfig(remotePreset, { refreshLive: true });
+              liveConfigApplied = true;
+            }
+          }
+        }
+      } catch (liveErr) {
+        console.warn('Could not bootstrap live preset with key, falling back to basic auth setup:', liveErr);
+      }
 
-      // 2. Set MCP Relay credentials
-      mcp.setRelayConfig(defaultRelayUrl, key);
-
-      // 3. Set UtilityHub Tools credentials
-      config.toolsApiKey = key;
-      config.toolsBackendUrl = defaultUtilsUrl;
-
-      // 4. Refresh available models from gateway
-      await config.refreshModels(true);
+      if (!liveConfigApplied) {
+        auth.setCredentials(key, defaultGatewayUrl);
+        mcp.setRelayConfig(defaultRelayUrl, key);
+        config.toolsApiKey = key;
+        config.toolsBackendUrl = defaultUtilsUrl;
+        await config.refreshModels(true);
+      }
 
       if (config.models.length === 0) {
         throw new Error('Could not connect to AI Gateway with this key. Please verify credentials.');
@@ -274,6 +322,13 @@ const handleSave = async () => {
     auth.showAuthModal = false;
   } catch (err: any) {
     localError.value = err?.message || 'Failed to connect to provider. Please check your settings.';
+    auth.showAuthModal = true;
+    if (!hadConfiguredProvider) {
+      config.customProviders = [];
+      try {
+        localStorage.removeItem('gemini_custom_providers');
+      } catch {}
+    }
   } finally {
     isSaving.value = false;
   }

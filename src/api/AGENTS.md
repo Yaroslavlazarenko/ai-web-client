@@ -9,7 +9,6 @@ do not import stores or components. Full reference:
 - `gemini.ts` — Google Gemini via `@google/genai` (streaming, token count, models).
 - `openai.ts` — any OpenAI-compatible endpoint. Intentionally **minimal**: text
   streaming + image inputs only — no thinking, tools, file URIs, or token-count API.
-- `gcs.ts` — Google Cloud Storage uploads via backend-minted presigned URLs.
 
 ## Must-know gotchas
 
@@ -19,8 +18,8 @@ do not import stores or components. Full reference:
   `(apiKey, baseUrl, customHeaders)` triple. A custom `baseUrl` points at a proxy;
   `customHeaders` carry MCP config to that proxy.
 - **Attachment → parts mapping is duplicated** between `countTokens` and
-  `generateResponseStream` (quote / sandbox-link / GCS `fileData` / inline base64 /
-  web URL). If you change one, change the other to keep counts and requests aligned.
+  `generateResponseStream` (quote / sandbox-link / inline base64 / web URL).
+  If you change one, change the other to keep counts and requests aligned.
 - **Streaming details:** text chunks are coalesced; tool calls/responses are wrapped
   in collapsible `<details>` and surfaced via `thought`; usage is mapped to the
   internal `{ historyPrompt, historyResponse, toolTokens, thoughtTokens,
@@ -29,5 +28,3 @@ do not import stores or components. Full reference:
   **UPPERCASE**; `-pro` models force `minimal`/`medium` up to `high`; the config is
   only attached when it actually has properties (avoid sending an empty `tools`/
   `thinkingConfig`, which can override what the MCP proxy injected).
-- The browser never holds GCS credentials — it PUTs to single-use presigned URLs; the
-  API key authenticates to the backend (`X-API-Key`), not to GCS.

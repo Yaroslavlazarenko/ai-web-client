@@ -96,7 +96,6 @@ const imageSrc = computed(() => {
   if (objectUrl.value) return objectUrl.value;
   if (props.file.type === 'image') {
     if (props.file.url) return props.file.url;
-    if (props.file.gcsUri) return props.file.gcsUri;
     if (props.file.originalContent) {
       // Original file before compression
       return `data:${props.file.mimeType || 'image/jpeg'};base64,${props.file.originalContent}`;

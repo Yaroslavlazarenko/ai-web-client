@@ -117,7 +117,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 
         <PanelTitleModel />
 
-        <!-- Tools Server (Backend URL, API Key, GCS Bucket, Google Drive, TTS) -->
+        <!-- Tools Server (Backend URL, API Key, Google Drive, TTS) -->
         <PanelToolsServer />
       </div>
     </div>
