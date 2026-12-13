@@ -7,14 +7,14 @@
  * injected `messageContext`; all mutations go through the chat store. Includes long-press
  * support so the copy/retry sub-menus work on touch devices.
  */
-import { ref, computed, inject, onMounted, onUnmounted } from 'vue';
+import { ref, computed, inject, watch, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { stripMarkdown } from '../../../utils/textUtils';
-import { printSingleMessageAsPdf } from '../../../utils/printService';
+import { exportSingleMessage } from '../../../composables/chat/useChatExport';
 
 import BaseButton from '../../ui/BaseButton.vue';
 import ConfirmButton from '../../ui/ConfirmButton.vue';
-import { Check, Link, FileText } from 'lucide-vue-next';
+import { Download } from 'lucide-vue-next';
 
 const chat = useChatStore();
 
@@ -32,10 +32,18 @@ const isVerticalLayout = computed(() => {
   return typeof isTallEnough === 'object' && 'value' in isTallEnough ? isTallEnough.value : isTallEnough;
 });
 
-const copyState = ref<0 | 1 | 2 | 3>(0); // 0 = default, 1 = TXT, 2 = MD, 3 = PDF
+const copyState = ref<0 | 1 | 2>(0); // 0 = default, 1 = TXT, 2 = MD
+const saveSuccess = ref(false);
+const showSaveMenu = ref(false);
+const saveGroupRef = ref<HTMLElement | null>(null);
 const isHovered = ref(false);
 const isRetryHovered = ref(false);
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+let saveResetTimer: ReturnType<typeof setTimeout> | null = null;
+
+watch(() => (typeof showActions === 'object' && 'value' in showActions ? showActions.value : showActions), (visible) => {
+  if (!visible) showSaveMenu.value = false;
+});
 
 // Copy the message as clean plain text (markdown stripped); flashes the TXT success state
 const handleCopyText = async () => {
@@ -64,16 +72,17 @@ const handleCopyMarkdown = async () => {
   }
 };
 
-// Render just this message to a PDF / print dialog
-const handleExportPdf = () => {
+// Export this single message as a downloadable TXT/MD file or PDF
+const handleSaveFile = (format: 'txt' | 'md' | 'pdf') => {
   if (!message.value) return;
-  if (copyResetTimer) clearTimeout(copyResetTimer);
+  if (saveResetTimer) clearTimeout(saveResetTimer);
   try {
-    printSingleMessageAsPdf(message.value.html || `<p>${message.value.text}</p>`, message.value.attachments);
-    copyState.value = 3; // PDF Exported
-    copyResetTimer = setTimeout(() => { copyState.value = 0; }, 2000);
+    exportSingleMessage(message.value, format, chat.currentSession?.title);
+    showSaveMenu.value = false;
+    saveSuccess.value = true;
+    saveResetTimer = setTimeout(() => { saveSuccess.value = false; }, 1500);
   } catch (err) {
-    copyState.value = 0;
+    saveSuccess.value = false;
   }
 };
 
@@ -146,21 +155,32 @@ const handleRetryTouchCancel = () => {
 
 const isMobileLayout = computed(() => window.innerWidth < 768);
 
-// Collapse open menus when tapping anywhere else
+// Collapse open menus when tapping/clicking anywhere else
 const closeAllTouchMenus = (e: TouchEvent) => {
   const target = e.target as HTMLElement;
   if (!target.closest('.copy-button-group') && !target.closest('.retry-button-group')) {
     isHovered.value = false;
     isRetryHovered.value = false;
   }
+  if (saveGroupRef.value && !saveGroupRef.value.contains(target)) {
+    showSaveMenu.value = false;
+  }
+};
+
+const closeSaveMenuOutside = (e: MouseEvent) => {
+  if (showSaveMenu.value && saveGroupRef.value && !saveGroupRef.value.contains(e.target as Node)) {
+    showSaveMenu.value = false;
+  }
 };
 
 onMounted(() => {
   document.addEventListener('touchstart', closeAllTouchMenus);
+  document.addEventListener('click', closeSaveMenuOutside);
 });
 
 onUnmounted(() => {
   document.removeEventListener('touchstart', closeAllTouchMenus);
+  document.removeEventListener('click', closeSaveMenuOutside);
 });
 </script>
 
@@ -182,27 +202,15 @@ onUnmounted(() => {
       <Transition :name="isVerticalLayout ? 'slide-left' : 'slide-down'">
         <div v-if="isHovered" class="sub-actions-container">
           <!-- Copy as Markdown -->
-          <BaseButton 
-            class="action-btn sub-btn copy-md-btn" 
-            @click="handleCopyMarkdown" 
+          <BaseButton
+            class="action-btn sub-btn copy-md-btn"
+            @click="handleCopyMarkdown"
             title="Copy as Markdown"
           >
             <svg v-if="copyState === 2" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="color: var(--color-success) !important; animation: popIn 0.15s ease;">
               <polyline points="20 6 9 17 4 12"></polyline>
             </svg>
             <span v-else class="sub-label">MD</span>
-          </BaseButton>
-
-          <!-- Export to PDF / Print -->
-          <BaseButton 
-            class="action-btn sub-btn copy-pdf-btn" 
-            @click="handleExportPdf" 
-            title="Print / PDF"
-          >
-            <svg v-if="copyState === 3" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="color: var(--color-success) !important; animation: popIn 0.15s ease;">
-              <polyline points="20 6 9 17 4 12"></polyline>
-            </svg>
-            <span v-else class="sub-label">PDF</span>
           </BaseButton>
         </div>
       </Transition>
@@ -229,6 +237,47 @@ onUnmounted(() => {
           <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
           <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
         </svg>
+      </BaseButton>
+    </div>
+
+    <!-- SAVE AS FILE (click to pick TXT / MD / PDF) -->
+    <div class="save-file-group" ref="saveGroupRef">
+      <Transition :name="isVerticalLayout ? 'slide-left' : 'slide-down'">
+        <div v-if="showSaveMenu" class="sub-actions-container save-sub-container">
+          <BaseButton
+            class="action-btn sub-btn"
+            @click.stop="handleSaveFile('txt')"
+            title="Download as TXT"
+          >
+            <span class="sub-label">TXT</span>
+          </BaseButton>
+          <BaseButton
+            class="action-btn sub-btn"
+            @click.stop="handleSaveFile('md')"
+            title="Download as Markdown"
+          >
+            <span class="sub-label">MD</span>
+          </BaseButton>
+          <BaseButton
+            class="action-btn sub-btn"
+            @click.stop="handleSaveFile('pdf')"
+            title="Save as PDF / Print"
+          >
+            <span class="sub-label">PDF</span>
+          </BaseButton>
+        </div>
+      </Transition>
+
+      <BaseButton
+        class="action-btn save-file-btn"
+        :class="{ 'active-save-menu': showSaveMenu }"
+        @click.stop="showSaveMenu = !showSaveMenu"
+        title="Save as File"
+      >
+        <svg v-if="saveSuccess" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" style="color: var(--color-success) !important; animation: popIn 0.15s ease;">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+        <Download v-else :size="14" />
       </BaseButton>
     </div>
 
@@ -346,13 +395,18 @@ onUnmounted(() => {
   }
 }
 
-/* COPY AND REGENERATION GROUP STYLES */
-.copy-button-group, .retry-button-group {
+/* COPY, SAVE, AND REGENERATION GROUP STYLES */
+.copy-button-group, .save-file-group, .retry-button-group {
   display: flex;
   align-items: center;
   position: relative;
   width: 1.75rem;
   height: 1.75rem;
+}
+
+.save-file-btn.active-save-menu {
+  border-color: var(--accent-color) !important;
+  color: var(--accent-color) !important;
 }
 
 /* --- DEFAULT HORIZONTAL BUTTON LAYOUT (drops down) --- */

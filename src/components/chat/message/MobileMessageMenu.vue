@@ -6,12 +6,12 @@
  * text/markdown, save PDF, edit, branch, retry/retry-alt, delete) plus swipe-to-close.
  * Teleported to <body>; reads its target message from the injected `messageContext`.
  */
-import { inject, computed, ref } from 'vue';
+import { inject, computed, ref, watch } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { stripMarkdown } from '../../../utils/textUtils';
-import { printSingleMessageAsPdf } from '../../../utils/printService';
+import { exportSingleMessage } from '../../../composables/chat/useChatExport';
 
-import { Copy, Edit2, GitBranch, RefreshCw, Trash2, Check, FileText, FileCode2, X, Sparkles } from 'lucide-vue-next';
+import { Copy, Edit2, GitBranch, RefreshCw, Trash2, Check, FileText, FileCode2, X, Sparkles, Download, ChevronRight, Printer } from 'lucide-vue-next';
 
 const props = defineProps<{
   isOpen: boolean; // Controls bottom-sheet visibility (the transition mounts/unmounts it)
@@ -30,8 +30,13 @@ const { messageId, isEditing, isTallEnough, startEdit } = inject<any>('messageCo
 const message = computed(() => chat.messages.find(m => m.id === messageId));
 const isThisMessageGenerating = computed(() => chat.isGenerating && chat.messages.length > 0 && chat.messages[chat.messages.length - 1].id === messageId);
 
-const copyState = ref<0 | 1 | 2 | 3>(0); // 0 = default, 1 = TXT, 2 = MD, 3 = PDF
+const copyState = ref<0 | 1 | 2 | 3>(0); // 0 = default, 1 = TXT, 2 = MD, 3 = File Saved
+const showSaveOptions = ref(false);
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+
+watch(() => props.isOpen, (open) => {
+  if (!open) showSaveOptions.value = false;
+});
 
 // Swipe-to-close touch gesture state
 const dragY = ref(0);
@@ -106,16 +111,17 @@ const handleCopyMarkdown = async () => {
   }
 };
 
-const handleExportPdf = () => {
+const handleSaveFile = (format: 'txt' | 'md' | 'pdf') => {
   if (!message.value) return;
   if (copyResetTimer) clearTimeout(copyResetTimer);
   try {
-    printSingleMessageAsPdf(message.value.html || `<p>${message.value.text}</p>`, message.value.attachments);
-    copyState.value = 3; // PDF Exported
-    copyResetTimer = setTimeout(() => { 
-      copyState.value = 0; 
+    exportSingleMessage(message.value, format, chat.currentSession?.title);
+    copyState.value = 3;
+    showSaveOptions.value = false;
+    copyResetTimer = setTimeout(() => {
+      copyState.value = 0;
       handleClose();
-    }, 1000);
+    }, 600);
   } catch (err) {
     copyState.value = 0;
   }
@@ -174,11 +180,29 @@ const handleDelete = () => {
               <span>Copy Markdown</span>
             </button>
             
-            <button class="menu-item" @click="handleExportPdf">
-              <Check v-if="copyState === 3" :size="20" style="color: var(--color-success);" />
-              <FileText v-else :size="20" />
-              <span>Save as PDF</span>
-            </button>
+            <div class="save-file-group">
+              <button class="menu-item" @click="showSaveOptions = !showSaveOptions">
+                <Check v-if="copyState === 3" :size="20" style="color: var(--color-success);" />
+                <Download v-else :size="20" />
+                <span>Save as File</span>
+                <ChevronRight :size="16" class="save-chevron" :class="{ open: showSaveOptions }" />
+              </button>
+
+              <div v-if="showSaveOptions" class="save-format-options">
+                <button class="format-pill-btn" @click="handleSaveFile('txt')">
+                  <FileText :size="15" />
+                  <span>TXT</span>
+                </button>
+                <button class="format-pill-btn" @click="handleSaveFile('md')">
+                  <FileCode2 :size="15" />
+                  <span>MD</span>
+                </button>
+                <button class="format-pill-btn" @click="handleSaveFile('pdf')">
+                  <Printer :size="15" />
+                  <span>PDF</span>
+                </button>
+              </div>
+            </div>
             
             <button class="menu-item" @click="handleEdit" :disabled="isThisMessageGenerating">
               <Edit2 :size="20" />
@@ -283,6 +307,43 @@ const handleDelete = () => {
   gap: 0.25rem;
 }
 
+.save-file-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.save-format-options {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.25rem 1rem 0.625rem 3.25rem;
+}
+
+.format-pill-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.55rem 0.75rem;
+  background: var(--color-background-soft);
+  border: 1px solid var(--color-border);
+  border-radius: 0.625rem;
+  color: var(--color-text-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+
+  svg {
+    color: var(--color-text-secondary);
+  }
+
+  &:active {
+    background: var(--color-border);
+    border-color: var(--accent-color);
+  }
+}
+
 .menu-item {
   display: flex;
   align-items: center;
@@ -313,7 +374,15 @@ const handleDelete = () => {
   svg {
     color: var(--color-text-secondary);
   }
-  
+
+  .save-chevron {
+    margin-left: auto;
+    transition: transform 0.2s ease;
+    &.open {
+      transform: rotate(90deg);
+    }
+  }
+
   &.delete {
     color: var(--color-error);
     svg {
