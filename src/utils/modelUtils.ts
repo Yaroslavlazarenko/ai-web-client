@@ -120,8 +120,8 @@ export function formatModelDisplayName(modelId?: string): string {
 export function getAllowedThinkingLevels(modelName: string): ThinkingLevelOption[] {
     const model = (modelName || '').toLowerCase();
 
-    // 1. Gemini 3 Flash and smart/smartest/tiered (supports EVERYTHING)
-    if (model.includes('flash') || model.includes('smart') || model.includes('tiered')) {
+    // 1. Gemini 3 Flash and smart/smartest/fast/fastest/tiered (supports EVERYTHING)
+    if (model.includes('flash') || model.includes('smart') || model.includes('fast') || model.includes('tiered')) {
         return ALL_THINKING_LEVELS;
     }
 
@@ -177,7 +177,14 @@ export function getModelCapabilities(modelName: string, supportedActions?: strin
     }
 
     // 2. Version parsing & virtual tiered models
-    if (modelName.includes('smartest') || modelName.includes('smart') || modelName.includes('tiered')) {
+    const lowerModel = modelName.toLowerCase();
+    if (
+        lowerModel.includes('smartest') ||
+        lowerModel.includes('smart') ||
+        lowerModel.includes('fastest') ||
+        lowerModel.includes('fast') ||
+        lowerModel.includes('tiered')
+    ) {
         return { supportsThinking: true, thinkingType: 'level', isAudioOutput, isLiveBidi, isEmbedOnly };
     }
 

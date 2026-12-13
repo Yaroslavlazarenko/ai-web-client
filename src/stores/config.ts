@@ -189,7 +189,7 @@ export const useConfigStore = defineStore('config', () => {
     // Pick a Flash model id from the cache for cheap defaults (title/alt model).
     // Falls back to a hard-coded Flash id if the cache is empty/unparseable.
     const getDynamicFlashFallback = () => {
-        return 'gemini-smartest';
+        return 'gemini-fastest';
     };
 
     const titleModelId = ref(localStorage.getItem(LS_TITLE_MODEL) || getDynamicFlashFallback());

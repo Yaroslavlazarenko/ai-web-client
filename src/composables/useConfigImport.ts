@@ -279,8 +279,8 @@ export async function applyRemoteConfig(
     if (configStore.customProviders.length > 0) {
         authStore.showAuthModal = false;
         configStore.selectedModelId = remoteConfig.selectedModelId || 'gemini-smartest';
-        configStore.titleModelId = remoteConfig.titleModelId || 'gemini-smartest';
-        configStore.altModelId = remoteConfig.altModelId || 'gemini-smartest';
+        configStore.titleModelId = remoteConfig.titleModelId || 'gemini-fastest';
+        configStore.altModelId = remoteConfig.altModelId || 'gemini-fastest';
 
         if (sessionStore.currentSession && !sessionStore.currentSession.isNotes) {
             sessionStore.currentSession.model = configStore.selectedModelId;
