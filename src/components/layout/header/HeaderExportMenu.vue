@@ -126,7 +126,7 @@ const handlePullFromDrive = async () => {
 
 const handleForceSync = async () => {
   if (chat.currentSessionId) {
-    await sessionStore.forceSyncToDrive(chat.currentSessionId);
+    await sessionStore.forceSyncToDrive(chat.currentSessionId, { manual: true });
   }
   showMenu.value = false;
 };
@@ -140,7 +140,7 @@ const handleUploadToDrive = () => {
     auth.loginWithGoogle()
       .then(() => {
         if (auth.googleToken && sessionId && !isTemp) {
-          return sessionStore.forceSyncToDrive(sessionId);
+          return sessionStore.forceSyncToDrive(sessionId, { manual: true });
         }
       })
       .catch((err) => console.warn('Google Drive connect cancelled or failed:', err));

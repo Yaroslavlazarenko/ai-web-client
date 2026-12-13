@@ -153,7 +153,7 @@ const handleShortcuts = (e: KeyboardEvent) => {
         auth.loginWithGoogle().catch(err => console.warn('Google login cancelled', err));
       } else {
         if (!sessionStore.isSessionSaving(chat.currentSessionId)) {
-          sessionStore.forceSyncToDrive(chat.currentSessionId);
+          sessionStore.forceSyncToDrive(chat.currentSessionId, { manual: true });
         }
       }
     }

@@ -515,7 +515,7 @@ const measureElement = (el: Element | unknown | null) => {
             </button>
 
             <!-- Link to Drive for unsynced sessions (never for temporary chats) -->
-            <button v-if="auth.googleToken && !activeMenuSession.driveFileId && !activeMenuSession.isTemporary" class="menu-btn" @click="sessionStore.forceSyncToDrive(activeMenuSession.id); activeMenuSession = null">
+            <button v-if="auth.googleToken && !activeMenuSession.driveFileId && !activeMenuSession.isTemporary" class="menu-btn" @click="sessionStore.forceSyncToDrive(activeMenuSession.id, { manual: true }); activeMenuSession = null">
               <Cloud :size="18" /> Link to Drive
             </button>
 

@@ -1189,7 +1189,7 @@ export function useChatGenerator(
                 config.systemPrompt,
                 config.thinkingLevel,
                 config.thinkingBudget,
-                false,
+                undefined,
                 false
             );
         }

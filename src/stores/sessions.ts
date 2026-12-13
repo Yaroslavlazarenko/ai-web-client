@@ -28,7 +28,8 @@ import {
     serializeSessionAppProperties,
     shouldDownloadRemoteFile,
     mergeMessagesById,
-    mergeSessionMetadata
+    mergeSessionMetadata,
+    hasUnsyncedLocalChanges
 } from '../services/syncEngine';
 
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
@@ -62,10 +63,104 @@ export const useSessionStore = defineStore('sessions', () => {
 
     const saveTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
     const cloudSyncTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+    const retryTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+    const retryAttempts = new Map<string, number>();
     let driveFolderIdCache: string | null = null;
+    let lastGlobalSyncAt = 0;
 
     const savingSessions = ref<Record<string, boolean>>({});
     const pendingSyncs = new Set<string>();
+
+    const RETRY_DELAYS_MS = [3000, 10000, 30000, 60000];
+
+    function isTransientSyncError(err: any): boolean {
+        const msg = String(err?.message || err || '');
+        if (msg === '401_UNAUTHORIZED' || msg === 'FILE_INACCESSIBLE') return false;
+        return (
+            msg.startsWith('TRANSIENT_AUTH_ERROR') ||
+            err?.name === 'TypeError' ||
+            msg.includes('Failed to fetch') ||
+            msg.includes('NetworkError') ||
+            msg.includes('Load failed') ||
+            msg.includes('429') ||
+            msg.includes('500') ||
+            msg.includes('502') ||
+            msg.includes('503') ||
+            msg.includes('504') ||
+            (typeof navigator !== 'undefined' && !navigator.onLine)
+        );
+    }
+
+    /** Execute a Google Drive API action, transparently refreshing a stale token once on 401. */
+    async function runWithDriveToken<T>(fn: (token: string) => Promise<T>): Promise<T> {
+        const auth = useAuthStore();
+        let token = await auth.ensureValidToken();
+        try {
+            return await fn(token);
+        } catch (err: any) {
+            if (err?.message === '401_UNAUTHORIZED') {
+                token = await auth.ensureValidToken(true);
+                return await fn(token);
+            }
+            throw err;
+        }
+    }
+
+    function clearRetryForSession(sessionId: string) {
+        const t = retryTimeouts.get(sessionId);
+        if (t) {
+            clearTimeout(t);
+            retryTimeouts.delete(sessionId);
+        }
+        retryAttempts.delete(sessionId);
+    }
+
+    function scheduleSyncRetry(sessionId: string) {
+        const auth = useAuthStore();
+        if (!auth.googleToken) return;
+        if (retryTimeouts.has(sessionId)) return;
+
+        const attempt = retryAttempts.get(sessionId) || 0;
+        const delay = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
+        retryAttempts.set(sessionId, attempt + 1);
+
+        const timer = setTimeout(() => {
+            retryTimeouts.delete(sessionId);
+            if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+            forceSyncToDrive(sessionId, { silent: true }).catch(() => {});
+        }, delay);
+        retryTimeouts.set(sessionId, timer);
+    }
+
+    function shouldAutoSyncSession(session: ChatSession): boolean {
+        if (session.isTemporary) return false;
+        const config = useConfigStore();
+        return config.cloudSyncMode === 'auto'
+            ? session.cloudSync !== false
+            : !!session.cloudSync;
+    }
+
+    /** Drain pending/unsynced sessions in small sequential batches without flooding Drive. */
+    async function flushUnsyncedSessions(includeAutoSessions = true) {
+        const auth = useAuthStore();
+        if (!auth.googleToken || isCloudSyncing.value) return;
+
+        const toSync = new Set<string>(pendingSyncs);
+        pendingSyncs.clear();
+
+        if (includeAutoSessions) {
+            for (const s of sessions.value) {
+                if (shouldAutoSyncSession(s) && hasUnsyncedLocalChanges(s)) {
+                    toSync.add(s.id);
+                }
+            }
+        }
+
+        for (const id of toSync) {
+            if (!auth.googleToken || isCloudSyncing.value) break;
+            await forceSyncToDrive(id, { silent: true }).catch(() => {});
+        }
+    }
 
     // --- Sort solely by the date of the last message ---
     function sortSessions() {
@@ -78,70 +173,61 @@ export const useSessionStore = defineStore('sessions', () => {
         return !!savingSessions.value[id];
     }
 
-    /** Debounced (~2 s) cloud sync for a session, if it has cloud-sync enabled.
-     *  Coalesces rapid edits into a single Drive upload. */
+    /** Debounced (~1.5 s) cloud sync for a session, if it has cloud-sync enabled.
+     *  Coalesces rapid edits into a single silent Drive upload. */
     function triggerCloudSync(sessionId: string) {
-        if (!isLoaded.value || isCloudSyncing.value) return;
+        if (!isLoaded.value) return;
+
+        const auth = useAuthStore();
+        if (!auth.googleToken) return;
 
         const session = sessions.value.find(s => s.id === sessionId);
-        if (!session) return;
+        if (!session || !shouldAutoSyncSession(session)) return;
 
-        const config = useConfigStore();
-        const isAutoSyncEnabled = config.cloudSyncMode === 'auto'
-            ? session.cloudSync !== false
-            : !!session.cloudSync;
-
-        if (!isAutoSyncEnabled) return;
+        clearRetryForSession(sessionId);
 
         if (cloudSyncTimeouts.has(sessionId)) {
             clearTimeout(cloudSyncTimeouts.get(sessionId)!);
         }
         cloudSyncTimeouts.set(sessionId, setTimeout(() => {
-            forceSyncToDrive(sessionId).catch(() => {});
             cloudSyncTimeouts.delete(sessionId);
-        }, 2000));
+            forceSyncToDrive(sessionId, { silent: true }).catch(() => {});
+        }, 1500));
     }
 
     /**
-     * Upload a session + its messages to Drive now (create or update the file). If a
-     * save is already in flight for this session the request is queued via
-     * `pendingSyncs` and retried afterwards. `driveModifiedTime` is set slightly in
-     * the future so the next pull doesn't treat this just-written file as remote-newer.
-     * Errors map to: `401` → Google logout, `FILE_INACCESSIBLE` → unlink from Drive,
-     * otherwise roll back the optimistic `isCloudSynced` flag and surface the error.
+     * Upload a session + its messages to Drive now (create or update the file).
+     * Concurrent edits during upload are detected via `snapshotVersion` and queued via
+     * `pendingSyncs`. Background (`silent`) runs swallow transient offline/5xx errors and
+     * retry with exponential backoff so syncing stays seamless and invisible.
      */
-    async function forceSyncToDrive(sessionId: string) {
+    async function forceSyncToDrive(sessionId: string, options: { silent?: boolean; manual?: boolean } = {}) {
+        const isSilent = options.silent ?? !options.manual;
+        const isManual = !!options.manual || !isSilent;
+
         const auth = useAuthStore();
-        if (!auth.googleToken || isCloudSyncing.value) return;
+        if (!auth.googleToken) return;
 
         const session = sessions.value.find(s => s.id === sessionId);
         if (!session || session.isTemporary) return; // temporary chats never leave memory
 
-        if (savingSessions.value[sessionId]) {
+        if (isCloudSyncing.value || savingSessions.value[sessionId]) {
             pendingSyncs.add(sessionId);
             return;
         }
 
         savingSessions.value = { ...savingSessions.value, [sessionId]: true };
         pendingSyncs.delete(sessionId);
+        clearRetryForSession(sessionId);
 
         try {
-            const startTime = Date.now();
-            const token = await auth.ensureValidToken();
+            const messages = await db.getMessagesBySession(sessionId);
 
-            if (!driveFolderIdCache) {
-                driveFolderIdCache = await getOrCreateAppFolder(token);
+            // Avoid creating empty "New Chat.json" clutter on Drive during background auto-sync
+            if (!isManual && !session.driveFileId && messages.length === 0) {
+                return;
             }
 
-            session.driveModifiedTime = Date.now() + 60000;
-            session.isCloudSynced = true; // Set optimistically before exporting
-
-            // By default, auto-sync toggle remains OFF when uploading to cloud unless explicitly turned on
-            if (!session.cloudSyncExplicit) {
-                session.cloudSync = false;
-            }
-
-            // Sync active config to session before exporting to Google Drive
             const config = useConfigStore();
             if (sessionId === currentSessionId.value && !session.isNotes) {
                 if (config.selectedModelId) session.model = config.selectedModelId;
@@ -152,63 +238,71 @@ export const useSessionStore = defineStore('sessions', () => {
                 session.model = config.selectedModelId;
             }
 
-            // Ensure version is tracked
-            session.version = session.version || 1;
-            session.driveVersion = session.version;
+            const snapshotVersion = session.version || 1;
+            session.version = snapshotVersion;
+            session.messageCount = messages.length;
 
-            const messages = await db.getMessagesBySession(sessionId);
-            const exportData = { session, messages };
+            const exportData = {
+                session: { ...session, driveVersion: snapshotVersion, isCloudSynced: true },
+                messages
+            };
             const appProps = serializeSessionAppProperties(session, messages.length);
 
-            const { id: fileId, modifiedTime } = await saveChatToDrive(
-                token,
-                driveFolderIdCache,
-                session.driveFileId,
-                session.title || 'Untitled Chat',
-                exportData,
-                appProps
-            );
+            const { id: fileId, modifiedTime } = await runWithDriveToken(async (token) => {
+                if (!driveFolderIdCache) {
+                    driveFolderIdCache = await getOrCreateAppFolder(token);
+                }
+                return await saveChatToDrive(
+                    token,
+                    driveFolderIdCache,
+                    session.driveFileId,
+                    session.title || 'Untitled Chat',
+                    exportData,
+                    appProps
+                );
+            });
 
             if (session.driveFileId !== fileId) {
                 session.driveFileId = fileId;
                 session.driveOwnerEmail = auth.googleEmail;
             }
 
-            if (modifiedTime) {
-                session.driveModifiedTime = Math.max(new Date(modifiedTime).getTime(), Date.now());
+            session.driveVersion = snapshotVersion;
+            session.driveModifiedTime = modifiedTime ? new Date(modifiedTime).getTime() : Date.now();
+
+            // Only mark fully synced if no newer local edits happened while uploading
+            if ((session.version || 1) === snapshotVersion) {
+                session.isCloudSynced = true;
             } else {
-                session.driveModifiedTime = Date.now() + 60000;
+                session.isCloudSynced = false;
+                pendingSyncs.add(sessionId);
             }
 
             if (session.categoryId && categories.value.length > 0) {
                 triggerCategoriesCloudSync();
             }
 
-            // Replace the session object with a new one so Vue reliably detects the change in v-for
             const index = sessions.value.findIndex(s => s.id === sessionId);
             if (index !== -1) {
                 sessions.value[index] = { ...session };
             }
 
-            sessions.value = [...sessions.value]; 
-            // @ts-ignore
+            sessions.value = [...sessions.value];
             if (typeof triggerRef === 'function') triggerRef(sessions);
 
             db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
 
-            const elapsed = Date.now() - startTime;
-            if (elapsed < 600) {
-                await new Promise(resolve => setTimeout(resolve, 600 - elapsed));
-            }
-
         } catch (e: any) {
-            console.error('Google Drive Sync Error:', e);
-            if (e.message === '401_UNAUTHORIZED') {
+            if (e?.message === '401_UNAUTHORIZED') {
                 auth.logoutGoogle();
-            } else if (e.message === 'FILE_INACCESSIBLE') {
+            } else if (e?.message === 'FILE_INACCESSIBLE') {
+                const hadFileId = Boolean(session.driveFileId);
                 session.driveFileId = undefined;
+                session.driveVersion = 0;
                 session.isCloudSynced = false;
-                session.cloudSync = false;
+                if (!isManual) {
+                    session.cloudSync = false;
+                }
 
                 const index = sessions.value.findIndex(s => s.id === sessionId);
                 if (index !== -1) {
@@ -219,61 +313,80 @@ export const useSessionStore = defineStore('sessions', () => {
                 triggerRef(sessions);
 
                 db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
+
+                // If user explicitly asked to upload and the remote file was deleted externally, recreate cleanly
+                if (isManual && hadFileId) {
+                    pendingSyncs.add(sessionId);
+                }
             } else {
-                session.isCloudSynced = false; // Roll back the optimistic change
-                
+                session.isCloudSynced = false;
+
                 const index = sessions.value.findIndex(s => s.id === sessionId);
                 if (index !== -1) {
                     sessions.value[index] = { ...session };
                 }
-                
+
                 sessions.value = [...sessions.value];
                 triggerRef(sessions);
                 db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
 
-                if (e.message && e.message !== '401_UNAUTHORIZED') {
-                    const uiStore = useUIStore();
-                    uiStore.showError(`Sync Error: ${e.message || e}`);
+                if (isTransientSyncError(e)) {
+                    scheduleSyncRetry(sessionId);
+                    if (isManual) {
+                        const uiStore = useUIStore();
+                        uiStore.showError('Drive sync paused (offline/network). Will retry automatically.');
+                    }
+                } else {
+                    console.error('Google Drive Sync Error:', e);
+                    if (!isSilent) {
+                        const uiStore = useUIStore();
+                        uiStore.showError(`Sync Error: ${e?.message || e}`);
+                    }
                 }
             }
         } finally {
             savingSessions.value = { ...savingSessions.value, [sessionId]: false };
 
-            if (pendingSyncs.has(sessionId)) {
-                setTimeout(() => forceSyncToDrive(sessionId).catch(() => {}), 1000);
+            if (pendingSyncs.has(sessionId) && !isCloudSyncing.value) {
+                setTimeout(() => forceSyncToDrive(sessionId, { silent: true }).catch(() => {}), 300);
             }
         }
     }
 
     /**
-     * Full bidirectional pull from Drive: list remote files, adopt ownership of
-     * files this client created, remove **ghost** sessions (their Drive file was
-     * deleted elsewhere), then download any remote file that is new or newer than the
-     * local copy (timestamp compare) and merge it into IndexedDB + the in-memory list.
+     * Full bidirectional sync with Drive: list remote files, sync categories, unlink
+     * ghosts (remote deleted elsewhere), download + non-destructively merge remote
+     * updates, then silently push any pending/unsynced local sessions.
      */
-    async function syncAllFromDrive() {
+    async function syncAllFromDrive(options: { silent?: boolean; force?: boolean } = {}) {
+        const isSilent = options.silent ?? true;
+        const isForce = !!options.force;
+
         const auth = useAuthStore();
         if (!auth.googleToken || isCloudSyncing.value) return;
+        if (!isForce && Date.now() - lastGlobalSyncAt < 30_000) return;
 
         isCloudSyncing.value = true;
+        let shouldFlushAfter = false;
         try {
-            // Cancel any pending debounced syncs so background tasks do not race with pull
+            // Cancel any pending debounced syncs; any modified sessions are preserved via version/hasUnsyncedLocalChanges
             if (categoriesSyncTimeout) {
                 clearTimeout(categoriesSyncTimeout);
                 categoriesSyncTimeout = null;
             }
-            cloudSyncTimeouts.forEach((timeout) => clearTimeout(timeout));
+            cloudSyncTimeouts.forEach((timeout, id) => {
+                clearTimeout(timeout);
+                pendingSyncs.add(id);
+            });
             cloudSyncTimeouts.clear();
 
-            await new Promise(resolve => setTimeout(resolve, 600));
-
-            const token = await auth.ensureValidToken();
-
-            if (!driveFolderIdCache) {
-                driveFolderIdCache = await getOrCreateAppFolder(token);
-            }
-
-            const remoteFiles = await listDriveFiles(token, driveFolderIdCache);
+            const remoteFiles = await runWithDriveToken(async (token) => {
+                if (!driveFolderIdCache) {
+                    driveFolderIdCache = await getOrCreateAppFolder(token);
+                }
+                return await listDriveFiles(token, driveFolderIdCache);
+            });
+            lastGlobalSyncAt = Date.now();
 
             // --- CATEGORIES SYNC ---
             const allCatFiles = remoteFiles.filter((f: any) =>
@@ -291,7 +404,7 @@ export const useSessionStore = defineStore('sessions', () => {
                 // Pull if remote file is newer, or if we have zero local categories, or if sync time mismatch
                 if ((remoteCatTime > categoriesLastSyncTime.value || categories.value.length === 0) && !isRecentlyModifiedLocally) {
                     try {
-                        const catData = await loadCategoriesFromDrive(token, categoryRemoteFile.id);
+                        const catData = await runWithDriveToken((token) => loadCategoriesFromDrive(token, categoryRemoteFile.id));
                         let remoteCats: ChatCategory[] = [];
                         if (Array.isArray(catData)) {
                             remoteCats = catData;
@@ -368,7 +481,6 @@ export const useSessionStore = defineStore('sessions', () => {
                         await db.set(`session_${localSession.id}`, JSON.parse(JSON.stringify(localSession)));
                         appPropsCategoryUpdated = true;
 
-                        // Ensure category exists locally
                         if (!categories.value.some(c => c.id === remoteCatId)) {
                             categories.value.push({
                                 id: remoteCatId,
@@ -387,9 +499,9 @@ export const useSessionStore = defineStore('sessions', () => {
             }
 
             const ghostSessions = sessions.value.filter(s => {
-                // If the file was just uploaded (or modified locally), don't treat it as a ghost right away
-                const isRecentlyModified = s.driveModifiedTime && s.driveModifiedTime > Date.now();
-                return s.driveFileId && s.driveOwnerEmail === currentUserEmail && !remoteDriveIds.has(s.driveFileId) && !isRecentlyModified;
+                // Guard against Drive listing eventual consistency right after an upload
+                const isRecentlyUploaded = s.driveModifiedTime && (Date.now() - s.driveModifiedTime < 15000);
+                return s.driveFileId && s.driveOwnerEmail === currentUserEmail && !remoteDriveIds.has(s.driveFileId) && !isRecentlyUploaded;
             });
 
             ghostSessions.forEach(session => {
@@ -405,25 +517,26 @@ export const useSessionStore = defineStore('sessions', () => {
                 }
             }
 
+            const config = useConfigStore();
             if (filesToDownload.length > 0) {
                 const newSessions: ChatSession[] = [];
                 let currentChatNeedsRefresh = false;
 
                 const fileIds = filesToDownload.map(f => f.id);
-
-                const downloadedChats = await downloadChatsBatch(token, fileIds);
+                const downloadedChats = await runWithDriveToken((token) => downloadChatsBatch(token, fileIds));
 
                 for (const { fileId, chatData } of downloadedChats) {
                     if (chatData && chatData.session) {
                         const sData = chatData.session;
                         const remoteFileObj = chatRemoteFiles.find((f: any) => f.id === fileId);
+                        const remoteModTime = remoteFileObj ? new Date(remoteFileObj.modifiedTime).getTime() : Date.now();
                         const existingIndex = sessions.value.findIndex(s => s.id === sData.id || s.driveFileId === fileId);
 
                         let finalSession: ChatSession;
 
                         if (existingIndex !== -1) {
                             const existing = sessions.value[existingIndex];
-                            finalSession = mergeSessionMetadata(existing, sData, fileId);
+                            finalSession = mergeSessionMetadata(existing, sData, fileId, remoteModTime);
                         } else {
                             finalSession = {
                                 ...sData,
@@ -432,13 +545,12 @@ export const useSessionStore = defineStore('sessions', () => {
                                 isCloudSynced: true,
                                 version: sData.version || 1,
                                 driveVersion: sData.version || 1,
-                                cloudSync: false,
+                                cloudSync: config.cloudSyncMode === 'auto',
                                 cloudSyncExplicit: false,
-                                driveModifiedTime: remoteFileObj ? new Date(remoteFileObj.modifiedTime).getTime() : Date.now()
+                                driveModifiedTime: remoteModTime
                             };
                         }
 
-                        // If session belongs to a category by categoryId, ensure the category exists locally
                         if (finalSession.categoryId && !categories.value.some(c => c.id === finalSession.categoryId)) {
                             categories.value.push({
                                 id: finalSession.categoryId,
@@ -452,6 +564,7 @@ export const useSessionStore = defineStore('sessions', () => {
                         // Non-destructive message merge: preserve any local-only messages
                         const localMessages = await db.getMessagesBySession(finalSession.id);
                         const mergedMessages = mergeMessagesById(localMessages, chatData.messages || []);
+                        finalSession.messageCount = mergedMessages.length;
 
                         await db.set(`session_${finalSession.id}`, finalSession);
                         if (mergedMessages.length > 0) {
@@ -462,7 +575,7 @@ export const useSessionStore = defineStore('sessions', () => {
                             newSessions.push(finalSession);
                         } else {
                             sessions.value[existingIndex] = finalSession;
-                            sessions.value = [...sessions.value]; 
+                            sessions.value = [...sessions.value];
                             triggerRef(sessions);
                             if (currentSessionId.value === finalSession.id) {
                                 currentChatNeedsRefresh = true;
@@ -481,7 +594,6 @@ export const useSessionStore = defineStore('sessions', () => {
                     await loadMessagesForSession(currentSessionId.value);
                     const currentSessionObj = sessions.value.find(s => s.id === currentSessionId.value);
                     if (currentSessionObj && !currentSessionObj.isNotes && currentSessionObj.model) {
-                        const config = useConfigStore();
                         config.selectedModelId = currentSessionObj.model;
                         if (currentSessionObj.systemInstruction !== undefined) config.systemPrompt = currentSessionObj.systemInstruction;
                         if (currentSessionObj.thinkingLevel !== undefined) config.thinkingLevel = currentSessionObj.thinkingLevel;
@@ -489,20 +601,45 @@ export const useSessionStore = defineStore('sessions', () => {
                     }
                 }
             }
+
+            shouldFlushAfter = true;
         } catch (e: any) {
-            console.error("Global sync failed:", e);
-            if (e.message === '401_UNAUTHORIZED') auth.logoutGoogle();
-            else {
-                const uiStore = useUIStore();
-                uiStore.showError(`Global Sync Error: ${e.message || e}`);
+            if (e?.message === '401_UNAUTHORIZED') {
+                auth.logoutGoogle();
+            } else if (isTransientSyncError(e)) {
+                if (!isSilent) {
+                    const uiStore = useUIStore();
+                    uiStore.showError('Unable to reach Google Drive right now. Will sync automatically when online.');
+                }
+            } else {
+                console.error("Global sync failed:", e);
+                if (!isSilent) {
+                    const uiStore = useUIStore();
+                    uiStore.showError(`Global Sync Error: ${e?.message || e}`);
+                }
             }
         } finally {
             isCloudSyncing.value = false;
+            if (shouldFlushAfter) {
+                flushUnsyncedSessions(true).catch(() => {});
+            }
         }
     }
 
+    async function pullAllFromDrive() {
+        await syncAllFromDrive({ silent: false, force: true });
+    }
+
     watch([() => useAuthStore().googleToken, isLoaded], ([hasToken, dbLoaded]) => {
-        if (hasToken && dbLoaded) syncAllFromDrive();
+        if (hasToken && dbLoaded) {
+            syncAllFromDrive({ silent: true, force: true });
+        } else if (!hasToken) {
+            driveFolderIdCache = null;
+            retryTimeouts.forEach(t => clearTimeout(t));
+            retryTimeouts.clear();
+            retryAttempts.clear();
+            pendingSyncs.clear();
+        }
     }, { immediate: true });
 
     /** Flush the current session's pending debounced save immediately (used before
@@ -518,20 +655,72 @@ export const useSessionStore = defineStore('sessions', () => {
         updateSessionMeta(id);
     }
 
-    window.addEventListener('beforeunload', () => {
+    function flushPendingSavesAndSyncs() {
         forceSaveCurrentSession();
         if (categoriesSyncTimeout) {
             clearTimeout(categoriesSyncTimeout);
             categoriesSyncTimeout = null;
+            forceSyncCategoriesToDrive().catch(() => {});
         }
         saveCategories().catch(() => {});
-        saveTimeouts.forEach((_, id) => {
+        saveTimeouts.forEach((timeout, id) => {
+            clearTimeout(timeout);
             const session = sessions.value.find(s => s.id === id);
             if (session) {
                 db.set(`session_${id}`, toRaw(session)).catch(() => {});
             }
         });
-    });
+        saveTimeouts.clear();
+
+        // Flush any pending cloud sync debounces immediately before the tab backgrounds/closes
+        const auth = useAuthStore();
+        if (auth.googleToken && cloudSyncTimeouts.size > 0) {
+            const ids = Array.from(cloudSyncTimeouts.keys());
+            cloudSyncTimeouts.forEach(t => clearTimeout(t));
+            cloudSyncTimeouts.clear();
+            ids.forEach(id => {
+                forceSyncToDrive(id, { silent: true }).catch(() => {});
+            });
+        }
+    }
+
+    if (typeof window !== 'undefined') {
+        window.addEventListener('beforeunload', flushPendingSavesAndSyncs);
+        window.addEventListener('pagehide', flushPendingSavesAndSyncs);
+        window.addEventListener('online', () => {
+            const auth = useAuthStore();
+            if (!auth.googleToken || !isLoaded.value) return;
+            retryTimeouts.forEach(t => clearTimeout(t));
+            retryTimeouts.clear();
+            retryAttempts.clear();
+            syncAllFromDrive({ silent: true, force: true }).catch(() => {});
+        });
+    }
+
+    if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') {
+                flushPendingSavesAndSyncs();
+            } else if (document.visibilityState === 'visible') {
+                const auth = useAuthStore();
+                if (auth.googleToken && isLoaded.value) {
+                    syncAllFromDrive({ silent: true }).catch(() => {});
+                }
+            }
+        });
+    }
+
+    // Subtle periodic background pull (every 3 min while tab is visible & online)
+    if (typeof window !== 'undefined') {
+        setInterval(() => {
+            if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+            if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+            const auth = useAuthStore();
+            if (auth.googleToken && isLoaded.value && !isCloudSyncing.value) {
+                syncAllFromDrive({ silent: true }).catch(() => {});
+            }
+        }, 180_000);
+    }
 
     /** Detach a session from its Drive file locally (no remote delete): clears the
      *  file id and turns off sync. Used for ghosts and inaccessible files. */
@@ -565,10 +754,10 @@ export const useSessionStore = defineStore('sessions', () => {
         const auth = useAuthStore();
         if (auth.googleToken && fileIdToDelete) {
             try {
-                const token = await auth.ensureValidToken();
-                await deleteDriveFile(token, fileIdToDelete);
-            } catch (err) {
-                console.error("Failed to delete chat from Google Drive during unlink:", err);
+                await runWithDriveToken((token) => deleteDriveFile(token, fileIdToDelete));
+            } catch (err: any) {
+                if (err?.message === '401_UNAUTHORIZED') auth.logoutGoogle();
+                else console.error("Failed to delete chat from Google Drive during unlink:", err);
             }
         }
     }
@@ -585,8 +774,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
         pullingSessions.value[sessionId] = true;
         try {
-            const token = await auth.ensureValidToken();
-            const { chatData } = await loadChatFromDrive(token, session.driveFileId);
+            const { chatData } = await runWithDriveToken((token) => loadChatFromDrive(token, session.driveFileId!));
             
             // If the data was fetched successfully
             if (chatData && chatData.session && chatData.messages) {
@@ -724,9 +912,11 @@ export const useSessionStore = defineStore('sessions', () => {
             if (item && typeof item === 'object' && item.id && item.title) {
                 if ('messages' in item) delete item.messages;
                 let needsMigration = false;
+                const config = useConfigStore();
+                const expectedDefaultSync = !item.isTemporary && config.cloudSyncMode === 'auto';
 
-                if (!item.cloudSyncExplicit && item.cloudSync !== false) {
-                    item.cloudSync = false;
+                if (!item.cloudSyncExplicit && item.cloudSync !== expectedDefaultSync) {
+                    item.cloudSync = expectedDefaultSync;
                     needsMigration = true;
                 }
                 if (!item.version) {
@@ -773,6 +963,9 @@ export const useSessionStore = defineStore('sessions', () => {
         });
         sessions.value = [...sessions.value];
         if (typeof triggerRef === 'function') triggerRef(sessions);
+        if (newMode === 'auto' && useAuthStore().googleToken && isLoaded.value) {
+            flushUnsyncedSessions(true).catch(() => {});
+        }
     });
 
     function toggleCloudSync(sessionId: string) {
@@ -784,7 +977,7 @@ export const useSessionStore = defineStore('sessions', () => {
             sessions.value = [...sessions.value];
 
             if (session.cloudSync) {
-                forceSyncToDrive(sessionId).catch(() => {});
+                forceSyncToDrive(sessionId, { manual: true }).catch(() => {});
             }
         }
     }
@@ -886,7 +1079,7 @@ export const useSessionStore = defineStore('sessions', () => {
         systemInstruction: string,
         thinkingLevel: 'minimal' | 'low' | 'medium' | 'high' = 'high',
         thinkingBudget: number = -1,
-        cloudSync: boolean = false,
+        cloudSync?: boolean,
         isNotes: boolean = false,
         isTemporary: boolean = false
     ): string {
@@ -896,6 +1089,7 @@ export const useSessionStore = defineStore('sessions', () => {
         const effectiveModel = (!isNotes && (!initialModel || initialModel === 'notes'))
             ? config.selectedModelId
             : initialModel;
+        const effectiveCloudSync = isTemporary ? false : (cloudSync ?? (config.cloudSyncMode === 'auto'));
 
         const newSession: ChatSession = {
             id: crypto.randomUUID(),
@@ -907,7 +1101,7 @@ export const useSessionStore = defineStore('sessions', () => {
             systemInstruction,
             thinkingLevel,
             thinkingBudget,
-            cloudSync,
+            cloudSync: effectiveCloudSync,
             createdAt: Date.now(),
             lastMessageAt: Date.now(),
             tokenCount: 0,
@@ -958,45 +1152,45 @@ export const useSessionStore = defineStore('sessions', () => {
 
     async function forceSyncCategoriesToDrive(): Promise<string | null> {
         const auth = useAuthStore();
-        if (!auth.googleToken || isCategoriesSaving.value || isCloudSyncing.value) return null;
+        if (!auth.googleToken || isCategoriesSaving.value) return null;
 
         isCategoriesSaving.value = true;
         try {
-            const token = await auth.ensureValidToken();
-            if (!driveFolderIdCache) {
-                driveFolderIdCache = await getOrCreateAppFolder(token);
-            }
-
             const payload = {
                 isCategoryFile: true,
                 categories: JSON.parse(JSON.stringify(categories.value)),
                 modifiedAt: Date.now()
             };
 
-            // Set optimistic timestamp buffer to prevent immediate pull collision
-            categoriesDriveModifiedTime.value = Date.now() + 60000;
+            categoriesDriveModifiedTime.value = Date.now();
             categoriesLastSyncTime.value = Date.now();
             await saveCategoriesMeta();
 
-            // Look for existing categories.json on Drive before creating a duplicate
-            if (!categoriesDriveFileId.value) {
-                try {
-                    const remoteFiles = await listDriveFiles(token, driveFolderIdCache);
-                    const existingCatFile = remoteFiles.find((f: any) => f.name === 'categories.json');
-                    if (existingCatFile) {
-                        categoriesDriveFileId.value = existingCatFile.id;
-                    }
-                } catch {
-                    // Ignore error and proceed
+            const fileId = await runWithDriveToken(async (token) => {
+                if (!driveFolderIdCache) {
+                    driveFolderIdCache = await getOrCreateAppFolder(token);
                 }
-            }
 
-            const fileId = await saveCategoriesToDrive(
-                token,
-                driveFolderIdCache,
-                categoriesDriveFileId.value || undefined,
-                payload
-            );
+                // Look for existing categories.json on Drive before creating a duplicate
+                if (!categoriesDriveFileId.value) {
+                    try {
+                        const remoteFiles = await listDriveFiles(token, driveFolderIdCache);
+                        const existingCatFile = remoteFiles.find((f: any) => f.name === 'categories.json');
+                        if (existingCatFile) {
+                            categoriesDriveFileId.value = existingCatFile.id;
+                        }
+                    } catch {
+                        // Ignore error and proceed
+                    }
+                }
+
+                return await saveCategoriesToDrive(
+                    token,
+                    driveFolderIdCache,
+                    categoriesDriveFileId.value || undefined,
+                    payload
+                );
+            });
 
             if (categoriesDriveFileId.value !== fileId) {
                 categoriesDriveFileId.value = fileId;
@@ -1004,12 +1198,13 @@ export const useSessionStore = defineStore('sessions', () => {
             }
             return fileId;
         } catch (e: any) {
-            console.error('Google Drive Categories Sync Error:', e);
-            if (e.message === '401_UNAUTHORIZED') {
+            if (e?.message === '401_UNAUTHORIZED') {
                 auth.logoutGoogle();
-            } else if (e.message === 'FILE_INACCESSIBLE') {
+            } else if (e?.message === 'FILE_INACCESSIBLE') {
                 categoriesDriveFileId.value = null;
                 await saveCategoriesMeta();
+            } else if (!isTransientSyncError(e)) {
+                console.error('Google Drive Categories Sync Error:', e);
             }
             return null;
         } finally {
@@ -1132,11 +1327,10 @@ export const useSessionStore = defineStore('sessions', () => {
             if (!localOnly) {
                 const auth = useAuthStore();
                 if (auth.googleToken && fileIdToDelete) {
-                    auth.ensureValidToken().then(token => {
-                        deleteDriveFile(token, fileIdToDelete).catch(err => {
-                            console.error("Failed to delete chat from Google Drive:", err);
-                        });
-                    }).catch(() => {});
+                    runWithDriveToken((token) => deleteDriveFile(token, fileIdToDelete)).catch(err => {
+                        if (err?.message === '401_UNAUTHORIZED') auth.logoutGoogle();
+                        else console.error("Failed to delete chat from Google Drive:", err);
+                    });
                 }
             }
         }
@@ -1164,13 +1358,11 @@ export const useSessionStore = defineStore('sessions', () => {
 
         // 4. Delete drive files asynchronously in background
         if (auth.googleToken && driveFilesToDelete.length > 0) {
-            auth.ensureValidToken().then(token => {
-                driveFilesToDelete.forEach(fileId => {
-                    deleteDriveFile(token, fileId).catch(err => {
-                        console.error("Failed to delete chat from Google Drive:", err);
-                    });
-                });
-            }).catch(() => {});
+            runWithDriveToken(async (token) => {
+                await Promise.allSettled(driveFilesToDelete.map(fileId => deleteDriveFile(token, fileId)));
+            }).catch(err => {
+                if (err?.message === '401_UNAUTHORIZED') auth.logoutGoogle();
+            });
         }
     }
 
@@ -1209,10 +1401,18 @@ export const useSessionStore = defineStore('sessions', () => {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session) {
             session.isFavorite = !session.isFavorite;
+            session.version = (session.version || 0) + 1;
+            session.isCloudSynced = false;
 
+            const index = sessions.value.findIndex(s => s.id === sessionId);
+            if (index !== -1) {
+                sessions.value[index] = { ...session };
+            }
             sessions.value = [...sessions.value];
+            if (typeof triggerRef === 'function') triggerRef(sessions);
 
             triggerSave(sessionId);
+            triggerCloudSync(sessionId);
         }
     }
 
@@ -1354,7 +1554,7 @@ export const useSessionStore = defineStore('sessions', () => {
             sessions.value = [...sessions.value];
 
             if (enabled) {
-                forceSyncToDrive(sessionId).catch(() => {});
+                forceSyncToDrive(sessionId, { manual: true }).catch(() => {});
             }
         }
     }
@@ -1427,7 +1627,7 @@ export const useSessionStore = defineStore('sessions', () => {
     function getOrCreateNotesSession(): string {
         const existing = sessions.value.find(s => s.isNotes);
         if (existing) return existing.id;
-        return createSession('notes', '', 'high', -1, false, true);
+        return createSession('notes', '', 'high', -1, undefined, true);
     }
 
     return {
@@ -1436,7 +1636,7 @@ export const useSessionStore = defineStore('sessions', () => {
         createCategory, renameCategory, deleteCategory, setSessionCategory, setActiveCategory,
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,
         updateSessionTokenCount, saveDraft, findEmptySession, createBtwSession, triggerSave, importSharedChat, forceSyncToDrive, clearDriveFileId,
-        clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive, isSessionSaving, getOrCreateNotesSession,
+        clearUnreadCount, incrementUnreadCount, addSessionCost, syncAllFromDrive, pullAllFromDrive, isPullingAllFromDrive: isCloudSyncing, isSessionSaving, getOrCreateNotesSession,
         toggleFavorite, unlinkFromDrive, pullingSessions, pullSessionFromDrive,
         forceSyncCategoriesToDrive, triggerCategoriesCloudSync, isCategoriesSaving
     };

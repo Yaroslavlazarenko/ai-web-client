@@ -69,7 +69,8 @@ export function serializeSessionAppProperties(
 
 /**
  * Determine whether a remote Drive file should be downloaded.
- * Uses monotonic version counters when available, with timestamp fallback for legacy files.
+ * Uses monotonic version counters when available, with timestamp/count safeguards
+ * so parallel edits across devices converge via non-destructive merge.
  */
 export function shouldDownloadRemoteFile(
     localSession: ChatSession | undefined,
@@ -82,24 +83,33 @@ export function shouldDownloadRemoteFile(
 
     const remoteProps = parseRemoteAppProperties(remoteFile.appProperties);
     const localVersion = localSession.version || 0;
+    const remoteTime = new Date(remoteFile.modifiedTime).getTime() || 0;
 
     // 1. Version-based comparison (preferred)
     if (remoteProps.version > 0 && localVersion > 0) {
-        // If remote version is strictly greater, download to merge
         if (remoteProps.version > localVersion) {
             return true;
         }
-        // If versions are equal or local is higher, skip download
+        // Equal versions can still diverge if two devices edited independently offline
+        if (remoteProps.version === localVersion) {
+            if (remoteProps.lastMessageAt > (localSession.lastMessageAt || 0)) {
+                return true;
+            }
+            if (remoteProps.messageCount > 0 && remoteProps.messageCount !== (localSession.messageCount || 0)) {
+                return true;
+            }
+            if (remoteTime > (localSession.driveModifiedTime || 0) + 10000) {
+                return true;
+            }
+        }
         return false;
     }
 
     // 2. Fallback for legacy files or missing version metadata
-    const remoteTime = new Date(remoteFile.modifiedTime).getTime();
     const localLatestTime = Math.max(localSession.driveModifiedTime || 0, localSession.lastMessageAt || 0);
 
     // Only download if remote is strictly newer than local activity
     if (remoteTime > localLatestTime) {
-        // Guard: if local has unsaved changes and local time is greater/equal, do not treat as older
         if (!localSession.isCloudSynced && (localSession.lastMessageAt || 0) >= remoteTime) {
             return false;
         }
@@ -107,6 +117,14 @@ export function shouldDownloadRemoteFile(
     }
 
     return false;
+}
+
+/** Whether a session has local edits not yet pushed to Google Drive. */
+export function hasUnsyncedLocalChanges(session: ChatSession): boolean {
+    if (session.isTemporary) return false;
+    if (!session.driveFileId) return (session.messageCount || 0) > 0;
+    if (!session.isCloudSynced) return true;
+    return (session.version || 1) > (session.driveVersion || 0);
 }
 
 /**
@@ -185,22 +203,33 @@ export function mergeMessagesById(localMessages: Message[], remoteMessages: Mess
 export function mergeSessionMetadata(
     localSession: ChatSession,
     remoteSession: Partial<ChatSession>,
-    driveFileId?: string
+    driveFileId?: string,
+    remoteModifiedTimeMs?: number
 ): ChatSession {
-    const highestVersion = Math.max(localSession.version || 1, remoteSession.version || 1);
+    const localVersion = localSession.version || 1;
+    const remoteVersion = remoteSession.version || 1;
+    const highestVersion = Math.max(localVersion, remoteVersion);
+    const localAhead = localVersion > remoteVersion || (!localSession.isCloudSynced && (localSession.lastMessageAt || 0) > (remoteSession.lastMessageAt || 0));
+
+    const merged: ChatSession = localAhead
+        ? { ...remoteSession, ...localSession }
+        : { ...localSession, ...remoteSession };
 
     return {
-        ...localSession,
-        ...remoteSession,
+        ...merged,
         // Crucial invariants:
         id: localSession.id, // always preserve local session id
         driveFileId: driveFileId || localSession.driveFileId || remoteSession.driveFileId,
         version: highestVersion,
-        driveVersion: remoteSession.version || highestVersion,
+        driveVersion: remoteVersion,
+        driveModifiedTime: remoteModifiedTimeMs || localSession.driveModifiedTime || remoteSession.driveModifiedTime,
+        lastMessageAt: Math.max(localSession.lastMessageAt || 0, remoteSession.lastMessageAt || 0),
         // Preserve user explicit sync preferences:
-        cloudSync: localSession.cloudSyncExplicit ? localSession.cloudSync : (remoteSession.cloudSync ?? false),
+        cloudSync: localSession.cloudSyncExplicit ? localSession.cloudSync : (remoteSession.cloudSync ?? localSession.cloudSync),
         cloudSyncExplicit: localSession.cloudSyncExplicit,
-        isFavorite: localSession.isFavorite ?? remoteSession.isFavorite ?? false,
-        isCloudSynced: true
+        isFavorite: remoteVersion >= localVersion
+            ? (remoteSession.isFavorite ?? localSession.isFavorite ?? false)
+            : (localSession.isFavorite ?? remoteSession.isFavorite ?? false),
+        isCloudSynced: !localAhead
     };
 }

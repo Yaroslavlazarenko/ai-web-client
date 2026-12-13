@@ -52,6 +52,7 @@ export const useAuthStore = defineStore('auth', () => {
     const googleEmail = ref(localStorage.getItem(LS_GOOGLE_EMAIL) || '');
     const tokenExpiry = ref(Number(localStorage.getItem(LS_GOOGLE_EXPIRY)) || 0);
     const isGoogleSyncing = ref(false);
+    let refreshPromise: Promise<string> | null = null;
 
     // --- Generate a stable per-browser id if one doesn't exist yet ---
     const clientId = ref(localStorage.getItem(LS_CLIENT_ID) || crypto.randomUUID());
@@ -192,38 +193,59 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     /**
-     * Return a valid Drive access token, refreshing from the backend if it expires
-     * within 5 minutes or `forceRefresh` is set. On failure it logs out of Google
-     * (without notifying the backend) and rethrows.
+     * Return a valid Drive access token, refreshing silently from the backend if it
+     * expires within 5 minutes or `forceRefresh` is set. Concurrent callers share a
+     * single in-flight refresh. Only a hard 401 from the auth backend disconnects Drive;
+     * network/5xx errors preserve the session so background sync retries seamlessly.
      */
     async function ensureValidToken(forceRefresh = false): Promise<string> {
         if (!forceRefresh && googleToken.value && Date.now() < tokenExpiry.value - 300000) {
             return googleToken.value;
         }
 
-        isGoogleSyncing.value = true;
-        try {
-            const res = await fetch(`${getBackendUrl()}/auth/google/token`, {
-                headers: {
-                    'X-API-Key': getToolsApiKey(),
-                    'X-Client-ID': clientId.value // pass the browser id in the header
-                }
-            });
-
-            if (!res.ok) throw new Error('Not connected to Google Drive');
-
-            const data = await res.json();
-            googleToken.value = data.access_token;
-            googleEmail.value = data.email;
-            tokenExpiry.value = Date.now() + (50 * 60 * 1000);
-
-            return data.access_token;
-        } catch (err) {
-            logoutGoogle(false);
-            throw err;
-        } finally {
-            isGoogleSyncing.value = false;
+        if (refreshPromise) {
+            return refreshPromise;
         }
+
+        refreshPromise = (async () => {
+            try {
+                const res = await fetch(`${getBackendUrl()}/auth/google/token`, {
+                    headers: {
+                        'X-API-Key': getToolsApiKey(),
+                        'X-Client-ID': clientId.value // pass the browser id in the header
+                    }
+                });
+
+                if (res.status === 401) {
+                    logoutGoogle(false);
+                    throw new Error('401_UNAUTHORIZED');
+                }
+
+                if (!res.ok) {
+                    throw new Error(`TRANSIENT_AUTH_ERROR:${res.status}`);
+                }
+
+                const data = await res.json();
+                if (!data?.access_token) {
+                    throw new Error('TRANSIENT_AUTH_ERROR:missing_token');
+                }
+
+                googleToken.value = data.access_token;
+                if (data.email) googleEmail.value = data.email;
+                tokenExpiry.value = Date.now() + (50 * 60 * 1000);
+
+                return data.access_token as string;
+            } catch (err: any) {
+                if (err?.message === '401_UNAUTHORIZED') {
+                    throw err;
+                }
+                throw new Error(err?.message?.startsWith('TRANSIENT_AUTH_ERROR') ? err.message : 'TRANSIENT_AUTH_ERROR:network');
+            } finally {
+                refreshPromise = null;
+            }
+        })();
+
+        return refreshPromise;
     }
 
     /** Clear the Drive token/email/expiry. By default also tells the backend to
@@ -238,7 +260,7 @@ export const useAuthStore = defineStore('auth', () => {
                 await fetch(`${getBackendUrl()}/auth/google/disconnect`, {
                     method: 'POST',
                     headers: {
-                        'X-API-Key': apiKey.value,
+                        'X-API-Key': getToolsApiKey(),
                         'X-Client-ID': clientId.value // pass the id so the backend can clean up
                     }
                 });

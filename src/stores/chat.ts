@@ -356,7 +356,7 @@ export const useChatStore = defineStore('chat', () => {
         const newId = sessionStore.createSession(
             modelId, config.systemPrompt,
             config.thinkingLevel, config.thinkingBudget,
-            false, false, temporary
+            undefined, false, temporary
         );
         markFavorite(newId);
         return newId;

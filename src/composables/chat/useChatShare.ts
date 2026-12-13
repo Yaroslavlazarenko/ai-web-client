@@ -42,7 +42,7 @@ export function useChatShare() {
         const attemptShare = async (forceNewFile = false) => {
             if (!chat.currentSession?.driveFileId || forceNewFile) {
                 if (chat.currentSession?.id) chat.clearDriveFileId(chat.currentSession.id);
-                await sessionStore.forceSyncToDrive(chat.currentSession!.id);
+                await sessionStore.forceSyncToDrive(chat.currentSession!.id, { manual: true });
                 if (!chat.currentSession?.driveFileId) throw new Error("Could not generate file on Google Drive.");
             }
 
@@ -50,8 +50,17 @@ export function useChatShare() {
             const link = `${window.location.origin}/?chat=${fileId}`;
 
             if (!(shareCache.value?.fileId === fileId && shareCache.value?.role === role)) {
-                const token = await auth.ensureValidToken();
-                await shareDriveFile(token, fileId, role);
+                let token = await auth.ensureValidToken();
+                try {
+                    await shareDriveFile(token, fileId, role);
+                } catch (err: any) {
+                    if (err?.message === '401_UNAUTHORIZED') {
+                        token = await auth.ensureValidToken(true);
+                        await shareDriveFile(token, fileId, role);
+                    } else {
+                        throw err;
+                    }
+                }
                 shareCache.value = { fileId, role };
             }
 

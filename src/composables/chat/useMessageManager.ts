@@ -162,7 +162,7 @@ export function useMessageManager(
         const historyToCopy = JSON.parse(JSON.stringify(sessionStore.currentMessages.slice(0, currentIndex + 1)));
 
         // Create a new session
-        const newSessionId = sessionStore.createSession(oldModel, oldSystem, undefined, undefined, false, false, isTemporary);
+        const newSessionId = sessionStore.createSession(oldModel, oldSystem, undefined, undefined, undefined, false, isTemporary);
         const newSession = sessionStore.sessions.find(s => s.id === newSessionId);
         if (!newSession) return;
 
