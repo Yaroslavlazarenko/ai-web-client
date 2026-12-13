@@ -264,21 +264,41 @@ const handleExitMouseLeave = () => {
   lastExitY.value = -1;
 };
 
-// In Read Mode, a click anywhere that isn't an interactive element exits Read Mode
+let hadSelectionOnPointerDown = false;
+
+const handleReadModePointerDown = () => {
+  if (!ui.isReadMode) {
+    hadSelectionOnPointerDown = false;
+    return;
+  }
+  const selection = window.getSelection();
+  hadSelectionOnPointerDown = Boolean(selection && !selection.isCollapsed && selection.toString().length > 0);
+};
+
+// In Read Mode, a click anywhere that isn't an interactive element or text selection exits Read Mode
 const handleReadModeClick = (e: MouseEvent) => {
+  const wasSelectingBeforeClick = hadSelectionOnPointerDown;
+  hadSelectionOnPointerDown = false;
+
   if (!ui.isReadMode) return;
+
+  const selection = window.getSelection();
+  if (wasSelectingBeforeClick || (selection && !selection.isCollapsed && selection.toString().length > 0)) {
+    return;
+  }
 
   const target = e.target as HTMLElement;
   if (
-    target.closest('button') || 
-    target.closest('a') || 
-    target.closest('.action-btn') || 
+    target.closest('button') ||
+    target.closest('a') ||
+    target.closest('.action-btn') ||
     target.closest('.sub-btn') ||
     target.closest('.message-edit-form') ||
     target.closest('input') ||
     target.closest('textarea') ||
     target.closest('.file-card') ||
-    target.closest('.thought-block')
+    target.closest('.thought-block') ||
+    target.closest('.table-resize-handle')
   ) {
     return; // Ignore clicks on buttons, links, and input fields
   }
@@ -356,6 +376,7 @@ useEscapeKey(() => {
       :class="{ 'no-transition': ui.isDraggingLeft || ui.isDraggingRight }"
       @mousemove="handleExitMouseMove"
       @mouseleave="handleExitMouseLeave"
+      @pointerdown.capture="handleReadModePointerDown"
       @click="handleReadModeClick"
   >
     <SearchPreviewOverlay />

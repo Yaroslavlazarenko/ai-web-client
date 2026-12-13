@@ -152,8 +152,7 @@ const handleEditEvent = (e: Event) => {
 // On touch phones, tapping the message bubble (not a link/control) opens the mobile action menu
 const handleMessageClick = (e: Event) => {
   if (ui.isReadMode) {
-    ui.isReadMode = false;
-    e.stopPropagation();
+    // Let ChatWindow's handleReadModeClick handle Read Mode exit (preserves text selection & interactive targets)
     return;
   }
 
