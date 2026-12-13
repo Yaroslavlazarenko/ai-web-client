@@ -453,7 +453,7 @@ const handleExecuteRestore = async () => {
             <div class="card-info">
               <span class="card-title">Local Store (Config) Archive (.zip)</span>
               <p class="card-desc">
-                Exports all API keys, custom providers, MCP servers & relay settings, skills, prompts, tools server, TTS, model statistics, and UI theme preferences.
+                Exports all API keys, custom providers, MCP servers & relay settings, skills, prompts, tools server, model statistics, and UI theme preferences.
               </p>
               <div class="card-actions">
                 <BaseButton 

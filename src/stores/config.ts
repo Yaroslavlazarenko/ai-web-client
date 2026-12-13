@@ -30,12 +30,8 @@ const LS_THINKING_BUDGET = 'gemini_thinking_budget';
 const LS_CLOUD_SYNC_MODE = 'gemini_cloud_sync_mode';
 const LS_TITLE_MODEL = 'gemini_title_model';
 
-// Edge TTS settings
-const LS_TTS_VOICE = 'app_tts_voice';
+// Gemini Speech model voice
 const LS_GEMINI_SPEECH_VOICE = 'app_gemini_speech_voice';
-const LS_TTS_LANGUAGE = 'app_tts_language';
-const LS_TTS_RATE = 'app_tts_rate';
-const LS_TTS_PITCH = 'app_tts_pitch';
 
 /** A skill is a markdown instruction set injected into the system prompt when enabled. */
 export interface Skill {
@@ -211,18 +207,15 @@ export const useConfigStore = defineStore('config', () => {
     const thinkingLevel = ref<'minimal'|'low'|'medium'|'high'>((localStorage.getItem(LS_THINKING_LEVEL) as any) || 'high');
     const thinkingBudget = ref<number>(Number(localStorage.getItem(LS_THINKING_BUDGET) || '-1'));
 
-    // Edge TTS settings (voice, language, rate/speed, pitch)
-    const ttsVoice = ref(localStorage.getItem(LS_TTS_VOICE) || 'auto');
+    // Gemini Speech model voice
     const geminiSpeechVoice = ref(localStorage.getItem(LS_GEMINI_SPEECH_VOICE) || 'Zephyr');
-    const ttsLanguage = ref(localStorage.getItem(LS_TTS_LANGUAGE) || 'auto');
-    const ttsRate = ref(localStorage.getItem(LS_TTS_RATE) || '+0%');
-    const ttsPitch = ref(localStorage.getItem(LS_TTS_PITCH) || '+0Hz');
-
-    watch(ttsVoice, (val) => localStorage.setItem(LS_TTS_VOICE, val));
     watch(geminiSpeechVoice, (val) => localStorage.setItem(LS_GEMINI_SPEECH_VOICE, val));
-    watch(ttsLanguage, (val) => localStorage.setItem(LS_TTS_LANGUAGE, val));
-    watch(ttsRate, (val) => localStorage.setItem(LS_TTS_RATE, val));
-    watch(ttsPitch, (val) => localStorage.setItem(LS_TTS_PITCH, val));
+
+    // Clean up removed Edge TTS settings from older sessions
+    localStorage.removeItem('app_tts_voice');
+    localStorage.removeItem('app_tts_language');
+    localStorage.removeItem('app_tts_rate');
+    localStorage.removeItem('app_tts_pitch');
 
     // Dedicated Tools Server configuration (Tools Backend URL & API Key)
     const LS_TOOLS_BACKEND_URL = 'gemini_tools_backend_url';
@@ -491,11 +484,7 @@ export const useConfigStore = defineStore('config', () => {
         localStorage.setItem(LS_ALT_THINKING_BUDGET, String(altThinkingBudget.value));
         localStorage.setItem(LS_THINKING_LEVEL, thinkingLevel.value);
         localStorage.setItem(LS_THINKING_BUDGET, String(thinkingBudget.value));
-        localStorage.setItem(LS_TTS_VOICE, ttsVoice.value);
         localStorage.setItem(LS_GEMINI_SPEECH_VOICE, geminiSpeechVoice.value);
-        localStorage.setItem(LS_TTS_LANGUAGE, ttsLanguage.value);
-        localStorage.setItem(LS_TTS_RATE, ttsRate.value);
-        localStorage.setItem(LS_TTS_PITCH, ttsPitch.value);
 
         const trimmedToolsUrl = toolsBackendUrl.value.trim();
         if (trimmedToolsUrl) localStorage.setItem(LS_TOOLS_BACKEND_URL, trimmedToolsUrl);
@@ -558,6 +547,10 @@ export const useConfigStore = defineStore('config', () => {
 
         localStorage.removeItem('gemini_use_gcs_bucket');
         localStorage.removeItem('gemini_raw_document_mode');
+        localStorage.removeItem('app_tts_voice');
+        localStorage.removeItem('app_tts_language');
+        localStorage.removeItem('app_tts_rate');
+        localStorage.removeItem('app_tts_pitch');
 
         try {
             const rawUsage = localStorage.getItem(LS_MODEL_USAGE);
@@ -573,11 +566,7 @@ export const useConfigStore = defineStore('config', () => {
         thinkingLevel.value = (localStorage.getItem(LS_THINKING_LEVEL) as any) || 'high';
         thinkingBudget.value = Number(localStorage.getItem(LS_THINKING_BUDGET) || '-1');
 
-        ttsVoice.value = localStorage.getItem(LS_TTS_VOICE) || 'auto';
         geminiSpeechVoice.value = localStorage.getItem(LS_GEMINI_SPEECH_VOICE) || 'Zephyr';
-        ttsLanguage.value = localStorage.getItem(LS_TTS_LANGUAGE) || 'auto';
-        ttsRate.value = localStorage.getItem(LS_TTS_RATE) || '+0%';
-        ttsPitch.value = localStorage.getItem(LS_TTS_PITCH) || '+0Hz';
 
         toolsBackendUrl.value = localStorage.getItem(LS_TOOLS_BACKEND_URL) || '';
         toolsApiKey.value = localStorage.getItem(LS_TOOLS_API_KEY) || '';
@@ -629,11 +618,7 @@ export const useConfigStore = defineStore('config', () => {
         modelUsageStats,
         thinkingLevel,
         thinkingBudget,
-        ttsLanguage,
-        ttsVoice,
         geminiSpeechVoice,
-        ttsRate,
-        ttsPitch,
 
         // Tools Server settings
         toolsBackendUrl,

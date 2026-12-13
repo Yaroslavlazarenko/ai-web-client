@@ -6,13 +6,12 @@
  * text/markdown, save PDF, edit, branch, retry/retry-alt, delete) plus swipe-to-close.
  * Teleported to <body>; reads its target message from the injected `messageContext`.
  */
-import { inject, computed, ref, watch, onBeforeUnmount } from 'vue';
+import { inject, computed, ref } from 'vue';
 import { useChatStore } from '../../../stores/chat';
-import { useTts } from '../../../composables/useTts';
 import { stripMarkdown } from '../../../utils/textUtils';
 import { printSingleMessageAsPdf } from '../../../utils/printService';
 
-import { Copy, Edit2, GitBranch, RefreshCw, Trash2, Check, FileText, FileCode2, X, Sparkles, Volume2, VolumeX, Loader2 } from 'lucide-vue-next';
+import { Copy, Edit2, GitBranch, RefreshCw, Trash2, Check, FileText, FileCode2, X, Sparkles } from 'lucide-vue-next';
 
 const props = defineProps<{
   isOpen: boolean; // Controls bottom-sheet visibility (the transition mounts/unmounts it)
@@ -25,20 +24,11 @@ const handleClose = () => {
 };
 
 const chat = useChatStore();
-const tts = useTts();
 
 const { messageId, isEditing, isTallEnough, startEdit } = inject<any>('messageContext');
 
 const message = computed(() => chat.messages.find(m => m.id === messageId));
 const isThisMessageGenerating = computed(() => chat.isGenerating && chat.messages.length > 0 && chat.messages[chat.messages.length - 1].id === messageId);
-const isThisMessagePlaying = computed(() => tts.currentMessageId.value === messageId && tts.isPlaying.value);
-const isThisMessageLoadingAudio = computed(() => tts.currentMessageId.value === messageId && tts.isLoading.value);
-
-const handleTts = () => {
-  if (!message.value) return;
-  tts.playMessage(messageId, message.value.text || '');
-  handleClose();
-};
 
 const copyState = ref<0 | 1 | 2 | 3>(0); // 0 = default, 1 = TXT, 2 = MD, 3 = PDF
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
@@ -172,13 +162,6 @@ const handleDelete = () => {
           <div class="menu-handle"></div>
           
           <div class="menu-list">
-            <button class="menu-item" @click="handleTts" :disabled="isThisMessageGenerating || !message?.text?.trim()">
-              <Loader2 v-if="isThisMessageLoadingAudio" :size="20" class="spin-icon" />
-              <VolumeX v-else-if="isThisMessagePlaying" :size="20" style="color: var(--accent-color);" />
-              <Volume2 v-else :size="20" />
-              <span>{{ isThisMessagePlaying ? 'Stop Speaking' : 'Read Aloud (TTS)' }}</span>
-            </button>
-
             <button class="menu-item" @click="handleCopyText">
               <Check v-if="copyState === 1" :size="20" style="color: var(--color-success);" />
               <Copy v-else :size="20" />

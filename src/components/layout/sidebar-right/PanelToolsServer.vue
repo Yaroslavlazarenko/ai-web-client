@@ -5,34 +5,25 @@
  * tools server capabilities:
  * - Tools Backend URL & Tools API Key (overriding environment defaults)
  * - Google Drive (Cloud Sync, OAuth backup, and sharing)
- * - Text-to-Speech (Edge Neural TTS voice, speed, pitch, audition preview)
- * - Speech-to-Text (Voice dictation status and real-time WebSocket transcription)
  */
-import { ref, computed, onMounted, watch } from 'vue';
+import { computed } from 'vue';
 import { useConfigStore } from '../../../stores/config';
 import { useAuthStore } from '../../../stores/auth';
 import { useSessionStore } from '../../../stores/sessions';
 import { useUIStore } from '../../../stores/ui';
-import { useTts } from '../../../composables/useTts';
 
 import BaseButton from '../../ui/BaseButton.vue';
-import BaseBadge from '../../ui/BaseBadge.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import BaseDropdown, { type DropdownOption } from '../../ui/BaseDropdown.vue';
-import BaseRange from '../../ui/BaseRange.vue';
+import BaseDropdown from '../../ui/BaseDropdown.vue';
 
 import {
   Wrench,
   Cloud,
-  Volume2,
   CheckCircle2,
-  MonitorDown,
   RefreshCw,
   Eye,
   EyeOff,
   Unplug,
-  Play,
-  Square,
   KeyRound,
   Globe
 } from 'lucide-vue-next';
@@ -41,7 +32,6 @@ const config = useConfigStore();
 const auth = useAuthStore();
 const sessionStore = useSessionStore();
 const ui = useUIStore();
-const tts = useTts();
 
 // ---------------------------------------------------------------------------
 // Google Drive State
@@ -67,110 +57,6 @@ const displayedEmail = computed(() => {
   }
   return '••••••••••••';
 });
-
-// ---------------------------------------------------------------------------
-// TTS State
-// ---------------------------------------------------------------------------
-onMounted(async () => {
-  await Promise.all([
-    tts.fetchLanguages(),
-    tts.fetchVoices()
-  ]);
-});
-
-const languageOptions = computed<DropdownOption[]>(() => {
-  if (tts.languages.value.length === 0) {
-    return [
-      { value: 'auto', label: 'Auto (Detect from text)', description: 'Automatically select voice based on language' }
-    ];
-  }
-  return tts.languages.value.map(l => ({
-    value: l.code,
-    label: l.name,
-    description: l.description
-  }));
-});
-
-const selectedLanguage = computed({
-  get: () => config.ttsLanguage || 'auto',
-  set: (val: string) => {
-    config.ttsLanguage = val;
-    if (val === 'auto') {
-      config.ttsVoice = 'auto';
-    } else {
-      const matchingVoices = tts.voices.value.filter(v => v.locale.toLowerCase().startsWith(val.toLowerCase()));
-      if (matchingVoices.length > 0 && !matchingVoices.some(v => v.short_name === config.ttsVoice)) {
-        config.ttsVoice = matchingVoices[0].short_name;
-      }
-    }
-  }
-});
-
-const selectedVoice = computed({
-  get: () => config.ttsVoice || 'auto',
-  set: (val: string) => {
-    config.ttsVoice = val;
-    if (val === 'auto') {
-      config.ttsLanguage = 'auto';
-    } else {
-      const matched = tts.voices.value.find(v => v.short_name === val);
-      if (matched && matched.locale) {
-        const langPrefix = matched.locale.split('-')[0].toLowerCase();
-        if (tts.languages.value.some(opt => opt.code === langPrefix)) {
-          config.ttsLanguage = langPrefix;
-        }
-      }
-    }
-  }
-});
-
-const voiceOptions = computed<DropdownOption[]>(() => {
-  let list = tts.voices.value;
-  if (selectedLanguage.value !== 'auto') {
-    list = list.filter(v => v.locale.toLowerCase().startsWith(selectedLanguage.value.toLowerCase()));
-  }
-  const items: DropdownOption[] = [
-    { value: 'auto', label: 'Auto Voice', description: 'Selected automatically based on text language' }
-  ];
-  list.forEach(v => {
-    items.push({
-      value: v.short_name,
-      label: `${v.friendly_name} (${v.gender})`,
-      description: v.locale_name || v.locale
-    });
-  });
-  return items;
-});
-
-const rateNumeric = computed({
-  get: () => {
-    const raw = config.ttsRate || '+0%';
-    const match = raw.match(/([+-]?\d+)/);
-    return match ? parseInt(match[1], 10) : 0;
-  },
-  set: (val: number) => {
-    config.ttsRate = `${val >= 0 ? '+' : ''}${val}%`;
-  }
-});
-
-const pitchNumeric = computed({
-  get: () => {
-    const raw = config.ttsPitch || '+0Hz';
-    const match = raw.match(/([+-]?\d+)/);
-    return match ? parseInt(match[1], 10) : 0;
-  },
-  set: (val: number) => {
-    config.ttsPitch = `${val >= 0 ? '+' : ''}${val}Hz`;
-  }
-});
-
-const handleAudition = async () => {
-  if (tts.isPlaying.value) {
-    tts.stop();
-  } else {
-    await tts.auditionVoice();
-  }
-};
 </script>
 
 <template>
@@ -196,7 +82,7 @@ const handleAudition = async () => {
             class="text-input"
             :placeholder="`Default: ${config.getEffectiveToolsUrl() || 'http://localhost:8899'}`"
           />
-          <span class="field-hint">Backend host for Drive OAuth, Edge-TTS, and Voice Dictation.</span>
+          <span class="field-hint">Backend host for Drive OAuth and Voice Dictation.</span>
         </div>
 
         <div class="field-item">
@@ -307,75 +193,6 @@ const handleAudition = async () => {
             </div>
           </div>
         </template>
-      </div>
-
-      <!-- C. Text-to-Speech (Текст в голос / Edge Neural TTS) -->
-      <div class="service-card tts-card">
-        <div class="service-header-row">
-          <div class="tool-info">
-            <Volume2 class="tool-icon accent-purple" :size="18" />
-            <div class="tool-text">
-              <span class="tool-title">Text-to-Speech (Edge TTS)</span>
-              <span class="tool-desc">Neural speech generation for reading chat messages</span>
-            </div>
-          </div>
-          <BaseButton
-            variant="secondary"
-            size="sm"
-            class="audition-btn"
-            :disabled="tts.isLoading.value"
-            @click="handleAudition"
-            title="Preview current voice settings"
-          >
-            <BaseSpinner v-if="tts.isLoading.value" size="sm" color="var(--accent-color)" />
-            <template v-else-if="tts.isPlaying.value">
-              <Square :size="13" class="text-red-500 fill-current" /> Stop
-            </template>
-            <template v-else>
-              <Play :size="13" class="fill-current" /> Test
-            </template>
-          </BaseButton>
-        </div>
-
-        <div class="tts-controls">
-          <div class="tts-field-row">
-            <div class="tts-dropdown-item">
-              <label class="control-label">Language</label>
-              <BaseDropdown
-                v-model="selectedLanguage"
-                :options="languageOptions"
-                trigger-padding="0.35rem 0.65rem"
-              />
-            </div>
-
-            <div class="tts-dropdown-item">
-              <label class="control-label">Neural Voice</label>
-              <BaseDropdown
-                v-model="selectedVoice"
-                :options="voiceOptions"
-                trigger-padding="0.35rem 0.65rem"
-              />
-            </div>
-          </div>
-
-          <div class="tts-sliders-row">
-            <div class="slider-box">
-              <div class="slider-header">
-                <span class="control-label">Speed</span>
-                <span class="slider-val">{{ config.ttsRate }}</span>
-              </div>
-              <BaseRange v-model="rateNumeric" :min="-50" :max="100" :step="5" />
-            </div>
-
-            <div class="slider-box">
-              <div class="slider-header">
-                <span class="control-label">Pitch</span>
-                <span class="slider-val">{{ config.ttsPitch }}</span>
-              </div>
-              <BaseRange v-model="pitchNumeric" :min="-50" :max="50" :step="5" />
-            </div>
-          </div>
-        </div>
       </div>
 
     </div>
@@ -650,60 +467,6 @@ const handleAudition = async () => {
 .pull-drive-btn {
   height: 32px;
   white-space: nowrap;
-}
-
-/* TTS Controls */
-.tts-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-  margin-top: 0.25rem;
-}
-
-.tts-field-row {
-  display: flex;
-  gap: 0.5rem;
-
-  .tts-dropdown-item {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    min-width: 0;
-  }
-}
-
-.tts-sliders-row {
-  display: flex;
-  gap: 0.75rem;
-
-  .slider-box {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-}
-
-.slider-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.slider-val {
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: var(--accent-color);
-}
-
-.audition-btn {
-  height: 28px;
-  padding: 0 0.55rem;
-}
-
-.stt-status-row {
-  margin-top: 0.1rem;
 }
 
 .spinning {
