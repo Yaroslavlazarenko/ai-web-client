@@ -308,7 +308,7 @@ onUnmounted(() => {
     right: 0;
     height: 100%;
     pointer-events: none;
-    z-index: 5;
+    z-index: 20;
   }
 
   /* --- RESPONSIVE (MOBILE) --- */
