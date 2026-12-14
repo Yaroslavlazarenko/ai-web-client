@@ -13,9 +13,10 @@ import { useUIStore } from '../../../stores/ui';
 
 import BaseButton from '../../ui/BaseButton.vue';
 import PanelTitleModel from './PanelTitleModel.vue';
-import { X } from 'lucide-vue-next';
+import { X, Snowflake } from 'lucide-vue-next';
 import PanelMcpServers from './PanelMcpServers.vue';
 import ThemeSettings from '../header/ThemeSettings.vue';
+import PanelSnow from './PanelSnow.vue';
 
 // Import of the split-out panels
 import PanelSystemPrompt from './PanelSystemPrompt.vue';
@@ -103,7 +104,21 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
         <!-- Theme & UI -->
         <div class="settings-group">
           <label class="group-label">Appearance</label>
-          <ThemeSettings />
+          <div class="appearance-row">
+            <ThemeSettings class="appearance-theme-btn" />
+            <BaseButton
+              variant="secondary"
+              size="icon"
+              class="snow-toggle-btn"
+              :class="{ active: ui.isSnowEnabled }"
+              :title="ui.isSnowEnabled ? 'Turn off snow' : 'Turn on snow'"
+              :aria-pressed="ui.isSnowEnabled"
+              @click="ui.isSnowEnabled = !ui.isSnowEnabled"
+            >
+              <Snowflake :size="17" class="snow-icon" />
+            </BaseButton>
+          </div>
+          <PanelSnow v-if="ui.isSnowEnabled" />
         </div>
 
         <!-- Custom Providers -->
@@ -190,6 +205,43 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 
 .mobile-close-btn { display: none; @media (max-width: 48rem) { display: flex; } }
 .settings-group { display: flex; flex-direction: column; }
+.appearance-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+.appearance-theme-btn {
+  flex: 1;
+  min-width: 0;
+}
+.snow-toggle-btn {
+  flex-shrink: 0;
+  width: 2.625rem;
+  padding: 0 !important;
+  color: var(--color-text-secondary) !important;
+  background: var(--color-card) !important;
+  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) !important;
+
+  &:hover {
+    background: var(--color-background) !important;
+    border-color: var(--color-text-muted) !important;
+    color: var(--color-text-primary) !important;
+  }
+
+  &.active {
+    color: var(--accent-color) !important;
+    background: rgba(var(--accent-rgb), 0.12) !important;
+    border-color: var(--accent-color) !important;
+
+    .snow-icon {
+      animation: snow-spin 12s linear infinite;
+    }
+  }
+}
+@keyframes snow-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
 .account-management-group {
   :deep(.base-button) {
     background: var(--color-card) !important;

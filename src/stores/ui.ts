@@ -10,6 +10,33 @@ import { defineStore } from 'pinia';
 import { ref, watch, computed, onMounted } from 'vue';
 import type { Attachment } from '../types/chat';
 
+export type SnowVariant = 'soft' | 'crystals' | 'minimal' | 'blizzard' | 'bokeh' | 'interactive';
+
+const VALID_SNOW_VARIANTS: readonly SnowVariant[] = [
+    'soft',
+    'crystals',
+    'minimal',
+    'blizzard',
+    'bokeh',
+    'interactive'
+];
+
+function parseSnowVariant(value: string | null): SnowVariant {
+    if (value && (VALID_SNOW_VARIANTS as readonly string[]).includes(value)) {
+        return value as SnowVariant;
+    }
+    return 'soft';
+}
+
+function parseSnowOpacity(value: string | null): number {
+    if (value === null) return 0.75;
+    const parsed = Number(value);
+    if (Number.isFinite(parsed) && parsed >= 0.05 && parsed <= 1) {
+        return parsed;
+    }
+    return 0.75;
+}
+
 /** Per-theme appearance: accent color, custom CSS-variable overrides, and an
  *  optional background image with opacity/blur/size. */
 interface ThemeSettings {
@@ -82,6 +109,15 @@ export const useUIStore = defineStore('ui', () => {
     watch(isSubwaySurfersMode, (val) => localStorage.setItem('gemini_ui_subwaysurfers', String(val)));
     watch(subwaySurfersVisibility, (val) => localStorage.setItem('gemini_ui_subwaysurfers_vis', String(val)));
     watch(subwaySurfersSpeed, (val) => localStorage.setItem('gemini_ui_subwaysurfers_speed', String(val)));
+
+    // --- SNOW OVERLAY ---
+    const isSnowEnabled = ref(localStorage.getItem('gemini_ui_snow_enabled') === 'true');
+    const snowVariant = ref<SnowVariant>(parseSnowVariant(localStorage.getItem('gemini_ui_snow_variant')));
+    const snowOpacity = ref<number>(parseSnowOpacity(localStorage.getItem('gemini_ui_snow_opacity')));
+
+    watch(isSnowEnabled, (val) => localStorage.setItem('gemini_ui_snow_enabled', String(val)));
+    watch(snowVariant, (val) => localStorage.setItem('gemini_ui_snow_variant', val));
+    watch(snowOpacity, (val) => localStorage.setItem('gemini_ui_snow_opacity', String(val)));
 
     // --- READ MODE ---
     const isReadMode = ref(localStorage.getItem('gemini_ui_is_read_mode') === 'true');
@@ -378,6 +414,9 @@ export const useUIStore = defineStore('ui', () => {
         localStorage.setItem('gemini_ui_subwaysurfers', String(isSubwaySurfersMode.value));
         localStorage.setItem('gemini_ui_subwaysurfers_vis', subwaySurfersVisibility.value);
         localStorage.setItem('gemini_ui_subwaysurfers_speed', String(subwaySurfersSpeed.value));
+        localStorage.setItem('gemini_ui_snow_enabled', String(isSnowEnabled.value));
+        localStorage.setItem('gemini_ui_snow_variant', snowVariant.value);
+        localStorage.setItem('gemini_ui_snow_opacity', String(snowOpacity.value));
         localStorage.setItem('gemini_email_visible', String(isEmailVisible.value));
     };
 
@@ -436,6 +475,10 @@ export const useUIStore = defineStore('ui', () => {
         isSubwaySurfersMode.value = localStorage.getItem('gemini_ui_subwaysurfers') === 'true';
         subwaySurfersVisibility.value = localStorage.getItem('gemini_ui_subwaysurfers_vis') || 'generating';
         subwaySurfersSpeed.value = Number(localStorage.getItem('gemini_ui_subwaysurfers_speed')) || 1.0;
+
+        isSnowEnabled.value = localStorage.getItem('gemini_ui_snow_enabled') === 'true';
+        snowVariant.value = parseSnowVariant(localStorage.getItem('gemini_ui_snow_variant'));
+        snowOpacity.value = parseSnowOpacity(localStorage.getItem('gemini_ui_snow_opacity'));
 
         leftSidebarWidth.value = Number(localStorage.getItem('gemini_ui_left_width')) || 260;
         rightSidebarWidth.value = Number(localStorage.getItem('gemini_ui_right_width')) || 320;
@@ -563,7 +606,9 @@ export const useUIStore = defineStore('ui', () => {
     const closeAll = () => { isLeftSidebarOpen.value = false; isRightSidebarOpen.value = false; };
 
     return {
-        isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, subwaySurfersSpeed, themeMode, isDark, accentColor, customColors, customThemes,
+        isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, subwaySurfersSpeed,
+        isSnowEnabled, snowVariant, snowOpacity,
+        themeMode, isDark, accentColor, customColors, customThemes,
         leftSidebarWidth, rightSidebarWidth, isDraggingLeft, isDraggingRight, isClickSuppressed, suppressNextClick, composerHasContent, sidebarTab, sidebarView,
         viewingFile, fullScreenImage, activeImageGallery, editingFile, editingImageFile, isLinkModalOpen, isCameraModalOpen, isChatFilesModalOpen, isBackupModalOpen, backupModalTab, isConfigShareModalOpen, isCategoryModalOpen, editingCategory, renamingSessionId, isPrinting, errorMessage,
         onFileSave, onImageSave, onLinkAttach, onCameraCapture,

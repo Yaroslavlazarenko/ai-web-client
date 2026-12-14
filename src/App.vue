@@ -23,6 +23,7 @@ import BaseSpinner from './components/ui/BaseSpinner.vue';
 import BaseModal from './components/ui/BaseModal.vue';
 import SidebarLeft from './components/layout/sidebar-left/SidebarLeft.vue';
 import SubwaySurfersOverlay from './components/layout/SubwaySurfersOverlay.vue';
+import SnowOverlay from './components/layout/SnowOverlay.vue';
 import ApiKeyModal from './components/modals/ApiKeyModal.vue';
 import RenameSessionModal from './components/modals/RenameSessionModal.vue';
 import BtwChatWindow from './components/chat/BtwChatWindow.vue';
@@ -590,6 +591,7 @@ onUnmounted(() => {
     </main>
 
     <SubwaySurfersOverlay />
+    <SnowOverlay />
   </div>
 </template>
 
@@ -798,6 +800,7 @@ onUnmounted(() => {
   :global(.sidebar-resizer),
   :global(.mobile-backdrop),
   :global(.modal-overlay),
+  :global(.snow-overlay),
   :global(.db-loading-screen) {
     display: none !important;
   }
