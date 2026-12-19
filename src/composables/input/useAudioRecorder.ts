@@ -110,6 +110,7 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
                         console.error('STT Error:', data.error);
                         error.value = data.error;
                         ui.showError(`Speech-to-text error: ${data.error}`);
+                        cleanup();
                     } else if (data.type === 'closed') {
                         // Server-side ElevenLabs session ended — clean up
                         cleanup();
