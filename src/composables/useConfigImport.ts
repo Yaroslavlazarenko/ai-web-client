@@ -52,6 +52,7 @@ const MANAGED_MCP_HOSTS = [
     'mcp.exa.ai',
     'e2b-mcp.example.com',
     'grok-mcp.example.com',
+    'search-mcp.example.com',
     'mcp.serpapi.com',
 ];
 
