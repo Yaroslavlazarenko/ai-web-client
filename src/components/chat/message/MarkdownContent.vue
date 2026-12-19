@@ -263,53 +263,411 @@ const extractTableToTSV = (table: HTMLTableElement): string => {
   }).join('\n');
 };
 
-// Render table directly to Canvas 2D and write PNG blob to system clipboard (tight crop without outer margins)
+interface TableTextRun {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  code?: boolean;
+  link?: boolean;
+}
+
+interface TableLayoutLine {
+  runs: TableTextRun[];
+  width: number;
+}
+
+const BLOCK_CELL_TAGS = new Set(['P', 'DIV', 'LI', 'UL', 'OL', 'BLOCKQUOTE']);
+
+const extractCellRuns = (cell: Element): TableTextRun[] => {
+  const rawRuns: TableTextRun[] = [];
+
+  const pushText = (text: string, style: Omit<TableTextRun, 'text'>) => {
+    if (!text) return;
+    rawRuns.push({ text, ...style });
+  };
+
+  const walk = (node: Node, style: Omit<TableTextRun, 'text'>) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const normalized = (node.textContent || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ');
+      pushText(normalized, style);
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+    const el = node as HTMLElement;
+    const tag = el.tagName;
+
+    if (tag === 'BR') {
+      pushText('\n', {});
+      return;
+    }
+
+    const nextStyle: Omit<TableTextRun, 'text'> = { ...style };
+    if (tag === 'STRONG' || tag === 'B' || tag === 'TH') nextStyle.bold = true;
+    if (tag === 'EM' || tag === 'I') nextStyle.italic = true;
+    if (tag === 'CODE') nextStyle.code = true;
+    if (tag === 'A') nextStyle.link = true;
+
+    const isBlock = BLOCK_CELL_TAGS.has(tag);
+    if (isBlock && rawRuns.length > 0 && !rawRuns[rawRuns.length - 1].text.endsWith('\n')) {
+      pushText('\n', {});
+    }
+
+    Array.from(el.childNodes).forEach(child => walk(child, nextStyle));
+
+    if (isBlock && rawRuns.length > 0 && !rawRuns[rawRuns.length - 1].text.endsWith('\n')) {
+      pushText('\n', {});
+    }
+  };
+
+  Array.from(cell.childNodes).forEach(child => walk(child, {}));
+
+  // Trim leading whitespace from first run and trailing whitespace from last run
+  while (rawRuns.length > 0) {
+    rawRuns[0].text = rawRuns[0].text.replace(/^[ \t\n]+/, '');
+    if (rawRuns[0].text === '') rawRuns.shift();
+    else break;
+  }
+  while (rawRuns.length > 0) {
+    const last = rawRuns[rawRuns.length - 1];
+    last.text = last.text.replace(/[ \t\n]+$/, '');
+    if (last.text === '') rawRuns.pop();
+    else break;
+  }
+
+  return rawRuns;
+};
+
+const getRunFont = (
+  run: Omit<TableTextRun, 'text'>,
+  isHeader: boolean,
+  fonts: { body: string; bold: string; italic: string; boldItalic: string; code: string; codeBold: string }
+): string => {
+  if (run.code) return (isHeader || run.bold) ? fonts.codeBold : fonts.code;
+  const bold = isHeader || run.bold;
+  if (bold && run.italic) return fonts.boldItalic;
+  if (bold) return fonts.bold;
+  if (run.italic) return fonts.italic;
+  return fonts.body;
+};
+
+// Wrap styled text runs into visual lines that fit within maxWidth, breaking overly long tokens cleanly
+const wrapCellRuns = (
+  ctx: CanvasRenderingContext2D,
+  runs: TableTextRun[],
+  maxWidth: number,
+  isHeader: boolean,
+  fonts: { body: string; bold: string; italic: string; boldItalic: string; code: string; codeBold: string },
+  codePadX: number
+): TableLayoutLine[] => {
+  if (runs.length === 0) return [{ runs: [], width: 0 }];
+
+  const safeMaxWidth = Math.max(maxWidth, 24);
+  // Expand runs into wrap tokens (explicit newlines, whitespace chunks, and non-whitespace words)
+  const tokens: TableTextRun[] = [];
+  for (const run of runs) {
+    const parts = run.text.split(/(\n|\s+)/);
+    for (const part of parts) {
+      if (!part) continue;
+      tokens.push({ ...run, text: part });
+    }
+  }
+
+  const measureToken = (tok: TableTextRun): number => {
+    ctx.font = getRunFont(tok, isHeader, fonts);
+    const extra = tok.code ? codePadX * 2 : 0;
+    return ctx.measureText(tok.text).width + extra;
+  };
+
+  const lines: TableLayoutLine[] = [];
+  let curRuns: TableTextRun[] = [];
+  let curWidth = 0;
+
+  const mergeAndPushRun = (run: TableTextRun) => {
+    const prev = curRuns[curRuns.length - 1];
+    if (
+      prev &&
+      !!prev.bold === !!run.bold &&
+      !!prev.italic === !!run.italic &&
+      !!prev.code === !!run.code &&
+      !!prev.link === !!run.link
+    ) {
+      prev.text += run.text;
+    } else {
+      curRuns.push({ ...run });
+    }
+  };
+
+  const flushLine = () => {
+    // Trim trailing whitespace on the line end
+    while (curRuns.length > 0) {
+      const last = curRuns[curRuns.length - 1];
+      const trimmed = last.text.replace(/[ \t]+$/, '');
+      if (trimmed !== last.text) {
+        ctx.font = getRunFont(last, isHeader, fonts);
+        curWidth -= ctx.measureText(last.text.slice(trimmed.length)).width;
+        last.text = trimmed;
+      }
+      if (last.text === '') {
+        const prevRun = curRuns[curRuns.length - 2];
+        if (last.code && !prevRun?.code) curWidth -= codePadX * 2;
+        curRuns.pop();
+      } else {
+        break;
+      }
+    }
+    lines.push({ runs: curRuns, width: Math.max(0, curWidth) });
+    curRuns = [];
+    curWidth = 0;
+  };
+
+  const pushLongWord = (tok: TableTextRun) => {
+    const extra = tok.code ? codePadX * 2 : 0;
+    ctx.font = getRunFont(tok, isHeader, fonts);
+    let chunk = '';
+    for (const ch of Array.from(tok.text)) {
+      const sameCodeAsPrev = !!(curRuns.length > 0 && curRuns[curRuns.length - 1].code && tok.code);
+      const leadExtra = sameCodeAsPrev ? 0 : extra;
+      const nextChunk = chunk + ch;
+      const nextW = ctx.measureText(nextChunk).width + leadExtra;
+      if (chunk && curWidth + nextW > safeMaxWidth) {
+        mergeAndPushRun({ ...tok, text: chunk });
+        curWidth += ctx.measureText(chunk).width + leadExtra;
+        flushLine();
+        chunk = ch;
+      } else {
+        chunk = nextChunk;
+      }
+    }
+    if (chunk) {
+      const sameCodeBefore = !!(curRuns.length > 0 && curRuns[curRuns.length - 1].code && tok.code);
+      const pieceW = ctx.measureText(chunk).width + (sameCodeBefore ? 0 : extra);
+      if (curRuns.length > 0 && curWidth + pieceW > safeMaxWidth) {
+        flushLine();
+      }
+      const prevSameCode = !!(curRuns.length > 0 && curRuns[curRuns.length - 1].code && tok.code);
+      mergeAndPushRun({ ...tok, text: chunk });
+      curWidth += ctx.measureText(chunk).width + (prevSameCode ? 0 : extra);
+    }
+  };
+
+  for (const tok of tokens) {
+    if (tok.text === '\n') {
+      flushLine();
+      continue;
+    }
+
+    const isSpace = /^[ \t]+$/.test(tok.text);
+    if (isSpace && curRuns.length === 0) continue;
+
+    const prev = curRuns[curRuns.length - 1];
+    const prevSameCode = !!(prev && prev.code && tok.code);
+    const tokenW = measureToken(tok) - (prevSameCode ? codePadX * 2 : 0);
+
+    if (curRuns.length > 0 && curWidth + tokenW > safeMaxWidth) {
+      if (isSpace) {
+        flushLine();
+        continue;
+      }
+      flushLine();
+    }
+
+    const freshPrev = curRuns[curRuns.length - 1];
+    const freshSameCode = !!(freshPrev && freshPrev.code && tok.code);
+    const freshW = measureToken(tok) - (freshSameCode ? codePadX * 2 : 0);
+
+    if (!isSpace && freshW > safeMaxWidth) {
+      pushLongWord(tok);
+      continue;
+    }
+
+    mergeAndPushRun(tok);
+    curWidth += freshW;
+  }
+
+  if (curRuns.length > 0 || lines.length === 0) {
+    flushLine();
+  }
+
+  return lines;
+};
+
+// Render table directly to Canvas 2D with word wrapping, inline styles, and theme-matched colors
 const copyTableAsImage = async (table: HTMLTableElement, btn: HTMLElement) => {
   try {
-    const data = extractTableData(table);
-    if (data.length === 0) return;
+    const trList = Array.from(table.querySelectorAll('tr'));
+    const rowsMeta = trList
+      .map((tr) => {
+        const cells = Array.from(tr.querySelectorAll('th, td'));
+        const isHeader = tr.closest('thead') !== null || (cells.length > 0 && cells.every(c => c.tagName === 'TH'));
+        return { isHeader, cells: cells.map(c => extractCellRuns(c)) };
+      })
+      .filter(r => r.cells.length > 0);
 
-    const numRows = data.length;
-    const numCols = Math.max(...data.map(r => r.length));
+    if (rowsMeta.length === 0) return;
+
+    const numRows = rowsMeta.length;
+    const numCols = Math.max(...rowsMeta.map(r => r.cells.length));
     if (numCols === 0) return;
 
-    const isDark = document.documentElement.classList.contains('dark') ||
-                   !document.documentElement.classList.contains('light');
+    const root = document.documentElement;
+    const rootStyle = getComputedStyle(root);
+    const isLight = root.classList.contains('light-theme') || root.classList.contains('light');
+    const cssVar = (name: string, fallback: string) => rootStyle.getPropertyValue(name).trim() || fallback;
 
-    // Theme palette
     const colors = {
-      cardBg: isDark ? '#16191f' : '#ffffff',
-      cardBorder: isDark ? '#2b303c' : '#e2e5eb',
-      headerBg: isDark ? '#1f242d' : '#f4f6f9',
-      rowAltBg: isDark ? '#1a1e26' : '#fafbfc',
-      textHeader: isDark ? '#ffffff' : '#0f1419',
-      textBody: isDark ? '#d1d5db' : '#27272a',
-      gridLines: isDark ? '#2b303c' : '#e2e5eb'
+      cardBg: cssVar('--color-code-bg', isLight ? '#f6f8fa' : '#282e38'),
+      cardBorder: cssVar('--color-border-hover', isLight ? '#d2d2d2' : '#484848'),
+      headerBg: cssVar('--color-background-soft', isLight ? '#f8f8f8' : '#2a2a2a'),
+      headerBorder: cssVar('--color-border-hover', isLight ? '#d2d2d2' : '#484848'),
+      rowAltBg: isLight ? 'rgba(0, 0, 0, 0.025)' : 'rgba(255, 255, 255, 0.03)',
+      textHeader: cssVar('--color-text-primary', isLight ? '#1a1a1a' : '#e0e0e0'),
+      textBody: cssVar('--color-text-primary', isLight ? '#1a1a1a' : '#e0e0e0'),
+      textLink: cssVar('--color-info', isLight ? '#0288d1' : '#2196f3'),
+      codeBg: isLight ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.09)',
+      gridLines: cssVar('--color-border', isLight ? '#e2e2e2' : '#383838'),
     };
 
-    const fontHeader = '600 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    const fontBody = '400 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    const cellPaddingX = 14;
-    const rowHeight = 40;
+    const sansStack = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+    const monoStack = '"Fira Code", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, monospace';
+    const fonts = {
+      body: `400 14px ${sansStack}`,
+      bold: `600 14px ${sansStack}`,
+      italic: `italic 400 14px ${sansStack}`,
+      boldItalic: `italic 600 14px ${sansStack}`,
+      code: `400 12.5px ${monoStack}`,
+      codeBold: `600 12.5px ${monoStack}`,
+    };
 
-    // Temporary measuring canvas
+    const cellPaddingX = 14;
+    const cellPaddingY = 10;
+    const lineHeight = 21;
+    const codePadX = 4;
+    const borderRadius = 10;
+
     const measureCanvas = document.createElement('canvas');
     const measureCtx = measureCanvas.getContext('2d');
     if (!measureCtx) throw new Error('Cannot get canvas 2d context');
 
-    // Measure column widths based on text content
-    const colWidths: number[] = new Array(numCols).fill(60);
+    // Measure natural (unwrapped) width and longest-word floor per column
+    const colNatural = new Array<number>(numCols).fill(60);
+    const colMin = new Array<number>(numCols).fill(72);
+
     for (let c = 0; c < numCols; c++) {
+      let maxNatural = 48;
+      let maxWord = 48;
+
       for (let r = 0; r < numRows; r++) {
-        const text = data[r]?.[c] || '';
-        measureCtx.font = r === 0 ? fontHeader : fontBody;
-        const textWidth = measureCtx.measureText(text).width;
-        colWidths[c] = Math.max(colWidths[c], Math.ceil(textWidth) + 2 * cellPaddingX);
+        const runs = rowsMeta[r].cells[c] || [];
+        const isHeader = rowsMeta[r].isHeader;
+        let lineW = 0;
+
+        for (const run of runs) {
+          const segments = run.text.split('\n');
+          measureCtx.font = getRunFont(run, isHeader, fonts);
+          const extra = run.code ? codePadX * 2 : 0;
+
+          segments.forEach((seg, sIdx) => {
+            if (sIdx > 0) {
+              maxNatural = Math.max(maxNatural, lineW);
+              lineW = 0;
+            }
+            lineW += measureCtx.measureText(seg).width + extra;
+            for (const word of seg.split(/\s+/)) {
+              if (!word) continue;
+              maxWord = Math.max(maxWord, measureCtx.measureText(word).width + extra);
+            }
+          });
+        }
+        maxNatural = Math.max(maxNatural, lineW);
+      }
+
+      colNatural[c] = Math.ceil(maxNatural) + 2 * cellPaddingX;
+      // Cap single-token min width so long URLs/identifiers wrap instead of stretching the whole PNG
+      colMin[c] = Math.min(colNatural[c], Math.max(84, Math.min(Math.ceil(maxWord) + 2 * cellPaddingX, 220)));
+    }
+
+    const totalNatural = colNatural.reduce((a, b) => a + b, 0);
+    const totalMin = colMin.reduce((a, b) => a + b, 0);
+    const renderedWidth = Math.round(table.getBoundingClientRect().width);
+    const targetMaxWidth = Math.max(
+      Math.min(Math.max(renderedWidth, 880), 1160),
+      numCols * 140
+    );
+
+    let colWidths: number[];
+    if (totalNatural <= targetMaxWidth) {
+      colWidths = colNatural;
+    } else if (totalMin >= targetMaxWidth) {
+      colWidths = colMin;
+    } else {
+      // Distribute available width using sqrt-weighted excess so long columns wrap nicely without starving shorter ones
+      colWidths = [...colMin];
+      let remaining = targetMaxWidth - totalMin;
+      const active = new Set<number>();
+      for (let c = 0; c < numCols; c++) {
+        if (colNatural[c] > colMin[c]) active.add(c);
+      }
+
+      while (remaining > 0.5 && active.size > 0) {
+        let weightSum = 0;
+        active.forEach(c => {
+          weightSum += Math.sqrt(colNatural[c] - colWidths[c]);
+        });
+        if (weightSum <= 0) break;
+
+        let distributed = 0;
+        const finished: number[] = [];
+        active.forEach(c => {
+          const cap = colNatural[c] - colWidths[c];
+          const share = (Math.sqrt(cap) / weightSum) * remaining;
+          if (share >= cap) {
+            colWidths[c] = colNatural[c];
+            distributed += cap;
+            finished.push(c);
+          } else {
+            colWidths[c] += share;
+            distributed += share;
+          }
+        });
+        finished.forEach(c => active.delete(c));
+        remaining -= distributed;
+      }
+
+      colWidths = colWidths.map(w => Math.floor(w));
+      const diff = targetMaxWidth - colWidths.reduce((a, b) => a + b, 0);
+      if (diff > 0) {
+        let widestIdx = 0;
+        for (let c = 1; c < numCols; c++) {
+          if (colWidths[c] > colWidths[widestIdx]) widestIdx = c;
+        }
+        colWidths[widestIdx] += diff;
       }
     }
 
+    // Wrap every cell against its final column width and compute dynamic row heights
+    const laidOutRows: TableLayoutLine[][][] = [];
+    const rowHeights: number[] = [];
+
+    for (let r = 0; r < numRows; r++) {
+      const { isHeader, cells } = rowsMeta[r];
+      const rowLines: TableLayoutLine[][] = [];
+      let maxLines = 1;
+
+      for (let c = 0; c < numCols; c++) {
+        const innerWidth = colWidths[c] - 2 * cellPaddingX;
+        const lines = wrapCellRuns(measureCtx, cells[c] || [], innerWidth, isHeader, fonts, codePadX);
+        rowLines.push(lines);
+        maxLines = Math.max(maxLines, lines.length);
+      }
+
+      laidOutRows.push(rowLines);
+      const minH = isHeader ? 42 : 40;
+      rowHeights.push(Math.max(minH, maxLines * lineHeight + 2 * cellPaddingY));
+    }
+
     const tableWidth = colWidths.reduce((a, b) => a + b, 0);
-    const tableHeight = numRows * rowHeight;
+    const tableHeight = rowHeights.reduce((a, b) => a + b, 0);
 
     const scale = 2; // 2x Retina DPI
     const canvas = document.createElement('canvas');
@@ -321,57 +679,116 @@ const copyTableAsImage = async (table: HTMLTableElement, btn: HTMLElement) => {
 
     ctx.scale(scale, scale);
 
-    // 1. Draw table background
+    const drawRoundedRect = (x: number, y: number, w: number, h: number, r: number) => {
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + w - radius, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+      ctx.lineTo(x + w, y + h - radius);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+      ctx.lineTo(x + radius, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+    };
+
+    // Clip to rounded card shape
+    ctx.save();
+    drawRoundedRect(0, 0, tableWidth, tableHeight, borderRadius);
+    ctx.clip();
+
+    // 1. Table background
     ctx.fillStyle = colors.cardBg;
     ctx.fillRect(0, 0, tableWidth, tableHeight);
 
-    // 2. Draw header background
-    ctx.fillStyle = colors.headerBg;
-    ctx.fillRect(0, 0, tableWidth, rowHeight);
-
-    // 3. Draw rows, alternating backgrounds, borders and texts
+    // 2. Rows, backgrounds, borders, and wrapped styled text
     let currentY = 0;
+    let bodyRowIndex = 0;
     for (let r = 0; r < numRows; r++) {
-      const row = data[r] || [];
-      const isHeader = r === 0;
+      const isHeader = rowsMeta[r].isHeader;
+      const rowHeight = rowHeights[r];
 
-      // Row alternating background for body
-      if (!isHeader && r % 2 === 0) {
-        ctx.fillStyle = colors.rowAltBg;
+      if (isHeader) {
+        ctx.fillStyle = colors.headerBg;
         ctx.fillRect(0, currentY, tableWidth, rowHeight);
+      } else {
+        if (bodyRowIndex % 2 === 1) {
+          ctx.fillStyle = colors.rowAltBg;
+          ctx.fillRect(0, currentY, tableWidth, rowHeight);
+        }
+        bodyRowIndex++;
       }
 
       // Horizontal border below row
       if (r < numRows - 1) {
         ctx.beginPath();
-        ctx.strokeStyle = colors.gridLines;
-        ctx.lineWidth = 1;
-        ctx.moveTo(0, currentY + rowHeight);
-        ctx.lineTo(tableWidth, currentY + rowHeight);
+        ctx.strokeStyle = isHeader ? colors.headerBorder : colors.gridLines;
+        ctx.lineWidth = isHeader ? 1.5 : 1;
+        const borderY = currentY + rowHeight - (isHeader ? 0.75 : 0.5);
+        ctx.moveTo(0, borderY);
+        ctx.lineTo(tableWidth, borderY);
         ctx.stroke();
       }
 
-      // Draw cell texts and vertical dividers
+      // Cells
       let currentX = 0;
+      const rowHasWrap = laidOutRows[r].some(lines => lines.length > 1);
+
       for (let c = 0; c < numCols; c++) {
-        const text = row[c] || '';
         const colWidth = colWidths[c];
+        const lines = laidOutRows[r][c];
 
         // Vertical divider between columns
         if (c > 0) {
           ctx.beginPath();
           ctx.strokeStyle = colors.gridLines;
           ctx.lineWidth = 1;
-          ctx.moveTo(currentX, currentY);
-          ctx.lineTo(currentX, currentY + rowHeight);
+          ctx.moveTo(currentX + 0.5, currentY);
+          ctx.lineTo(currentX + 0.5, currentY + rowHeight);
           ctx.stroke();
         }
 
-        // Text
-        ctx.font = isHeader ? fontHeader : fontBody;
-        ctx.fillStyle = isHeader ? colors.textHeader : colors.textBody;
+        // Single-line rows center vertically; multi-line rows align cleanly to top padding
+        const contentTopY = rowHasWrap
+          ? currentY + cellPaddingY
+          : currentY + (rowHeight - lineHeight) / 2;
+
         ctx.textBaseline = 'middle';
-        ctx.fillText(text, currentX + cellPaddingX, currentY + rowHeight / 2);
+
+        lines.forEach((line, lIdx) => {
+          let cursorX = currentX + cellPaddingX;
+          const centerY = contentTopY + lIdx * lineHeight + lineHeight / 2;
+
+          for (let i = 0; i < line.runs.length; i++) {
+            const run = line.runs[i];
+            const prevSameCode = !!(i > 0 && line.runs[i - 1].code && run.code);
+            const nextSameCode = !!(i < line.runs.length - 1 && line.runs[i + 1].code && run.code);
+
+            ctx.font = getRunFont(run, isHeader, fonts);
+            const textW = ctx.measureText(run.text).width;
+
+            if (run.code) {
+              const padL = prevSameCode ? 0 : codePadX;
+              const padR = nextSameCode ? 0 : codePadX;
+              const pillH = 18;
+              ctx.fillStyle = colors.codeBg;
+              drawRoundedRect(cursorX, centerY - pillH / 2, textW + padL + padR, pillH, 4);
+              ctx.fill();
+
+              ctx.fillStyle = isHeader ? colors.textHeader : colors.textBody;
+              ctx.fillText(run.text, cursorX + padL, centerY + 0.5);
+              cursorX += textW + padL + padR;
+            } else {
+              ctx.fillStyle = run.link
+                ? colors.textLink
+                : (isHeader ? colors.textHeader : colors.textBody);
+              ctx.fillText(run.text, cursorX, centerY + 0.5);
+              cursorX += textW;
+            }
+          }
+        });
 
         currentX += colWidth;
       }
@@ -379,12 +796,15 @@ const copyTableAsImage = async (table: HTMLTableElement, btn: HTMLElement) => {
       currentY += rowHeight;
     }
 
-    // 4. Outer border
+    ctx.restore();
+
+    // 3. Outer rounded border
     ctx.strokeStyle = colors.cardBorder;
     ctx.lineWidth = 1;
-    ctx.strokeRect(0.5, 0.5, tableWidth - 1, tableHeight - 1);
+    drawRoundedRect(0.5, 0.5, tableWidth - 1, tableHeight - 1, borderRadius);
+    ctx.stroke();
 
-    // 5. Create Blob Promise and write to Clipboard synchronously during user gesture (Required by Safari/WebKit)
+    // 4. Create Blob Promise and write to Clipboard synchronously during user gesture (Required by Safari/WebKit)
     const blobPromise = new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((b) => {
         if (b) resolve(b);
@@ -809,23 +1229,47 @@ mark.search-highlight {
       border-collapse: collapse;
       margin: 0;
       font-size: 0.9rem;
-      min-width: max-content;
+      line-height: 1.5;
 
       th, td {
         border: 0.0625rem solid var(--color-border);
         padding: 0.625rem 0.875rem;
         text-align: left;
+        vertical-align: top;
+        overflow-wrap: break-word;
+        min-width: 5.5rem;
+
+        p { margin: 0; }
+        p + p { margin-top: 0.45em; }
+
+        a, code {
+          overflow-wrap: anywhere;
+          word-break: break-word;
+        }
       }
 
       th {
         background: var(--color-background-soft);
         font-weight: 600;
         color: var(--color-text-primary);
-        white-space: nowrap;
+        border-bottom: 0.125rem solid var(--color-border-hover);
       }
 
-      tr:nth-child(even) { background: rgba(var(--accent-rgb), 0.02); }
-      tr:hover { background: rgba(var(--accent-rgb), 0.04); }
+      tbody tr:nth-child(even) { background: rgba(var(--accent-rgb), 0.02); }
+      tbody tr:hover { background: rgba(var(--accent-rgb), 0.04); }
+    }
+
+    .table-scroll-area > table {
+      thead tr:first-child th { border-top: none; }
+      tbody tr:last-child td { border-bottom: none; }
+      th:first-child, td:first-child { border-left: none; }
+      th:last-child, td:last-child { border-right: none; }
+    }
+
+    @media (max-width: 48rem) {
+      table th, table td {
+        min-width: 8rem;
+      }
     }
 
     code:not(pre code) {
