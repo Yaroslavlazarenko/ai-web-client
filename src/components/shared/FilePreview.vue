@@ -147,7 +147,7 @@ const handleView = () => {
           @click="isQuote ? handleJumpToQuote() : undefined"
       >{{ file.name }}</span>
       <div class="file-meta" :title="fileLabel + ' • ' + formattedSize">
-        <span class="meta-type">{{ file.uploadStatus === 'uploading' ? 'Uploading...' : fileLabel }}</span>
+        <span class="meta-type">{{ file.uploadStatus === 'uploading' ? 'Processing...' : fileLabel }}</span>
         <span class="meta-dot">•</span>
         <span class="meta-size">{{ file.uploadStatus === 'uploading' ? '' : formattedSize }}</span>
       </div>

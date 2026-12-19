@@ -35,9 +35,20 @@ export function useDraftSystem(
 
             // Load the new draft
             text.value = session.draftText || '';
-            attachmentsRef.value = session.draftAttachments
+            const draftAtts: Attachment[] = session.draftAttachments
                 ? JSON.parse(JSON.stringify(session.draftAttachments))
                 : [];
+            // Clean up any stale uploading status from persisted drafts
+            draftAtts.forEach((a: Attachment) => {
+                if (a.uploadStatus === 'uploading') {
+                    if (a.content || a.url) {
+                        a.uploadStatus = 'ready';
+                    } else {
+                        a.uploadStatus = 'error';
+                    }
+                }
+            });
+            attachmentsRef.value = draftAtts;
 
             lastLoadedDraftId.value = session.id;
 

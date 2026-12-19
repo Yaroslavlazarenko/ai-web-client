@@ -1263,16 +1263,24 @@ export function useChatGenerator(
             const promises = attachments.map(a => a.uploadPromise).filter(Boolean);
             if (promises.length > 0) {
                 console.log(`Waiting for ${promises.length} attachments to finish uploading...`);
-                await Promise.allSettled(promises);
+                let timeoutTimer: any;
+                const timeoutPromise = new Promise(resolve => {
+                    timeoutTimer = setTimeout(resolve, 20000);
+                });
+                await Promise.race([
+                    Promise.allSettled(promises),
+                    timeoutPromise
+                ]);
+                if (timeoutTimer) clearTimeout(timeoutTimer);
             }
-            
+
             // If generation was canceled (or removed) during upload, abort the process
             if (!activeGenerations.value[session.id]) {
                 return;
             }
-            
+
             // Update newMsg.attachments from the original objects (since they were mutated)
-            const resolvedAttachments = JSON.parse(JSON.stringify(attachments.filter(a => a.uploadStatus !== 'error')));
+            const resolvedAttachments = JSON.parse(JSON.stringify(attachments.filter(a => a.uploadStatus !== 'error' && (a.content || a.url))));
             resolvedAttachments.forEach((a: any) => {
                 delete a.uploadStatus;
                 delete a.uploadPromise;

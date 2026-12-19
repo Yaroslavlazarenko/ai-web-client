@@ -1024,6 +1024,10 @@ export const useSessionStore = defineStore('sessions', () => {
             for (const msg of msgs) {
                 if (msg.attachments) {
                     for (const att of msg.attachments) {
+                        if (att.uploadStatus) {
+                            delete att.uploadStatus;
+                            dbModified = true;
+                        }
                         if (att.type === 'pdf' && !att.pageCount && att.content) {
                             try {
                                 // Guard against OOM (out of memory) on mobile:

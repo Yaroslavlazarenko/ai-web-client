@@ -63,77 +63,243 @@ export function useAttachmentManager() {
         });
     };
 
+    const detectFileMimeType = (file: File): string => {
+        if (file.type) return file.type;
+        const name = file.name.toLowerCase();
+        if (name.endsWith('.pdf')) return 'application/pdf';
+        if (name.endsWith('.mp3')) return 'audio/mp3';
+        if (name.endsWith('.wav')) return 'audio/wav';
+        if (name.endsWith('.ogg')) return 'audio/ogg';
+        if (name.endsWith('.m4a')) return 'audio/m4a';
+        if (name.endsWith('.aac')) return 'audio/aac';
+        if (name.endsWith('.flac')) return 'audio/flac';
+        if (name.endsWith('.mp4')) return 'video/mp4';
+        if (name.endsWith('.webm')) return 'video/webm';
+        if (name.endsWith('.mov')) return 'video/quicktime';
+        if (name.endsWith('.avi')) return 'video/x-msvideo';
+        if (name.endsWith('.mkv')) return 'video/x-matroska';
+        if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'image/jpeg';
+        if (name.endsWith('.png')) return 'image/png';
+        if (name.endsWith('.webp')) return 'image/webp';
+        if (name.endsWith('.gif')) return 'image/gif';
+        if (name.endsWith('.bmp')) return 'image/bmp';
+        if (name.endsWith('.svg')) return 'image/svg+xml';
+        if (name.endsWith('.heic')) return 'image/heic';
+        if (name.endsWith('.heif')) return 'image/heif';
+        if (name.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        if (name.endsWith('.doc')) return 'application/msword';
+        if (name.endsWith('.ppt')) return 'application/vnd.ms-powerpoint';
+        if (name.endsWith('.pptx')) return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+        if (name.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        if (name.endsWith('.xls')) return 'application/vnd.ms-excel';
+        if (name.endsWith('.csv')) return 'text/csv';
+        if (name.endsWith('.zip')) return 'application/zip';
+        if (name.endsWith('.rar')) return 'application/x-rar-compressed';
+        if (name.endsWith('.7z')) return 'application/x-7z-compressed';
+        if (name.endsWith('.tar')) return 'application/x-tar';
+        if (name.endsWith('.gz') || name.endsWith('.tgz')) return 'application/gzip';
+        return 'application/octet-stream';
+    };
+
     const processImageFile = (file: File): Promise<Attachment> => {
         return new Promise((resolve, reject) => {
+            let settled = false;
+            let fallbackStarted = false;
+            let objectUrl = '';
+
+            const cleanup = () => {
+                if (timer) clearTimeout(timer);
+                if (objectUrl) {
+                    try { URL.revokeObjectURL(objectUrl); } catch {}
+                    objectUrl = '';
+                }
+            };
+
+            const resolveOnce = (att: Attachment) => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                resolve(att);
+            };
+
+            const rejectOnce = (err: Error) => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                reject(err);
+            };
+
+            const buildImageName = (ext = '.jpg') => {
+                const newName = file.name;
+                if (newName.includes('image') || newName.includes('pasted')) {
+                    return `pasted_img_${Date.now()}${ext}`;
+                }
+                return newName.replace(/\.[^/.]+$/, '') + ext;
+            };
+
+            const fallbackDirectRead = () => {
+                if (settled || fallbackStarted) return;
+                fallbackStarted = true;
+                if (objectUrl) {
+                    try { URL.revokeObjectURL(objectUrl); } catch {}
+                    objectUrl = '';
+                }
+
+                const reader = new FileReader();
+                reader.onload = () => {
+                    try {
+                        const res = (reader.result as string) || '';
+                        const b64 = res.includes(',') ? res.split(',')[1] : res;
+                        if (!b64) {
+                            rejectOnce(new Error(`Failed to read image: ${file.name}`));
+                            return;
+                        }
+                        const detectedMime = detectFileMimeType(file);
+                        const mimeType = detectedMime.startsWith('image/') ? detectedMime : 'image/jpeg';
+                        resolveOnce({
+                            id: crypto.randomUUID(),
+                            name: file.name || buildImageName(),
+                            content: b64,
+                            originalContent: b64,
+                            type: 'image',
+                            mimeType
+                        });
+                    } catch (e: any) {
+                        rejectOnce(new Error(`Failed to read image: ${e?.message || file.name}`));
+                    }
+                };
+                reader.onerror = () => rejectOnce(new Error(`Failed to read image: ${file.name}`));
+                try {
+                    reader.readAsDataURL(file);
+                } catch (e: any) {
+                    rejectOnce(new Error(`Failed to read image: ${e?.message || file.name}`));
+                }
+            };
+
+            const timer = setTimeout(() => {
+                if (!settled) {
+                    console.warn(`[processImageFile] Timed out decoding ${file.name}, falling back to direct FileReader`);
+                    fallbackDirectRead();
+                }
+            }, 15000);
+
+            try {
+                objectUrl = URL.createObjectURL(file);
+            } catch {
+                fallbackDirectRead();
+                return;
+            }
+
             const img = new Image();
-            const objectUrl = URL.createObjectURL(file);
 
             img.onload = () => {
-                URL.revokeObjectURL(objectUrl); // Free the memory
+                if (settled || fallbackStarted) return;
+                try {
+                    let { width, height } = img;
+                    const MAX_WIDTH = 1920;
+                    const MAX_HEIGHT = 1080;
 
-                let { width, height } = img;
-                const MAX_WIDTH = 1920;
-                const MAX_HEIGHT = 1080;
+                    // Check whether the image needs to be resized
+                    if (width > MAX_WIDTH || height > MAX_HEIGHT) {
+                        const widthRatio = MAX_WIDTH / width;
+                        const heightRatio = MAX_HEIGHT / height;
+                        // Use the smaller ratio so the image fits within 1920x1080
+                        const ratio = Math.min(widthRatio, heightRatio);
 
-                // Check whether the image needs to be resized
-                if (width > MAX_WIDTH || height > MAX_HEIGHT) {
-                    const widthRatio = MAX_WIDTH / width;
-                    const heightRatio = MAX_HEIGHT / height;
-                    // Use the smaller ratio so the image fits within 1920x1080
-                    const ratio = Math.min(widthRatio, heightRatio);
-
-                    width = Math.round(width * ratio);
-                    height = Math.round(height * ratio);
-                }
-
-                const canvas = document.createElement('canvas');
-                canvas.width = width;
-                canvas.height = height;
-
-                const ctx = canvas.getContext('2d');
-                if (!ctx) {
-                    reject(new Error('Failed to get canvas context'));
-                    return;
-                }
-
-                // Fill the background white (important for transparent PNGs when converting to JPEG)
-                ctx.fillStyle = '#FFFFFF';
-                ctx.fillRect(0, 0, width, height);
-
-                // Draw the image onto the canvas (THIS AUTOMATICALLY STRIPS ALL METADATA / EXIF)
-                ctx.drawImage(img, 0, 0, width, height);
-
-                // Export to JPEG at 85% quality (a good balance of size and quality)
-                const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-                const base64String = dataUrl.split(',')[1];
-
-                // Keep the original full-size Base64 for local download/viewing
-                const reader = new FileReader();
-                reader.onloadend = () => {
-                    const originalBase64 = (reader.result as string).split(',')[1];
-                    
-                    let newName = file.name;
-                    if (newName.includes('image') || newName.includes('pasted')) {
-                        newName = `pasted_img_${Date.now()}.jpg`;
-                    } else {
-                        newName = newName.replace(/\.[^/.]+$/, "") + ".jpg";
+                        width = Math.max(1, Math.round(width * ratio));
+                        height = Math.max(1, Math.round(height * ratio));
                     }
 
-                    resolve({
-                        id: crypto.randomUUID(),
-                        name: newName,
-                        content: base64String, // Compressed version
-                        originalContent: originalBase64, // Original version for display
-                        type: 'image',
-                        mimeType: 'image/jpeg'
-                    });
-                };
-                reader.readAsDataURL(file);
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+
+                    const ctx = canvas.getContext('2d');
+                    if (!ctx) {
+                        fallbackDirectRead();
+                        return;
+                    }
+
+                    // Fill the background white (important for transparent PNGs when converting to JPEG)
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.fillRect(0, 0, width, height);
+
+                    // Draw the image onto the canvas (THIS AUTOMATICALLY STRIPS ALL METADATA / EXIF)
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    // Export to JPEG at 85% quality (a good balance of size and quality)
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                    const base64String = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+                    if (!base64String) {
+                        fallbackDirectRead();
+                        return;
+                    }
+
+                    const newName = buildImageName('.jpg');
+
+                    if (objectUrl) {
+                        try { URL.revokeObjectURL(objectUrl); } catch {}
+                        objectUrl = '';
+                    }
+
+                    // Skip duplicate full-size Base64 read on very large files (>10MB) to prevent mobile RAM spikes
+                    if (file.size > 10 * 1024 * 1024) {
+                        resolveOnce({
+                            id: crypto.randomUUID(),
+                            name: newName,
+                            content: base64String,
+                            originalContent: base64String,
+                            type: 'image',
+                            mimeType: 'image/jpeg'
+                        });
+                        return;
+                    }
+
+                    // Keep the original full-size Base64 for local download/viewing when readable
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                        try {
+                            const res = (reader.result as string) || '';
+                            const originalBase64 = res.includes(',') ? res.split(',')[1] : res;
+                            resolveOnce({
+                                id: crypto.randomUUID(),
+                                name: newName,
+                                content: base64String, // Compressed version
+                                originalContent: originalBase64 || base64String, // Original version for display
+                                type: 'image',
+                                mimeType: 'image/jpeg'
+                            });
+                        } catch {
+                            resolveOnce({
+                                id: crypto.randomUUID(),
+                                name: newName,
+                                content: base64String,
+                                originalContent: base64String,
+                                type: 'image',
+                                mimeType: 'image/jpeg'
+                            });
+                        }
+                    };
+                    reader.onerror = () => {
+                        resolveOnce({
+                            id: crypto.randomUUID(),
+                            name: newName,
+                            content: base64String,
+                            originalContent: base64String,
+                            type: 'image',
+                            mimeType: 'image/jpeg'
+                        });
+                    };
+                    reader.readAsDataURL(file);
+                } catch (err) {
+                    console.warn('[processImageFile] Canvas processing failed, falling back to direct FileReader:', err);
+                    fallbackDirectRead();
+                }
             };
 
             img.onerror = () => {
-                URL.revokeObjectURL(objectUrl);
-                reject(new Error('Failed to load image'));
+                console.warn(`[processImageFile] Image decode failed for ${file.name}, falling back to direct FileReader`);
+                fallbackDirectRead();
             };
 
             img.src = objectUrl;
@@ -143,7 +309,7 @@ export function useAttachmentManager() {
     const getPdfPageCount = async (file: File): Promise<number> => {
         // OOM protection: don't parse PDFs larger than 10MB just to count pages.
         // A 20MB PDF can take up to 500-800MB of JS heap due to its AST objects.
-        if (file.size > 10 * 1024 * 1024) return 1; 
+        if (file.size > 10 * 1024 * 1024) return 1;
         try {
             const arrayBuffer = await file.arrayBuffer();
             const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
@@ -166,17 +332,22 @@ export function useAttachmentManager() {
         return new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = (event) => {
-                const base64String = (event.target?.result as string).split(',')[1];
-                resolve({
-                    id: crypto.randomUUID(),
-                    name: file.name,
-                    content: base64String,
-                    type: 'pdf',
-                    mimeType: 'application/pdf',
-                    pageCount
-                });
+                try {
+                    const res = (event.target?.result as string) || '';
+                    const base64String = res.includes(',') ? res.split(',')[1] : res;
+                    resolve({
+                        id: crypto.randomUUID(),
+                        name: file.name,
+                        content: base64String,
+                        type: 'pdf',
+                        mimeType: 'application/pdf',
+                        pageCount
+                    });
+                } catch (err) {
+                    reject(err);
+                }
             };
-            reader.onerror = () => reject(new Error('Failed to read PDF file'));
+            reader.onerror = () => reject(new Error(`Failed to read PDF file: ${file.name}`));
             reader.readAsDataURL(file);
         });
     };
@@ -186,13 +357,19 @@ export function useAttachmentManager() {
             if (!file.type.startsWith('video/') && !file.type.startsWith('audio/')) {
                 return resolve(0);
             }
+            const timer = setTimeout(() => {
+                try { URL.revokeObjectURL(url); } catch {}
+                resolve(0);
+            }, 3000);
             const el = document.createElement(file.type.startsWith('video/') ? 'video' : 'audio');
             const url = URL.createObjectURL(file);
             el.onloadedmetadata = () => {
-                resolve(Math.ceil(el.duration));
+                clearTimeout(timer);
+                resolve(Math.ceil(el.duration) || 0);
                 URL.revokeObjectURL(url);
             };
             el.onerror = () => {
+                clearTimeout(timer);
                 resolve(0);
                 URL.revokeObjectURL(url);
             };
@@ -200,49 +377,16 @@ export function useAttachmentManager() {
         });
     };
 
-    const detectFileMimeType = (file: File): string => {
-        if (file.type) return file.type;
-        const name = file.name.toLowerCase();
-        if (name.endsWith('.pdf')) return 'application/pdf';
-        if (name.endsWith('.mp3')) return 'audio/mp3';
-        if (name.endsWith('.wav')) return 'audio/wav';
-        if (name.endsWith('.ogg')) return 'audio/ogg';
-        if (name.endsWith('.m4a')) return 'audio/m4a';
-        if (name.endsWith('.aac')) return 'audio/aac';
-        if (name.endsWith('.flac')) return 'audio/flac';
-        if (name.endsWith('.mp4')) return 'video/mp4';
-        if (name.endsWith('.webm')) return 'video/webm';
-        if (name.endsWith('.mov')) return 'video/quicktime';
-        if (name.endsWith('.avi')) return 'video/x-msvideo';
-        if (name.endsWith('.mkv')) return 'video/x-matroska';
-        if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'image/jpeg';
-        if (name.endsWith('.png')) return 'image/png';
-        if (name.endsWith('.webp')) return 'image/webp';
-        if (name.endsWith('.gif')) return 'image/gif';
-        if (name.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-        if (name.endsWith('.doc')) return 'application/msword';
-        if (name.endsWith('.ppt')) return 'application/vnd.ms-powerpoint';
-        if (name.endsWith('.pptx')) return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-        if (name.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-        if (name.endsWith('.xls')) return 'application/vnd.ms-excel';
-        if (name.endsWith('.csv')) return 'text/csv';
-        if (name.endsWith('.zip')) return 'application/zip';
-        if (name.endsWith('.rar')) return 'application/x-rar-compressed';
-        if (name.endsWith('.7z')) return 'application/x-7z-compressed';
-        if (name.endsWith('.tar')) return 'application/x-tar';
-        if (name.endsWith('.gz') || name.endsWith('.tgz')) return 'application/gzip';
-        return 'application/octet-stream';
-    };
-
     // For large binary files (video, audio, archives)
     const processBinaryFile = async (file: File): Promise<Attachment> => {
         // Always read into base64 for local storage and recoverability
-        const content: string = await new Promise((resolve) => {
+        const content: string = await new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = (e) => {
-                const res = e.target?.result as string;
-                resolve(res.split(',')[1]);
+                const res = (e.target?.result as string) || '';
+                resolve(res.includes(',') ? res.split(',')[1] : res);
             };
+            reader.onerror = () => reject(new Error(`Failed to read binary file: ${file.name}`));
             reader.readAsDataURL(file);
         });
 
@@ -457,7 +601,7 @@ export function useAttachmentManager() {
 
         for (const file of processedFiles) {
             const name = file.name.toLowerCase();
-            const isImage = file.type.startsWith('image/');
+            const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|heif|svg)$/i.test(name);
             const isPdf = file.type === 'application/pdf' || name.endsWith('.pdf');
 
             const isStrictExcel = /\.(xlsx|xlsm|xlsb|xls|ods)$/.test(name);
@@ -534,11 +678,9 @@ export function useAttachmentManager() {
                         // Update the captured item directly
                         Object.assign(reactiveItem, attachment, {
                             id: placeholderId,
-                            uploadStatus: 'uploading',
+                            uploadStatus: 'ready',
                             sizeBytes: file.size
                         });
-
-                        reactiveItem.uploadStatus = 'ready';
                         
                         // Count the exact tokens for the new file via the API in the background (once per upload)
                         const sessionStore = useSessionStore();
