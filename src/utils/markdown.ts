@@ -155,10 +155,17 @@ md.renderer.rules.fence = (
 
     // Animation hack: anchor the dot animation delays to a global wall clock so the
     // dots don't "freeze" when v-html re-renders this block dozens of times a second.
-    const t = Date.now() / 1000;
-    const d1 = -(t % 1.2).toFixed(3);
-    const d2 = -((t - 0.2) % 1.2).toFixed(3);
-    const d3 = -((t - 0.4) % 1.2).toFixed(3);
+    // Only emit dynamic delays when the typing dots are actually visible so finished
+    // code blocks remain deterministic for DOM diffing/caching (e.g. ThoughtBlock).
+    let d1Attr = '';
+    let d2Attr = '';
+    let d3Attr = '';
+    if (showTyping) {
+        const t = Date.now() / 1000;
+        d1Attr = ` style="animation-delay: ${-(t % 1.2).toFixed(3)}s"`;
+        d2Attr = ` style="animation-delay: ${-((t - 0.2) % 1.2).toFixed(3)}s"`;
+        d3Attr = ` style="animation-delay: ${-((t - 0.4) % 1.2).toFixed(3)}s"`;
+    }
 
     const rendered = defaultFenceRender
         ? defaultFenceRender(tokens, idx, options, env, self)
@@ -175,9 +182,9 @@ md.renderer.rules.fence = (
                             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                         </svg>
                         <div class="typing-dots">
-                            <span style="animation-delay: ${d1}s"></span>
-                            <span style="animation-delay: ${d2}s"></span>
-                            <span style="animation-delay: ${d3}s"></span>
+                            <span${d1Attr}></span>
+                            <span${d2Attr}></span>
+                            <span${d3Attr}></span>
                         </div>
                         <span class="copy-text">Copy</span>
                     </span>

@@ -1571,36 +1571,24 @@ export function useChatGenerator(
                     );
 
                 let hasReplayed = false;
-                for await (const chunk of stream) {
-                    if (activeGenerations.value[currentSessionId]?.runId !== currentRunId) break;
+                let renderTimer: number | null = null;
+                let lastFlushTime = 0;
 
-                    // Replay starts from chunk index 0 on the relay, so reset buffers once on the first chunk
-                    // to avoid duplicating content already persisted in IndexedDB before reload.
-                    if (!hasReplayed) {
-                        hasReplayed = true;
-                        accumulatedText = '';
-                        accumulatedThought = '';
-                        targetMessage.attachments = [];
+                const flushResumedRender = () => {
+                    if (renderTimer !== null) {
+                        clearTimeout(renderTimer);
+                        renderTimer = null;
                     }
-
-                    if (chunk.text) accumulatedText += chunk.text;
-                    if (chunk.model) targetMessage.model = chunk.model;
-                    if (chunk.thought) {
-                        accumulatedThought += chunk.thought;
-                    }
-                    if (chunk.thoughtSignature) targetMessage.thoughtSignature = chunk.thoughtSignature;
-                    if (chunk.usage) finalUsage = chunk.usage;
-                    if (chunk.rawParts) targetMessage.rawParts = chunk.rawParts;
-                    if (chunk.attachments && chunk.attachments.length > 0) {
-                        if (!targetMessage.attachments) targetMessage.attachments = [];
-                        targetMessage.attachments.push(...chunk.attachments);
-                    }
-
+                    lastFlushTime = performance.now();
                     targetMessage.text = accumulatedText;
-                    targetMessage.html = renderMarkdown(accumulatedText, { isCodeBlockOpen: true });
+                    const fenceMatches = accumulatedText.match(/^[ \t]*`{3,}/gm);
+                    const isCodeBlockOpen = fenceMatches ? fenceMatches.length % 2 !== 0 : false;
+                    targetMessage.html = renderMarkdown(accumulatedText, { isCodeBlockOpen });
                     if (accumulatedThought) {
                         targetMessage.thought = accumulatedThought;
-                        targetMessage.thoughtHtml = renderMarkdown(accumulatedThought, { isCodeBlockOpen: false });
+                        const thoughtFenceMatches = accumulatedThought.match(/^[ \t]*`{3}/gm);
+                        const isThoughtCodeBlockOpen = thoughtFenceMatches ? thoughtFenceMatches.length % 2 !== 0 : false;
+                        targetMessage.thoughtHtml = renderMarkdown(accumulatedThought, { isCodeBlockOpen: isThoughtCodeBlockOpen });
                     }
                     if (sessionStore.currentSessionId === currentSessionId) {
                         const idx = sessionStore.currentMessages.findIndex(m => m.id === existingMsg!.id);
@@ -1608,6 +1596,50 @@ export function useChatGenerator(
                             sessionStore.currentMessages[idx] = { ...targetMessage };
                             sessionStore.currentMessages = [...sessionStore.currentMessages];
                         }
+                    }
+                };
+
+                try {
+                    for await (const chunk of stream) {
+                        if (activeGenerations.value[currentSessionId]?.runId !== currentRunId) break;
+
+                        // Replay starts from chunk index 0 on the relay, so reset buffers once on the first chunk
+                        // to avoid duplicating content already persisted in IndexedDB before reload.
+                        const isFirstReplayChunk = !hasReplayed;
+                        if (isFirstReplayChunk) {
+                            hasReplayed = true;
+                            accumulatedText = '';
+                            accumulatedThought = '';
+                            targetMessage.attachments = [];
+                        }
+
+                        if (chunk.text) accumulatedText += chunk.text;
+                        if (chunk.model) targetMessage.model = chunk.model;
+                        if (chunk.thought) {
+                            accumulatedThought += chunk.thought;
+                        }
+                        if (chunk.thoughtSignature) targetMessage.thoughtSignature = chunk.thoughtSignature;
+                        if (chunk.usage) finalUsage = chunk.usage;
+                        if (chunk.rawParts) targetMessage.rawParts = chunk.rawParts;
+                        if (chunk.attachments && chunk.attachments.length > 0) {
+                            if (!targetMessage.attachments) targetMessage.attachments = [];
+                            targetMessage.attachments.push(...chunk.attachments);
+                        }
+
+                        // Render the first coalesced replay batch immediately, then throttle subsequent
+                        // updates so remaining backlog batches or rapid live chunks don't re-parse
+                        // full Markdown on every single delta.
+                        const elapsed = performance.now() - lastFlushTime;
+                        if (isFirstReplayChunk || elapsed >= 80) {
+                            flushResumedRender();
+                        } else if (renderTimer === null) {
+                            renderTimer = window.setTimeout(flushResumedRender, 80 - elapsed);
+                        }
+                    }
+                } finally {
+                    if (renderTimer !== null) {
+                        clearTimeout(renderTimer);
+                        renderTimer = null;
                     }
                 }
             } catch (e) {

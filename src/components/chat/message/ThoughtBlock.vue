@@ -7,7 +7,7 @@
  * tool's input/output. Also enhances long code blocks with expand/collapse. Reads
  * generation state from the chat store.
  */
-import { ref, computed, watch, onMounted, onUpdated, onBeforeUpdate } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onUpdated } from 'vue';
 import { BrainCircuit, ChevronRight, Wrench, Loader2, Check, AlertCircle } from 'lucide-vue-next';
 import { useChatStore } from '../../../stores/chat';
 import BaseButton from '../../ui/BaseButton.vue';
@@ -26,6 +26,7 @@ const isThisMessageGenerating = computed(() => {
 });
 
 const detailsRef = ref<HTMLDetailsElement | null>(null);
+const contentRef = ref<HTMLElement | null>(null);
 const isOpen = ref(false);
 const isMountedAndStable = ref(false);
 
@@ -42,41 +43,34 @@ const toggleDetails = () => {
   }
 };
 
-// Preserve inner details state during updates
-const innerDetailsStates = ref<boolean[]>([]);
-
-onBeforeUpdate(() => {
-  if (detailsRef.value && isOpen.value) {
-    const detailsElements = detailsRef.value.querySelectorAll('.thought-content details');
-    innerDetailsStates.value = Array.from(detailsElements).map(el => (el as HTMLDetailsElement).open);
-  }
-});
+// Persistent open/closed state for inner <details> blocks, keyed by document order index.
+// Tracked via toggle events rather than array snapshots in onBeforeUpdate so streaming
+// updates cannot race with user clicks and snap expanded tool results back shut.
+const openDetailIndices = new Set<number>();
+const nodeSignatures = new WeakMap<Node, string>();
+let isPatchingDom = false;
 
 const handleToggle = (event: Event) => {
-  const target = event.target as HTMLDetailsElement;
-  if (target.tagName === 'DETAILS' && detailsRef.value && isOpen.value) {
-    const detailsElements = Array.from(detailsRef.value.querySelectorAll('.thought-content details'));
-    const index = detailsElements.indexOf(target);
-    if (index !== -1) {
-      innerDetailsStates.value[index] = target.open;
-    }
+  if (isPatchingDom) return;
+  const target = event.target as HTMLElement | null;
+  if (!target || target.tagName !== 'DETAILS') return;
+  const idxStr = target.dataset.detailIndex;
+  if (idxStr === undefined) return;
+  const idx = Number(idxStr);
+  if ((target as HTMLDetailsElement).open) {
+    openDetailIndices.add(idx);
+  } else {
+    openDetailIndices.delete(idx);
   }
 };
 
-const processedHtmlText = ref('');
-
-// Post-process the raw thought HTML before injecting it: pair each tool-call with its
+// Post-process raw thought HTML into a detached body: pair each tool-call with its
 // matching tool-completed block (hiding the call and folding its parameters into the
-// result), and restore the open/closed state of any inner <details> across re-renders.
-// Executed lazily ONLY when the thought block is actually open.
-function updateProcessedHtml() {
-  if (!isOpen.value || !props.thoughtHtml) {
-    processedHtmlText.value = '';
-    return;
-  }
-
+// result), mark orphaned calls as interrupted once generation ends, and assign stable
+// data-detail-index attributes for open-state preservation.
+function buildProcessedBody(html: string): HTMLElement {
   const parser = new DOMParser();
-  const doc = parser.parseFromString(props.thoughtHtml, 'text/html');
+  const doc = parser.parseFromString(html, 'text/html');
 
   const allToolBlocks = doc.querySelectorAll('.tool-call, .tool-running, .tool-completed');
   const pendingCalls = new Map<string, HTMLElement[]>();
@@ -96,27 +90,27 @@ function updateProcessedHtml() {
 
         const callContent = callEl.querySelector('.tool-content');
         if (callContent && !el.hasAttribute('data-merged')) {
-           const completedContent = el.querySelector('.tool-content');
-           if (completedContent) {
-              const argsHeader = doc.createElement('div');
-              argsHeader.innerHTML = '<span style="opacity:0.7;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Parameters</span>';
-              argsHeader.style.marginBottom = '0.5rem';
+          const completedContent = el.querySelector('.tool-content');
+          if (completedContent) {
+            const argsHeader = doc.createElement('div');
+            argsHeader.innerHTML = '<span style="opacity:0.7;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Parameters</span>';
+            argsHeader.style.marginBottom = '0.5rem';
 
-              const clone = callContent.cloneNode(true) as HTMLElement;
-              clone.style.padding = '0';
-              clone.style.background = 'transparent';
-              clone.style.marginBottom = '1rem';
+            const clone = callContent.cloneNode(true) as HTMLElement;
+            clone.style.padding = '0';
+            clone.style.background = 'transparent';
+            clone.style.marginBottom = '1rem';
 
-              const resHeader = doc.createElement('div');
-              resHeader.innerHTML = '<span style="opacity:0.7;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Result</span>';
-              resHeader.style.marginBottom = '0.5rem';
+            const resHeader = doc.createElement('div');
+            resHeader.innerHTML = '<span style="opacity:0.7;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Result</span>';
+            resHeader.style.marginBottom = '0.5rem';
 
-              completedContent.insertBefore(resHeader, completedContent.firstChild);
-              completedContent.insertBefore(clone, resHeader);
-              completedContent.insertBefore(argsHeader, clone);
+            completedContent.insertBefore(resHeader, completedContent.firstChild);
+            completedContent.insertBefore(clone, resHeader);
+            completedContent.insertBefore(argsHeader, clone);
 
-              el.setAttribute('data-merged', 'true');
-           }
+            el.setAttribute('data-merged', 'true');
+          }
         }
       }
     }
@@ -139,24 +133,249 @@ function updateProcessedHtml() {
     });
   }
 
-  const detailsElements = doc.querySelectorAll('details');
-  const states = innerDetailsStates.value;
-  detailsElements.forEach((el, index) => {
-    if (index < states.length && states[index]) {
-      el.setAttribute('open', '');
-    }
+  doc.querySelectorAll('details').forEach((el, index) => {
+    el.setAttribute('data-detail-index', String(index));
   });
 
-  processedHtmlText.value = doc.body.innerHTML;
+  return doc.body;
 }
 
-watch([() => props.thoughtHtml, isOpen, isThisMessageGenerating], ([newHtml, open]) => {
-  if (!open || !newHtml) {
-    // Release DOM and large HTML string memory when closed
-    processedHtmlText.value = '';
-    return;
+function getNodeSignature(node: Node): string {
+  if (node.nodeType === Node.ELEMENT_NODE) {
+    // Ignore wall-clock typing-dot animation delays so streaming re-renders don't invalidate
+    // unchanged code blocks or <details> tool results.
+    return (node as Element).outerHTML.replace(/ style="animation-delay:\s*[^"]*"/g, '');
   }
-  updateProcessedHtml();
+  return `${node.nodeType}:${node.textContent || ''}`;
+}
+
+function restoreOpenStates(root: HTMLElement) {
+  root.querySelectorAll('details').forEach(el => {
+    const idxStr = el.dataset.detailIndex;
+    if (idxStr === undefined) return;
+    const shouldBeOpen = openDetailIndices.has(Number(idxStr));
+    if (el.open !== shouldBeOpen) {
+      el.open = shouldBeOpen;
+    }
+  });
+}
+
+function syncElementChildren(liveEl: HTMLElement, srcEl: HTMLElement): boolean {
+  const srcChildren = Array.from(srcEl.childNodes);
+  let mutated = false;
+
+  for (let i = 0; i < srcChildren.length; i++) {
+    const srcChild = srcChildren[i];
+    const srcSig = getNodeSignature(srcChild);
+    const liveChild = liveEl.childNodes[i];
+
+    if (!liveChild) {
+      const imported = document.importNode(srcChild, true);
+      nodeSignatures.set(imported, srcSig);
+      if (imported.nodeType === Node.ELEMENT_NODE) {
+        restoreOpenStates(imported as HTMLElement);
+      }
+      liveEl.appendChild(imported);
+      mutated = true;
+      continue;
+    }
+
+    if (nodeSignatures.get(liveChild) === srcSig) {
+      continue;
+    }
+
+    if (
+      liveEl.tagName === 'SUMMARY' &&
+      liveChild.nodeType === Node.ELEMENT_NODE &&
+      srcChild.nodeType === Node.ELEMENT_NODE &&
+      (liveChild as Element).outerHTML === (srcChild as Element).outerHTML
+    ) {
+      nodeSignatures.set(liveChild, srcSig);
+      continue;
+    }
+
+    if (liveChild.nodeType === Node.TEXT_NODE && srcChild.nodeType === Node.TEXT_NODE) {
+      if (liveChild.textContent !== srcChild.textContent) {
+        liveChild.textContent = srcChild.textContent;
+        mutated = true;
+      }
+      nodeSignatures.set(liveChild, srcSig);
+    } else if (
+      liveChild.nodeType === Node.ELEMENT_NODE &&
+      srcChild.nodeType === Node.ELEMENT_NODE &&
+      (liveChild as Element).tagName === (srcChild as Element).tagName &&
+      ((liveChild as Element).tagName === 'SUMMARY' || (liveChild as Element).tagName === 'DETAILS')
+    ) {
+      // Keep <summary> and nested <details> element instances alive across updates so
+      // in-flight clicks are never swallowed.
+      const liveChildEl = liveChild as HTMLElement;
+      const srcChildEl = srcChild as HTMLElement;
+      if (syncElementAttributes(liveChildEl, srcChildEl)) {
+        mutated = true;
+      }
+      if (syncElementChildren(liveChildEl, srcChildEl)) {
+        mutated = true;
+      }
+      if (liveChildEl.tagName === 'DETAILS') {
+        const idxStr = liveChildEl.dataset.detailIndex;
+        if (idxStr !== undefined) {
+          const shouldBeOpen = openDetailIndices.has(Number(idxStr));
+          if ((liveChildEl as HTMLDetailsElement).open !== shouldBeOpen) {
+            (liveChildEl as HTMLDetailsElement).open = shouldBeOpen;
+          }
+        }
+      }
+      nodeSignatures.set(liveChildEl, srcSig);
+    } else {
+      const imported = document.importNode(srcChild, true);
+      nodeSignatures.set(imported, srcSig);
+      if (imported.nodeType === Node.ELEMENT_NODE) {
+        restoreOpenStates(imported as HTMLElement);
+      }
+      liveEl.replaceChild(imported, liveChild);
+      mutated = true;
+    }
+  }
+
+  while (liveEl.childNodes.length > srcChildren.length) {
+    liveEl.removeChild(liveEl.lastChild!);
+    mutated = true;
+  }
+
+  return mutated;
+}
+
+function syncElementAttributes(liveEl: HTMLElement, srcEl: HTMLElement): boolean {
+  let mutated = false;
+  if (liveEl.className !== srcEl.className) {
+    liveEl.className = srcEl.className;
+    mutated = true;
+  }
+  const srcStyle = srcEl.getAttribute('style');
+  const liveStyle = liveEl.getAttribute('style');
+  if (srcStyle !== liveStyle) {
+    if (srcStyle === null) liveEl.removeAttribute('style');
+    else liveEl.setAttribute('style', srcStyle);
+    mutated = true;
+  }
+  for (const attr of ['data-detail-index', 'data-tool', 'data-merged']) {
+    const srcVal = srcEl.getAttribute(attr);
+    const liveVal = liveEl.getAttribute(attr);
+    if (srcVal !== liveVal) {
+      if (srcVal === null) liveEl.removeAttribute(attr);
+      else liveEl.setAttribute(attr, srcVal);
+      mutated = true;
+    }
+  }
+  return mutated;
+}
+
+// Incrementally reconcile contentRef against the newly parsed body instead of assigning
+// innerHTML. Unchanged top-level nodes (especially completed/expanded <details> tool
+// blocks) stay alive across streaming chunks so clicks, scroll, selection, and expanded
+// code blocks are never disrupted.
+function syncThoughtDom() {
+  const container = contentRef.value;
+  if (!isOpen.value || !container || !props.thoughtHtml) return;
+
+  const srcBody = buildProcessedBody(props.thoughtHtml);
+  const srcNodes = Array.from(srcBody.childNodes);
+  let didMutate = false;
+
+  isPatchingDom = true;
+  try {
+    for (let i = 0; i < srcNodes.length; i++) {
+      const srcNode = srcNodes[i];
+      const srcSig = getNodeSignature(srcNode);
+      const liveNode = container.childNodes[i];
+
+      if (!liveNode) {
+        const imported = document.importNode(srcNode, true);
+        nodeSignatures.set(imported, srcSig);
+        if (imported.nodeType === Node.ELEMENT_NODE) {
+          restoreOpenStates(imported as HTMLElement);
+          if ((imported as Element).tagName === 'DETAILS') {
+            const idxStr = (imported as HTMLElement).dataset.detailIndex;
+            if (idxStr !== undefined) {
+              (imported as HTMLDetailsElement).open = openDetailIndices.has(Number(idxStr));
+            }
+          }
+        }
+        container.appendChild(imported);
+        didMutate = true;
+        continue;
+      }
+
+      if (nodeSignatures.get(liveNode) === srcSig) {
+        continue;
+      }
+
+      if (liveNode.nodeType === Node.TEXT_NODE && srcNode.nodeType === Node.TEXT_NODE) {
+        liveNode.textContent = srcNode.textContent;
+        nodeSignatures.set(liveNode, srcSig);
+        didMutate = true;
+      } else if (
+        liveNode.nodeType === Node.ELEMENT_NODE &&
+        srcNode.nodeType === Node.ELEMENT_NODE &&
+        (liveNode as Element).tagName === 'DETAILS' &&
+        (srcNode as Element).tagName === 'DETAILS'
+      ) {
+        // Patch <details> in place without tearing down unchanged <summary> or children
+        // so an active click or open state always survives.
+        const liveEl = liveNode as HTMLDetailsElement;
+        const srcEl = srcNode as HTMLElement;
+        if (syncElementAttributes(liveEl, srcEl)) {
+          didMutate = true;
+        }
+        if (syncElementChildren(liveEl, srcEl)) {
+          didMutate = true;
+        }
+        const detailIdx = srcEl.dataset.detailIndex;
+        if (detailIdx !== undefined) {
+          const shouldBeOpen = openDetailIndices.has(Number(detailIdx));
+          if (liveEl.open !== shouldBeOpen) {
+            liveEl.open = shouldBeOpen;
+          }
+        }
+        nodeSignatures.set(liveEl, srcSig);
+      } else {
+        const imported = document.importNode(srcNode, true);
+        nodeSignatures.set(imported, srcSig);
+        if (imported.nodeType === Node.ELEMENT_NODE) {
+          restoreOpenStates(imported as HTMLElement);
+        }
+        container.replaceChild(imported, liveNode);
+        didMutate = true;
+      }
+    }
+
+    while (container.childNodes.length > srcNodes.length) {
+      container.removeChild(container.lastChild!);
+      didMutate = true;
+    }
+  } finally {
+    isPatchingDom = false;
+  }
+
+  if (didMutate) {
+    nextTick(() => enhanceCodeBlocks());
+  }
+}
+
+watch(() => props.messageId, () => {
+  openDetailIndices.clear();
+  if (contentRef.value) {
+    contentRef.value.innerHTML = '';
+  }
+  if (isOpen.value && props.thoughtHtml) {
+    nextTick(() => syncThoughtDom());
+  }
+});
+
+watch([() => props.thoughtHtml, isOpen, isThisMessageGenerating], async ([newHtml, open]) => {
+  if (!open || !newHtml) return;
+  await nextTick();
+  syncThoughtDom();
 }, { immediate: true });
 
 // Parse the raw thought text into an ordered list of tool invocations and their running/completed status
@@ -337,8 +556,6 @@ const activeToolPreview = computed(() => {
   };
 });
 
-const contentRef = ref<HTMLElement | null>(null);
-
 // Post-render enhancement: wrap tall code blocks (>220px) in a collapsible container with
 // a fade overlay and an Expand/Collapse toggle button. Idempotent via a data-enhanced flag.
 const enhanceCodeBlocks = () => {
@@ -388,20 +605,14 @@ const enhanceCodeBlocks = () => {
   });
 };
 
-watch(processedHtmlText, () => {
-  setTimeout(() => {
-    enhanceCodeBlocks();
-  }, 50);
-});
-
 onMounted(() => {
   // Delay enabling transition animations so existing tools on mount don't pop/cascade in simultaneously
   setTimeout(() => {
     isMountedAndStable.value = true;
   }, 100);
-  setTimeout(() => {
-    enhanceCodeBlocks();
-  }, 50);
+  if (isOpen.value && props.thoughtHtml) {
+    syncThoughtDom();
+  }
 });
 
 onUpdated(() => {
@@ -472,11 +683,10 @@ onUpdated(() => {
         </div>
         <ChevronRight :size="16" class="chevron-icon" />
       </summary>
-      <div 
+      <div
         v-if="isOpen"
-        ref="contentRef" 
-        class="thought-content markdown-body" 
-        v-html="processedHtmlText" 
+        ref="contentRef"
+        class="thought-content markdown-body"
         @toggle.capture="handleToggle"
       ></div>
     </details>

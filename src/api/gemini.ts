@@ -690,6 +690,7 @@ export async function* generateResponseStreamWebSocket(
         ws.send(JSON.stringify({
             action,
             protocol: 'gemini',
+            support_batch: true,
             task_id: effectiveTaskId,
             resume_from_index: lastReceivedIndex,
             api_key: apiKey,
@@ -701,7 +702,12 @@ export async function* generateResponseStreamWebSocket(
         }));
 
         // Async iterator bridge
-        type WSEvent = { type: 'chunk'; index: number; data: any } | { type: 'done'; error?: string } | { type: 'error'; code?: string; message: string };
+        type WSChunkEntry = { index: number; data: any; model?: string };
+        type WSEvent =
+            | ({ type: 'chunk' } & WSChunkEntry)
+            | { type: 'batch'; chunks: WSChunkEntry[]; has_more?: boolean }
+            | { type: 'done'; error?: string }
+            | { type: 'error'; code?: string; message: string };
         const eventQueue: WSEvent[] = [];
         let notifyEvent: (() => void) | null = null;
         let wsClosed = false;
@@ -749,103 +755,126 @@ export async function* generateResponseStreamWebSocket(
 
             receivedEventInSocket = true;
             const item = eventQueue.shift()!;
-            if (item.type === 'chunk') {
-                lastReceivedIndex = item.index + 1;
-                // Immediately ACK received chunk back to relay
-                if (ws.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify({ action: 'ack', task_id: effectiveTaskId, index: item.index }));
+            if (item.type === 'chunk' || item.type === 'batch') {
+                // Drain consecutive queued chunk/batch events together so backlog replay
+                // yields a single coalesced update instead of triggering hundreds of renders.
+                const rawEntries: WSChunkEntry[] =
+                    item.type === 'batch' ? [...item.chunks] : [item];
+                while (eventQueue.length > 0 && (eventQueue[0].type === 'chunk' || eventQueue[0].type === 'batch')) {
+                    const next = eventQueue.shift()!;
+                    if (next.type === 'batch') {
+                        rawEntries.push(...next.chunks);
+                    } else if (next.type === 'chunk') {
+                        rawEntries.push(next);
+                    }
                 }
-
-                const chunkData = item.data;
-                const candidate = chunkData?.candidates?.[0];
-                const parts = candidate?.content?.parts || [];
 
                 let textOutput = '';
                 let thoughtOutput = '';
                 let signatureOutput = '';
+                let mergedUsage: any = undefined;
+                let mergedModel: string | undefined = undefined;
                 let chunkAttachments: Attachment[] | undefined = undefined;
+                let highestIndex = lastReceivedIndex - 1;
 
-                parts.forEach((p: any) => {
-                    const lastPart = accumulatedParts[accumulatedParts.length - 1];
-                    const isThought = 'thought' in p && p.thought;
-                    const isText = !isThought && 'text' in p && p.text;
-
-                    if (isText && lastPart && 'text' in lastPart && !('thought' in lastPart)) {
-                        lastPart.text += p.text;
-                    } else if (isThought && lastPart && 'thought' in lastPart && lastPart.thought) {
-                        lastPart.text += p.text;
-                    } else if (!('inlineData' in p)) {
-                        accumulatedParts.push(JSON.parse(JSON.stringify(p)));
+                for (const entry of rawEntries) {
+                    if (entry.index >= highestIndex) {
+                        highestIndex = entry.index;
                     }
+                    lastReceivedIndex = Math.max(lastReceivedIndex, entry.index + 1);
 
-                    if ('thought' in p && p.thought) thoughtOutput += p.text;
-                    else if ('text' in p && p.text) textOutput += p.text;
+                    const chunkData = entry.data;
+                    const candidate = chunkData?.candidates?.[0];
+                    const parts = candidate?.content?.parts || [];
 
-                    if ('thoughtSignature' in p) {
-                        signatureOutput = p.thoughtSignature;
-                        lastSeenSignature = p.thoughtSignature;
-                    }
+                    parts.forEach((p: any) => {
+                        const lastPart = accumulatedParts[accumulatedParts.length - 1];
+                        const isThought = 'thought' in p && p.thought;
+                        const isText = !isThought && 'text' in p && p.text;
 
-                    if ('functionCall' in p && p.functionCall) {
-                        const toolName = p.functionCall.name;
-                        let argsStr = '';
-                        try {
-                            argsStr = typeof p.functionCall.args === 'string' ? p.functionCall.args : JSON.stringify(p.functionCall.args, null, 2);
-                        } catch(e) {
-                            argsStr = String(p.functionCall.args);
+                        if (isText && lastPart && 'text' in lastPart && !('thought' in lastPart)) {
+                            lastPart.text += p.text;
+                        } else if (isThought && lastPart && 'thought' in lastPart && lastPart.thought) {
+                            lastPart.text += p.text;
+                        } else if (!('inlineData' in p)) {
+                            accumulatedParts.push(JSON.parse(JSON.stringify(p)));
                         }
-                        thoughtOutput += `\n<details class="tool-call" data-tool="${toolName}">\n  <summary>\n    <div class="tool-summary-left">\n      <span class="tool-spin"></span>\n      <span>Using <b>${toolName}</b>...</span>\n    </div>\n    <span class="tool-chevron"></span>\n  </summary>\n  <div class="tool-content">\n\n\`\`\`json\n${argsStr}\n\`\`\`\n\n  </div>\n</details>\n`;
-                    }
 
-                    if ('functionResponse' in p && p.functionResponse) {
-                        const toolName = p.functionResponse.name;
-                        const resultObj = p.functionResponse.response;
-                        let resultStr = '';
-                        try {
-                            resultStr = typeof resultObj === 'string' ? resultObj : JSON.stringify(resultObj, null, 2);
-                        } catch(e) {
-                            resultStr = String(resultObj);
+                        if ('thought' in p && p.thought) thoughtOutput += p.text;
+                        else if ('text' in p && p.text) textOutput += p.text;
+
+                        if ('thoughtSignature' in p) {
+                            signatureOutput = p.thoughtSignature;
+                            lastSeenSignature = p.thoughtSignature;
                         }
-                        thoughtOutput += `\n<details class="tool-completed" data-tool="${toolName}">\n  <summary>\n    <div class="tool-summary-left">\n      <span class="tool-check"></span>\n      <span><b>${toolName}</b> returned a result</span>\n    </div>\n    <span class="tool-chevron"></span>\n  </summary>\n  <div class="tool-content">\n\n\`\`\`json\n${resultStr}\n\`\`\`\n\n  </div>\n</details>\n`;
-                    }
 
-                    if ('inlineData' in p && p.inlineData) {
-                        const mime = p.inlineData.mimeType || 'image/png';
-                        if (mime.startsWith('audio/')) {
-                            // Accumulate PCM audio chunks across the stream into a single coherent track
-                            accumulatedAudioPcm += p.inlineData.data;
-                            audioMimeType = mime;
-                        } else {
-                            if (!chunkAttachments) chunkAttachments = [];
-                            chunkAttachments.push({
-                                id: crypto.randomUUID(),
-                                name: `generated_image_${Date.now()}.png`,
-                                content: p.inlineData.data,
-                                type: 'image',
-                                mimeType: mime
-                            });
+                        if ('functionCall' in p && p.functionCall) {
+                            const toolName = p.functionCall.name;
+                            let argsStr = '';
+                            try {
+                                argsStr = typeof p.functionCall.args === 'string' ? p.functionCall.args : JSON.stringify(p.functionCall.args, null, 2);
+                            } catch(e) {
+                                argsStr = String(p.functionCall.args);
+                            }
+                            thoughtOutput += `\n<details class="tool-call" data-tool="${toolName}">\n  <summary>\n    <div class="tool-summary-left">\n      <span class="tool-spin"></span>\n      <span>Using <b>${toolName}</b>...</span>\n    </div>\n    <span class="tool-chevron"></span>\n  </summary>\n  <div class="tool-content">\n\n\`\`\`json\n${argsStr}\n\`\`\`\n\n  </div>\n</details>\n`;
                         }
-                    }
-                });
 
-                let usage = undefined;
-                if (chunkData?.usageMetadata) {
-                    const meta = chunkData.usageMetadata;
-                    usage = {
-                        historyPrompt: meta.promptTokenCount || 0,
-                        historyResponse: meta.candidatesTokenCount || 0,
-                        toolTokens: meta.toolUsePromptTokenCount || 0,
-                        thoughtTokens: meta.thoughtsTokenCount || 0,
-                        cachedPromptTokens: meta.cachedContentTokenCount || 0
-                    };
+                        if ('functionResponse' in p && p.functionResponse) {
+                            const toolName = p.functionResponse.name;
+                            const resultObj = p.functionResponse.response;
+                            let resultStr = '';
+                            try {
+                                resultStr = typeof resultObj === 'string' ? resultObj : JSON.stringify(resultObj, null, 2);
+                            } catch(e) {
+                                resultStr = String(resultObj);
+                            }
+                            thoughtOutput += `\n<details class="tool-completed" data-tool="${toolName}">\n  <summary>\n    <div class="tool-summary-left">\n      <span class="tool-check"></span>\n      <span><b>${toolName}</b> returned a result</span>\n    </div>\n    <span class="tool-chevron"></span>\n  </summary>\n  <div class="tool-content">\n\n\`\`\`json\n${resultStr}\n\`\`\`\n\n  </div>\n</details>\n`;
+                        }
+
+                        if ('inlineData' in p && p.inlineData) {
+                            const mime = p.inlineData.mimeType || 'image/png';
+                            if (mime.startsWith('audio/')) {
+                                // Accumulate PCM audio chunks across the stream into a single coherent track
+                                accumulatedAudioPcm += p.inlineData.data;
+                                audioMimeType = mime;
+                            } else {
+                                if (!chunkAttachments) chunkAttachments = [];
+                                chunkAttachments.push({
+                                    id: crypto.randomUUID(),
+                                    name: `generated_image_${Date.now()}.png`,
+                                    content: p.inlineData.data,
+                                    type: 'image',
+                                    mimeType: mime
+                                });
+                            }
+                        }
+                    });
+
+                    if (chunkData?.usageMetadata) {
+                        const meta = chunkData.usageMetadata;
+                        mergedUsage = {
+                            historyPrompt: meta.promptTokenCount || 0,
+                            historyResponse: meta.candidatesTokenCount || 0,
+                            toolTokens: meta.toolUsePromptTokenCount || 0,
+                            thoughtTokens: meta.thoughtsTokenCount || 0,
+                            cachedPromptTokens: meta.cachedContentTokenCount || 0
+                        };
+                    }
+                    if (chunkData?.modelVersion || entry.model) {
+                        mergedModel = chunkData?.modelVersion || entry.model;
+                    }
+                }
+
+                if (highestIndex >= 0 && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ action: 'ack', task_id: effectiveTaskId, index: highestIndex }));
                 }
 
                 yield {
                     text: textOutput,
                     thought: thoughtOutput,
                     thoughtSignature: signatureOutput,
-                    usage,
-                    model: chunkData?.modelVersion || (item as any)?.model || undefined,
+                    usage: mergedUsage,
+                    model: mergedModel,
                     attachments: chunkAttachments,
                     rawParts: accumulatedParts
                 };

@@ -416,6 +416,7 @@ export async function* generateOpenAIResponseStreamWebSocket(
         ws.send(JSON.stringify({
             action,
             protocol: 'openai',
+            support_batch: true,
             task_id: effectiveTaskId,
             resume_from_index: lastReceivedIndex,
             api_key: customHeaders?.['x-target-api-key'] || apiKey || '',
@@ -428,6 +429,7 @@ export async function* generateOpenAIResponseStreamWebSocket(
 
         type WSEvent =
             | { type: 'chunk'; index: number; data: any; model?: string }
+            | { type: 'batch'; chunks: Array<{ index: number; data: any; model?: string }>; has_more?: boolean }
             | { type: 'done'; error?: string }
             | { type: 'error'; code?: string; message: string };
         const eventQueue: WSEvent[] = [];
@@ -474,15 +476,57 @@ export async function* generateOpenAIResponseStreamWebSocket(
 
             receivedEventInSocket = true;
             const item = eventQueue.shift()!;
-            if (item.type === 'chunk') {
-                lastReceivedIndex = item.index + 1;
-                if (ws.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify({ action: 'ack', task_id: effectiveTaskId, index: item.index }));
+            if (item.type === 'chunk' || item.type === 'batch') {
+                // Drain consecutive queued chunk/batch events together so backlog replay
+                // yields a single coalesced update instead of triggering hundreds of renders.
+                const rawEntries: Array<{ index: number; data: any; model?: string }> =
+                    item.type === 'batch' ? [...item.chunks] : [item];
+                while (eventQueue.length > 0 && (eventQueue[0].type === 'chunk' || eventQueue[0].type === 'batch')) {
+                    const next = eventQueue.shift()!;
+                    if (next.type === 'batch') {
+                        rawEntries.push(...next.chunks);
+                    } else if (next.type === 'chunk') {
+                        rawEntries.push(next);
+                    }
                 }
-                const parsed = processOpenAIChunk(item.data, accumulatedParts);
-                if (parsed) {
-                    if (!parsed.model && item.model) parsed.model = item.model;
-                    yield parsed;
+
+                let mergedText = '';
+                let mergedThought = '';
+                let mergedModel: string | undefined = undefined;
+                let mergedUsage: any = undefined;
+                let hasAnyParsed = false;
+                let highestIndex = lastReceivedIndex - 1;
+
+                for (const entry of rawEntries) {
+                    if (entry.index >= highestIndex) {
+                        highestIndex = entry.index;
+                    }
+                    lastReceivedIndex = Math.max(lastReceivedIndex, entry.index + 1);
+                    const parsed = processOpenAIChunk(entry.data, accumulatedParts);
+                    if (parsed) {
+                        hasAnyParsed = true;
+                        if (parsed.text) mergedText += parsed.text;
+                        if (parsed.thought) mergedThought += parsed.thought;
+                        if (parsed.model) mergedModel = parsed.model;
+                        else if (entry.model) mergedModel = entry.model;
+                        if (parsed.usage) mergedUsage = parsed.usage;
+                    } else if (entry.model) {
+                        mergedModel = entry.model;
+                    }
+                }
+
+                if (highestIndex >= 0 && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ action: 'ack', task_id: effectiveTaskId, index: highestIndex }));
+                }
+
+                if (hasAnyParsed) {
+                    yield {
+                        text: mergedText || undefined,
+                        thought: mergedThought || undefined,
+                        model: mergedModel,
+                        usage: mergedUsage,
+                        rawParts: accumulatedParts
+                    };
                 }
             } else if (item.type === 'done') {
                 isCompleted = true;
