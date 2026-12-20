@@ -74,6 +74,69 @@ function getMessageText(m: Message): string {
     return `${m.text}\n\n${stateLines}`;
 }
 
+/** Strip UI tool-call `<details>` blocks from a message's thought string. */
+function stripToolBlocks(thought: string): string {
+    return thought.replace(/<details class="tool-(?:call|completed)"[\s\S]*?<\/details>/g, '').trim();
+}
+
+/**
+ * Convert a stored Message into Gemini `Part[]`. Shared between `countTokens`,
+ * `generateResponseStream`, and `generateResponseStreamWebSocket` so token counts
+ * match outgoing requests. When `includeThoughtsInContext` is true, native
+ * `{ thought: true, text }` parts are preserved in order from `rawParts` (falling
+ * back to cleaned `m.thought` only when `rawParts` is absent).
+ */
+function buildMessageParts(
+    m: Message,
+    includeThoughtsInContext: boolean,
+    opts: { excludeInlineData: boolean; cloneRawParts: boolean }
+): any[] {
+    let parts: any[] = [];
+    const effectiveText = getMessageText(m);
+    if (m.rawParts && m.rawParts.length > 0) {
+        const rawParts = opts.cloneRawParts ? JSON.parse(JSON.stringify(m.rawParts)) : m.rawParts;
+        closeOrphanedToolCalls({ rawParts }, { reason: 'Previous tool execution was interrupted', updateThought: false });
+
+        parts = rawParts.filter((p: any) => {
+            if (!p || typeof p !== 'object') return false;
+            if (opts.excludeInlineData && 'inlineData' in p) return false;
+            if ('thought' in p && p.thought) {
+                return includeThoughtsInContext && Boolean(p.text || p.thoughtSignature);
+            }
+            if ('text' in p) return false;
+            return true;
+        });
+
+        const hasSignatureInParts = parts.some((p: any) => p && typeof p === 'object' && 'thoughtSignature' in p && p.thoughtSignature);
+        if (effectiveText || (!hasSignatureInParts && m.role === 'model' && m.thoughtSignature) || (parts.length === 0 && m.thought)) {
+            const textPart: any = { text: effectiveText };
+            if (m.role === 'model' && m.thoughtSignature) {
+                textPart.thoughtSignature = m.thoughtSignature;
+            }
+            parts.push(textPart);
+        }
+    } else {
+        const cleanThought = includeThoughtsInContext && m.role === 'model' && m.thought ? stripToolBlocks(m.thought) : '';
+        if (cleanThought) {
+            parts.push({ thought: true, text: cleanThought });
+        }
+        if (effectiveText || !cleanThought || (m.role === 'model' && m.thoughtSignature)) {
+            const textPart: any = { text: effectiveText };
+            if (m.role === 'model' && m.thoughtSignature) {
+                textPart.thoughtSignature = m.thoughtSignature;
+            }
+            parts.push(textPart);
+        }
+    }
+
+    if (m.attachments) {
+        m.attachments.forEach(att => {
+            attachFileToGeminiParts(att, parts);
+        });
+    }
+    return parts;
+}
+
 // Module-level client cache (see getClient). The SDK client is reused as long as
 // the (apiKey, baseUrl, customHeaders) triple is unchanged, so we don't rebuild it
 // on every call. `currentHeadersKey` is the JSON-stringified headers used for the
@@ -167,7 +230,8 @@ export async function countTokens(
     currentUserText?: string,
     currentUserAttachments?: Attachment[],
     signal?: AbortSignal,
-    customHeaders?: Record<string, string>
+    customHeaders?: Record<string, string>,
+    includeThoughtsInContext: boolean = true
 ): Promise<number> {
     const headersKey = customHeaders?.['x-goog-api-key'] ||
                        customHeaders?.['x-api-key'] ||
@@ -189,37 +253,10 @@ export async function countTokens(
 
     const contents = history
         .filter(m => m.role !== 'error')
-        .map(m => {
-            let parts: any[] = [];
-            const effectiveText = getMessageText(m);
-            if (m.rawParts && m.rawParts.length > 0) {
-                // Clone before sanitizing so counting tokens never mutates live/in-flight messages
-                const clonedRawParts = JSON.parse(JSON.stringify(m.rawParts));
-                closeOrphanedToolCalls({ rawParts: clonedRawParts }, { reason: 'Previous tool execution was interrupted', updateThought: false });
-                const systemParts = clonedRawParts.filter((p: any) => !('text' in p) && !('thought' in p));
-                parts = [...systemParts];
-
-                if (effectiveText || m.thought) {
-                    const textPart: any = { text: effectiveText };
-                    if (m.role === 'model' && m.thoughtSignature) {
-                        textPart.thoughtSignature = m.thoughtSignature;
-                    }
-                    parts.push(textPart);
-                }
-            } else {
-                parts = [{ text: effectiveText }];
-                if (m.role === 'model' && m.thoughtSignature) {
-                    parts[0].thoughtSignature = m.thoughtSignature;
-                }
-            }
-
-            if (m.attachments) {
-                m.attachments.forEach(att => {
-                    attachFileToGeminiParts(att, parts);
-                });
-            }
-            return { role: m.role === 'user' ? 'user' : 'model', parts };
-        })
+        .map(m => ({
+            role: m.role === 'user' ? 'user' : 'model',
+            parts: buildMessageParts(m, includeThoughtsInContext, { excludeInlineData: false, cloneRawParts: true }),
+        }))
         .filter(c => c.parts.length > 0);
 
     if (currentUserText || currentUserAttachments?.length) {
@@ -316,7 +353,8 @@ export async function* generateResponseStream(
     signal?: AbortSignal,
     customHeaders?: Record<string, string>,
     speechVoice?: string,
-    onHeaderModel?: (model: string) => void
+    onHeaderModel?: (model: string) => void,
+    includeThoughtsInContext: boolean = true
 ): AsyncGenerator<{
     text?: string;
     thought?: string;
@@ -336,37 +374,11 @@ export async function* generateResponseStream(
 
     const contents = history
         .filter(m => m.role !== 'error')
-        .map(m => {
-            let parts: any[] = [];
-            const effectiveText = getMessageText(m);
-            if (m.rawParts && m.rawParts.length > 0) {
-                closeOrphanedToolCalls(m, { reason: 'Previous tool execution was interrupted', updateThought: false });
-                const systemParts = m.rawParts.filter(p => !('text' in p) && !('thought' in p) && !('inlineData' in p));
-                parts = [...systemParts];
-
-                if (effectiveText || m.thought) {
-                    const textPart: any = { text: effectiveText };
-                    if (m.role === 'model' && m.thoughtSignature) {
-                        textPart.thoughtSignature = m.thoughtSignature;
-                    }
-                    parts.push(textPart);
-                }
-            } else {
-                if (m.role === 'model' && m.thoughtSignature) {
-                    parts.push({ text: effectiveText, thoughtSignature: m.thoughtSignature });
-                } else {
-                    parts.push({ text: effectiveText });
-                }
-            }
-
-            if (m.attachments) {
-                m.attachments.forEach(att => {
-                    attachFileToGeminiParts(att, parts);
-                });
-            }
-
-            return { role: m.role === 'user' ? 'user' : 'model', parts };
-        });
+        .map(m => ({
+            role: m.role === 'user' ? 'user' : 'model',
+            parts: buildMessageParts(m, includeThoughtsInContext, { excludeInlineData: true, cloneRawParts: false }),
+        }))
+        .filter(c => c.parts.length > 0);
 
     const capabilities = getModelCapabilities(modelName);
     const supportsThinking = capabilities.supportsThinking;
@@ -586,7 +598,9 @@ export async function* generateResponseStreamWebSocket(
     signal?: AbortSignal,
     customHeaders?: Record<string, string>,
     speechVoice?: string,
-    taskId?: string
+    taskId?: string,
+    includeThoughtsInContext: boolean = true,
+    isResume: boolean = false
 ): AsyncGenerator<{
     text?: string;
     thought?: string;
@@ -607,37 +621,11 @@ export async function* generateResponseStreamWebSocket(
 
     const contents = history
         .filter(m => m.role !== 'error')
-        .map(m => {
-            let parts: any[] = [];
-            const effectiveText = getMessageText(m);
-            if (m.rawParts && m.rawParts.length > 0) {
-                closeOrphanedToolCalls(m, { reason: 'Previous tool execution was interrupted', updateThought: false });
-                const systemParts = m.rawParts.filter(p => !('text' in p) && !('thought' in p) && !('inlineData' in p));
-                parts = [...systemParts];
-
-                if (effectiveText || m.thought) {
-                    const textPart: any = { text: effectiveText };
-                    if (m.role === 'model' && m.thoughtSignature) {
-                        textPart.thoughtSignature = m.thoughtSignature;
-                    }
-                    parts.push(textPart);
-                }
-            } else {
-                if (m.role === 'model' && m.thoughtSignature) {
-                    parts.push({ text: effectiveText, thoughtSignature: m.thoughtSignature });
-                } else {
-                    parts.push({ text: effectiveText });
-                }
-            }
-
-            if (m.attachments) {
-                m.attachments.forEach(att => {
-                    attachFileToGeminiParts(att, parts);
-                });
-            }
-
-            return { role: m.role === 'user' ? 'user' : 'model', parts };
-        });
+        .map(m => ({
+            role: m.role === 'user' ? 'user' : 'model',
+            parts: buildMessageParts(m, includeThoughtsInContext, { excludeInlineData: true, cloneRawParts: false }),
+        }))
+        .filter(c => c.parts.length > 0);
 
     const capabilities = getModelCapabilities(modelName);
     const requestConfig: any = {
@@ -665,10 +653,12 @@ export async function* generateResponseStreamWebSocket(
         config: requestConfig
     };
 
-    const wsUrl = relayWsUrl.replace(/^http/, 'ws').replace(/\/+$/, '') + '/ws/generate';
+    const wsUrl = relayWsUrl.replace(/^http/, 'ws').replace(/\/+$/, '').replace(/\/v\d+(?:beta)?$/i, '') + '/ws/generate';
 
     let lastReceivedIndex = 0;
     let isCompleted = false;
+    let reconnectFailures = 0;
+    const MAX_RECONNECT_FAILURES = 10;
     let accumulatedParts: any[] = [];
     let lastSeenSignature: string | undefined = undefined;
     let accumulatedAudioPcm: string = '';
@@ -680,22 +670,26 @@ export async function* generateResponseStreamWebSocket(
         let ws: WebSocket;
         try {
             ws = new WebSocket(wsUrl);
+            await new Promise<void>((resolve, reject) => {
+                ws.onopen = () => resolve();
+                ws.onerror = (err) => reject(err);
+            });
+            reconnectFailures = 0;
         } catch (e) {
-            console.error('Failed to instantiate WebSocket for MCP Relay:', e);
-            throw e;
+            reconnectFailures += 1;
+            if (signal?.aborted || reconnectFailures >= MAX_RECONNECT_FAILURES) {
+                console.error('Failed to connect WebSocket for MCP Relay:', e);
+                throw new Error('Failed to connect to MCP Relay WebSocket.');
+            }
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            continue;
         }
 
-        const openPromise = new Promise<void>((resolve, reject) => {
-            ws.onopen = () => resolve();
-            ws.onerror = (err) => reject(err);
-        });
-
-        await openPromise;
-
         // Send start or resume payload
-        const action = lastReceivedIndex === 0 ? 'start' : 'resume';
+        const action = (isResume || lastReceivedIndex > 0) ? 'resume' : 'start';
         ws.send(JSON.stringify({
             action,
+            protocol: 'gemini',
             task_id: effectiveTaskId,
             resume_from_index: lastReceivedIndex,
             api_key: apiKey,
@@ -707,7 +701,7 @@ export async function* generateResponseStreamWebSocket(
         }));
 
         // Async iterator bridge
-        type WSEvent = { type: 'chunk'; index: number; data: any } | { type: 'done'; error?: string } | { type: 'error'; message: string };
+        type WSEvent = { type: 'chunk'; index: number; data: any } | { type: 'done'; error?: string } | { type: 'error'; code?: string; message: string };
         const eventQueue: WSEvent[] = [];
         let notifyEvent: (() => void) | null = null;
         let wsClosed = false;
@@ -741,6 +735,7 @@ export async function* generateResponseStreamWebSocket(
             }
         };
 
+        let receivedEventInSocket = false;
         while (!wsClosed || eventQueue.length > 0) {
             if (signal?.aborted) {
                 ws.close();
@@ -752,6 +747,7 @@ export async function* generateResponseStreamWebSocket(
                 continue;
             }
 
+            receivedEventInSocket = true;
             const item = eventQueue.shift()!;
             if (item.type === 'chunk') {
                 lastReceivedIndex = item.index + 1;
@@ -859,10 +855,25 @@ export async function* generateResponseStreamWebSocket(
                     ws.send(JSON.stringify({ action: 'ack', task_id: effectiveTaskId, final: true }));
                     ws.close();
                 }
+                if (item.error) {
+                    throw new Error(item.error);
+                }
                 break;
             } else if (item.type === 'error') {
-                throw new Error(item.message || 'MCP Relay task failed');
+                const err: any = new Error(item.message || 'MCP Relay task failed');
+                if (item.code) err.code = item.code;
+                throw err;
             }
+        }
+
+        if (!isCompleted && !signal?.aborted) {
+            if (!receivedEventInSocket) {
+                reconnectFailures += 1;
+                if (reconnectFailures >= MAX_RECONNECT_FAILURES) {
+                    throw new Error('Lost connection to MCP Relay WebSocket.');
+                }
+            }
+            await new Promise(resolve => setTimeout(resolve, 1000));
         }
     }
 }

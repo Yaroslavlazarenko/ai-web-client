@@ -147,6 +147,12 @@ export const useChatStore = defineStore('chat', () => {
         }
     });
 
+    watch(() => config.includeThoughtsInContext, () => {
+        if (sessionStore.currentSession && !sessionStore.currentSession.isNotes) {
+            tokenCounter.updateSessionTokens();
+        }
+    });
+
     // Auto-save the model
     watch(() => config.selectedModelId, (newModel) => {
         if (sessionStore.currentSession && !sessionStore.currentSession.isNotes && newModel && sessionStore.currentSession.model !== newModel) {

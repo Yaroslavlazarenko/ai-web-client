@@ -16,7 +16,12 @@ import BaseRange from '../../ui/BaseRange.vue';
 
 const config = useConfigStore();
 
-const modelCaps = computed(() => getModelCapabilities(config.selectedModelId));
+const modelCaps = computed(() => {
+  const modelInfo = config.sortedModels.find(
+    m => m.name === config.selectedModelId || m.name === `models/${config.selectedModelId}`
+  );
+  return getModelCapabilities(config.selectedModelId, modelInfo?.supportedActions);
+});
 const availableThinkingLevels = computed(() => getAllowedThinkingLevels(config.selectedModelId));
 
 // If the current level is not supported after switching models, reset to High
@@ -37,18 +42,18 @@ const isDynamicBudget = computed({
 </script>
 
 <template>
-  <div class="settings-group" v-if="modelCaps.supportsThinking" :class="{ 'is-disabled': config.isBanana }">
+  <div class="settings-group" :class="{ 'is-disabled': config.isBanana }">
     <label class="group-label">Main Model Reasoning</label>
     <div class="card-box" :title="config.isBanana ? 'Reasoning disabled for Nano Banana' : ''">
 
       <!-- v3+ models (Levels) -->
-      <div v-if="modelCaps.thinkingType === 'level'">
+      <div v-if="modelCaps.supportsThinking && modelCaps.thinkingType === 'level'">
         <p class="tool-desc mb-3">Controls depth of thought for <b>{{ formatModelDisplayName(config.selectedModelId) }}</b>.</p>
         <BaseDropdown v-model="config.thinkingLevel" :options="availableThinkingLevels" :disabled="config.isBanana" />
       </div>
 
       <!-- v2.5 models (Budget) -->
-      <div v-else-if="modelCaps.thinkingType === 'budget'">
+      <div v-else-if="modelCaps.supportsThinking && modelCaps.thinkingType === 'budget'">
         <p class="tool-desc mb-3">Token budget for internal reasoning.</p>
         <BaseCheckbox v-model="isDynamicBudget" label="Dynamic (Auto budget)" class="mb-2" :disabled="config.isBanana" />
 
@@ -63,6 +68,15 @@ const isDynamicBudget = computed({
           <span>{{ isDynamicBudget ? 'Auto' : config.thinkingBudget + ' tkns' }}</span>
           <span>Max</span>
         </div>
+      </div>
+
+      <div class="context-toggle" :class="{ 'context-toggle--separated': modelCaps.supportsThinking }">
+        <BaseCheckbox
+            v-model="config.includeThoughtsInContext"
+            label="Include thoughts in context"
+            :disabled="config.isBanana"
+        />
+        <p class="tool-desc mt-1">Resends prior thought parts (native / reasoning_content) in chat history.</p>
       </div>
 
     </div>
@@ -90,5 +104,13 @@ const isDynamicBudget = computed({
 .tool-desc { font-size: 0.7rem; color: var(--color-text-muted); margin: 0; }
 .mb-2 { margin-bottom: 0.5rem; }
 .mb-3 { margin-bottom: 0.75rem; }
+.mt-1 { margin-top: 0.25rem; }
+.context-toggle {
+  &--separated {
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.2);
+  }
+}
 .range-labels { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--color-text-muted); font-family: 'Fira Code', monospace; margin-top: 0.5rem; }
 </style>

@@ -56,15 +56,7 @@ export async function fetchOpenAIModels(apiKey: string, baseUrl: string, customH
  * shape (`toolTokens`/`thoughtTokens` are always 0; cached tokens come from
  * `prompt_tokens_details.cached_tokens` when the provider reports them).
  */
-export async function* generateOpenAIResponseStream(
-    apiKey: string,
-    baseUrl: string,
-    history: Message[],
-    modelName: string,
-    systemInstruction?: string,
-    signal?: AbortSignal,
-    customHeaders?: Record<string, string>
-): AsyncGenerator<{
+type OpenAIStreamChunk = {
     text?: string;
     thought?: string;
     model?: string;
@@ -76,18 +68,19 @@ export async function* generateOpenAIResponseStream(
         thoughtTokens: number;
         cachedPromptTokens?: number;
     };
-}> {
+};
 
-    const config: any = {
-        apiKey: apiKey || 'no-key',
-        baseURL: baseUrl,
-        dangerouslyAllowBrowser: true, // Required for running in the browser
-    };
-    if (customHeaders && Object.keys(customHeaders).length > 0) {
-        config.defaultHeaders = customHeaders;
-    }
-    const client = new OpenAI(config);
+/** Strip UI tool-call `<details>` blocks from a message's thought string. */
+function stripToolBlocks(thought: string): string {
+    return thought.replace(/<details class="tool-(?:call|completed)"[\s\S]*?<\/details>/g, '').trim();
+}
 
+/** Build OpenAI Chat Completions `messages` from internal history (shared between HTTP and WS). */
+function buildOpenAIMessages(
+    history: Message[],
+    systemInstruction?: string,
+    includeThoughtsInContext: boolean = true
+): OpenAI.Chat.ChatCompletionMessageParam[] {
     const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [];
 
     if (systemInstruction) {
@@ -102,28 +95,38 @@ export async function* generateOpenAIResponseStream(
 
         const role = mapRoleToOpenAI(msg.role);
 
+        let assistantReasoning = '';
+
         // Reconstruct prior assistant tool_calls + tool response turns from rawParts
         if (msg.role === 'model' && msg.rawParts && msg.rawParts.some(p => p && typeof p === 'object' && 'functionCall' in p)) {
             closeOrphanedToolCalls(msg, { reason: 'Previous tool execution was interrupted', updateThought: false });
 
             let pendingToolCalls: OpenAI.Chat.ChatCompletionMessageToolCall[] = [];
+            let pendingReasoning = '';
             const callIdsByName: Record<string, string[]> = {};
             let syntheticSeq = 0;
 
             const flushToolCalls = () => {
                 if (pendingToolCalls.length > 0) {
-                    messages.push({
+                    const toolCallMsg: any = {
                         role: 'assistant',
                         content: null,
                         tool_calls: pendingToolCalls
-                    });
+                    };
+                    if (includeThoughtsInContext && pendingReasoning) {
+                        toolCallMsg.reasoning_content = pendingReasoning;
+                    }
+                    messages.push(toolCallMsg);
                     pendingToolCalls = [];
+                    pendingReasoning = '';
                 }
             };
 
             for (const part of msg.rawParts) {
                 if (!part || typeof part !== 'object') continue;
-                if ('functionCall' in part && part.functionCall?.name) {
+                if (includeThoughtsInContext && 'thought' in part && part.thought && typeof part.text === 'string') {
+                    pendingReasoning += part.text;
+                } else if ('functionCall' in part && part.functionCall?.name) {
                     const fc = part.functionCall;
                     const callId = fc.id || `call_hist_${syntheticSeq++}`;
                     if (!callIdsByName[fc.name]) callIdsByName[fc.name] = [];
@@ -148,6 +151,18 @@ export async function* generateOpenAIResponseStream(
                 }
             }
             flushToolCalls();
+            if (includeThoughtsInContext && pendingReasoning) {
+                assistantReasoning = pendingReasoning;
+            }
+        } else if (includeThoughtsInContext && msg.role === 'model') {
+            if (msg.rawParts && msg.rawParts.length > 0) {
+                assistantReasoning = msg.rawParts
+                    .filter(p => p && typeof p === 'object' && 'thought' in p && p.thought && typeof p.text === 'string')
+                    .map(p => p.text)
+                    .join('');
+            } else if (msg.thought) {
+                assistantReasoning = stripToolBlocks(msg.thought);
+            }
         }
 
         let content: OpenAI.Chat.ChatCompletionContentPart[] = [];
@@ -187,17 +202,144 @@ export async function* generateOpenAIResponseStream(
             }
         }
 
-        // If no content parts were created, skip empty turn
-        if (content.length === 0 && !msg.text) {
+        // If no content parts were created, skip empty turn (unless carrying reasoning)
+        if (content.length === 0 && !msg.text && !assistantReasoning) {
             continue;
         }
 
-        messages.push({
+        const outMsg: any = {
             role: role,
-            content: content.length === 1 && content[0].type === 'text' ? content[0].text : content
-        } as OpenAI.Chat.ChatCompletionMessageParam);
+            content: content.length === 0
+                ? ''
+                : (content.length === 1 && content[0].type === 'text' ? content[0].text : content)
+        };
+        if (assistantReasoning) {
+            outMsg.reasoning_content = assistantReasoning;
+        }
+        messages.push(outMsg as OpenAI.Chat.ChatCompletionMessageParam);
     }
 
+    return messages;
+}
+
+/** Parse one OpenAI SSE/WS chunk into the app's normalized stream chunk shape. */
+function processOpenAIChunk(chunk: any, accumulatedParts: any[]): OpenAIStreamChunk | null {
+    if (!chunk || typeof chunk !== 'object') return null;
+
+    if (chunk.error) {
+        const msg = typeof chunk.error === 'string' ? chunk.error : (chunk.error.message || 'Upstream OpenAI error');
+        throw new Error(msg);
+    }
+
+    const delta = chunk.choices?.[0]?.delta as any;
+    const content: string = delta?.content || '';
+    const reasoning: string = delta?.reasoning_content || delta?.reasoning || delta?.thought || '';
+    const mcpEvents: any[] | undefined = chunk.mcp_events;
+    const usage = chunk.usage;
+
+    let thoughtOutput = reasoning;
+
+    if (reasoning) {
+        const lastPart = accumulatedParts[accumulatedParts.length - 1];
+        if (lastPart && 'thought' in lastPart && lastPart.thought && 'text' in lastPart) {
+            lastPart.text += reasoning;
+        } else {
+            accumulatedParts.push({ text: reasoning, thought: true });
+        }
+    }
+
+    if (Array.isArray(mcpEvents)) {
+        for (const ev of mcpEvents) {
+            if (!ev || typeof ev !== 'object') continue;
+            if (ev.type === 'tool_call') {
+                const toolName = ev.name || 'tool';
+                accumulatedParts.push({
+                    functionCall: {
+                        id: ev.id,
+                        name: toolName,
+                        args: ev.args || {}
+                    }
+                });
+                let argsStr = '';
+                try {
+                    argsStr = typeof ev.args === 'string' ? ev.args : JSON.stringify(ev.args || {}, null, 2);
+                } catch {
+                    argsStr = String(ev.args);
+                }
+                thoughtOutput += `\n<details class="tool-call" data-tool="${toolName}">\n  <summary>\n    <div class="tool-summary-left">\n      <span class="tool-spin"></span>\n      <span>Using <b>${toolName}</b>...</span>\n    </div>\n    <span class="tool-chevron"></span>\n  </summary>\n  <div class="tool-content">\n\n\`\`\`json\n${argsStr}\n\`\`\`\n\n  </div>\n</details>\n`;
+            } else if (ev.type === 'tool_result') {
+                const toolName = ev.name || 'tool';
+                accumulatedParts.push({
+                    functionResponse: {
+                        id: ev.id,
+                        name: toolName,
+                        response: ev.response || {}
+                    }
+                });
+                let resultStr = '';
+                try {
+                    resultStr = typeof ev.response === 'string' ? ev.response : JSON.stringify(ev.response || {}, null, 2);
+                } catch {
+                    resultStr = String(ev.response);
+                }
+                thoughtOutput += `\n<details class="tool-completed" data-tool="${toolName}">\n  <summary>\n    <div class="tool-summary-left">\n      <span class="tool-check"></span>\n      <span><b>${toolName}</b> returned a result</span>\n    </div>\n    <span class="tool-chevron"></span>\n  </summary>\n  <div class="tool-content">\n\n\`\`\`json\n${resultStr}\n\`\`\`\n\n  </div>\n</details>\n`;
+            }
+        }
+    }
+
+    if (content) {
+        const lastPart = accumulatedParts[accumulatedParts.length - 1];
+        if (lastPart && 'text' in lastPart && !('thought' in lastPart)) {
+            lastPart.text += content;
+        } else {
+            accumulatedParts.push({ text: content });
+        }
+    }
+
+    let mappedUsage;
+    if (usage) {
+        mappedUsage = {
+            historyPrompt: usage.prompt_tokens || 0,
+            historyResponse: usage.completion_tokens || 0,
+            toolTokens: 0,
+            thoughtTokens: 0,
+            cachedPromptTokens: usage.prompt_tokens_details?.cached_tokens || 0
+        };
+    }
+
+    if (content || thoughtOutput || mappedUsage || chunk.model) {
+        return {
+            text: content || undefined,
+            thought: thoughtOutput || undefined,
+            model: chunk.model || undefined,
+            usage: mappedUsage,
+            rawParts: accumulatedParts.length > 0 ? accumulatedParts : undefined
+        };
+    }
+    return null;
+}
+
+export async function* generateOpenAIResponseStream(
+    apiKey: string,
+    baseUrl: string,
+    history: Message[],
+    modelName: string,
+    systemInstruction?: string,
+    signal?: AbortSignal,
+    customHeaders?: Record<string, string>,
+    includeThoughtsInContext: boolean = true
+): AsyncGenerator<OpenAIStreamChunk> {
+
+    const config: any = {
+        apiKey: apiKey || 'no-key',
+        baseURL: baseUrl,
+        dangerouslyAllowBrowser: true, // Required for running in the browser
+    };
+    if (customHeaders && Object.keys(customHeaders).length > 0) {
+        config.defaultHeaders = customHeaders;
+    }
+    const client = new OpenAI(config);
+    const messages = buildOpenAIMessages(history, systemInstruction, includeThoughtsInContext);
     const accumulatedParts: any[] = [];
 
     try {
@@ -209,94 +351,164 @@ export async function* generateOpenAIResponseStream(
         }, { signal });
 
         for await (const chunk of stream) {
-            const delta = chunk.choices[0]?.delta as any;
-            const content: string = delta?.content || '';
-            const reasoning: string = delta?.reasoning_content || delta?.reasoning || delta?.thought || '';
-            const mcpEvents: any[] | undefined = (chunk as any).mcp_events;
-            const usage = chunk.usage;
-
-            let thoughtOutput = reasoning;
-
-            if (reasoning) {
-                const lastPart = accumulatedParts[accumulatedParts.length - 1];
-                if (lastPart && 'thought' in lastPart && lastPart.thought && 'text' in lastPart) {
-                    lastPart.text += reasoning;
-                } else {
-                    accumulatedParts.push({ text: reasoning, thought: true });
-                }
-            }
-
-            if (Array.isArray(mcpEvents)) {
-                for (const ev of mcpEvents) {
-                    if (!ev || typeof ev !== 'object') continue;
-                    if (ev.type === 'tool_call') {
-                        const toolName = ev.name || 'tool';
-                        accumulatedParts.push({
-                            functionCall: {
-                                id: ev.id,
-                                name: toolName,
-                                args: ev.args || {}
-                            }
-                        });
-                        let argsStr = '';
-                        try {
-                            argsStr = typeof ev.args === 'string' ? ev.args : JSON.stringify(ev.args || {}, null, 2);
-                        } catch {
-                            argsStr = String(ev.args);
-                        }
-                        thoughtOutput += `\n<details class="tool-call" data-tool="${toolName}">\n  <summary>\n    <div class="tool-summary-left">\n      <span class="tool-spin"></span>\n      <span>Using <b>${toolName}</b>...</span>\n    </div>\n    <span class="tool-chevron"></span>\n  </summary>\n  <div class="tool-content">\n\n\`\`\`json\n${argsStr}\n\`\`\`\n\n  </div>\n</details>\n`;
-                    } else if (ev.type === 'tool_result') {
-                        const toolName = ev.name || 'tool';
-                        accumulatedParts.push({
-                            functionResponse: {
-                                id: ev.id,
-                                name: toolName,
-                                response: ev.response || {}
-                            }
-                        });
-                        let resultStr = '';
-                        try {
-                            resultStr = typeof ev.response === 'string' ? ev.response : JSON.stringify(ev.response || {}, null, 2);
-                        } catch {
-                            resultStr = String(ev.response);
-                        }
-                        thoughtOutput += `\n<details class="tool-completed" data-tool="${toolName}">\n  <summary>\n    <div class="tool-summary-left">\n      <span class="tool-check"></span>\n      <span><b>${toolName}</b> returned a result</span>\n    </div>\n    <span class="tool-chevron"></span>\n  </summary>\n  <div class="tool-content">\n\n\`\`\`json\n${resultStr}\n\`\`\`\n\n  </div>\n</details>\n`;
-                    }
-                }
-            }
-
-            if (content) {
-                const lastPart = accumulatedParts[accumulatedParts.length - 1];
-                if (lastPart && 'text' in lastPart && !('thought' in lastPart)) {
-                    lastPart.text += content;
-                } else {
-                    accumulatedParts.push({ text: content });
-                }
-            }
-
-            let mappedUsage;
-            if (usage) {
-                mappedUsage = {
-                    historyPrompt: usage.prompt_tokens || 0,
-                    historyResponse: usage.completion_tokens || 0,
-                    toolTokens: 0,
-                    thoughtTokens: 0,
-                    cachedPromptTokens: (usage as any).prompt_tokens_details?.cached_tokens || 0
-                };
-            }
-
-            if (content || thoughtOutput || mappedUsage || chunk.model) {
-                yield {
-                    text: content || undefined,
-                    thought: thoughtOutput || undefined,
-                    model: chunk.model || undefined,
-                    usage: mappedUsage,
-                    rawParts: accumulatedParts.length > 0 ? accumulatedParts : undefined
-                };
-            }
+            const parsed = processOpenAIChunk(chunk, accumulatedParts);
+            if (parsed) yield parsed;
         }
     } catch (error: any) {
         console.error("OpenAI generation error:", error);
         throw error;
+    }
+}
+
+/**
+ * Stream an OpenAI-compatible chat completion via MCP Relay WebSocket (`/ws/generate`,
+ * `protocol: "openai"`). Survives page reloads and transient disconnects for up to 1 hour.
+ */
+export async function* generateOpenAIResponseStreamWebSocket(
+    apiKey: string,
+    relayWsUrl: string,
+    history: Message[],
+    modelName: string,
+    systemInstruction?: string,
+    signal?: AbortSignal,
+    customHeaders?: Record<string, string>,
+    includeThoughtsInContext: boolean = true,
+    taskId?: string,
+    isResume: boolean = false
+): AsyncGenerator<OpenAIStreamChunk> {
+    const effectiveTaskId = taskId || `turn_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const messages = buildOpenAIMessages(history, systemInstruction, includeThoughtsInContext);
+    const payload = {
+        model: modelName,
+        messages,
+        stream: true,
+        stream_options: { include_usage: true }
+    };
+
+    const wsUrl = relayWsUrl.replace(/^http/, 'ws').replace(/\/+$/, '').replace(/\/v\d+(?:beta)?$/i, '') + '/ws/generate';
+    let lastReceivedIndex = 0;
+    let isCompleted = false;
+    let reconnectFailures = 0;
+    const MAX_RECONNECT_FAILURES = 10;
+    const accumulatedParts: any[] = [];
+
+    while (!isCompleted) {
+        if (signal?.aborted) break;
+
+        let ws: WebSocket;
+        try {
+            ws = new WebSocket(wsUrl);
+            await new Promise<void>((resolve, reject) => {
+                ws.onopen = () => resolve();
+                ws.onerror = (err) => reject(err);
+            });
+            reconnectFailures = 0;
+        } catch (e) {
+            reconnectFailures += 1;
+            if (signal?.aborted || reconnectFailures >= MAX_RECONNECT_FAILURES) {
+                throw new Error('Failed to connect to MCP Relay WebSocket.');
+            }
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            continue;
+        }
+
+        const action = (isResume || lastReceivedIndex > 0) ? 'resume' : 'start';
+        ws.send(JSON.stringify({
+            action,
+            protocol: 'openai',
+            task_id: effectiveTaskId,
+            resume_from_index: lastReceivedIndex,
+            api_key: customHeaders?.['x-target-api-key'] || apiKey || '',
+            base_url: customHeaders?.['x-target-base-url'] || 'https://api.openai.com/v1',
+            model_name: modelName,
+            mcp_servers: customHeaders?.['x-mcp-servers'],
+            mcp_excluded_tools: customHeaders?.['x-mcp-excluded-tools'],
+            payload
+        }));
+
+        type WSEvent =
+            | { type: 'chunk'; index: number; data: any; model?: string }
+            | { type: 'done'; error?: string }
+            | { type: 'error'; code?: string; message: string };
+        const eventQueue: WSEvent[] = [];
+        let notifyEvent: (() => void) | null = null;
+        let wsClosed = false;
+
+        ws.onmessage = (event) => {
+            try {
+                eventQueue.push(JSON.parse(event.data));
+                if (notifyEvent) {
+                    notifyEvent();
+                    notifyEvent = null;
+                }
+            } catch (e) {
+                console.warn('Invalid JSON from MCP Relay WS (OpenAI):', event.data);
+            }
+        };
+        ws.onclose = () => {
+            wsClosed = true;
+            if (notifyEvent) {
+                notifyEvent();
+                notifyEvent = null;
+            }
+        };
+        ws.onerror = () => {
+            wsClosed = true;
+            if (notifyEvent) {
+                notifyEvent();
+                notifyEvent = null;
+            }
+        };
+
+        let receivedEventInSocket = false;
+        while (!wsClosed || eventQueue.length > 0) {
+            if (signal?.aborted) {
+                ws.close();
+                return;
+            }
+
+            if (eventQueue.length === 0) {
+                await new Promise<void>((res) => { notifyEvent = res; });
+                continue;
+            }
+
+            receivedEventInSocket = true;
+            const item = eventQueue.shift()!;
+            if (item.type === 'chunk') {
+                lastReceivedIndex = item.index + 1;
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ action: 'ack', task_id: effectiveTaskId, index: item.index }));
+                }
+                const parsed = processOpenAIChunk(item.data, accumulatedParts);
+                if (parsed) {
+                    if (!parsed.model && item.model) parsed.model = item.model;
+                    yield parsed;
+                }
+            } else if (item.type === 'done') {
+                isCompleted = true;
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ action: 'ack', task_id: effectiveTaskId, final: true }));
+                    ws.close();
+                }
+                if (item.error) {
+                    throw new Error(item.error);
+                }
+                break;
+            } else if (item.type === 'error') {
+                const err: any = new Error(item.message || 'MCP Relay task failed');
+                if (item.code) err.code = item.code;
+                throw err;
+            }
+        }
+
+        if (!isCompleted && !signal?.aborted) {
+            if (!receivedEventInSocket) {
+                reconnectFailures += 1;
+                if (reconnectFailures >= MAX_RECONNECT_FAILURES) {
+                    throw new Error('Lost connection to MCP Relay WebSocket.');
+                }
+            }
+            await new Promise(resolve => setTimeout(resolve, 1000));
+        }
     }
 }

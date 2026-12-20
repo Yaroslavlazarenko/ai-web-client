@@ -27,6 +27,7 @@ const LS_INCLUDE_MESSAGE_TIME = 'gemini_include_message_time';
 const LS_MODEL_USAGE = 'gemini_model_usage_stats';
 const LS_THINKING_LEVEL = 'gemini_thinking_level';
 const LS_THINKING_BUDGET = 'gemini_thinking_budget';
+const LS_INCLUDE_THOUGHTS_IN_CONTEXT = 'gemini_include_thoughts_in_context';
 const LS_CLOUD_SYNC_MODE = 'gemini_cloud_sync_mode';
 const LS_TITLE_MODEL = 'gemini_title_model';
 
@@ -206,6 +207,7 @@ export const useConfigStore = defineStore('config', () => {
 
     const thinkingLevel = ref<'minimal'|'low'|'medium'|'high'>((localStorage.getItem(LS_THINKING_LEVEL) as any) || 'high');
     const thinkingBudget = ref<number>(Number(localStorage.getItem(LS_THINKING_BUDGET) || '-1'));
+    const includeThoughtsInContext = ref<boolean>(localStorage.getItem(LS_INCLUDE_THOUGHTS_IN_CONTEXT) !== 'false');
 
     // Gemini Speech model voice
     const geminiSpeechVoice = ref(localStorage.getItem(LS_GEMINI_SPEECH_VOICE) || 'Zephyr');
@@ -257,6 +259,10 @@ export const useConfigStore = defineStore('config', () => {
 
     watch(thinkingBudget, (val) => {
         localStorage.setItem(LS_THINKING_BUDGET, String(val));
+    });
+
+    watch(includeThoughtsInContext, (val) => {
+        localStorage.setItem(LS_INCLUDE_THOUGHTS_IN_CONTEXT, String(val));
     });
 
     // Initialize the models list from cache
@@ -484,6 +490,7 @@ export const useConfigStore = defineStore('config', () => {
         localStorage.setItem(LS_ALT_THINKING_BUDGET, String(altThinkingBudget.value));
         localStorage.setItem(LS_THINKING_LEVEL, thinkingLevel.value);
         localStorage.setItem(LS_THINKING_BUDGET, String(thinkingBudget.value));
+        localStorage.setItem(LS_INCLUDE_THOUGHTS_IN_CONTEXT, String(includeThoughtsInContext.value));
         localStorage.setItem(LS_GEMINI_SPEECH_VOICE, geminiSpeechVoice.value);
 
         const trimmedToolsUrl = toolsBackendUrl.value.trim();
@@ -565,6 +572,7 @@ export const useConfigStore = defineStore('config', () => {
         altThinkingBudget.value = Number(localStorage.getItem(LS_ALT_THINKING_BUDGET) || '-1');
         thinkingLevel.value = (localStorage.getItem(LS_THINKING_LEVEL) as any) || 'high';
         thinkingBudget.value = Number(localStorage.getItem(LS_THINKING_BUDGET) || '-1');
+        includeThoughtsInContext.value = localStorage.getItem(LS_INCLUDE_THOUGHTS_IN_CONTEXT) !== 'false';
 
         geminiSpeechVoice.value = localStorage.getItem(LS_GEMINI_SPEECH_VOICE) || 'Zephyr';
 
@@ -618,6 +626,7 @@ export const useConfigStore = defineStore('config', () => {
         modelUsageStats,
         thinkingLevel,
         thinkingBudget,
+        includeThoughtsInContext,
         geminiSpeechVoice,
 
         // Tools Server settings

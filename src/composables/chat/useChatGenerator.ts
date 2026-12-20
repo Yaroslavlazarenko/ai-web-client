@@ -31,9 +31,9 @@ import { useSessionStore, registerLiveGeneratingMessageResolver } from '../../st
 import { useMcpStore } from '../../stores/mcp';
 import { useUIStore } from '../../stores/ui';
 import { generateResponseStream, generateResponseStreamWebSocket } from '../../api/gemini';
-import { generateOpenAIResponseStream } from '../../api/openai';
+import { generateOpenAIResponseStream, generateOpenAIResponseStreamWebSocket } from '../../api/openai';
 import { generateHermesResponseStream } from '../../api/hermes';
-import { getModelCapabilities } from '../../utils/modelUtils';
+import { getModelCapabilities, resolveProviderForModel } from '../../utils/modelUtils';
 import { renderMarkdown } from '../../utils/markdown';
 import * as db from '../../utils/db';
 import type { Message, Attachment } from '../../types/chat';
@@ -50,6 +50,7 @@ interface InFlightTaskInfo {
     modelId: string;
     startTime: number;
     relayWsUrl: string;
+    providerType?: 'gemini' | 'openai';
 }
 
 function saveInFlightTask(task: InFlightTaskInfo) {
@@ -403,24 +404,9 @@ export function useChatGenerator(
             attachments: []
         });
 
-        // Pre-register in-flight task only when MCP Relay with active MCP servers will handle it over WS,
-        // so that an abrupt disconnect BEFORE any chunk or tool execution is still recoverable.
-        const mcpStore = useMcpStore();
-        const relayWsUrl = (mcpStore.customProxyUrl || mcpStore.relayUrl || '').trim();
-        const isMcpRelayConfigured = Boolean(mcpStore.mcpHeaderValue && relayWsUrl);
-        if (isMcpRelayConfigured) {
-            saveInFlightTask({
-                taskId: `task_${newMsg.id}`,
-                sessionId: targetSessionId,
-                messageId: newMsg.id,
-                modelId: initialModelId,
-                startTime: startTime,
-                relayWsUrl: relayWsUrl
-            });
-        }
-
         let targetText = '';
         let targetThought = '';
+        let isUnloading = false;
 
         activeGenerations.value[targetSessionId] = {
             runId: currentRunId,
@@ -506,11 +492,15 @@ export function useChatGenerator(
             }
         };
 
-        const handleUnloadOrHide = () => {
+        const handleBeforeUnload = () => {
+            isUnloading = true;
             persistIncremental(true);
         };
-        window.addEventListener('beforeunload', handleUnloadOrHide);
-        document.addEventListener('visibilitychange', handleUnloadOrHide);
+        const handleVisibilityChange = () => {
+            persistIncremental(true);
+        };
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        document.addEventListener('visibilitychange', handleVisibilityChange);
 
         try {
             const messagesForGeneration = sessionStore.currentSessionId === targetSessionId
@@ -767,10 +757,32 @@ export function useChatGenerator(
                         targetSessionId, abortController.signal, hdrs
                     );
                 } else if (providerType === 'openai') {
+                    const isMcpRelayConfigured = Boolean(customHeaders?.['x-mcp-servers'] && (mcp.customProxyUrl || mcp.relayUrl));
+                    if (isMcpRelayConfigured) {
+                        const relayWsUrl = (mcp.customProxyUrl || mcp.relayUrl).trim();
+                        const stableTaskId = `task_${newMsg.id}`;
+                        saveInFlightTask({
+                            taskId: stableTaskId,
+                            sessionId: targetSessionId,
+                            messageId: newMsg.id,
+                            modelId: modelIdToUse,
+                            startTime: startTime,
+                            relayWsUrl: relayWsUrl,
+                            providerType: 'openai'
+                        });
+                        return generateOpenAIResponseStreamWebSocket(
+                            finalApiKey, relayWsUrl, finalMessagesForGeneration,
+                            finalModelId, effectiveSystemInstruction,
+                            abortController.signal, hdrs,
+                            config.includeThoughtsInContext,
+                            stableTaskId
+                        );
+                    }
                     return generateOpenAIResponseStream(
                         finalApiKey, finalBaseUrl, finalMessagesForGeneration,
                         finalModelId, effectiveSystemInstruction,
-                        abortController.signal, hdrs
+                        abortController.signal, hdrs,
+                        config.includeThoughtsInContext
                     );
                 } else {
                     const isMcpRelayConfigured = Boolean(customHeaders?.['x-mcp-servers'] && (mcp.customProxyUrl || mcp.relayUrl));
@@ -782,9 +794,10 @@ export function useChatGenerator(
                             taskId: stableTaskId,
                             sessionId: targetSessionId,
                             messageId: newMsg.id,
-                            modelId: finalModelId,
+                            modelId: modelIdToUse,
                             startTime: startTime,
-                            relayWsUrl: relayWsUrl
+                            relayWsUrl: relayWsUrl,
+                            providerType: 'gemini'
                         });
                         return generateResponseStreamWebSocket(
                             finalApiKey, relayWsUrl, finalMessagesForGeneration,
@@ -792,7 +805,8 @@ export function useChatGenerator(
                             thinkingLevelToUse, thinkingBudgetToUse,
                             abortController.signal, hdrs,
                             config.geminiSpeechVoice,
-                            stableTaskId
+                            stableTaskId,
+                            config.includeThoughtsInContext
                         );
                     }
                     return generateResponseStream(
@@ -803,7 +817,8 @@ export function useChatGenerator(
                         config.geminiSpeechVoice,
                         (headerModel: string) => {
                             if (headerModel) newMsg.model = headerModel;
-                        }
+                        },
+                        config.includeThoughtsInContext
                     );
                 }
             };
@@ -1014,6 +1029,11 @@ export function useChatGenerator(
                 return;
             }
 
+            if (isUnloading) {
+                console.log('Page unloading — keeping in-flight task for resume');
+                return;
+            }
+
             if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
                 hasError = true;
 
@@ -1048,11 +1068,18 @@ export function useChatGenerator(
             }
         } finally {
             cancelAnimationFrame(animationFrameId);
-            window.removeEventListener('beforeunload', handleUnloadOrHide);
-            document.removeEventListener('visibilitychange', handleUnloadOrHide);
+            window.removeEventListener('beforeunload', handleBeforeUnload);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
             if (persistTimer) {
                 clearTimeout(persistTimer);
                 persistTimer = null;
+            }
+
+            if (isUnloading) {
+                if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
+                    delete activeGenerations.value[targetSessionId];
+                }
+                return;
             }
 
             const isAborted = activeGenerations.value[targetSessionId]?.runId !== currentRunId;
@@ -1489,6 +1516,16 @@ export function useChatGenerator(
                 const config = useConfigStore();
                 const mcp = useMcpStore();
 
+                const resolved = resolveProviderForModel(taskInfo.modelId, config.customProviders, auth.apiKey, auth.baseUrl);
+                const effectiveProviderType: 'gemini' | 'openai' =
+                    taskInfo.providerType || (resolved?.providerType === 'openai' ? 'openai' : 'gemini');
+                const effectiveModelName = resolved?.modelName || taskInfo.modelId;
+                const effectiveApiKey = (resolved?.apiKey || auth.apiKey || '').trim();
+                const defaultUpstreamUrl = effectiveProviderType === 'openai'
+                    ? 'https://api.openai.com/v1'
+                    : 'https://universal-gateway.example.com';
+                const effectiveBaseUrl = (resolved?.baseUrl || auth.baseUrl || defaultUpstreamUrl).trim().replace(/\/+$/, '');
+
                 const customHeaders: Record<string, string> = {};
                 if (mcp.mcpHeaderValue) {
                     customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
@@ -1500,24 +1537,51 @@ export function useChatGenerator(
                 if (mcpRelayKey) {
                     customHeaders['x-mcp-api-key'] = mcpRelayKey;
                 }
-                customHeaders['x-base-url'] = auth.baseUrl || 'https://universal-gateway.example.com';
+                customHeaders['x-target-base-url'] = effectiveBaseUrl;
+                customHeaders['x-target-api-key'] = effectiveApiKey;
+                customHeaders['x-base-url'] = safeBtoa(effectiveBaseUrl);
 
-                const stream = generateResponseStreamWebSocket(
-                    auth.apiKey,
-                    taskInfo.relayWsUrl,
-                    sessionMessages,
-                    taskInfo.modelId,
-                    config.systemPrompt,
-                    config.thinkingLevel,
-                    config.thinkingBudget,
-                    abortController.signal,
-                    customHeaders,
-                    config.geminiSpeechVoice,
-                    taskInfo.taskId
-                );
+                const stream = effectiveProviderType === 'openai'
+                    ? generateOpenAIResponseStreamWebSocket(
+                        effectiveApiKey,
+                        taskInfo.relayWsUrl,
+                        sessionMessages,
+                        effectiveModelName,
+                        config.systemPrompt,
+                        abortController.signal,
+                        customHeaders,
+                        config.includeThoughtsInContext,
+                        taskInfo.taskId,
+                        true
+                    )
+                    : generateResponseStreamWebSocket(
+                        effectiveApiKey,
+                        taskInfo.relayWsUrl,
+                        sessionMessages,
+                        effectiveModelName,
+                        config.systemPrompt,
+                        config.thinkingLevel,
+                        config.thinkingBudget,
+                        abortController.signal,
+                        customHeaders,
+                        config.geminiSpeechVoice,
+                        taskInfo.taskId,
+                        config.includeThoughtsInContext,
+                        true
+                    );
 
+                let hasReplayed = false;
                 for await (const chunk of stream) {
                     if (activeGenerations.value[currentSessionId]?.runId !== currentRunId) break;
+
+                    // Replay starts from chunk index 0 on the relay, so reset buffers once on the first chunk
+                    // to avoid duplicating content already persisted in IndexedDB before reload.
+                    if (!hasReplayed) {
+                        hasReplayed = true;
+                        accumulatedText = '';
+                        accumulatedThought = '';
+                        targetMessage.attachments = [];
+                    }
 
                     if (chunk.text) accumulatedText += chunk.text;
                     if (chunk.model) targetMessage.model = chunk.model;

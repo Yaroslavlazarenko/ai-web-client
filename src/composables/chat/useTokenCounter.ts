@@ -46,13 +46,32 @@ export function useTokenCounter() {
         return { messages, liveSnapshot };
     }
 
-    function computeLocalTotal(messages: Message[], sysPrompt: string | undefined): number {
+    function getThoughtTextForFallback(msg: Message): string {
+        if (msg.role !== 'model') return '';
+        if (msg.rawParts && msg.rawParts.length > 0) {
+            return msg.rawParts
+                .filter(p => p && typeof p === 'object' && 'thought' in p && p.thought && typeof p.text === 'string')
+                .map(p => p.text)
+                .join('');
+        }
+        return msg.thought
+            ? msg.thought.replace(/<details class="tool-(?:call|completed)"[\s\S]*?<\/details>/g, '').trim()
+            : '';
+    }
+
+    function computeLocalTotal(messages: Message[], sysPrompt: string | undefined, includeThoughts: boolean): number {
         let localTotal = 0;
         if (sysPrompt) {
             localTotal += estimateTextTokensFast(sysPrompt);
         }
         messages.forEach(msg => {
             localTotal += estimateTokensForMessage(msg.text, msg.attachments);
+            if (includeThoughts) {
+                const thoughtText = getThoughtTextForFallback(msg);
+                if (thoughtText) {
+                    localTotal += estimateTextTokensFast(thoughtText, undefined, true);
+                }
+            }
         });
         return localTotal;
     }
@@ -167,7 +186,8 @@ export function useTokenCounter() {
 
             // For OpenAI- and Hermes-compatible models use only the local count, without any API requests
             if (providerType === 'openai' || providerType === 'hermes') {
-                const localTotal = computeLocalTotal(sessionMessages, sysPrompt);
+                const includeOpenAiThoughts = providerType === 'openai' && config.includeThoughtsInContext;
+                const localTotal = computeLocalTotal(sessionMessages, sysPrompt, includeOpenAiThoughts);
                 if (sessionStore.currentSessionId === targetSessionId) {
                     totalSessionTokens.value = localTotal;
                 }
@@ -176,6 +196,7 @@ export function useTokenCounter() {
                 return;
             }
 
+            const includeThoughts = config.includeThoughtsInContext;
             try {
                 const targetModelInfo = config.sortedModels.find(m => m.name === finalModelId || m.name === `models/${finalModelId}`);
                 const modelCapabilities = getModelCapabilities(finalModelId, targetModelInfo?.supportedActions);
@@ -196,7 +217,8 @@ export function useTokenCounter() {
                     modelCapabilities.isAudioOutput ? undefined : (sysPrompt || undefined),
                     undefined,
                     sessionAbortController.signal,
-                    Object.keys(customHeaders).length > 0 ? customHeaders : undefined
+                    Object.keys(customHeaders).length > 0 ? customHeaders : undefined,
+                    includeThoughts
                 );
                 if (tokens > 0) {
                     if (sessionStore.currentSessionId === targetSessionId) {
@@ -207,7 +229,8 @@ export function useTokenCounter() {
                     // countTokens degrades to 0 on API errors; still report in-progress progress via local estimate
                     const localTotal = computeLocalTotal(
                         messagesToCount,
-                        modelCapabilities.isAudioOutput ? undefined : sysPrompt
+                        modelCapabilities.isAudioOutput ? undefined : sysPrompt,
+                        includeThoughts
                     );
                     if (sessionStore.currentSessionId === targetSessionId) {
                         totalSessionTokens.value = localTotal;
@@ -219,7 +242,7 @@ export function useTokenCounter() {
                     console.warn('Session API token count failed, using local estimate as fallback', e);
 
                     // The local heuristic count is used only as a fallback on network errors
-                    const localTotal = computeLocalTotal(sessionMessages, sysPrompt);
+                    const localTotal = computeLocalTotal(sessionMessages, sysPrompt, includeThoughts);
                     if (sessionStore.currentSessionId === targetSessionId) {
                         totalSessionTokens.value = localTotal;
                     }
