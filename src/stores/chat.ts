@@ -99,6 +99,8 @@ export const useChatStore = defineStore('chat', () => {
             tokenCounter.updateSessionTokens();
         }
     });
+    // Include in-flight received buffers (bypassing typewriter lag) when counting mid-stream
+    tokenCounter.setLiveMessageSnapshotResolver(chatGenerator.getGeneratingMessageSnapshot);
 
     // On session switch, hydrate config from the session (model / prompt / thinking)
     // and the live token total — unless it's the Notes session, which is never driven

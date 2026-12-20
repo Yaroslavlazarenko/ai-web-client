@@ -100,6 +100,8 @@ interface GenerationState {
     startTime: number;
     generatingMessage: Message;
     abortController: AbortController;
+    /** Returns a cloned snapshot containing all received text/thought so far (before typewriter lag). */
+    getSnapshot?: () => Message;
 }
 
 /** A user message waiting in the sequential queue (submitted while busy). `isEditing`
@@ -213,6 +215,20 @@ export function useChatGenerator(
     function getGeneratingMessage(sessionId: string): Message | null {
         const msg = activeGenerations.value[sessionId]?.generatingMessage;
         return msg && msg.role !== 'user' ? msg : null;
+    }
+
+    /** A cloned snapshot of a session's in-flight model message with full received
+     *  buffers (bypassing typewriter lag), safe for read-only consumers like token counting. */
+    function getGeneratingMessageSnapshot(sessionId: string): Message | null {
+        const genState = activeGenerations.value[sessionId];
+        if (!genState || genState.generatingMessage.role === 'user') return null;
+        if (genState.getSnapshot) return genState.getSnapshot();
+        const msg = genState.generatingMessage;
+        return {
+            ...msg,
+            rawParts: msg.rawParts ? JSON.parse(JSON.stringify(msg.rawParts)) : undefined,
+            attachments: msg.attachments ? [...msg.attachments] : undefined
+        };
     }
 
     // Connect sessions store so loading a generating session preserves its live in-flight message instance
@@ -403,15 +419,22 @@ export function useChatGenerator(
             });
         }
 
+        let targetText = '';
+        let targetThought = '';
+
         activeGenerations.value[targetSessionId] = {
             runId: currentRunId,
             startTime: startTime,
             generatingMessage: newMsg,
-            abortController: abortController
+            abortController: abortController,
+            getSnapshot: () => ({
+                ...newMsg,
+                text: targetText,
+                thought: targetThought,
+                rawParts: newMsg.rawParts ? JSON.parse(JSON.stringify(newMsg.rawParts)) : undefined,
+                attachments: newMsg.attachments ? [...newMsg.attachments] : undefined
+            })
         };
-
-        let targetText = '';
-        let targetThought = '';
         let isAnimating = false;
         let animationFrameId: number = 0;
         let lastThoughtRenderTime = 0;
@@ -1432,13 +1455,6 @@ export function useChatGenerator(
             const currentRunId = crypto.randomUUID();
             const abortController = new AbortController();
 
-            activeGenerations.value[currentSessionId] = {
-                runId: currentRunId,
-                startTime: taskInfo.startTime,
-                generatingMessage: existingMsg,
-                abortController: abortController
-            };
-
             const targetMessage = reactive(existingMsg);
             if (sessionStore.currentSessionId === currentSessionId) {
                 const idx = sessionStore.currentMessages.findIndex(m => m.id === existingMsg!.id);
@@ -1451,6 +1467,20 @@ export function useChatGenerator(
 
             let accumulatedText = targetMessage.text || '';
             let accumulatedThought = targetMessage.thought || '';
+
+            activeGenerations.value[currentSessionId] = {
+                runId: currentRunId,
+                startTime: taskInfo.startTime,
+                generatingMessage: existingMsg,
+                abortController: abortController,
+                getSnapshot: () => ({
+                    ...targetMessage,
+                    text: accumulatedText,
+                    thought: accumulatedThought,
+                    rawParts: targetMessage.rawParts ? JSON.parse(JSON.stringify(targetMessage.rawParts)) : undefined,
+                    attachments: targetMessage.attachments ? [...targetMessage.attachments] : undefined
+                })
+            };
             let finalUsage: any = undefined;
             let hasError = false;
 
@@ -1580,6 +1610,7 @@ export function useChatGenerator(
         generationStartTime,
         isSessionGenerating,
         getGeneratingMessage,
+        getGeneratingMessageSnapshot,
         sendMessage,
         retry,
         retryLastMessage,

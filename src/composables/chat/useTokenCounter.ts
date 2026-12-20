@@ -13,7 +13,7 @@ import { useMcpStore } from '../../stores/mcp';
 import { countTokens } from '../../api/gemini';
 import { resolveProviderForModel, getModelCapabilities } from '../../utils/modelUtils';
 import { safeBtoa } from '../../utils/textUtils';
-import type { Attachment } from '../../types/chat';
+import type { Attachment, Message } from '../../types/chat';
 
 export function useTokenCounter() {
     const auth = useAuthStore();
@@ -24,6 +24,38 @@ export function useTokenCounter() {
     const totalSessionTokens = ref(0);
     const promptTokens = ref(0);
     const isCountingTokens = ref(false);
+
+    let liveMessageSnapshotResolver: ((sessionId: string) => Message | null) | null = null;
+
+    function setLiveMessageSnapshotResolver(fn: (sessionId: string) => Message | null) {
+        liveMessageSnapshotResolver = fn;
+    }
+
+    function getMessagesWithLiveSnapshot(sessionId: string): { messages: Message[]; liveSnapshot: Message | null } {
+        const liveSnapshot = liveMessageSnapshotResolver?.(sessionId) || null;
+        if (!liveSnapshot) {
+            return { messages: sessionStore.currentMessages, liveSnapshot: null };
+        }
+        const messages = [...sessionStore.currentMessages];
+        const idx = messages.findIndex(m => m.id === liveSnapshot.id);
+        if (idx !== -1) {
+            messages[idx] = liveSnapshot;
+        } else {
+            messages.push(liveSnapshot);
+        }
+        return { messages, liveSnapshot };
+    }
+
+    function computeLocalTotal(messages: Message[], sysPrompt: string | undefined): number {
+        let localTotal = 0;
+        if (sysPrompt) {
+            localTotal += estimateTextTokensFast(sysPrompt);
+        }
+        messages.forEach(msg => {
+            localTotal += estimateTokensForMessage(msg.text, msg.attachments);
+        });
+        return localTotal;
+    }
     
     let sessionAbortController: AbortController | null = null;
     let promptAbortController: AbortController | null = null;
@@ -45,9 +77,10 @@ export function useTokenCounter() {
             return;
         }
 
-        if (sessionStore.currentMessages.length === 0) {
+        const initialSessionId = sessionStore.currentSession.id;
+        if (sessionStore.currentMessages.length === 0 && !liveMessageSnapshotResolver?.(initialSessionId)) {
             totalSessionTokens.value = 0;
-            sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, 0);
+            sessionStore.updateSessionTokenCount(initialSessionId, 0);
             return;
         }
 
@@ -125,17 +158,20 @@ export function useTokenCounter() {
                 }
             }
 
+            const targetSessionId = sessionStore.currentSession?.id;
+            if (!targetSessionId) {
+                isCountingTokens.value = false;
+                return;
+            }
+            const { messages: sessionMessages, liveSnapshot } = getMessagesWithLiveSnapshot(targetSessionId);
+
             // For OpenAI- and Hermes-compatible models use only the local count, without any API requests
             if (providerType === 'openai' || providerType === 'hermes') {
-                let localTotal = 0;
-                if (sysPrompt) {
-                    localTotal += estimateTextTokensFast(sysPrompt);
+                const localTotal = computeLocalTotal(sessionMessages, sysPrompt);
+                if (sessionStore.currentSessionId === targetSessionId) {
+                    totalSessionTokens.value = localTotal;
                 }
-                sessionStore.currentMessages.forEach(msg => {
-                    localTotal += estimateTokensForMessage(msg.text, msg.attachments);
-                });
-                totalSessionTokens.value = localTotal;
-                sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, localTotal);
+                sessionStore.updateSessionTokenCount(targetSessionId, localTotal);
                 isCountingTokens.value = false;
                 return;
             }
@@ -146,8 +182,11 @@ export function useTokenCounter() {
 
                 // For TTS models, only count the latest user message to avoid hitting the 8192 token limit
                 const messagesToCount = modelCapabilities.isAudioOutput
-                    ? sessionStore.currentMessages.slice(-1)
-                    : sessionStore.currentMessages;
+                    ? sessionMessages.slice(-1)
+                    : sessionMessages;
+                const liveInScope = liveSnapshot && messagesToCount.some(m => m.id === liveSnapshot.id)
+                    ? liveSnapshot
+                    : null;
 
                 const tokens = await countTokens(
                     finalApiKey,
@@ -160,23 +199,31 @@ export function useTokenCounter() {
                     Object.keys(customHeaders).length > 0 ? customHeaders : undefined
                 );
                 if (tokens > 0) {
-                    totalSessionTokens.value = tokens;
-                    sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, tokens);
+                    if (sessionStore.currentSessionId === targetSessionId) {
+                        totalSessionTokens.value = tokens;
+                    }
+                    sessionStore.updateSessionTokenCount(targetSessionId, tokens);
+                } else if (liveInScope && !sessionAbortController.signal.aborted) {
+                    // countTokens degrades to 0 on API errors; still report in-progress progress via local estimate
+                    const localTotal = computeLocalTotal(
+                        messagesToCount,
+                        modelCapabilities.isAudioOutput ? undefined : sysPrompt
+                    );
+                    if (sessionStore.currentSessionId === targetSessionId) {
+                        totalSessionTokens.value = localTotal;
+                    }
+                    sessionStore.updateSessionTokenCount(targetSessionId, localTotal);
                 }
             } catch (e: any) {
                 if (e.name !== 'AbortError' && !e.message?.includes('aborted')) {
                     console.warn('Session API token count failed, using local estimate as fallback', e);
-                    
+
                     // The local heuristic count is used only as a fallback on network errors
-                    let localTotal = 0;
-                    if (sysPrompt) {
-                        localTotal += estimateTextTokensFast(sysPrompt);
+                    const localTotal = computeLocalTotal(sessionMessages, sysPrompt);
+                    if (sessionStore.currentSessionId === targetSessionId) {
+                        totalSessionTokens.value = localTotal;
                     }
-                    sessionStore.currentMessages.forEach(msg => {
-                        localTotal += estimateTokensForMessage(msg.text, msg.attachments);
-                    });
-                    totalSessionTokens.value = localTotal;
-                    sessionStore.updateSessionTokenCount(sessionStore.currentSession!.id, localTotal);
+                    sessionStore.updateSessionTokenCount(targetSessionId, localTotal);
                 }
             } finally {
                 isCountingTokens.value = false;
@@ -392,6 +439,7 @@ export function useTokenCounter() {
         totalSessionTokens,
         promptTokens,
         isCountingTokens,
+        setLiveMessageSnapshotResolver,
         updateSessionTokens,
         updatePromptTokens,
         estimateTokensForMessage,

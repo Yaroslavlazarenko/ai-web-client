@@ -193,8 +193,10 @@ export async function countTokens(
             let parts: any[] = [];
             const effectiveText = getMessageText(m);
             if (m.rawParts && m.rawParts.length > 0) {
-                closeOrphanedToolCalls(m, { reason: 'Previous tool execution was interrupted', updateThought: false });
-                const systemParts = m.rawParts.filter(p => !('text' in p) && !('thought' in p));
+                // Clone before sanitizing so counting tokens never mutates live/in-flight messages
+                const clonedRawParts = JSON.parse(JSON.stringify(m.rawParts));
+                closeOrphanedToolCalls({ rawParts: clonedRawParts }, { reason: 'Previous tool execution was interrupted', updateThought: false });
+                const systemParts = clonedRawParts.filter((p: any) => !('text' in p) && !('thought' in p));
                 parts = [...systemParts];
 
                 if (effectiveText || m.thought) {
@@ -217,7 +219,8 @@ export async function countTokens(
                 });
             }
             return { role: m.role === 'user' ? 'user' : 'model', parts };
-        });
+        })
+        .filter(c => c.parts.length > 0);
 
     if (currentUserText || currentUserAttachments?.length) {
         const userParts: any[] = [{ text: currentUserText || '' }];
