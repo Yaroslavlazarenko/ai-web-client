@@ -20,6 +20,7 @@ const ui = useUIStore();
 const linkUrl = ref('');
 const urlError = ref('');
 const availableLangs = ref<YoutubeLanguage[]>([]);
+const langsChecked = ref(false);
 const selectedLang = ref('orig');
 const updateSuccess = ref(false);
 
@@ -38,12 +39,17 @@ const isYoutubeUrl = computed(() => {
 });
 
 const ytDropdownOptions = computed(() => {
+  if (langsChecked.value && availableLangs.value.length === 0) {
+    return [{ value: '', label: 'No subtitles available', description: 'This video has no manual or auto-generated captions' }];
+  }
   const options = [{ value: 'orig', label: 'Auto (Best Quality)', description: 'Smart detection of original language' }];
   availableLangs.value.forEach(lang => {
     options.push({ value: lang.code, label: lang.name, description: lang.description });
   });
   return options;
 });
+
+const hasSubtitles = computed(() => availableLangs.value.length > 0);
 
 const validateUrl = async (url: string) => {
   urlError.value = '';
@@ -78,6 +84,7 @@ watch(linkUrl, (newUrl) => {
   if (debounceTimer) clearTimeout(debounceTimer);
   urlError.value = '';
   availableLangs.value = [];
+  langsChecked.value = false;
   selectedLang.value = 'orig';
   if (!newUrl.trim()) return;
   debounceTimer = setTimeout(() => validateUrl(newUrl), 400);
@@ -87,6 +94,7 @@ watch(() => ui.isLinkModalOpen, (open) => {
   if (open) {
     linkUrl.value = '';
     availableLangs.value = [];
+    langsChecked.value = false;
     selectedLang.value = 'orig';
     urlError.value = '';
   }
@@ -95,7 +103,9 @@ watch(() => ui.isLinkModalOpen, (open) => {
 const handleFetchLangs = async () => {
   const url = linkUrl.value.trim();
   if (!url || !isYoutubeUrl.value) return;
+  langsChecked.value = false;
   availableLangs.value = await fetchLanguages(url);
+  langsChecked.value = true;
   if (availableLangs.value.length > 0) {
     selectedLang.value = 'orig';
   }
@@ -105,12 +115,15 @@ const handleAdminUpdate = async () => {
   if (await updateServerLib()) {
     updateSuccess.value = true;
     setTimeout(() => { updateSuccess.value = false; }, 3000);
+    if (isYoutubeUrl.value) {
+      await handleFetchLangs();
+    }
   }
 };
 
 const handleAttach = () => {
   const url = linkUrl.value.trim();
-  if (!url || !isYoutubeUrl.value || urlError.value) return;
+  if (!url || !isYoutubeUrl.value || urlError.value || isLoadingLangs.value || (langsChecked.value && !hasSubtitles.value)) return;
 
   ui.onLinkAttach?.({
     url,
@@ -151,7 +164,8 @@ const handleAttach = () => {
             <template #suffix>
               <div class="status-icon-wrapper">
                 <BaseSpinner v-if="isLoadingLangs" size="sm" color="var(--color-text-muted)" />
-                <CheckCircle2 v-else-if="isYoutubeUrl && !urlError" :size="18" class="success-icon" />
+                <CheckCircle2 v-else-if="isYoutubeUrl && !urlError && (!langsChecked || hasSubtitles)" :size="18" class="success-icon" />
+                <AlertTriangle v-else-if="isYoutubeUrl && langsChecked && !hasSubtitles && !ytError" :size="18" style="color: var(--color-error);" />
               </div>
             </template>
           </BaseInput>
@@ -164,6 +178,10 @@ const handleAttach = () => {
             <div v-else-if="ytError" class="alert-box error">
               <AlertTriangle :size="16" class="icon" />
               <span>{{ ytError }}</span>
+            </div>
+            <div v-else-if="isYoutubeUrl && langsChecked && !isLoadingLangs && !hasSubtitles" class="alert-box error">
+              <AlertTriangle :size="16" class="icon" />
+              <span>No subtitles or auto-generated captions are available for this video on YouTube.</span>
             </div>
           </Transition>
         </div>
@@ -196,7 +214,7 @@ const handleAttach = () => {
       <BaseButton
         variant="primary"
         class="extract-subtitles-btn"
-        :disabled="!linkUrl.trim() || !isYoutubeUrl || !!urlError"
+        :disabled="!linkUrl.trim() || !isYoutubeUrl || !!urlError || isLoadingLangs || (langsChecked && !hasSubtitles)"
         :loading="isFetchingText"
         @click="handleAttach"
       >

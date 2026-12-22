@@ -115,6 +115,11 @@ export function useYoutubeApi() {
 
     // Trigger a server-side library update
     const updateServerLib = async () => {
+        const API_BASE = getApiBase();
+        if (!API_BASE) {
+            errorMsg.value = 'API configuration is missing';
+            return false;
+        }
         isUpdating.value = true;
         errorMsg.value = '';
 
@@ -124,7 +129,10 @@ export function useYoutubeApi() {
                 headers: getHeaders()
             });
 
-            if (!res.ok) throw new Error('Update failed');
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.detail || 'Update failed');
+            }
             return true;
         } catch (e: any) {
             errorMsg.value = e.message;
