@@ -600,7 +600,8 @@ export async function* generateResponseStreamWebSocket(
     speechVoice?: string,
     taskId?: string,
     includeThoughtsInContext: boolean = true,
-    isResume: boolean = false
+    isResume: boolean = false,
+    steerSignal?: AbortSignal
 ): AsyncGenerator<{
     text?: string;
     thought?: string;
@@ -701,12 +702,24 @@ export async function* generateResponseStreamWebSocket(
             payload
         }));
 
+        const sendSteer = () => {
+            if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ action: 'steer', task_id: effectiveTaskId }));
+            }
+        };
+        if (steerSignal?.aborted) {
+            sendSteer();
+        } else if (steerSignal) {
+            steerSignal.addEventListener('abort', sendSteer, { once: true });
+        }
+
         // Async iterator bridge
         type WSChunkEntry = { index: number; data: any; model?: string };
         type WSEvent =
             | ({ type: 'chunk' } & WSChunkEntry)
             | { type: 'batch'; chunks: WSChunkEntry[]; has_more?: boolean }
-            | { type: 'done'; error?: string }
+            | { type: 'steering' }
+            | { type: 'done'; error?: string; stopped_reason?: string }
             | { type: 'error'; code?: string; message: string };
         const eventQueue: WSEvent[] = [];
         let notifyEvent: (() => void) | null = null;
@@ -878,7 +891,11 @@ export async function* generateResponseStreamWebSocket(
                     attachments: chunkAttachments,
                     rawParts: accumulatedParts
                 };
+            } else if (item.type === 'steering') {
+                // Relay acknowledged graceful stop; keep reading until current tools finish and `done` arrives
+                continue;
             } else if (item.type === 'done') {
+                steerSignal?.removeEventListener('abort', sendSteer);
                 isCompleted = true;
                 if (ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({ action: 'ack', task_id: effectiveTaskId, final: true }));
@@ -889,11 +906,13 @@ export async function* generateResponseStreamWebSocket(
                 }
                 break;
             } else if (item.type === 'error') {
+                steerSignal?.removeEventListener('abort', sendSteer);
                 const err: any = new Error(item.message || 'MCP Relay task failed');
                 if (item.code) err.code = item.code;
                 throw err;
             }
         }
+        steerSignal?.removeEventListener('abort', sendSteer);
 
         if (!isCompleted && !signal?.aborted) {
             if (!receivedEventInSocket) {

@@ -6,7 +6,7 @@
  * global (prop-less) modals. Reads UI/chat state from the `ui` and `chat` stores.
  */
 import { ref, reactive, watch, onMounted, onUnmounted } from 'vue';
-import { ChevronUp, ChevronDown } from 'lucide-vue-next';
+import { ChevronUp, ChevronDown, CornerDownLeft } from 'lucide-vue-next';
 import ChatHeader from './header/ChatHeader.vue';
 import ChatWindow from '../chat/ChatWindow.vue';
 import ChatInput from '../chat/input/ChatInput.vue';
@@ -125,23 +125,28 @@ const cancelEdit = (id: string) => {
                 <ChevronUp v-else :size="14" />
               </button>
               <span class="pulse-dot"></span>
-              <span>Messages in Queue: {{ chat.pendingQueue.length }}</span>
+              <span v-if="chat.isSteering">
+                {{ chat.isWaitingForTool ? 'Finishing tool, then sending…' : 'Stopping to send…' }}
+              </span>
+              <span v-else>Messages in Queue: {{ chat.pendingQueue.length }}</span>
             </div>
-            <button v-if="isQueueExpanded" class="clear-queue-btn" @click.stop="chat.stopGeneration()" title="Clear queue">
+            <button v-if="isQueueExpanded" class="clear-queue-btn" @click.stop="chat.stopGeneration()" title="Stop and clear queue">
               Clear All
             </button>
           </div>
 
           <Transition name="queue-expand">
             <div v-if="isQueueExpanded" class="queue-items-list">
-              <div 
-                v-for="(item, index) in chat.pendingQueue" 
-                :key="item.id" 
+              <div
+                v-for="(item, index) in chat.pendingQueue"
+                :key="item.id"
                 class="queue-item"
-                :class="{ 'is-editing': item.isEditing }"
+                :class="{ 'is-editing': item.isEditing, 'is-steer': item.isSteer }"
               >
                 <div v-if="!item.isEditing" class="queue-item-content">
-                  <span class="queue-badge">#{{ index + 1 }}</span>
+                  <span class="queue-badge" :class="{ 'steer-badge': item.isSteer }">
+                    {{ item.isSteer ? 'NEXT' : `#${index + 1}` }}
+                  </span>
                   <div class="queue-text">
                     {{ item.text || '(Attachments only)' }}
                     <span v-if="item.attachments && item.attachments.length > 0" class="queue-files-badge">
@@ -149,6 +154,14 @@ const cancelEdit = (id: string) => {
                     </span>
                   </div>
                   <div class="queue-item-actions">
+                    <button
+                      v-if="!item.isSteer"
+                      class="queue-action-btn steer"
+                      @click.stop="chat.promoteQueuedItemToSteer(item.id)"
+                      title="Stop at safe boundary and send next"
+                    >
+                      <CornerDownLeft :size="12" :stroke-width="2.5" />
+                    </button>
                     <button class="queue-action-btn edit" @click.stop="startEdit(item.id, item.text)" title="Edit">
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                         <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
@@ -440,6 +453,11 @@ const cancelEdit = (id: string) => {
       background: rgba(var(--color-card-rgb, 255, 255, 255), 0.2);
     }
 
+    &.is-steer {
+      border-color: rgba(var(--accent-rgb), 0.55);
+      background: rgba(var(--accent-rgb), 0.08);
+    }
+
     .queue-item-content {
       display: flex;
       align-items: center;
@@ -455,6 +473,11 @@ const cancelEdit = (id: string) => {
         padding: 0.125rem 0.375rem;
         border-radius: var(--radius-sm);
         flex-shrink: 0;
+
+        &.steer-badge {
+          background: var(--accent-color);
+          color: var(--color-on-accent, #fff);
+        }
       }
 
       .queue-text {
@@ -504,7 +527,8 @@ const cancelEdit = (id: string) => {
             color: var(--color-error, #d93025);
             background: rgba(var(--color-error-rgb, 217, 48, 37), 0.15);
           }
-          &.edit:hover {
+          &.edit:hover,
+          &.steer:hover {
             color: var(--accent-color);
             background: rgba(var(--accent-rgb), 0.15);
           }

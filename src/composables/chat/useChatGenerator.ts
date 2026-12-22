@@ -38,7 +38,7 @@ import { renderMarkdown } from '../../utils/markdown';
 import * as db from '../../utils/db';
 import type { Message, Attachment } from '../../types/chat';
 import { compressImageBase64 } from '../../utils/attachmentUtils';
-import { closeOrphanedToolCalls } from '../../utils/toolSanitizer';
+import { closeOrphanedToolCalls, hasPendingToolCalls } from '../../utils/toolSanitizer';
 import { safeBtoa } from '../../utils/textUtils';
 
 const LS_IN_FLIGHT_TASKS = 'gemini_in_flight_tasks';
@@ -101,12 +101,16 @@ interface GenerationState {
     startTime: number;
     generatingMessage: Message;
     abortController: AbortController;
+    steerController: AbortController;
+    isSteering?: boolean;
+    isWaitingForTool?: boolean;
     /** Returns a cloned snapshot containing all received text/thought so far (before typewriter lag). */
     getSnapshot?: () => Message;
 }
 
 /** A user message waiting in the sequential queue (submitted while busy). `isEditing`
- *  pauses queue processing while the user edits it inline. */
+ *  pauses queue processing while the user edits it inline. `isSteer` marks a message
+ *  that requested the current generation to stop at the next logical boundary. */
 export interface QueuedItem {
     id: string;
     sessionId: string;
@@ -114,6 +118,7 @@ export interface QueuedItem {
     attachments?: Attachment[];
     useAltModel: boolean;
     isEditing?: boolean;
+    isSteer?: boolean;
 }
 
 /**
@@ -194,6 +199,16 @@ export function useChatGenerator(
     const isGenerating = computed(() => {
         if (!sessionStore.currentSessionId) return false;
         return !!activeGenerations.value[sessionStore.currentSessionId];
+    });
+
+    const isSteering = computed(() => {
+        if (!sessionStore.currentSessionId) return false;
+        return !!activeGenerations.value[sessionStore.currentSessionId]?.isSteering;
+    });
+
+    const isWaitingForTool = computed(() => {
+        if (!sessionStore.currentSessionId) return false;
+        return !!activeGenerations.value[sessionStore.currentSessionId]?.isWaitingForTool;
     });
 
     const generatingMessageId = computed(() => {
@@ -287,6 +302,10 @@ export function useChatGenerator(
 
         // Send the first message from this session's queue!
         const item = queue.shift();
+        // Reset steer badges on any remaining items so they wait normally behind the new turn
+        for (const remaining of queue) {
+            remaining.isSteer = false;
+        }
         if (queue.length === 0) {
             delete sessionQueues.value[targetId];
         }
@@ -337,6 +356,87 @@ export function useChatGenerator(
         }
     }
 
+    /** Request the active generation in `targetId` to stop at the next logical boundary
+     *  (after any in-flight tool calls complete, or immediately if streaming text). */
+    function triggerSteerOnSession(targetId: string) {
+        const genState = activeGenerations.value[targetId];
+        if (!genState) return;
+        genState.isSteering = true;
+        genState.isWaitingForTool = hasPendingToolCalls(genState.generatingMessage.rawParts);
+        if (!genState.steerController.signal.aborted) {
+            genState.steerController.abort();
+        }
+    }
+
+    /** Insert a steered item right after any already-steered items (ahead of normal queue items). */
+    function insertSteerItem(targetId: string, item: QueuedItem) {
+        if (!sessionQueues.value[targetId]) {
+            sessionQueues.value[targetId] = [];
+        }
+        const queue = sessionQueues.value[targetId];
+        let insertIdx = 0;
+        while (insertIdx < queue.length && queue[insertIdx].isSteer) {
+            insertIdx++;
+        }
+        queue.splice(insertIdx, 0, item);
+    }
+
+    /** Promote an already-queued message to steer the current generation immediately. */
+    function promoteQueuedItemToSteer(id: string) {
+        for (const sid in sessionQueues.value) {
+            const queue = sessionQueues.value[sid];
+            if (!queue) continue;
+            const idx = queue.findIndex(i => i.id === id);
+            if (idx !== -1) {
+                const [item] = queue.splice(idx, 1);
+                item.isSteer = true;
+                item.isEditing = false;
+                insertSteerItem(sid, item);
+                triggerSteerOnSession(sid);
+                break;
+            }
+        }
+    }
+
+    /** Send a clarifying/follow-up message while generating: stops the active request at
+     *  the next logical boundary (letting in-flight tools finish) and dispatches this message
+     *  immediately afterward. If idle, sends normally. */
+    async function steerMessage(
+        text: string,
+        attachments?: Attachment[],
+        useAltModel: boolean = false,
+        explicitSessionId?: string
+    ) {
+        const targetSessionId = explicitSessionId || sessionStore.currentSessionId;
+        if (!targetSessionId || !activeGenerations.value[targetSessionId]) {
+            return sendMessage(text, attachments, useAltModel, explicitSessionId);
+        }
+        if (!text.trim() && (!attachments || attachments.length === 0)) return;
+
+        const currentGen = activeGenerations.value[targetSessionId];
+        const isStale = (currentGen.runId === '0' && Date.now() - currentGen.startTime > 30000);
+        if (isStale) {
+            console.warn(`[useChatGenerator] Cleaning up stale generation run for session ${targetSessionId}`);
+            currentGen.abortController?.abort();
+            delete activeGenerations.value[targetSessionId];
+            return sendMessage(text, attachments, useAltModel, explicitSessionId);
+        }
+
+        insertSteerItem(targetSessionId, {
+            id: crypto.randomUUID(),
+            sessionId: targetSessionId,
+            text,
+            attachments,
+            useAltModel,
+            isEditing: false,
+            isSteer: true
+        });
+        if (!explicitSessionId || explicitSessionId === sessionStore.currentSessionId) {
+            callbacks.onPromptReset();
+        }
+        triggerSteerOnSession(targetSessionId);
+    }
+
     /** Remove a queued item and resume queue processing. */
     function deleteQueuedItem(id: string) {
         for (const sid in sessionQueues.value) {
@@ -384,6 +484,10 @@ export function useChatGenerator(
         const currentRunId = crypto.randomUUID();
         const startTime = Date.now();
         const abortController = new AbortController();
+        const steerController = new AbortController();
+        let wasSteered = false;
+        let isUsingMcpRelayWs = false;
+        let steerToolTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
 
         const initialModelId = useAltModel
             ? config.altModelId
@@ -413,6 +517,9 @@ export function useChatGenerator(
             startTime: startTime,
             generatingMessage: newMsg,
             abortController: abortController,
+            steerController: steerController,
+            isSteering: false,
+            isWaitingForTool: false,
             getSnapshot: () => ({
                 ...newMsg,
                 text: targetText,
@@ -421,6 +528,30 @@ export function useChatGenerator(
                 attachments: newMsg.attachments ? [...newMsg.attachments] : undefined
             })
         };
+
+        const handleSteerAbort = () => {
+            wasSteered = true;
+            const genState = activeGenerations.value[targetSessionId];
+            if (genState?.runId === currentRunId) {
+                genState.isSteering = true;
+                genState.isWaitingForTool = hasPendingToolCalls(newMsg.rawParts);
+            }
+            // For direct HTTP/SSE streams (no relay-side stop control), abort immediately
+            // if no tool call is in-flight; otherwise wait for the tool response (capped at 60s).
+            if (!isUsingMcpRelayWs) {
+                if (!hasPendingToolCalls(newMsg.rawParts)) {
+                    abortController.abort();
+                } else if (!steerToolTimeoutTimer) {
+                    steerToolTimeoutTimer = setTimeout(() => {
+                        steerToolTimeoutTimer = null;
+                        if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
+                            abortController.abort();
+                        }
+                    }, 60000);
+                }
+            }
+        };
+        steerController.signal.addEventListener('abort', handleSteerAbort, { once: true });
         let isAnimating = false;
         let animationFrameId: number = 0;
         let lastThoughtRenderTime = 0;
@@ -759,6 +890,7 @@ export function useChatGenerator(
                 } else if (providerType === 'openai') {
                     const isMcpRelayConfigured = Boolean(customHeaders?.['x-mcp-servers'] && (mcp.customProxyUrl || mcp.relayUrl));
                     if (isMcpRelayConfigured) {
+                        isUsingMcpRelayWs = true;
                         const relayWsUrl = (mcp.customProxyUrl || mcp.relayUrl).trim();
                         const stableTaskId = `task_${newMsg.id}`;
                         saveInFlightTask({
@@ -775,7 +907,9 @@ export function useChatGenerator(
                             finalModelId, effectiveSystemInstruction,
                             abortController.signal, hdrs,
                             config.includeThoughtsInContext,
-                            stableTaskId
+                            stableTaskId,
+                            false,
+                            steerController.signal
                         );
                     }
                     return generateOpenAIResponseStream(
@@ -787,6 +921,7 @@ export function useChatGenerator(
                 } else {
                     const isMcpRelayConfigured = Boolean(customHeaders?.['x-mcp-servers'] && (mcp.customProxyUrl || mcp.relayUrl));
                     if (isMcpRelayConfigured) {
+                        isUsingMcpRelayWs = true;
                         const relayWsUrl = (mcp.customProxyUrl || mcp.relayUrl).trim();
                         // Tie stable task ID to the target message ID so it survives page refresh!
                         const stableTaskId = `task_${newMsg.id}`;
@@ -806,7 +941,9 @@ export function useChatGenerator(
                             abortController.signal, hdrs,
                             config.geminiSpeechVoice,
                             stableTaskId,
-                            config.includeThoughtsInContext
+                            config.includeThoughtsInContext,
+                            false,
+                            steerController.signal
                         );
                     }
                     return generateResponseStream(
@@ -935,6 +1072,32 @@ export function useChatGenerator(
                         }
                     }
                 }
+
+                // Update tool-wait indicator while steering and stop direct streams as soon as
+                // no tool call is pending. (MCP Relay WS stops server-side via steerSignal.)
+                const activeState = activeGenerations.value[targetSessionId];
+                if (activeState?.runId === currentRunId && activeState.isSteering) {
+                    const pendingTools = hasPendingToolCalls(newMsg.rawParts);
+                    activeState.isWaitingForTool = pendingTools;
+                    if (!isUsingMcpRelayWs) {
+                        if (!pendingTools) {
+                            wasSteered = true;
+                            if (steerToolTimeoutTimer) {
+                                clearTimeout(steerToolTimeoutTimer);
+                                steerToolTimeoutTimer = null;
+                            }
+                            abortController.abort();
+                            break;
+                        } else if (!steerToolTimeoutTimer) {
+                            steerToolTimeoutTimer = setTimeout(() => {
+                                steerToolTimeoutTimer = null;
+                                if (activeGenerations.value[targetSessionId]?.runId === currentRunId) {
+                                    abortController.abort();
+                                }
+                            }, 60000);
+                        }
+                    }
+                }
             }
 
                     streamCompleted = true;
@@ -942,6 +1105,11 @@ export function useChatGenerator(
                 } catch (streamError: any) {
                     if (streamError.name === 'AbortError' || streamError.message?.includes('aborted')) {
                         throw streamError;
+                    }
+                    if (steerController.signal.aborted) {
+                        wasSteered = true;
+                        streamCompleted = true;
+                        break;
                     }
 
                     // CRITICAL: Do NOT perform blind stream retries if:
@@ -1010,8 +1178,9 @@ export function useChatGenerator(
 
             // The stream is done, but the typewriter may still be catching up — wait for
             // it to drain (capped at 3s so a stuck animation can't hang finalization).
+            // Skip draining when steered so the follow-up sends immediately.
             let safetyTimeout = 0;
-            while (isAnimating && activeGenerations.value[targetSessionId]?.runId === currentRunId) {
+            while (!wasSteered && isAnimating && activeGenerations.value[targetSessionId]?.runId === currentRunId) {
                 await new Promise(resolve => setTimeout(resolve, 50));
                 safetyTimeout += 50;
 
@@ -1025,7 +1194,7 @@ export function useChatGenerator(
             cancelAnimationFrame(animationFrameId);
 
             if (error.name === 'AbortError' || error.message?.includes('aborted')) {
-                console.log('Stream aborted by user');
+                console.log(wasSteered ? 'Stream steered by user at logical boundary' : 'Stream aborted by user');
                 return;
             }
 
@@ -1070,6 +1239,11 @@ export function useChatGenerator(
             cancelAnimationFrame(animationFrameId);
             window.removeEventListener('beforeunload', handleBeforeUnload);
             document.removeEventListener('visibilitychange', handleVisibilityChange);
+            steerController.signal.removeEventListener('abort', handleSteerAbort);
+            if (steerToolTimeoutTimer) {
+                clearTimeout(steerToolTimeoutTimer);
+                steerToolTimeoutTimer = null;
+            }
             if (persistTimer) {
                 clearTimeout(persistTimer);
                 persistTimer = null;
@@ -1084,11 +1258,14 @@ export function useChatGenerator(
 
             const isAborted = activeGenerations.value[targetSessionId]?.runId !== currentRunId;
 
-            // Ensure any orphaned tool calls are closed so next turns never break API schema
-            if (isAborted || hasError) {
+            // Ensure any orphaned tool calls are closed so next turns never break API schema.
+            // (On a clean steer after tools finish, closeOrphanedToolCalls is a no-op.)
+            if (isAborted || hasError || wasSteered) {
                 const abortReason = isAborted
                     ? 'Користувач перервав генерацію під час очікування інструменту'
-                    : 'З’єднання обірвалося під час очікування інструменту';
+                    : (wasSteered
+                        ? 'Зупинено для відправки уточнення користувача під час очікування інструменту'
+                        : 'З’єднання обірвалося під час очікування інструменту');
                 const didClose = closeOrphanedToolCalls(newMsg, { reason: abortReason, updateThought: true });
                 if (didClose && newMsg.thought) {
                     targetThought = newMsg.thought;
@@ -1116,7 +1293,7 @@ export function useChatGenerator(
                     }
                     sessionStore.recordDeletedMessages(targetSessionId, [newMsg.id]);
                     await db.deleteMessage(newMsg.id);
-                    if (!isAborted && !hasError) {
+                    if (!isAborted && !hasError && !wasSteered) {
                         ui.showError('Model returned an empty response. Please try again.');
                     }
                 } else {
@@ -1134,7 +1311,7 @@ export function useChatGenerator(
                         } catch {}
                     }
 
-                    if (!isAborted && !hasError) {
+                    if (!isAborted && !hasError && !wasSteered) {
                         // --- RICH HAPTIC CLICK AT THE END OF A SUCCESSFUL GENERATION (LIKE A FINAL FULL STOP) ---
                         if (ui.isHapticFeedbackEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
                             navigator.vibrate(40); // A rich closing vibration of 40 milliseconds
@@ -1305,7 +1482,10 @@ export function useChatGenerator(
             runId: '0',
             startTime: Date.now(),
             generatingMessage: newMsg,
-            abortController: new AbortController()
+            abortController: new AbortController(),
+            steerController: new AbortController(),
+            isSteering: false,
+            isWaitingForTool: false
         };
 
         // Wait for all attachments to finish uploading, if any are still in progress, before calling the AI
@@ -1369,6 +1549,14 @@ export function useChatGenerator(
             
             // Also recompute newUserInputTokens with the up-to-date file data
             newUserInputTokens = callbacks.estimateMessageTokens(text, newMsg.attachments);
+        }
+
+        // If the user steered while attachments were still uploading, skip generating
+        // for this message alone and immediately proceed with the steered follow-up.
+        if (activeGenerations.value[session.id]?.steerController?.signal.aborted) {
+            delete activeGenerations.value[session.id];
+            checkAndProcessQueue(session.id);
+            return;
         }
 
         // Call the AI
@@ -1481,6 +1669,7 @@ export function useChatGenerator(
 
             const currentRunId = crypto.randomUUID();
             const abortController = new AbortController();
+            const steerController = new AbortController();
 
             const targetMessage = reactive(existingMsg);
             if (sessionStore.currentSessionId === currentSessionId) {
@@ -1498,8 +1687,11 @@ export function useChatGenerator(
             activeGenerations.value[currentSessionId] = {
                 runId: currentRunId,
                 startTime: taskInfo.startTime,
-                generatingMessage: existingMsg,
+                generatingMessage: targetMessage,
                 abortController: abortController,
+                steerController: steerController,
+                isSteering: false,
+                isWaitingForTool: false,
                 getSnapshot: () => ({
                     ...targetMessage,
                     text: accumulatedText,
@@ -1552,7 +1744,8 @@ export function useChatGenerator(
                         customHeaders,
                         config.includeThoughtsInContext,
                         taskInfo.taskId,
-                        true
+                        true,
+                        steerController.signal
                     )
                     : generateResponseStreamWebSocket(
                         effectiveApiKey,
@@ -1567,7 +1760,8 @@ export function useChatGenerator(
                         config.geminiSpeechVoice,
                         taskInfo.taskId,
                         config.includeThoughtsInContext,
-                        true
+                        true,
+                        steerController.signal
                     );
 
                 let hasReplayed = false;
@@ -1694,6 +1888,7 @@ export function useChatGenerator(
                     delete activeGenerations.value[currentSessionId];
                 }
                 removeInFlightTask(currentSessionId);
+                checkAndProcessQueue(currentSessionId);
             }
         } finally {
             resumingSessions.delete(currentSessionId);
@@ -1702,12 +1897,16 @@ export function useChatGenerator(
 
     return {
         isGenerating,
+        isSteering,
+        isWaitingForTool,
         generatingMessageId,
         generationStartTime,
         isSessionGenerating,
         getGeneratingMessage,
         getGeneratingMessageSnapshot,
         sendMessage,
+        steerMessage,
+        promoteQueuedItemToSteer,
         retry,
         retryLastMessage,
         stopGeneration,

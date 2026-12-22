@@ -14,7 +14,7 @@ import ModelSelector from '../../shared/ModelSelector.vue';
 import BaseDropdown, { type DropdownOption } from '../../ui/BaseDropdown.vue';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
-import { Mic, X, Sparkles, Square, Youtube } from 'lucide-vue-next';
+import { Mic, X, Sparkles, Square, Youtube, CornerDownLeft, Plus } from 'lucide-vue-next';
 
 const chat = useChatStore();
 const config = useConfigStore();
@@ -365,7 +365,7 @@ const handleSendTouchEnd = (e: TouchEvent) => {
   e.preventDefault();
   if (chat.isGenerating) {
     if (canSend.value) {
-      handleSend(false); // Queue
+      handleSend(false, 'steer'); // Steer at next logical boundary
     } else {
       stopGeneration(); // Stop
     }
@@ -532,10 +532,25 @@ const triggerAltGen = () => {
         </Transition>
 
         <BaseButton
+          v-if="chat.isGenerating && canSend && !isDraining"
+          class="action-icon-btn queue-secondary-btn"
+          @mousedown.prevent
+          @click="handleSend(false, 'queue')"
+          title="Queue after current response finishes"
+        >
+          <Plus :size="18" />
+        </BaseButton>
+
+        <BaseButton
             class="send-btn"
-            :class="{ 'generating': chat.isGenerating && !canSend, 'draining': isDraining }"
+            :class="{
+              'generating': chat.isGenerating && !canSend,
+              'steering': chat.isGenerating && canSend && !isDraining,
+              'draining': isDraining
+            }"
             :disabled="(!canSend && !chat.isGenerating && !isRecording && !isDraining)"
-            @click="chat.isGenerating ? (canSend ? handleSend() : stopGeneration()) : (isMobile ? undefined : handleSend())"
+            :title="chat.isGenerating ? (canSend ? 'Stop at safe boundary (after active tool) and send now' : (chat.isSteering ? 'Force stop immediately' : 'Stop generation')) : undefined"
+            @click="chat.isGenerating ? (canSend ? handleSend(false, 'steer') : stopGeneration()) : (isMobile ? undefined : handleSend())"
             @touchstart="handleSendTouchStart"
             @touchmove="handleSendTouchMove"
             @touchend="handleSendTouchEnd"
@@ -550,7 +565,7 @@ const triggerAltGen = () => {
           </div>
 
           <div v-else-if="chat.isGenerating && !canSend" class="btn-content">
-            <span class="run-text">Stop{{ chat.pendingQueue?.length ? ` (${chat.pendingQueue.length})` : '' }}</span>
+            <span class="run-text">{{ chat.isSteering ? 'Stop…' : 'Stop' }}{{ chat.pendingQueue?.length ? ` (${chat.pendingQueue.length})` : '' }}</span>
             <div class="loader-wrapper">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
                 <rect x="6" y="6" width="12" height="12" rx="2"/>
@@ -559,12 +574,9 @@ const triggerAltGen = () => {
           </div>
 
           <div v-else-if="chat.isGenerating && canSend" class="btn-content">
-            <span class="run-text">Queue{{ chat.pendingQueue?.length ? ` (+${chat.pendingQueue.length})` : '' }}</span>
+            <span class="run-text">Steer</span>
             <div class="loader-wrapper">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19"></line>
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-              </svg>
+              <CornerDownLeft :size="14" :stroke-width="2.5" />
             </div>
           </div>
 
@@ -954,6 +966,13 @@ const triggerAltGen = () => {
     &:hover { background: rgba(var(--accent-rgb), 0.2) !important; }
   }
 
+  &.steering {
+    background: var(--accent-color) !important;
+    border-color: var(--accent-color) !important;
+    color: var(--color-on-accent, #fff) !important;
+    &:hover { background: color-mix(in srgb, var(--accent-color) 88%, #fff) !important; transform: translateY(-0.0625rem); }
+  }
+
   &.draining {
     background: var(--vt-c-white-mute) !important;
     border-color: var(--color-run-btn-border) !important;
@@ -984,12 +1003,32 @@ const triggerAltGen = () => {
   }
 }
 
+.base-button.queue-secondary-btn {
+  height: 2.375rem !important;
+  width: 2.25rem !important;
+  padding: 0 !important;
+  border-radius: var(--radius-lg) !important;
+  border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3) !important;
+  background: transparent !important;
+  color: var(--color-text-secondary) !important;
+  flex-shrink: 0;
+  justify-content: center;
+  align-items: center;
+
+  &:hover {
+    color: var(--color-text-primary) !important;
+    background: var(--color-background-soft) !important;
+    border-color: var(--color-text-muted) !important;
+  }
+}
+
 /* --- CIRCULAR MENU STYLES --- */
 .send-btn-wrapper {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 0.375rem;
 }
 
 .circular-alt-btn {

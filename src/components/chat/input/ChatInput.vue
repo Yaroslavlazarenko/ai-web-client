@@ -248,7 +248,7 @@ const handleInput = (e: Event) => {
 // before we read text.value — otherwise the recognised text arrives after the
 // message has already been dispatched and ends up orphaned in the input field.
 // While draining, isDraining is set so the send button shows a spinner.
-const handleSend = async (useAltModel: boolean = false) => {
+const handleSend = async (useAltModel: boolean = false, mode: 'steer' | 'queue' = 'steer') => {
   if (isRecording.value) {
     isDraining.value = true;
     try {
@@ -259,7 +259,11 @@ const handleSend = async (useAltModel: boolean = false) => {
   }
   // After drain, re-check: if there's still nothing to send, bail out
   if (!text.value.trim() && attachments.value.length === 0) return;
-  chat.sendMessage(text.value.trim(), [...attachments.value], useAltModel);
+  if (chat.isGenerating && mode === 'steer') {
+    chat.steerMessage(text.value.trim(), [...attachments.value], useAltModel);
+  } else {
+    chat.sendMessage(text.value.trim(), [...attachments.value], useAltModel);
+  }
   clearDraft();
 
   // On mobile devices, blur the input field so the virtual keyboard hides automatically after sending

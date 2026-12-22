@@ -419,11 +419,15 @@ export const useChatStore = defineStore('chat', () => {
 
         // Generator
         isGenerating: chatGenerator.isGenerating,
+        isSteering: chatGenerator.isSteering,
+        isWaitingForTool: chatGenerator.isWaitingForTool,
         generatingMessageId: chatGenerator.generatingMessageId,
         generationStartTime: chatGenerator.generationStartTime,
         isSessionGenerating: chatGenerator.isSessionGenerating,
         getGeneratingMessage: chatGenerator.getGeneratingMessage,
         sendMessage: chatGenerator.sendMessage,
+        steerMessage: chatGenerator.steerMessage,
+        promoteQueuedItemToSteer: chatGenerator.promoteQueuedItemToSteer,
         stopGeneration: chatGenerator.stopGeneration,
         retry: chatGenerator.retry,
         retryLastMessage: chatGenerator.retryLastMessage,

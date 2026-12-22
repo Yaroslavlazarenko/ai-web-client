@@ -17,25 +17,18 @@ export interface SanitizeOptions {
     updateThought?: boolean;
 }
 
-export function closeOrphanedToolCalls(
-    msg: {
-        rawParts?: any[];
-        thought?: string;
-        thoughtHtml?: string;
-    },
-    options: SanitizeOptions = {}
-): boolean {
-    if (!msg.rawParts || !Array.isArray(msg.rawParts) || msg.rawParts.length === 0) {
-        return false;
+function findOrphanedToolCalls(rawParts?: any[]): {
+    orphanedCalls: Array<{ name: string; id?: string }>;
+    hasPendingCode: boolean;
+} {
+    if (!rawParts || !Array.isArray(rawParts) || rawParts.length === 0) {
+        return { orphanedCalls: [], hasPendingCode: false };
     }
-
-    const reason = options.reason || 'Запит або з’єднання було перервано під час виконання інструменту';
-    const updateThought = options.updateThought !== false;
 
     // 1. Collect all functionCalls
     const calls: Array<{ name: string; id?: string; index: number }> = [];
-    for (let i = 0; i < msg.rawParts.length; i++) {
-        const p = msg.rawParts[i];
+    for (let i = 0; i < rawParts.length; i++) {
+        const p = rawParts[i];
         if (p && typeof p === 'object' && 'functionCall' in p && p.functionCall?.name) {
             calls.push({
                 name: p.functionCall.name,
@@ -45,27 +38,11 @@ export function closeOrphanedToolCalls(
         }
     }
 
-    if (calls.length === 0) {
-        // Also check executableCode without codeExecutionResult
-        const hasCode = msg.rawParts.some(p => p && typeof p === 'object' && 'executableCode' in p);
-        const hasCodeResult = msg.rawParts.some(p => p && typeof p === 'object' && 'codeExecutionResult' in p);
-        if (hasCode && !hasCodeResult) {
-            msg.rawParts.push({
-                codeExecutionResult: {
-                    outcome: 'OUTCOME_DEADLINE_EXCEEDED',
-                    output: reason
-                }
-            });
-            return true;
-        }
-        return false;
-    }
-
     // 2. Map existing functionResponses
     const responsesByCallId = new Set<string>();
     const responsesByNameCount = new Map<string, number>();
 
-    for (const p of msg.rawParts) {
+    for (const p of rawParts) {
         if (p && typeof p === 'object' && 'functionResponse' in p && p.functionResponse?.name) {
             if (p.functionResponse.id) {
                 responsesByCallId.add(p.functionResponse.id);
@@ -94,23 +71,44 @@ export function closeOrphanedToolCalls(
         }
     }
 
-    if (orphanedCalls.length === 0) {
-        // Check executableCode
-        const hasCode = msg.rawParts.some(p => p && typeof p === 'object' && 'executableCode' in p);
-        const hasCodeResult = msg.rawParts.some(p => p && typeof p === 'object' && 'codeExecutionResult' in p);
-        if (hasCode && !hasCodeResult) {
-            msg.rawParts.push({
-                codeExecutionResult: {
-                    outcome: 'OUTCOME_DEADLINE_EXCEEDED',
-                    output: reason
-                }
-            });
-            return true;
-        }
+    const hasCode = rawParts.some(p => p && typeof p === 'object' && 'executableCode' in p);
+    const hasCodeResult = rawParts.some(p => p && typeof p === 'object' && 'codeExecutionResult' in p);
+    return {
+        orphanedCalls,
+        hasPendingCode: hasCode && !hasCodeResult
+    };
+}
+
+/**
+ * Returns true if any tool call (`functionCall` or `executableCode`) in `rawParts`
+ * has not yet received its matching result part.
+ */
+export function hasPendingToolCalls(rawParts?: any[]): boolean {
+    const { orphanedCalls, hasPendingCode } = findOrphanedToolCalls(rawParts);
+    return orphanedCalls.length > 0 || hasPendingCode;
+}
+
+export function closeOrphanedToolCalls(
+    msg: {
+        rawParts?: any[];
+        thought?: string;
+        thoughtHtml?: string;
+    },
+    options: SanitizeOptions = {}
+): boolean {
+    if (!msg.rawParts || !Array.isArray(msg.rawParts) || msg.rawParts.length === 0) {
         return false;
     }
 
-    // 4. Inject synthetic functionResponse for each orphaned functionCall
+    const reason = options.reason || 'Запит або з’єднання було перервано під час виконання інструменту';
+    const updateThought = options.updateThought !== false;
+
+    const { orphanedCalls, hasPendingCode } = findOrphanedToolCalls(msg.rawParts);
+    if (orphanedCalls.length === 0 && !hasPendingCode) {
+        return false;
+    }
+
+    // Inject synthetic functionResponse for each orphaned functionCall
     for (const call of orphanedCalls) {
         const respPart: any = {
             functionResponse: {
@@ -128,10 +126,7 @@ export function closeOrphanedToolCalls(
         msg.rawParts.push(respPart);
     }
 
-    // Also check executableCode without codeExecutionResult
-    const hasCode = msg.rawParts.some(p => p && typeof p === 'object' && 'executableCode' in p);
-    const hasCodeResult = msg.rawParts.some(p => p && typeof p === 'object' && 'codeExecutionResult' in p);
-    if (hasCode && !hasCodeResult) {
+    if (hasPendingCode) {
         msg.rawParts.push({
             codeExecutionResult: {
                 outcome: 'OUTCOME_DEADLINE_EXCEEDED',
@@ -140,8 +135,8 @@ export function closeOrphanedToolCalls(
         });
     }
 
-    // 5. Update thought markdown if requested
-    if (updateThought && typeof msg.thought === 'string' && msg.thought.includes('class="tool-call"')) {
+    // Update thought markdown if requested
+    if (orphanedCalls.length > 0 && updateThought && typeof msg.thought === 'string' && msg.thought.includes('class="tool-call"')) {
         let updatedThought = msg.thought;
         for (const call of orphanedCalls) {
             const errorBlock = [
