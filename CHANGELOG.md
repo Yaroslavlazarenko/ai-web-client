@@ -2,6 +2,17 @@
 
 Versions of the site, newest first.
 
+## 1.4.1 — 2026-12-25
+
+Compact MCP tool-call header with animated server icon queue and smooth accordion expand/collapse.
+
+### What changed
+
+- **Collapsed tool-call bar:** Replaced the multi-line feed and live preview box with a crisp single-line summary (`Using tools (N)` / `N tool calls`) and a depth-cascaded queue of up to 4 tool icons (`+N` overflow badge) that glide out to the right on expand and glide back in on collapse.
+- **Smooth accordion:** Replaced the native `<details>` root in `ThoughtBlock` with a grid-row transition so opening and closing no longer jumps or clips.
+- **Custom MCP server icons:** Added image upload (auto-downscaled to compact WebP `<= 48px`) and URL support per MCP server in `McpServerFormModal` and `McpManagementModal`, shown in both the header queue and expanded tool rows, with cached `tool -> server` mapping for instant display on load.
+- **Mobile layout:** Expanded model bubble content to full width on narrow viewports so tool blocks span the card evenly.
+
 ## 1.4.0 — 2026-12-25
 
 Large files, export and colours no longer stop the page, and long chats and lists take less work to scroll. All numbers are measured, 1.3.0 → 1.4.0.
