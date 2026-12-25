@@ -30,8 +30,9 @@ const emit = defineEmits<{
 // Push an edited cell value up to the parent (no-op in readonly mode)
 const updateCell = (e: Event, rIdx: number, cIdx: number) => {
   if (props.readonly) return;
-  const target = e.target as HTMLElement;
-  emit('update-cell', rIdx, cIdx, target.innerText || '');
+  const value = (e.target as HTMLElement).innerText || '';
+  // Just leaving a cell is no edit
+  if (value !== activeSheet.value?.rows[rIdx]?.[cIdx]) emit('update-cell', rIdx, cIdx, value);
 };
 
 const activeSheet = computed(() => {
