@@ -244,23 +244,26 @@ export async function getAllSessions<T>(): Promise<T[]> {
         const tx = db.transaction(STORE_NAME, 'readonly');
         const store = tx.objectStore(STORE_NAME);
         const req = store.getAll(keysWithPrefix(SESSION_KEY));
-        let sessions: any[] = [];
         req.onsuccess = () => {
-            sessions = req.result;
+            const sessions: any[] = req.result;
+            // Resolved by the last request, not by the end of the transaction: at startup that
+            // waits for the messages, which are read at the same time
+            let last: IDBRequest | null = null;
             for (const session of sessions) {
                 const key = SESSION_KEY + session?.id;
                 storedDraftFiles.delete(key); // a worker or another tab may have changed them
                 if (!session?.draftFiles) continue;
-                const files = store.get(draftFilesKey(key));
-                files.onsuccess = () => {
+                const files = last = store.get(draftFilesKey(key));
+                files.addEventListener('success', () => {
                     delete session.draftFiles;
                     if (!files.result) return;
                     session.draftAttachments = files.result;
                     storedDraftFiles.set(key, plainCopy(files.result));
-                };
+                });
             }
+            if (last) last.addEventListener('success', () => resolve(sessions));
+            else resolve(sessions);
         };
-        tx.oncomplete = () => resolve(sessions);
         tx.onerror = () => reject(tx.error || new Error('Transaction error in getAllSessions'));
         tx.onabort = () => reject(tx.error || new Error('Transaction aborted in getAllSessions'));
     }));
