@@ -153,6 +153,8 @@ utils/types**.
 
 ## Documentation
 
+What changed between versions of the site: [CHANGELOG.md](./CHANGELOG.md).
+
 The codebase is documented at two levels: the [`docs/`](./docs/README.md) set is the
 **map**, and every source file carries an **in-code header docstring** for the detail.
 
