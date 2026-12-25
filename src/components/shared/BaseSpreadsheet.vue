@@ -9,6 +9,7 @@
 import { ref, computed } from 'vue';
 import type { Sheet } from '../../utils/tableUtils';
 import { getColumnLetter } from '../../utils/tableUtils';
+import { evenRows } from '../../utils/evenRows';
 import BaseButton from '../ui/BaseButton.vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 
@@ -44,10 +45,11 @@ const colsCount = computed(() => activeSheet.value?.rows[0]?.length || 0);
 
 const parentRef = ref<HTMLElement | null>(null);
 
+const rows = evenRows(35);
 const rowVirtualizerOptions = computed(() => ({
+    ...rows,
     count: rowsCount.value,
     getScrollElement: () => parentRef.value,
-    estimateSize: () => 35, // Approximate table row height
     overscan: 10,
 }));
 
@@ -100,7 +102,7 @@ const measureElement = (el: Element | unknown | null) => {
              :ref="measureElement"
              class="virtual-data-row"
              :style="{
-                 transform: `translateY(${virtualRow.start + 35}px)` // +35px to offset below the header
+                 top: `${virtualRow.start + 35}px` // +35px to offset below the header
              }"
          >
           <div class="row-index">{{ virtualRow.index + 1 }}</div>

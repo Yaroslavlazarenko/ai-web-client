@@ -15,6 +15,7 @@ import { useUIStore } from '../../../stores/ui';
 import { useAuthStore } from '../../../stores/auth';
 import { useStorageStats } from '../../../composables/useStorageStats';
 import { prefetchMessages } from '../../../utils/db';
+import { evenRows } from '../../../utils/evenRows';
 
 import BaseButton from '../../ui/BaseButton.vue';
 import ConfirmButton from '../../ui/ConfirmButton.vue';
@@ -255,10 +256,12 @@ const handleScroll = () => {
 // --- VIRTUALIZATION OF THE SESSION LIST ---
 const containerRef = ref<HTMLDivElement | null>(null);
 
+const rows = evenRows(68);
 const virtualizerOptions = computed(() => ({
+  ...rows,
   count: filteredSessions.value.length,
+  getItemKey: (index: number) => filteredSessions.value[index]?.id ?? index,
   getScrollElement: () => containerRef.value,
-  estimateSize: () => 50,
   overscan: 10,
 }));
 

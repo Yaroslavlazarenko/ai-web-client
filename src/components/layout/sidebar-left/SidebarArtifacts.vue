@@ -11,6 +11,7 @@ import { useRouter, useRoute } from 'vue-router';
 import { useArtifactStore, type ArtifactEntry } from '../../../stores/artifacts';
 import { useChatStore } from '../../../stores/chat';
 import { useUIStore } from '../../../stores/ui';
+import { evenRows } from '../../../utils/evenRows';
 import { Pin, PinOff, ExternalLink, Box } from 'lucide-vue-next';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
 
@@ -76,10 +77,12 @@ const previewSrcDoc = computed(() => {
 // Virtualizer
 const containerRef = ref<HTMLDivElement | null>(null);
 
+const rows = evenRows(56);
 const virtualizerOptions = computed(() => ({
+    ...rows,
     count: artifactStore.sortedArtifacts.length,
+    getItemKey: (index: number) => artifactStore.sortedArtifacts[index]?.id ?? index,
     getScrollElement: () => containerRef.value,
-    estimateSize: () => 56,
     overscan: 10,
 }));
 

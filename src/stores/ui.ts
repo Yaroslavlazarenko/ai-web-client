@@ -288,7 +288,8 @@ export const useUIStore = defineStore('ui', () => {
     });
 
     // Colours only: moving a slider of the background picture does not touch the theme
-    watch(() => JSON.stringify([isDark.value, accentColor.value, customColors.value]), () => applyThemeInTurn());
+    watch(() => JSON.stringify([accentColor.value, customColors.value]), () => applyThemeInTurn());
+    watch(isDark, () => applyFullTheme());
 
     // The settings can hold a picture of a megabyte, and a slider or the colour picker changes
     // them with every movement of the mouse: save once they rest.
