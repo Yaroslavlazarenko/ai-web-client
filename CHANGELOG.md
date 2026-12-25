@@ -2,6 +2,243 @@
 
 Versions of the site, newest first.
 
+## 1.3.0 — 2026-12-25
+
+Everything that moves starts sooner, stays smooth and ends earlier. All numbers are measured, 1.2.0 → 1.3.0.
+
+| In short | 1.2.0 | 1.3.0 |
+|---|---|---|
+| Opening the chat list, click to first movement (Chrome) | 42 ms | **20 ms** |
+| The same on a slow CPU | 223 ms | **59 ms** |
+| Frames shown during it on a slow CPU | 5 of 17 | **13 of 13** |
+| Work of the page for it (Chrome) | 256 ms | **43 ms** |
+| Frames shown while the edge of a panel is dragged (Chrome) | 28 of 60 | **41 of 41** |
+| Closing a dialog, key press to first movement (Firefox) | 41 ms | **2.6 ms** |
+| Frames shown while a panel closes and the page is busy for 200 ms | 4 | **16** |
+
+### What changed
+
+#### Side panels
+
+- The chat list and the settings slide on the graphics card. Before, a panel changed its width, so the whole chat was laid out and painted again on every frame.
+- The movement goes on while the page is busy, for example while an answer is written.
+- It can be reversed at any moment and goes on from where it is.
+- The content of a panel is created when the mouse reaches its button (on a phone: in an idle moment after loading) and kept when the panel closes. The chat list stays where it was scrolled to; the search field is cleared as before.
+- Dragging the edge of a panel moves the chat aside without laying it out, as long as the messages keep their full width.
+- On a phone an open panel follows the finger and closes from there. Before, it stayed in place until the swipe was long enough and then jumped into its animation.
+
+#### Menus, dialogs and sheets
+
+- They appear in 0.18 s and close in 0.12 s (sheets on a phone: 0.26 s and 0.18 s); before, both took 0.2 to 0.3 s. Movements start fast and slow down at the end.
+- Closing starts one to two frames earlier.
+- Sheets on a phone that are pulled down close from under the finger instead of jumping back up first.
+
+#### Other
+
+- Reading mode, the message queue, the scroll button, the buttons beside a message, thoughts and switches follow the same rules.
+- Switching the theme changes all colours at once. Before, every element faded on its own.
+- The background picture keeps its size when a panel opens. Before, it was scaled on every frame in wide windows. With open panels it can therefore look slightly larger than in 1.2.0.
+
+#### Fixed
+
+- At the end of a chat, opening a panel no longer pushes the last lines out of sight: the chat stays at its end.
+- The window of the Subway Surfers game opened at the left edge, over the chat list, instead of at the right beside the settings.
+
+### Not improved
+
+- Opening dialogs, the model list and menus starts as before, within a few milliseconds: that time goes into creating their content. They only end sooner.
+- On the slow CPU three starts were measured later: reading mode on (55 → 70 ms), the model list (35 → 47 ms) and the buttons beside a message (27 → 32 ms). On the phone it was the dialog (66 → 75 ms). All of them still end sooner.
+- If the settings are opened for the first time without a mouse over their button (by a shortcut, for example), the panel moves first and is filled a moment later: its content was there after 49 ms instead of 39 ms.
+- In narrow windows, where the messages have to get narrower, dragging the edge of a panel still lays out the chat for every step.
+- The buttons beside a message still move by `left` and `top`, because Safari has errors with the faster way.
+
+### Measurements
+
+Medians of 4 runs (theme: 8) on a generated history with 300 chats and 6,244 messages, in the chat with 240 messages. The versions took turns, in swapped order in the second round. Chrome 158 and Firefox 159 with real windows and a real graphics card (Intel UHD 620, 60 Hz); the button of the mouse was held for 70 ms, as by hand. “Slow CPU” and “Phone” are Chrome with a processor slowed down four times; Safari and real phones were not measured. Shown frames were counted in the compositor of Chrome, and as frames of the page in Firefox. The movements are shorter now, so fewer frames are possible.
+
+#### From the click to the first moved frame, ms
+
+| | Chrome | Firefox | Slow CPU (Chrome, 4× throttled) | Phone (Chrome, 4× throttled) |
+|---|---|---|---|---|
+| Open the chat list | 42 → **20** (−53%) | 66 → **9.8** (−85%) | 223 → **59** (−74%) | 178 → **61** (−66%) |
+| Close the chat list | 30 → **21** (−30%) | 25 → **12** (−49%) | 94 → **70** (−26%) | 58 → **48** (−17%) |
+| Open the settings | 46 → **17** (−63%) | 46 → **12** (−75%) | 316 → **95** (−70%) | 83 → **43** (−48%) |
+| Close the settings | 31 → **6.8** (−78%) | 50 → **6** (−88%) | 170 → **32** (−81%) | 127 → **38** (−70%) |
+| Drag the edge of a panel | 31 → **8.5** (−72%) | 23 → **22** (−3%) | 130 → **52** (−60%) | – |
+| Reading mode on | 14 | 27 → **19** (−30%) | 55 → **70** (+26%) | – |
+| Reading mode off | 38 → **25** (−34%) | 66 → **31** (−54%) | 200 → **97** (−51%) | – |
+| Open a dialog | 23 → **24** (+5%) | 9 → **8.1** (−10%) | 71 → **66** (−7%) | 66 → **75** (+13%) |
+| Close a dialog | 32 → **2.3** (−93%) | 41 → **2.6** (−94%) | 52 → **7.3** (−86%) | 42 → **8.4** (−80%) |
+| Open the model list | 13 | 6.3 → **6.8** (+8%) | 35 → **47** (+33%) | 35 |
+| Close the model list | 38 → **11** (−71%) | 39 → **2.3** (−94%) | 85 → **22** (−75%) | 59 → **33** (−44%) |
+| Open the menu of a chat | 5.8 → **6.1** (+5%) | 14 → **9.8** (−28%) | 24 → **23** (−5%) | – |
+| Close the menu of a chat | 46 → **13** (−72%) | 44 → **1.6** (−96%) | 50 → **15** (−70%) | – |
+| Open the menu of a message | – | – | – | 34 → **29** (−15%) |
+| Close the menu of a message | – | – | – | 64 → **28** (−56%) |
+| Open the attachment menu | – | – | – | 23 → **24** (+4%) |
+| Close the attachment menu | – | – | – | 68 → **47** (−31%) |
+| Buttons beside a message | 17 → **6.6** (−61%) | 18 | 27 → **32** (+19%) | – |
+| Switch the theme | 39 → **21** (−44%) | 30 → **22** (−25%) | 226 → **135** (−40%) | – |
+
+#### Frames shown while something moves (shown of possible)
+
+| | Chrome | Firefox | Slow CPU (Chrome, 4× throttled) | Phone (Chrome, 4× throttled) |
+|---|---|---|---|---|
+| Open the chat list | 17 of 18 → **13 of 13** | 17 of 17 → **14 of 14** | 5 of 17 → **13 of 13** | 19 of 22 → **14 of 15** |
+| Close the chat list | 17 of 17 → **13 of 13** | 17 of 17 → **14 of 14** | 9 of 17 → **13 of 13** | 18 of 18 → **13 of 13** |
+| Open the settings | 19 of 19 → **14 of 14** | 18 of 18 → **14 of 14** | 10 of 18 → **14 of 16** | 20 of 20 → **14 of 14** |
+| Close the settings | 18 of 18 → **14 of 14** | 18 of 18 → **14 of 14** | 6 of 16 → **14 of 16** | 18 of 18 → **13 of 13** |
+| Drag the edge of a panel | 28 of 60 → **41 of 41** | 52 of 56 → **40 of 40** | 5 of 56 → **39 of 58** | – |
+| Reading mode on | 19 of 19 → **16 of 16** | 18 of 18 → **16 of 16** | 7 of 19 → **16 of 18** | – |
+| Reading mode off | 19 of 19 → **15 of 15** | 19 of 19 → **15 of 15** | 20 of 20 → **14 of 15** | – |
+| Open a dialog | 14 of 14 → **10 of 11** | 13 of 14 → **11 of 11** | 12 of 16 → **8 of 12** | 15 of 15 → **10 of 12** |
+| Close a dialog | 12 of 12 → **7 of 7** | 12 of 12 → **8 of 8** | 12 of 12 → **8 of 8** | 12 of 12 → **7 of 8** |
+| Open the model list | 16 of 16 → **12 of 12** | 14 of 14 → **11 of 11** | 16 of 16 → **12 of 12** | 14 of 16 → **10 of 14** |
+| Close the model list | 12 of 12 → **9 of 9** | 12 of 12 → **7 of 7** | 11 of 11 → **8 of 10** | 13 of 13 → **14 of 14** |
+| Open the menu of a chat | 14 of 14 → **10 of 11** | 14 of 14 → **11 of 11** | 13 of 16 → **10 of 12** | – |
+| Close the menu of a chat | 13 of 13 → **8 of 8** | 12 of 12 → **8 of 8** | 12 of 12 → **8 of 8** | – |
+| Open the menu of a message | – | – | – | 20 of 20 → **14 of 15** |
+| Close the menu of a message | – | – | – | 16 of 16 → **11 of 11** |
+| Open the attachment menu | – | – | – | 14 of 14 → **14 of 14** |
+| Close the attachment menu | – | – | – | 13 of 13 → **10 of 12** |
+| Buttons beside a message | 20 of 20 → **12 of 12** | 20 of 20 → **12 of 12** | 20 of 20 → **10 of 11** | – |
+
+#### From the click until everything is in its place, ms
+
+| | Chrome | Firefox | Slow CPU (Chrome, 4× throttled) | Phone (Chrome, 4× throttled) |
+|---|---|---|---|---|
+| Open the chat list | 316 → **220** (−30%) | 332 → **217** (−35%) | 492 → **259** (−47%) | 524 → **293** (−44%) |
+| Close the chat list | 302 → **223** (−26%) | 291 → **218** (−25%) | 357 → **268** (−25%) | 349 → **250** (−28%) |
+| Open the settings | 344 → **232** (−32%) | 325 → **228** (−30%) | 595 → **340** (−43%) | 399 → **249** (−38%) |
+| Close the settings | 307 → **225** (−27%) | 331 → **219** (−34%) | 419 → **279** (−34%) | 413 → **247** (−40%) |
+| Reading mode on | 313 → **263** (−16%) | 318 → **268** (−16%) | 365 → **353** (−3%) | – |
+| Reading mode off | 346 → **256** (−26%) | 362 → **266** (−27%) | 512 → **322** (−37%) | – |
+| Open a dialog | 244 → **192** (−21%) | 234 → **178** (−24%) | 334 → **241** (−28%) | 296 → **247** (−16%) |
+| Close a dialog | 219 → **106** (−51%) | 232 → **119** (−49%) | 244 → **132** (−46%) | 221 → **117** (−47%) |
+| Open the model list | 256 → **193** (−24%) | 213 → **170** (−20%) | 315 → **231** (−27%) | 283 → **257** (−9%) |
+| Close the model list | 221 → **140** (−37%) | 222 → **110** (−51%) | 256 → **173** (−33%) | 258 → **257** |
+| Open the menu of a chat | 219 → **177** (−19%) | 228 → **172** (−25%) | 269 → **218** (−19%) | – |
+| Close the menu of a chat | 246 → **130** (−47%) | 231 → **116** (−50%) | 242 → **147** (−40%) | – |
+| Open the menu of a message | – | – | – | 361 → **264** (−27%) |
+| Close the menu of a message | – | – | – | 306 → **196** (−36%) |
+| Open the attachment menu | – | – | – | 247 → **239** (−3%) |
+| Close the attachment menu | – | – | – | 263 → **224** (−15%) |
+| Buttons beside a message | 331 → **186** (−44%) | 335 → **202** (−40%) | 337 → **196** (−42%) | – |
+
+#### Work of the main thread for one movement, ms
+
+| | Chrome | Slow CPU (4× throttled) | Phone (4× throttled) |
+|---|---|---|---|
+| Open the chat list | 256 → **43** (−83%) | 526 → **183** (−65%) | 379 → **161** (−57%) |
+| Close the chat list | 201 → **48** (−76%) | 385 → **218** (−43%) | 149 → **94** (−37%) |
+| Open the settings | 265 → **42** (−84%) | 547 → **194** (−65%) | 214 → **118** (−45%) |
+| Close the settings | 221 → **29** (−87%) | 455 → **126** (−72%) | 231 → **104** (−55%) |
+| Drag the edge of a panel | 1059 → **226** (−79%) | 1076 → **1054** (−2%) | – |
+| Reading mode on | 230 → **74** (−68%) | 397 → **301** (−24%) | – |
+| Reading mode off | 294 → **69** (−76%) | 545 → **272** (−50%) | – |
+| Open a dialog | 65 → **49** (−24%) | 288 → **207** (−28%) | 129 → **108** (−16%) |
+| Close a dialog | 25 → **19** (−26%) | 110 → **65** (−41%) | 74 → **51** (−32%) |
+| Open the model list | 63 → **44** (−30%) | 211 → **194** (−8%) | 136 → **125** (−9%) |
+| Close the model list | 77 → **44** (−43%) | 263 → **178** (−32%) | 144 → **122** (−16%) |
+| Open the menu of a chat | 66 → **50** (−24%) | 264 → **223** (−15%) | – |
+| Close the menu of a chat | 29 → **18** (−38%) | 138 → **107** (−22%) | – |
+| Open the menu of a message | – | – | 110 → **89** (−19%) |
+| Close the menu of a message | – | – | 99 → **72** (−27%) |
+| Open the attachment menu | – | – | 120 → **110** (−8%) |
+| Close the attachment menu | – | – | 145 → **120** (−18%) |
+| Buttons beside a message | 82 → **54** (−34%) | 354 → **209** (−41%) | – |
+| Switch the theme | 69 → **53** (−24%) | 260 → **160** (−39%) | – |
+
+#### Longest pause between two frames, ms
+
+| | Chrome | Slow CPU (4× throttled) | Phone (4× throttled) |
+|---|---|---|---|
+| Open the chat list | 38 → **18** (−53%) | 91 → **17** (−81%) | 41 → **23** (−44%) |
+| Close the chat list | 30 → **17** (−44%) | 84 → **17** (−80%) | 17 → **25** (+46%) |
+| Open the settings | 20 → **17** (−15%) | 38 → **17** (−55%) | 30 → **17** (−44%) |
+| Close the settings | 26 → **17** (−33%) | 76 → **17** (−78%) | 18 → **17** (−3%) |
+| Drag the edge of a panel | 51 → **20** (−61%) | 200 → **37** (−81%) | – |
+| Reading mode on | 27 → **17** (−37%) | 78 → **20** (−74%) | – |
+| Reading mode off | 27 → **32** (+20%) | 28 → **20** (−29%) | – |
+| Open a dialog | 37 → **23** (−38%) | 49 → **17** (−65%) | 26 → **19** (−27%) |
+| Close a dialog | 18 | 20 → **19** (−4%) | 17 → **18** (+4%) |
+| Open the model list | 24 → **23** (−4%) | 31 → **26** (−14%) | 25 → **21** (−16%) |
+| Close the model list | 17 → **21** (+25%) | 24 → **20** (−15%) | 23 → **30** (+31%) |
+| Open the menu of a chat | 32 → **17** (−46%) | 47 → **18** (−63%) | – |
+| Close the menu of a chat | 17 | 17 | – |
+| Open the menu of a message | – | – | 24 → **38** (+57%) |
+| Close the menu of a message | – | – | 17 |
+| Open the attachment menu | – | – | 17 |
+| Close the attachment menu | – | – | 17 → **26** (+53%) |
+| Buttons beside a message | 28 → **20** (−31%) | 22 | – |
+| Switch the theme | 0 | 0 | – |
+
+#### Layouts of the page during one movement
+
+| | Chrome | Slow CPU (4× throttled) | Phone (4× throttled) |
+|---|---|---|---|
+| Open the chat list | 135 → **4** (−97%) | 71 → **4** (−94%) | 56 → **3.5** (−94%) |
+| Close the chat list | 22 → **3** (−86%) | 8.5 → **3** (−65%) | 3 → **2** (−33%) |
+| Open the settings | 27 → **5** (−81%) | 10 → **5.5** (−45%) | 4 → **2.5** (−38%) |
+| Close the settings | 22 → **4** (−81%) | 9 → **4** (−56%) | 3 → **2** (−33%) |
+| Drag the edge of a panel | 55 → **73** (+33%) | 25 → **56** (+124%) | – |
+| Reading mode on | 23 → **7** (−70%) | 10 → **7** (−30%) | – |
+| Reading mode off | 128 → **9** (−93%) | 74 → **9** (−88%) | – |
+| Open a dialog | 16 → **12** (−22%) | 16 → **13** (−19%) | 2 |
+| Close a dialog | 1 | 1 | 1 |
+| Open the model list | 1 | 1 | 1 → **2** (+100%) |
+| Close the model list | 16 → **12** (−30%) | 14 → **10** (−22%) | 2 |
+| Open the menu of a chat | 16 → **12** (−19%) | 12 | – |
+| Close the menu of a chat | 2 | 2 → **3** (+50%) | – |
+| Open the menu of a message | – | – | 2 |
+| Close the menu of a message | – | – | 1 → **2** (+100%) |
+| Open the attachment menu | – | – | 1 |
+| Close the attachment menu | – | – | 2 |
+| Buttons beside a message | 22 → **12** (−44%) | 21 → **10** (−52%) | – |
+| Switch the theme | 2 | 2.5 → **1** (−60%) | – |
+
+Firefox has no such counters, so the last three tables are for Chrome only.
+
+#### Frames shown while the page is busy for 200 ms
+
+| | 1.2.0 | 1.3.0 |
+|---|---|---|
+| Close the chat list (first 275 ms) | 4 | **16** |
+| Open the chat list (first 275 ms) | 3 | **14** |
+
+#### Everything else (should not change)
+
+| | Chrome |
+|---|---|
+| Startup: page ready, ms | 162 → **160** |
+| Startup: messages shown, ms | 196 → **200** (+2%) |
+| Open a chat with 240 messages, ms | 101 → **96** (−5%) |
+| Open a chat with 40 messages, ms | 84 → **50** (−40%) |
+| Open a chat with photos, ms | 75 → **68** (−10%) |
+| Typing, median ms per key | 9.3 → **9.4** (+1%) |
+| Open the settings: content shown, ms | 39 → **49** (+26%) |
+| New chat, ms | 23 → **25** (+10%) |
+| Search in all chats, ms | 178 → **173** (−3%) |
+| Scrolling, frames per second | 60 |
+| Answer being written, frames per second | 60 |
+| Typing while an answer is written, median ms per key | 14 |
+| Memory (JavaScript), MB | 60 |
+
+Means of two runs without a graphics card, so differences of a few milliseconds are noise.
+
+### How it was checked
+
+- 42 scripted checks (answers, stop and retry, editing, branches, attachments, dialogs, search, drafts, statistics) gave the same results as 1.2.0.
+- 85 checks of the panels in windows of 1400, 1000 and 820 pixels: every combination of open panels, reading mode, dragged edges and movements reversed five times end where 1.2.0 puts them, without a jump at the end. 57 of them were repeated in Firefox.
+- 22 checks of gestures on an emulated phone.
+- Screenshots of 29 states (panels, menus, dialogs, light theme, reading mode; desktop and phone) were compared with 1.2.0. They differ only where the chat now stays at its end, and in the colour of a new folder, which is random.
+
+### For developers
+
+- New files: `src/composables/usePanelMotion.ts` (the panels) and `src/assets/motion.css` (durations, curves and shared animations). The rules are in `src/components/AGENTS.md` and `docs/COMPOSABLES.md`.
+- `transition: all` is gone from all components (97 places); use `var(--transition-ui)`.
+- An element placed beside the messages needs `data-slide`, otherwise it jumps when a panel opens.
+
 ## 1.2.0 — 2026-12-25
 
 Photos, long answers and backups no longer hold up the page. All numbers are measured, 1.1.0 → 1.2.0.
