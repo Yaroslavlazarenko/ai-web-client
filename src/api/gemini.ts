@@ -303,8 +303,9 @@ function restoreLargeStringsIn(apiClient: any): boolean {
     const apiCall = apiClient.apiCall.bind(apiClient);
     apiClient.apiCall = async (url: string, init: RequestInit, ...rest: unknown[]) => {
         const body = init?.body;
-        const held = typeof body === 'string' ? [...heldForRequests].find(large => large.isIn(body)) : undefined;
-        return apiCall(url, held ? { ...init, body: await toBody(held.restore(body as string)) } : init, ...rest);
+        if (typeof body !== 'string') return apiCall(url, init, ...rest);
+        const held = [...heldForRequests].find(large => large.isIn(body));
+        return apiCall(url, { ...init, body: await toBody(held ? held.restore(body) : [body]) }, ...rest);
     };
     return true;
 }

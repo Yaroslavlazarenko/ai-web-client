@@ -102,7 +102,7 @@ const measureElement = (el: Element | unknown | null) => {
              :ref="measureElement"
              class="virtual-data-row"
              :style="{
-                 top: `${virtualRow.start + 35}px` // +35px to offset below the header
+                 transform: `translateY(${virtualRow.start + 35}px)` // +35px to offset below the header
              }"
          >
           <div class="row-index">{{ virtualRow.index + 1 }}</div>

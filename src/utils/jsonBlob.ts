@@ -59,9 +59,12 @@ export async function isReadable(blob: Blob, timeout: number): Promise<boolean> 
     return Promise.race([read, tooLate]).finally(() => clearTimeout(timer));
 }
 
-/** A request body of several parts: a Blob if there is a lot of text and room for it. */
+/**
+ * A request body of one or more parts: a Blob if there is a lot of text and room for it.
+ * Chrome needs four times as long to send a long string as to put it into a Blob and send that.
+ */
 export async function toBody(parts: string[]): Promise<string | Blob> {
-    if (parts.length > 1) {
+    if (parts.length > 1 || parts[0].length >= LARGE) {
         const blob = new Blob(parts);
         if (await isReadable(blob, 3000)) return blob;
     }

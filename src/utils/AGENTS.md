@@ -21,7 +21,7 @@ reference: [`../../docs/DATA-MODEL.md`](../../docs/DATA-MODEL.md).
 - **Files and photos must not hold up the page:** decode with `decodeImage.ts` (the way that
   is free in Chrome blocks Firefox, and the reverse), read files with `blobToBase64()`
   (`base64.ts`; `FileReader` strings are slow to store in Firefox), and send request bodies
-  that may contain photos through `jsonBody()` / `toBody()` (`jsonBlob.ts`).
+  that may contain photos or long texts through `jsonBody()` / `toBody()` (`jsonBlob.ts`).
 - **Documents** (`documents.ts`) are read in a worker through `documentReader.ts`. Don't call
   xlsx or pdf-lib on the main thread: a large spreadsheet blocks it for a second.
 - **Backups** (`backup.ts`, `zip.ts`, `workers/backup.worker.ts`): one chat at a time per
