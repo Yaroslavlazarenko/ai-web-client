@@ -39,7 +39,7 @@ export const useMcpStore = defineStore('mcp', () => {
     );
     
     const defaultRelayUrl = import.meta.env.VITE_MCP_RELAY_URL || 'https://mcp-relay.example.com';
-    const defaultApiKey = import.meta.env.VITE_MCP_RELAY_API_KEY || 'your-access-api-key';
+    const defaultApiKey = import.meta.env.VITE_MCP_RELAY_API_KEY || '';
     
     // If the relay URL matches the default official relay, always ensure defaultApiKey is populated!
     const savedApiKey = localStorage.getItem(LS_MCP_API_KEY);
