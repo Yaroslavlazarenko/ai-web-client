@@ -1,0 +1,52 @@
+name: Publish release notes
+
+# Keeps GitHub Releases in step with CHANGELOG.md: every version that has both a section
+# there and a git tag vX.Y.Z gets a release with that section as its description.
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - CHANGELOG.md
+      - .github/workflows/release.yml
+      - scripts/release-notes.sh
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-notes
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code with tags
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Create or update releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest=true
+          grep '^## [0-9]' CHANGELOG.md | sed 's/^## //' | while read -r title; do
+            version=${title%% *}
+            tag="v$version"
+            if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+              sh scripts/release-notes.sh "$version" > notes.md
+              if gh release view "$tag" > /dev/null 2>&1; then
+                gh release edit "$tag" --title "$title" --notes-file notes.md
+              else
+                gh release create "$tag" --verify-tag --title "$title" --notes-file notes.md --latest=$newest
+              fi
+            else
+              echo "No tag $tag, skipped"
+            fi
+            newest=false
+          done

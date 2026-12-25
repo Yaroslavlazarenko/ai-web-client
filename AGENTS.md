@@ -45,6 +45,12 @@ npm run preview   # serve the build
 There is currently **no test suite, linter, or formatter** configured. Verify changes
 by running the app (`/run` or `npm run dev`) and exercising the affected flow.
 
+## Releases
+
+A release is a version in `package.json`, a section `## X.Y.Z — date` in `CHANGELOG.md` and a
+git tag `vX.Y.Z`. `.github/workflows/release.yml` turns that section into the description of
+the GitHub release; editing the changelog later updates it.
+
 ## Tech stack
 
 Vue 3 (`<script setup>`, Composition API) · TypeScript (strict) · Vite 7 · Pinia 3 ·
