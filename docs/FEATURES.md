@@ -94,6 +94,7 @@ import as read-only "(Shared)" copies.
 | Piece | File | Layer |
 |-------|------|-------|
 | Upload pipeline (images/PDF/DOCX/XLSX/EPUB/binary), token counting | `composables/input/useAttachmentManager.ts` | X |
+| Reading documents off the main thread | `utils/documentReader.ts` + `workers/documents.worker.ts` + `utils/documents.ts` | U |
 | Attachment previews in composer | `components/chat/input/ChatAttachmentGrid.vue`, `components/shared/FilePreview.vue` | C |
 | Attachment grid in messages | `components/chat/message/parts/MessageAttachments.vue` | C |
 | GCS presigned upload / existence check | `api/gcs.ts` | A |

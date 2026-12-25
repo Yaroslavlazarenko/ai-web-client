@@ -297,8 +297,14 @@ export const useUIStore = defineStore('ui', () => {
     let saveTimer: ReturnType<typeof setTimeout> | undefined;
     const saveSettings = () => {
         clearTimeout(saveTimer);
-        unsaved.forEach((value, key) => localStorage.setItem(key, JSON.stringify(value())));
-        unsaved.clear();
+        for (const [key, value] of [...unsaved]) {
+            unsaved.delete(key);
+            try {
+                localStorage.setItem(key, JSON.stringify(value()));
+            } catch (err) {
+                console.error(`Could not save ${key}, probably the storage is full:`, err);
+            }
+        }
     };
     const saveSoon = (key: string, value: () => unknown) => {
         unsaved.set(key, value);

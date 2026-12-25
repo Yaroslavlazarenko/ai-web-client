@@ -22,6 +22,8 @@ reference: [`../../docs/DATA-MODEL.md`](../../docs/DATA-MODEL.md).
   is free in Chrome blocks Firefox, and the reverse), read files with `blobToBase64()`
   (`base64.ts`; `FileReader` strings are slow to store in Firefox), and send request bodies
   that may contain photos through `jsonBody()` / `toBody()` (`jsonBlob.ts`).
+- **Documents** (`documents.ts`) are read in a worker through `documentReader.ts`. Don't call
+  xlsx or pdf-lib on the main thread: a large spreadsheet blocks it for a second.
 - **Backups** (`backup.ts`, `zip.ts`, `workers/backup.worker.ts`): one chat at a time per
   worker. Never collect all chats in memory; a full history is hundreds of MB. Don't pass
   chats through Blobs or `Response.blob()` either: the browser's store for them is limited,

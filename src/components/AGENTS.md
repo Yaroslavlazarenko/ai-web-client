@@ -20,7 +20,13 @@ header docstring describing its purpose, props, and emits.
   `openFileEditor` / `openImageEditor` / `viewMedia` / `openLinkModal` and their
   `on*Save` / `onLinkAttach` callbacks.
 - **Big lists are virtualized** with `@tanstack/vue-virtual` (`ChatWindow`,
-  `SidebarSessions`). Preserve virtualization; don't render full lists.
+  `SidebarSessions`). Preserve virtualization; don't render full lists. For rows of about the
+  same height take the options from `utils/evenRows.ts`: by default each new row is measured
+  on its own, and every measurement lays out the page.
+- **Layers cost time in every frame.** `position: sticky`, `opacity`, `transform` and
+  `will-change` on something that exists many times (a message, a code block, a timeline line)
+  slow down typing and scrolling. Inside messages, stick only under `[data-at-top]` (see
+  `useTopEdge.ts`); for a paler colour use `color-mix(… transparent)`, not `opacity`.
 - Use the `@` alias (`@/stores/...`), scoped SCSS, and theme **CSS variables**
   (`assets/themes/{light,dark}.css`) — don't hard-code colors.
 - The app UI is **English**. But two bits of Cyrillic in code are **functional and
