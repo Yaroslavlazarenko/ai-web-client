@@ -259,7 +259,11 @@ const startDrag = (e: PointerEvent) => {
 
 const onOpenRequest = (e: Event) => open((e as CustomEvent).detail);
 
+// The event that made this component load (see App.vue)
+const props = defineProps<{ initialRequest?: { text: string; source: QuoteSource | null } }>();
+
 onMounted(() => {
+  if (props.initialRequest) open(props.initialRequest);
   window.addEventListener('open-btw', onOpenRequest);
   mobileQuery.addEventListener('change', onMobileQueryChange);
 });

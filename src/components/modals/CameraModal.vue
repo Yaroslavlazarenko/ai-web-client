@@ -198,7 +198,7 @@ async function handleDeviceChange(e: Event) {
 watch(() => ui.isCameraModalOpen, async (open) => {
   if (open) await startCamera();
   else stopCamera();
-});
+}, { immediate: true });
 
 navigator.mediaDevices?.addEventListener('devicechange', loadDevices);
 onUnmounted(() => {

@@ -123,7 +123,7 @@ watch(() => ui.viewingFile, (newVal) => {
     document.body.classList.remove('media-viewer-active');
     document.body.classList.remove('media-viewer-flush');
   }
-});
+}, { immediate: true });
 
 onUnmounted(() => {
   document.body.classList.remove('media-viewer-active');

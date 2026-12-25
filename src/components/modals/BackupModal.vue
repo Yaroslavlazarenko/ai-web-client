@@ -41,7 +41,7 @@ watch(() => ui.isBackupModalOpen, (isOpen) => {
   if (isOpen) {
     activeTab.value = ui.backupModalTab || 'export';
   }
-});
+}, { immediate: true });
 
 // Progress tracking
 const activeProgress = ref<BackupProgress | null>(null);

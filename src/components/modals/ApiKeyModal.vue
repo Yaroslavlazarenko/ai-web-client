@@ -71,7 +71,7 @@ watch(() => auth.showAuthModal, (isOpen) => {
     mcpRelayKey.value = mcp.relayApiKey || '';
     localError.value = '';
   }
-});
+}, { immediate: true });
 
 const providerOptions = [
   {

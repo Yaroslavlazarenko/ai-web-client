@@ -10,7 +10,7 @@
  * A `baseUrl` may point at a proxy instead of Google directly; `customHeaders`
  * carry MCP configuration to that proxy. See `docs/API.md` for the full picture.
  */
-import { GoogleGenAI } from '@google/genai';
+import type { GoogleGenAI } from '@google/genai'; // the SDK itself is loaded on first use
 import type { Attachment, GeminiModel, Message } from '../types/chat';
 
 /** Helper to wrap raw 16-bit linear PCM base64 into a valid WAV base64 container */
@@ -249,7 +249,7 @@ export async function countTokens(
         if (!mergedHeaders['Authorization']) mergedHeaders['Authorization'] = `Bearer ${effectiveApiKey}`;
     }
 
-    const ai = getClient(effectiveApiKey, baseUrl, Object.keys(mergedHeaders).length > 0 ? mergedHeaders : undefined);
+    const ai = await getClient(effectiveApiKey, baseUrl, Object.keys(mergedHeaders).length > 0 ? mergedHeaders : undefined);
 
     const contents = history
         .filter(m => m.role !== 'error')
@@ -290,7 +290,8 @@ export async function countTokens(
  * `httpOptions.baseUrl` (proxy support); custom headers as `httpOptions.headers`
  * (used to forward MCP config to the proxy).
  */
-function getClient(apiKey: string, baseUrl: string, customHeaders?: Record<string, string>): GoogleGenAI {
+async function getClient(apiKey: string, baseUrl: string, customHeaders?: Record<string, string>): Promise<GoogleGenAI> {
+    const sdk = await import('@google/genai');
     const config: any = {
         apiKey: apiKey,
     };
@@ -313,7 +314,7 @@ function getClient(apiKey: string, baseUrl: string, customHeaders?: Record<strin
 
     // Reuse the cached instance if the parameters haven't changed
     if (!genAIInstance || currentApiKey !== apiKey || currentBaseUrl !== normalizedBaseUrl || currentHeadersKey !== headersStr) {
-        genAIInstance = new GoogleGenAI(config);
+        genAIInstance = new sdk.GoogleGenAI(config);
         currentApiKey = apiKey;
         currentBaseUrl = normalizedBaseUrl;
         currentHeadersKey = headersStr;
@@ -370,7 +371,7 @@ export async function* generateResponseStream(
     attachments?: Attachment[];
     rawParts?: any[];
 }> {
-    const ai = getClient(apiKey, baseUrl, customHeaders);
+    const ai = await getClient(apiKey, baseUrl, customHeaders);
 
     const contents = history
         .filter(m => m.role !== 'error')
@@ -926,9 +927,23 @@ export async function* generateResponseStreamWebSocket(
     }
 }
 
-export async function fetchAvailableModels(apiKey: string, baseUrl: string, customHeaders?: Record<string, string>): Promise<GeminiModel[]> {
+// The Gemini catalog and the provider list ask for the same models at startup
+const modelRequests = new Map<string, Promise<GeminiModel[]>>();
+
+/** List available models; identical requests in flight share one response. */
+export function fetchAvailableModels(apiKey: string, baseUrl: string, customHeaders?: Record<string, string>): Promise<GeminiModel[]> {
+    const key = JSON.stringify([apiKey, baseUrl, customHeaders || null]);
+    let request = modelRequests.get(key);
+    if (!request) {
+        request = requestAvailableModels(apiKey, baseUrl, customHeaders).finally(() => modelRequests.delete(key));
+        modelRequests.set(key, request);
+    }
+    return request;
+}
+
+async function requestAvailableModels(apiKey: string, baseUrl: string, customHeaders?: Record<string, string>): Promise<GeminiModel[]> {
     if (!apiKey) return [];
-    const ai = getClient(apiKey, baseUrl, customHeaders);
+    const ai = await getClient(apiKey, baseUrl, customHeaders);
 
     try {
         const pager = await ai.models.list();

@@ -25,7 +25,7 @@ watch(() => ui.editingImageFile, async (open) => {
     rawCanvasRef.value = canvasComponentRef.value?.canvas || null;
     editor.initCanvas(open);
   }
-});
+}, { immediate: true });
 
 // Export the edited canvas to base64, hand it back via ui.onImageSave, and close the modal.
 const handleSave = () => {

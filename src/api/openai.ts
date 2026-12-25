@@ -6,7 +6,7 @@
  * are enabled. Supports text streaming, image inputs, reasoning deltas, and MCP
  * relay tool-execution tracing (`mcp_events`).
  */
-import OpenAI from 'openai';
+import type OpenAI from 'openai'; // the SDK itself is loaded on first use
 import type { Message } from '../types/chat';
 import { closeOrphanedToolCalls } from '../utils/toolSanitizer';
 
@@ -36,7 +36,8 @@ export async function fetchOpenAIModels(apiKey: string, baseUrl: string, customH
     if (customHeaders && Object.keys(customHeaders).length > 0) {
         config.defaultHeaders = customHeaders;
     }
-    const client = new OpenAI(config);
+    const { default: OpenAIClient } = await import('openai');
+    const client = new OpenAIClient(config);
 
     try {
         const response = await client.models.list();
@@ -338,7 +339,8 @@ export async function* generateOpenAIResponseStream(
     if (customHeaders && Object.keys(customHeaders).length > 0) {
         config.defaultHeaders = customHeaders;
     }
-    const client = new OpenAI(config);
+    const { default: OpenAIClient } = await import('openai');
+    const client = new OpenAIClient(config);
     const messages = buildOpenAIMessages(history, systemInstruction, includeThoughtsInContext);
     const accumulatedParts: any[] = [];
 

@@ -11,18 +11,20 @@ import ChatHeader from './header/ChatHeader.vue';
 import ChatWindow from '../chat/ChatWindow.vue';
 import ChatInput from '../chat/input/ChatInput.vue';
 
-import MessageMediaViewer from '../modals/MessageMediaViewer.vue';
-import FileEditorModal from '../modals/FileEditorModal.vue';
-import ImageEditorModal from '../modals/ImageEditorModal.vue';
-import AttachLinkModal from '../modals/AttachLinkModal.vue';
-import CameraModal from '../modals/CameraModal.vue';
-import ChatFilesModal from '../modals/ChatFilesModal.vue';
-import SubwaySurfersOverlay from './SubwaySurfersOverlay.vue';
+import { lazyOverlay } from '../../utils/lazyOverlay';
 import { useUIStore } from '../../stores/ui';
 import { useChatStore } from '../../stores/chat';
 
 const ui = useUIStore();
 const chat = useChatStore();
+
+// Loaded and mounted on first use
+const MessageMediaViewer = lazyOverlay(() => import('../modals/MessageMediaViewer.vue'), () => !!ui.viewingFile || !!ui.fullScreenImage);
+const FileEditorModal = lazyOverlay(() => import('../modals/FileEditorModal.vue'), () => !!ui.editingFile);
+const ImageEditorModal = lazyOverlay(() => import('../modals/ImageEditorModal.vue'), () => !!ui.editingImageFile);
+const AttachLinkModal = lazyOverlay(() => import('../modals/AttachLinkModal.vue'), () => ui.isLinkModalOpen);
+const CameraModal = lazyOverlay(() => import('../modals/CameraModal.vue'), () => ui.isCameraModalOpen);
+const ChatFilesModal = lazyOverlay(() => import('../modals/ChatFilesModal.vue'), () => ui.isChatFilesModalOpen);
 
 // --- QUEUE EXPAND / COLLAPSE STATE ---
 const isQueueExpanded = ref(true);

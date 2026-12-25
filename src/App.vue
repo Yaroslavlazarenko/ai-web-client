@@ -10,7 +10,7 @@
   from a `?chat=` URL parameter.
 -->
 <script setup lang="ts">
-import {onMounted, onUnmounted, ref, watch} from 'vue';
+import {defineAsyncComponent, onMounted, onUnmounted, ref, watch} from 'vue';
 import { useAuthStore } from './stores/auth';
 import { useConfigStore } from './stores/config';
 import { useUIStore } from './stores/ui';
@@ -22,14 +22,8 @@ import BaseButton from './components/ui/BaseButton.vue';
 import BaseSpinner from './components/ui/BaseSpinner.vue';
 import BaseModal from './components/ui/BaseModal.vue';
 import SidebarLeft from './components/layout/sidebar-left/SidebarLeft.vue';
-import SubwaySurfersOverlay from './components/layout/SubwaySurfersOverlay.vue';
-import SnowOverlay from './components/layout/SnowOverlay.vue';
-import ApiKeyModal from './components/modals/ApiKeyModal.vue';
-import RenameSessionModal from './components/modals/RenameSessionModal.vue';
-import BtwChatWindow from './components/chat/BtwChatWindow.vue';
-import BackupModal from './components/modals/BackupModal.vue';
-import ConfigShareModal from './components/modals/ConfigShareModal.vue';
-import CategoryModal from './components/modals/CategoryModal.vue';
+import { lazyOverlay } from './utils/lazyOverlay';
+import { preloadChunks, whenIdle } from './utils/preload';
 
 import { printChat } from './utils/printService';
 import { useResizable } from './composables/useResizable';
@@ -43,6 +37,25 @@ const chat = useChatStore();
 const router = useRouter();
 const route = useRoute();
 const sharedChatId = ref<string | null>(null);
+
+// Rarely needed overlays: each is loaded and mounted on first use
+const SubwaySurfersOverlay = lazyOverlay(() => import('./components/layout/SubwaySurfersOverlay.vue'), () => ui.isSubwaySurfersMode);
+const SnowOverlay = lazyOverlay(() => import('./components/layout/SnowOverlay.vue'), () => ui.isSnowEnabled);
+const ApiKeyModal = lazyOverlay(() => import('./components/modals/ApiKeyModal.vue'), () => auth.showAuthModal);
+const RenameSessionModal = lazyOverlay(() => import('./components/modals/RenameSessionModal.vue'), () => !!ui.renamingSessionId);
+const BackupModal = lazyOverlay(() => import('./components/modals/BackupModal.vue'), () => ui.isBackupModalOpen);
+const ConfigShareModal = lazyOverlay(() => import('./components/modals/ConfigShareModal.vue'), () => ui.isConfigShareModalOpen);
+const CategoryModal = lazyOverlay(() => import('./components/modals/CategoryModal.vue'), () => ui.isCategoryModalOpen);
+
+// The Btw window opens itself on the `open-btw` event; the request that causes it to load
+// is handed over through `initialRequest`.
+const btwRequest = ref<any>(null);
+const BtwChatWindow = defineAsyncComponent(() => import('./components/chat/BtwChatWindow.vue'));
+const handleFirstBtwRequest = (e: Event) => {
+  btwRequest.value = (e as CustomEvent).detail;
+  window.removeEventListener('open-btw', handleFirstBtwRequest);
+};
+window.addEventListener('open-btw', handleFirstBtwRequest);
 const isImporting = ref(false);
 
 const { isDragging: isDraggingLeft, startDrag: startDragLeft } = useResizable(
@@ -458,9 +471,12 @@ onMounted(async () => {
       auth.showAuthModal = false;
       ui.openConfigShareModal();
     }
+    // Let the first screen settle: these only refresh data that is already shown from cache
+    await whenIdle();
     config.refreshAllProviders(true);
     config.syncManagedSkills();
   }
+  preloadChunks();
 });
 
 const handleImport = async () => {
@@ -476,6 +492,7 @@ const handleImport = async () => {
 };
 
 onUnmounted(() => {
+  window.removeEventListener('open-btw', handleFirstBtwRequest);
   window.removeEventListener('keydown', handleShortcuts);
   window.removeEventListener('copy', handleGlobalCopy);
   window.removeEventListener('afterprint', () => ui.isPrinting = false);
@@ -508,7 +525,7 @@ onUnmounted(() => {
     <ApiKeyModal />
     <RenameSessionModal />
     <!-- Floating "by the way" side chat (opened from the text-selection toolbar) -->
-    <BtwChatWindow />
+    <BtwChatWindow v-if="btwRequest" :initial-request="btwRequest" />
     <BackupModal />
     <ConfigShareModal />
     <CategoryModal />

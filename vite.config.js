@@ -27,30 +27,14 @@ export default defineConfig({
     },
   },
   build: {
-    chunkSizeWarningLimit: 800, // Слегка поднимаем порог предупреждения для оптимизированных библиотек
+    chunkSizeWarningLimit: 800,
     rollupOptions: {
       output: {
+        // Only the framework gets a chunk of its own (it changes rarely, so it stays cached
+        // across releases). Everything else follows the dynamic imports: grouping libraries
+        // here would pull them back into the initial download.
         manualChunks(id) {
-          if (id.includes('node_modules')) {
-            // Разделяем Excel-функции
-            if (id.includes('xlsx') || id.includes('jszip') || id.includes('excel')) {
-              return 'vendor-excel';
-            }
-            // Выносим тяжелый синтаксический хайлайтер
-            if (id.includes('highlight.js')) {
-              return 'vendor-highlight';
-            }
-            // Выносим тяжелые формулы KaTeX
-            if (id.includes('katex')) {
-              return 'vendor-katex';
-            }
-            // Ядро фреймворка (Vue, Pinia, Router)
-            if (id.includes('vue') || id.includes('pinia') || id.includes('vue-router')) {
-              return 'vendor-core';
-            }
-            // Все прочие внешние зависимости
-            return 'vendor-libs';
-          }
+          if (/node_modules\/(@vue|vue|pinia|vue-router)\//.test(id)) return 'vendor-core';
         }
       }
     }

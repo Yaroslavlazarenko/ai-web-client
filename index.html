@@ -28,9 +28,26 @@
         }
       })();
     </script>
+    <script>
+      // Theme before the first paint (same rules as stores/ui.ts), so there is no white flash
+      (function () {
+        try {
+          var mode = localStorage.getItem('gemini_ui_theme_mode');
+          var legacy = localStorage.getItem('gemini_ui_theme');
+          if (!mode) mode = legacy !== null ? (legacy === 'false' ? 'light' : 'dark') : 'system';
+          var dark = mode === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : mode === 'dark';
+          document.documentElement.classList.add(dark ? 'dark-theme' : 'light-theme');
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      .app-splash { display: flex; height: 100vh; align-items: center; justify-content: center; background: var(--color-background); color: var(--accent-color); }
+      .app-splash svg { width: 2rem; height: 2rem; animation: app-splash-spin 1s linear infinite; }
+      @keyframes app-splash-spin { to { transform: rotate(360deg); } }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app"><div class="app-splash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg></div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

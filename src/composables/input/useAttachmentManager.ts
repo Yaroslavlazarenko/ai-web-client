@@ -8,8 +8,6 @@
 // clear helpers, and a `registerContext` injection used by child preview components.
 import { ref, provide, nextTick, type Ref } from 'vue';
 import type { Attachment } from '../../types/chat';
-import JSZip from 'jszip';
-import { read, utils } from 'xlsx';
 import { useAttachmentActions } from './useAttachmentActions';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore } from '../../stores/config';
@@ -17,7 +15,6 @@ import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
 import { countTokens } from '../../api/gemini';
 import { resolveProviderForModel } from '../../utils/modelUtils';
-import { PDFDocument } from 'pdf-lib';
 import { safeBtoa } from '../../utils/textUtils';
 
 export function useAttachmentManager() {
@@ -312,6 +309,7 @@ export function useAttachmentManager() {
         if (file.size > 10 * 1024 * 1024) return 1;
         try {
             const arrayBuffer = await file.arrayBuffer();
+            const { PDFDocument } = await import('pdf-lib');
             const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
             return pdfDoc.getPageCount();
         } catch (e) {
@@ -418,6 +416,7 @@ export function useAttachmentManager() {
     const processXlsxFile = async (file: File): Promise<Attachment> => {
         try {
             const arrayBuffer = await file.arrayBuffer();
+            const { read, utils } = await import('xlsx');
             const workbook = read(arrayBuffer);
             let extractedText = '';
 
@@ -445,6 +444,7 @@ export function useAttachmentManager() {
     // --- DOCX PARSER (.docx) ---
     const processDocxFile = async (file: File): Promise<Attachment> => {
         try {
+            const { default: JSZip } = await import('jszip');
             const zip = new JSZip();
             const loadedZip = await zip.loadAsync(file);
             let extractedText = '';
@@ -484,6 +484,7 @@ export function useAttachmentManager() {
     // --- E-BOOK PARSER (.epub) ---
     const processEpubFile = async (file: File): Promise<Attachment> => {
         try {
+            const { default: JSZip } = await import('jszip');
             const zip = new JSZip();
             const loadedZip = await zip.loadAsync(file);
             let extractedText = '';
@@ -530,6 +531,7 @@ export function useAttachmentManager() {
         
         try {
             const arrayBuffer = await file.arrayBuffer();
+            const { PDFDocument } = await import('pdf-lib');
             const srcDoc = await PDFDocument.load(arrayBuffer);
             const pageCount = srcDoc.getPageCount();
             const resultFiles: File[] = [];

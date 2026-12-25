@@ -1,6 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import ChatView from '../views/ChatView.vue';
-import StatsView from "../views/StatsView.vue";
 
 const router = createRouter({
     history: createWebHistory(),
@@ -25,7 +24,7 @@ const router = createRouter({
             name: 'join',
             component: ChatView
         },
-        { path: '/stats', name: 'stats', component: StatsView },
+        { path: '/stats', name: 'stats', component: () => import('../views/StatsView.vue') },
         {
             path: '/:pathMatch(.*)*',
             redirect: '/'

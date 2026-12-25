@@ -98,7 +98,7 @@ watch(() => ui.isLinkModalOpen, (open) => {
     selectedLang.value = 'orig';
     urlError.value = '';
   }
-});
+}, { immediate: true });
 
 const handleFetchLangs = async () => {
   const url = linkUrl.value.trim();

@@ -41,7 +41,7 @@ watch(() => ui.isCategoryModalOpen, (isOpen) => {
       selectedColor.value = colorPresets[Math.floor(Math.random() * colorPresets.length)];
     }
   }
-});
+}, { immediate: true });
 
 const handleClose = () => {
   ui.isCategoryModalOpen = false;

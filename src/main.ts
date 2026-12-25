@@ -3,6 +3,11 @@ import { createPinia } from 'pinia'
 import { vResize } from './directives/vResize';
 import App from './App.vue'
 import router from './router'
+import { getDB } from './utils/db';
+import { useUIStore } from './stores/ui';
+
+// Opening the database takes a while; start before the app is built
+getDB().catch(() => {});
 
 // Kill any old Service Workers (so the PWA doesn't cache stale code with batch requests)
 if ('serviceWorker' in navigator) {
@@ -40,4 +45,11 @@ app.use(pinia)
 app.use(router)
 
 app.directive('resize', vResize);
+
+// A chunk that cannot be loaded usually means a new version was deployed while this tab was
+// open. Say so instead of silently doing nothing.
+window.addEventListener('vite:preloadError', () => {
+  if (navigator.onLine) useUIStore(pinia).showError('Gem AI was updated. Please reload the page to continue.');
+});
+
 app.mount('#app')

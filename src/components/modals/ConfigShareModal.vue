@@ -4,7 +4,7 @@
  * ConfigShareModal — export, share via link/code, and import Custom Providers & MCP servers.
  * Lets users cherry-pick specific providers/servers or transfer everything seamlessly.
  */
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import { useAuthStore } from '../../stores/auth';
 import { useConfigStore, type CustomProvider } from '../../stores/config';
@@ -49,7 +49,7 @@ const importMcpRelay = ref(false);
 const importSuccessMsg = ref('');
 
 // Auto-select all on modal open or auto-load if opened with a share link
-watch(() => ui.isConfigShareModalOpen, (isOpen) => {
+const handleOpenChange = (isOpen: boolean) => {
   if (isOpen) {
     selectedProviderIds.value = configStore.customProviders.map(p => p.id);
     // Exclude Agent / internal execution MCP by default from export
@@ -86,7 +86,10 @@ watch(() => ui.isConfigShareModalOpen, (isOpen) => {
       buildExportPayload();
     }
   }
-});
+};
+watch(() => ui.isConfigShareModalOpen, handleOpenChange);
+// The modal is loaded on first use, so it is usually mounted already open
+onMounted(() => handleOpenChange(ui.isConfigShareModalOpen));
 
 async function fetchLiveInviteLink() {
   try {

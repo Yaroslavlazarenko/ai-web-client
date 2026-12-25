@@ -3,13 +3,13 @@
 // ChatView — the main chat route. Hosts the chat column (ChatInterface) and the
 // right-hand settings sidebar (SidebarRight), and owns the right sidebar's
 // drag-resize (250-600px) plus the mobile dismiss backdrop.
-import { watch } from 'vue';
+import { defineAsyncComponent, watch } from 'vue';
 import { useUIStore } from '../stores/ui';
 import ChatInterface from '../components/layout/ChatInterface.vue';
-import SidebarRight from '../components/layout/sidebar-right/SidebarRight.vue';
 import { useResizable } from '../composables/useResizable';
 
 const ui = useUIStore();
+const SidebarRight = defineAsyncComponent(() => import('../components/layout/sidebar-right/SidebarRight.vue'));
 
 // --- RIGHT PANEL RESIZE LOGIC ---
 const { isDragging: isDraggingRight, startDrag: startDragRight } = useResizable(

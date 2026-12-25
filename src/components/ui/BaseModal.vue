@@ -27,7 +27,7 @@ useEscapeKey(() => emit('close'), () => props.isOpen);
 
 <template>
   <Teleport to="body">
-    <Transition name="modal-fade">
+    <Transition name="modal-fade" appear>
       <div v-if="isOpen" class="modal-overlay" v-bind="$attrs" @click.self="emit('close')">
         <div class="modal-content" :style="{ maxWidth: maxWidth || '31.25rem' }">
 

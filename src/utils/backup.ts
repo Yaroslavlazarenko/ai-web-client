@@ -3,9 +3,12 @@
 // Backup and Restore utilities — provides full and partial export/import of all chat sessions
 // (IndexedDB) and localStorage settings into/from ZIP archives or JSON backups using JSZip.
 
-import JSZip from 'jszip';
+import type JSZip from 'jszip';
 import type { ChatSession, Message } from '../types/chat';
 import * as db from './db';
+
+/** The ZIP library is only needed for an actual export or import. */
+const loadJSZip = async () => (await import('jszip')).default;
 
 export interface ChatBundle {
     session: ChatSession;
@@ -284,7 +287,7 @@ export async function exportFullBackupArchive(onProgress?: ProgressCallback): Pr
     });
     await sleep(5);
 
-    const zip = new JSZip();
+    const zip = new (await loadJSZip())();
     const localStorageData = getLocalStorageDump({ excludeSessionKeys: false });
 
     // Stream chats one-by-one to avoid mobile out-of-memory
@@ -356,7 +359,7 @@ export async function exportChatsArchive(onProgress?: ProgressCallback): Promise
     });
     await sleep(5);
 
-    const zip = new JSZip();
+    const zip = new (await loadJSZip())();
 
     // Stream chats one-by-one to avoid mobile out-of-memory
     const { sessions, messageCount } = await streamChatsIntoZip(zip, onProgress, 10, 50);
@@ -430,7 +433,7 @@ export async function exportLocalStorageArchive(asZip = true, onProgress?: Progr
         return { blob, filename, url };
     }
 
-    const zip = new JSZip();
+    const zip = new (await loadJSZip())();
     const manifest: BackupManifest = {
         version: 1,
         type: 'localStorage',
@@ -514,7 +517,7 @@ async function parseZipBackup(file: File, onProgress?: ProgressCallback): Promis
     await sleep(10);
 
     // JSZip.loadAsync takes a second argument (options or onUpdate function)
-    const zip = await JSZip.loadAsync(file, {
+    const zip = await (await loadJSZip()).loadAsync(file, {
         createFolders: false
     });
 
