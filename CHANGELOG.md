@@ -104,7 +104,7 @@ Opens on the largest chat, 410 messages. Milliseconds.
 |---|---|---|---|
 | Page shell visible | 121 → **119** (−1%) | 291 → **161** (−44%) | 821 → **426** (−48%) |
 | Messages visible | 248 → **182** (−27%) | 446 → **252** (−44%) | 1,269 → **785** (−38%) |
-| Main thread blocked | 386 → **2** (−99%) | 7 → **0** (−100%) | 618 → **327** (−47%) |
+| Main thread blocked | 386 → **2** (−99%) | 774 → **93** (−88%) | 618 → **327** (−47%) |
 
 #### Opening a chat
 
@@ -136,7 +136,7 @@ An answer of 24,000 characters that arrives within 10 seconds, in the chat with 
 | Until the whole answer is shown | 11,891 → **10,656** (−10%) | 11,698 → **10,565** (−10%) | 18,129 → **11,535** (−36%) |
 | Key press to screen, median | 63.3 → **12.7** (−80%) | 52 → **7.7** (−85%) | 409 → **26.4** (−94%) |
 | Key press to screen, slowest 5% | 107 → **23.1** (−78%) | 105 → **31.6** (−70%) | 1,157 → **75.1** (−94%) |
-| Main thread blocked | 1,046 → **52** (−95%) | 111 → **1** (−99%) | 11,271 → **862** (−92%) |
+| Main thread blocked | 1,046 → **52** (−95%) | 1,763 → **71** (−96%) | 11,271 → **862** (−92%) |
 | CPU time | 11,490 → **3,736** (−67%) | — | 17,934 → **10,670** (−41%) |
 
 #### Search
@@ -146,7 +146,7 @@ Median of three searches until the first results. Milliseconds.
 | | Chrome | Firefox | Slow CPU (Chrome, 4× throttled) |
 |---|---|---|---|
 | All chats, first results | 2,557 → **195** (−92%) | 4,265 → **186** (−96%) | 7,738 → **261** (−97%) |
-| All chats, longest freeze | 87 → **0** (−100%) | 0 → 0 | 360 → **119** (−67%) |
+| All chats, longest freeze | 87 → **0** (−100%) | 218 → **0** (−100%) | 360 → **119** (−67%) |
 | Inside a chat, slowest key press | 262 → **36.8** (−86%) | 168 → **87.5** (−48%) | 1,635 → **125** (−92%) |
 
 The very first search after opening the site builds the index. In a separate run, milliseconds:
@@ -201,7 +201,7 @@ Milliseconds.
 - **Data:** a copy of a real history with 255 chats and 4,308 messages, 645 MB. Every run started from a fresh copy; both versions ran at the same time on the same computer.
 - **Browsers:** Chrome 158 and Firefox 159, without a graphics card, so scrolling in Firefox is slower here than on a normal computer.
 - **Values:** medians of 5 runs for loading the live site (slow 4G: 3), of 3 for startup and search in all chats, of 4 for opening chats and panels. Typing, search inside a chat, the first opening of the statistics and answers were run once per browser, scrolling once (slow CPU: average of two runs). One frame is 17 ms, so smaller differences say little.
-- **Main thread blocked:** time above 50 ms per long task; Firefox does not report those, so there it is estimated from pauses of a timer.
+- **Main thread blocked:** time above 50 ms per long task; Firefox does not report those, so there it is estimated from pauses of a timer. The three Firefox values were first published far too low (7 → 0, 111 → 1 and 0 → 0) because of a mistake in that timer; they were measured again for 1.2.0.
 - **Checks:** 42 scripted checks on both versions (answers, stop and retry, editing, branches, attachments, dialogs, search, drafts, statistics). 41 gave identical results; the other one is the fixed scroll position. Block-by-block rendering was compared with full rendering on 4,769 texts without a difference. Google Drive sync and real model providers were not tested.
 
 ### For developers

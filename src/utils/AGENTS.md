@@ -21,9 +21,11 @@ reference: [`../../docs/DATA-MODEL.md`](../../docs/DATA-MODEL.md).
 - **Files and photos must not hold up the page:** decode with `decodeImage.ts` (the way that
   is free in Chrome blocks Firefox, and the reverse), read files with `blobToBase64()`
   (`base64.ts`; `FileReader` strings are slow to store in Firefox), and send request bodies
-  that may contain photos through `jsonBody()` / `jsonBlob()` (`jsonBlob.ts`).
+  that may contain photos through `jsonBody()` / `toBody()` (`jsonBlob.ts`).
 - **Backups** (`backup.ts`, `zip.ts`, `workers/backup.worker.ts`): one chat at a time per
-  worker. Never collect all chats in memory; a full history is hundreds of MB.
+  worker. Never collect all chats in memory; a full history is hundreds of MB. Don't pass
+  chats through Blobs or `Response.blob()` either: the browser's store for them is limited,
+  and with little free disk space a backup made that way never ends.
 - **`drive.ts` conventions:** `_t=${Date.now()}` cache-busters on every URL (defeats
   stale PWA/CDN caches), and errors normalized to the `401_UNAUTHORIZED` /
   `FILE_INACCESSIBLE` sentinels the `sessions` store branches on. Distinguish rate

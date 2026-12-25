@@ -136,7 +136,7 @@ Conflict resolution and ghost-session cleanup live in the `sessions` store
 | `constants.ts` | Allowed upload MIME types | `ALLOWED_FILE_TYPES` vs `DOCUMENT_FILE_TYPES` (mobile uses `text/*`,`application/*` wildcards so iOS doesn't open the camera) |
 | `db.ts` | IndexedDB layer | see above |
 | `backup.ts` + `zip.ts` + `workers/backup.worker.ts` | Export and restore as a ZIP archive | up to 4 workers, one chat at a time each; the browser's own compression (`CompressionStream`), JSZip only for archives it cannot read (ZIP64, old browsers). Chats are checked before a restore clears anything |
-| `jsonBlob.ts` | JSON with photos as a `Blob` | keeps base64 out of the JSON string; used for requests, Drive and backups |
+| `jsonBlob.ts` | JSON with photos in parts | keeps base64 out of the JSON string; requests and Drive uploads go out as a `Blob`, or as text if the browser has no room for one |
 | `base64.ts`, `decodeImage.ts`, `compressImage.ts` | Reading, decoding and shrinking files | off the main thread as far as each browser allows |
 | `plainCopy.ts` | Deep copy of plain data | same result as a JSON round trip, without copying strings |
 | `drive.ts` | Google Drive API | see above |
