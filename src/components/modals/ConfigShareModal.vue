@@ -471,7 +471,7 @@ function handleFileInput(e: Event) {
                   @change="toggleMcp(s.id)"
                 />
                 <div class="item-info">
-                  <div class="item-name">{{ s.name }}</div>
+                  <div class="item-name">{{ mcpStore.resolveServerDisplayName(s) }}</div>
                   <div class="item-sub">{{ s.type.toUpperCase() }} · {{ s.url }}</div>
                 </div>
               </label>

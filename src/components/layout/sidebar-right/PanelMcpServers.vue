@@ -11,9 +11,10 @@ import { useConfigStore } from '../../../stores/config';
 import { useMcpStore } from '../../../stores/mcp';
 import BaseSwitch from '../../ui/BaseSwitch.vue';
 import BaseDropdown from '../../ui/BaseDropdown.vue';
-import { Search, Server, Settings, Plus, Edit2, Share2 } from 'lucide-vue-next';
+import { Search, Settings, Plus, Edit2, Share2 } from 'lucide-vue-next';
 import McpManagementModal from '../../modals/McpManagementModal.vue';
 import McpServerFormModal from '../../modals/McpServerFormModal.vue';
+import McpToolIcon from '../../shared/McpToolIcon.vue';
 import { useUIStore } from '../../../stores/ui';
 
 const ui = useUIStore();
@@ -117,9 +118,15 @@ const getServerTools = (serverName: string) => {
 
         <div class="row-between">
           <div class="tool-info">
-            <Server class="tool-icon server-icon" :size="18" />
+            <McpToolIcon
+              :src="mcpStore.resolveServerIcon(server.name)"
+              :alt="mcpStore.resolveServerDisplayName(server)"
+              :size="20"
+              fallback="server"
+              :boxed="false"
+            />
             <div class="tool-text">
-              <span class="tool-title">{{ server.name }}</span>
+              <span class="tool-title">{{ mcpStore.resolveServerDisplayName(server) }}</span>
               <span class="tool-desc">{{ server.provider ? `MCP (${server.provider})` : 'MCP Server' }}</span>
             </div>
           </div>

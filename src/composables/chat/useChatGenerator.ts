@@ -33,6 +33,7 @@ import { useUIStore } from '../../stores/ui';
 import { generateResponseStream, generateResponseStreamWebSocket } from '../../api/gemini';
 import { generateOpenAIResponseStream, generateOpenAIResponseStreamWebSocket } from '../../api/openai';
 import { generateHermesResponseStream } from '../../api/hermes';
+import { cancelMcpRelayRequest } from '../../api/mcpRelay';
 import { getModelCapabilities, resolveProviderForModel } from '../../utils/modelUtils';
 import { loadMarkdown, renderMarkdownNow, isCodeFenceOpen } from '../../utils/markdownLoader';
 import * as db from '../../utils/db';
@@ -105,6 +106,11 @@ interface GenerationState {
     steerController: AbortController;
     isSteering?: boolean;
     isWaitingForTool?: boolean;
+    mcpCancelTarget?: {
+        relayUrl: string;
+        requestId: string;
+        relayApiKey?: string;
+    };
     /** Returns a cloned snapshot containing all received text/thought so far (before typewriter lag). */
     getSnapshot?: () => Message;
 }
@@ -264,6 +270,13 @@ export function useChatGenerator(
 
         const genState = activeGenerations.value[targetId];
         if (genState) {
+            if (genState.mcpCancelTarget) {
+                cancelMcpRelayRequest(
+                    genState.mcpCancelTarget.relayUrl,
+                    genState.mcpCancelTarget.requestId,
+                    genState.mcpCancelTarget.relayApiKey
+                );
+            }
             genState.abortController.abort();
 
             const msg = genState.generatingMessage;
@@ -890,6 +903,20 @@ export function useChatGenerator(
                     } else {
                         finalBaseUrl = proxyUrl;
                     }
+                }
+
+                // Tag this request with a deterministic ID so an explicit Stop can cancel
+                // background tool loops immediately even over HTTP/SSE or behind proxies.
+                const mcpRequestId = `task_${newMsg.id}`;
+                customHeaders['x-request-id'] = mcpRequestId;
+                const cancelRelayBase = (proxyUrl || finalBaseUrl || '').trim();
+                const genState = activeGenerations.value[targetSessionId];
+                if (cancelRelayBase && genState?.runId === currentRunId) {
+                    genState.mcpCancelTarget = {
+                        relayUrl: cancelRelayBase,
+                        requestId: mcpRequestId,
+                        relayApiKey: mcpRelayKey || undefined,
+                    };
                 }
             }
 
@@ -1752,6 +1779,16 @@ export function useChatGenerator(
                 customHeaders['x-target-base-url'] = effectiveBaseUrl;
                 customHeaders['x-target-api-key'] = effectiveApiKey;
                 customHeaders['x-base-url'] = safeBtoa(effectiveBaseUrl);
+                customHeaders['x-request-id'] = taskInfo.taskId;
+
+                const resumedGenState = activeGenerations.value[currentSessionId];
+                if (resumedGenState?.runId === currentRunId && taskInfo.relayWsUrl) {
+                    resumedGenState.mcpCancelTarget = {
+                        relayUrl: taskInfo.relayWsUrl,
+                        requestId: taskInfo.taskId,
+                        relayApiKey: mcpRelayKey || undefined,
+                    };
+                }
 
                 const stream = effectiveProviderType === 'openai'
                     ? generateOpenAIResponseStreamWebSocket(

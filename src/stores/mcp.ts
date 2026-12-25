@@ -9,13 +9,26 @@
 import { defineStore } from 'pinia';
 import { ref, computed, watch } from 'vue';
 import { useAuthStore } from './auth';
+import { useUIStore } from './ui';
+import {
+    isValidIconSource,
+    pickMcpIcon,
+    sanitizeMcpIcons,
+    compactMcpIconsForStorage,
+    type McpIconEntry
+} from '../utils/iconUtils';
 
-/** One configured MCP server. `type` defaults to 'http'; `headers` are optional
- *  per-server auth/config headers forwarded to the backend. `icon` is a local
- *  data URL or image URL for UI display (never forwarded in `x-mcp-*` headers). */
+/** One configured MCP server. `name` is the stable internal config key sent in
+ *  `X-MCP-Servers`. `customName` is `true` when the user explicitly chose a name,
+ *  `false` when it should display the auto-fetched MCP `serverInfo` name/title,
+ *  and `undefined` for legacy entries saved before auto-naming (treated as custom).
+ *  `type` defaults to 'http'; `headers` are optional per-server auth/config headers
+ *  forwarded to the backend. `icon` is a local data URL or image URL for UI display
+ *  (never forwarded in `x-mcp-*` headers). */
 export interface McpServerConfig {
     id: string;
     name: string;
+    customName?: boolean;
     url: string;
     type: string;
     apiKey?: string;
@@ -24,10 +37,47 @@ export interface McpServerConfig {
     icon?: string;
 }
 
+/** Auto-discovered MCP `serverInfo` metadata cached per config key. */
+export interface McpServerMeta {
+    name?: string;
+    title?: string;
+    version?: string;
+}
+
+/** Extract a human-friendly hostname from an MCP server URL for display fallbacks. */
+export function getHostnameFromUrl(url: string): string | undefined {
+    if (!url) return undefined;
+    try {
+        const host = new URL(url.trim()).hostname.replace(/^www\./i, '');
+        return host || undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/** Generate a safe, collision-free `X-MCP-Servers` config key derived from a URL. */
+export function deriveServerKeyFromUrl(url: string, existingNames: Iterable<string> = []): string {
+    const rawHost = getHostnameFromUrl(url) || url.trim().replace(/^https?:\/\//i, '').split('/')[0] || '';
+    const stem = rawHost
+        .replace(/[^a-zA-Z0-9_-]/g, '_')
+        .replace(/_+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .toLowerCase() || 'mcp_server';
+
+    const taken = new Set(Array.from(existingNames));
+    if (!taken.has(stem)) return stem;
+    let suffix = 2;
+    while (taken.has(`${stem}_${suffix}`)) suffix++;
+    return `${stem}_${suffix}`;
+}
+
 const LS_MCP_SERVERS = 'gemini_mcp_servers';
 const LS_MCP_PROXY_URL = 'gemini_mcp_proxy_url';
 const LS_MCP_API_KEY = 'gemini_mcp_api_key';
 const LS_MCP_TOOL_SERVERS = 'gemini_mcp_tool_servers';
+const LS_MCP_ICONS = 'gemini_mcp_icons';
+const LS_MCP_SERVER_META = 'gemini_mcp_server_meta';
+const MAX_CACHED_ICONS_JSON_CHARS = 96 * 1024;
 
 import { safeBtoa } from '../utils/textUtils';
 
@@ -64,14 +114,93 @@ export const useMcpStore = defineStore('mcp', () => {
         localStorage.setItem(LS_MCP_API_KEY, customApiKey.value);
     }
 
-    // State related to discovered tools
+    // State related to discovered tools, MCP-provided icons, and serverInfo metadata
+    const ui = useUIStore();
     const availableTools = ref<any[]>([]);
     const excludedTools = ref<string[]>(JSON.parse(localStorage.getItem('gemini_mcp_excluded_tools') || '[]'));
     const toolServerMap = ref<Record<string, string>>({});
-    try {
-        const parsedMap = JSON.parse(localStorage.getItem(LS_MCP_TOOL_SERVERS) || '{}');
-        if (parsedMap && typeof parsedMap === 'object') toolServerMap.value = parsedMap;
-    } catch {}
+    const discoveredServerIcons = ref<Record<string, McpIconEntry[]>>({});
+    const discoveredServerMeta = ref<Record<string, McpServerMeta>>({});
+    const toolIconsMap = ref<Record<string, McpIconEntry[]>>({});
+
+    function loadCachedMapsFromStorage() {
+        try {
+            const parsedMap = JSON.parse(localStorage.getItem(LS_MCP_TOOL_SERVERS) || '{}');
+            toolServerMap.value = parsedMap && typeof parsedMap === 'object' ? parsedMap : {};
+        } catch {
+            toolServerMap.value = {};
+        }
+        try {
+            const parsedMeta = JSON.parse(localStorage.getItem(LS_MCP_SERVER_META) || '{}');
+            const nextMeta: Record<string, McpServerMeta> = {};
+            if (parsedMeta && typeof parsedMeta === 'object') {
+                for (const [k, v] of Object.entries<any>(parsedMeta)) {
+                    if (!v || typeof v !== 'object') continue;
+                    const entry: McpServerMeta = {};
+                    if (typeof v.name === 'string' && v.name.trim()) entry.name = v.name.trim();
+                    if (typeof v.title === 'string' && v.title.trim()) entry.title = v.title.trim();
+                    if (typeof v.version === 'string' && v.version.trim()) entry.version = v.version.trim();
+                    if (entry.name || entry.title || entry.version) {
+                        nextMeta[k] = entry;
+                    }
+                }
+            }
+            discoveredServerMeta.value = nextMeta;
+        } catch {
+            discoveredServerMeta.value = {};
+        }
+        try {
+            const parsedIcons = JSON.parse(localStorage.getItem(LS_MCP_ICONS) || '{}');
+            if (parsedIcons && typeof parsedIcons === 'object') {
+                const nextServerIcons: Record<string, McpIconEntry[]> = {};
+                if (parsedIcons.servers && typeof parsedIcons.servers === 'object') {
+                    for (const [k, v] of Object.entries(parsedIcons.servers)) {
+                        const clean = sanitizeMcpIcons(v);
+                        if (clean.length > 0) nextServerIcons[k] = clean;
+                    }
+                }
+                const nextToolIcons: Record<string, McpIconEntry[]> = {};
+                if (parsedIcons.tools && typeof parsedIcons.tools === 'object') {
+                    for (const [k, v] of Object.entries(parsedIcons.tools)) {
+                        const clean = sanitizeMcpIcons(v);
+                        if (clean.length > 0) nextToolIcons[k] = clean;
+                    }
+                }
+                discoveredServerIcons.value = nextServerIcons;
+                toolIconsMap.value = nextToolIcons;
+            }
+        } catch {
+            discoveredServerIcons.value = {};
+            toolIconsMap.value = {};
+        }
+    }
+    loadCachedMapsFromStorage();
+
+    function persistIconsCache(serverIcons: Record<string, McpIconEntry[]>, toolIcons: Record<string, McpIconEntry[]>) {
+        const compactServers: Record<string, McpIconEntry[]> = {};
+        for (const [srvName, icons] of Object.entries(serverIcons)) {
+            const compacted = compactMcpIconsForStorage(icons);
+            if (compacted.length > 0) compactServers[srvName] = compacted;
+        }
+        const compactTools: Record<string, McpIconEntry[]> = {};
+        for (const [toolName, icons] of Object.entries(toolIcons)) {
+            const compacted = compactMcpIconsForStorage(icons);
+            if (compacted.length > 0) compactTools[toolName] = compacted;
+        }
+        try {
+            let serialized = JSON.stringify({ servers: compactServers, tools: compactTools });
+            if (serialized.length > MAX_CACHED_ICONS_JSON_CHARS) {
+                // If total still exceeds budget, keep server-level icons (few entries) and drop per-tool cache
+                serialized = JSON.stringify({ servers: compactServers, tools: {} });
+            }
+            if (serialized.length <= MAX_CACHED_ICONS_JSON_CHARS) {
+                localStorage.setItem(LS_MCP_ICONS, serialized);
+            }
+        } catch {
+            // Ignore QuotaExceededError so tool discovery never fails
+        }
+    }
+
     const isFetchingTools = ref(false);
     const toolsError = ref('');
 
@@ -219,11 +348,58 @@ export const useMcpStore = defineStore('mcp', () => {
             availableTools.value = data.tools || [];
 
             const nextMap: Record<string, string> = {};
+            const nextServerIcons: Record<string, McpIconEntry[]> = {};
+            const nextServerMeta: Record<string, McpServerMeta> = { ...discoveredServerMeta.value };
+            const nextToolIcons: Record<string, McpIconEntry[]> = {};
+
+            if (data.servers && typeof data.servers === 'object') {
+                for (const [srvName, srvMeta] of Object.entries<any>(data.servers)) {
+                    const cleanSrvIcons = sanitizeMcpIcons(srvMeta?.icons);
+                    if (cleanSrvIcons.length > 0) {
+                        nextServerIcons[srvName] = cleanSrvIcons;
+                    }
+                    const info: McpServerMeta = {};
+                    if (typeof srvMeta?.name === 'string' && srvMeta.name.trim()) info.name = srvMeta.name.trim();
+                    if (typeof srvMeta?.title === 'string' && srvMeta.title.trim()) info.title = srvMeta.title.trim();
+                    if (typeof srvMeta?.version === 'string' && srvMeta.version.trim()) info.version = srvMeta.version.trim();
+                    if (info.name || info.title || info.version) {
+                        nextServerMeta[srvName] = info;
+                    }
+                }
+            }
+
+            // Prune metadata for servers that no longer exist
+            const activeKeys = new Set(servers.value.map(s => s.name));
+            for (const key of Object.keys(nextServerMeta)) {
+                if (!activeKeys.has(key)) delete nextServerMeta[key];
+            }
+
             for (const t of availableTools.value) {
-                if (t?.name && t?.serverName) nextMap[t.name] = t.serverName;
+                if (t?.name && t?.serverName) {
+                    nextMap[t.name] = t.serverName;
+                    if (!nextServerIcons[t.serverName]) {
+                        const fallbackSrvIcons = sanitizeMcpIcons(t.serverIcons);
+                        if (fallbackSrvIcons.length > 0) {
+                            nextServerIcons[t.serverName] = fallbackSrvIcons;
+                        }
+                    }
+                    const cleanToolIcons = sanitizeMcpIcons(t.icons);
+                    if (cleanToolIcons.length > 0) {
+                        nextToolIcons[t.name] = cleanToolIcons;
+                    }
+                }
             }
             toolServerMap.value = nextMap;
-            localStorage.setItem(LS_MCP_TOOL_SERVERS, JSON.stringify(nextMap));
+            discoveredServerIcons.value = nextServerIcons;
+            discoveredServerMeta.value = nextServerMeta;
+            toolIconsMap.value = nextToolIcons;
+            try {
+                localStorage.setItem(LS_MCP_TOOL_SERVERS, JSON.stringify(nextMap));
+            } catch {}
+            try {
+                localStorage.setItem(LS_MCP_SERVER_META, JSON.stringify(nextServerMeta));
+            } catch {}
+            persistIconsCache(nextServerIcons, nextToolIcons);
             
             // Prune excludedTools entries for tools that no longer exist
             const currentToolNames = availableTools.value.map((t: any) => t.name);
@@ -263,24 +439,69 @@ export const useMcpStore = defineStore('mcp', () => {
     }
 
     function addServer(server: Omit<McpServerConfig, 'id'>) {
+        const trimmedName = (server.name || '').trim();
+        const isCustom = server.customName !== undefined ? server.customName : Boolean(trimmedName);
+        const configKey = trimmedName || deriveServerKeyFromUrl(server.url, servers.value.map(s => s.name));
         servers.value.push({
             ...server,
+            name: configKey,
+            customName: isCustom,
             id: crypto.randomUUID()
         });
         fetchTools();
     }
 
     function removeServer(id: string) {
+        const removed = servers.value.find(s => s.id === id);
         servers.value = servers.value.filter(s => s.id !== id);
+        if (removed && !servers.value.some(s => s.name === removed.name)) {
+            const nextMeta = { ...discoveredServerMeta.value };
+            delete nextMeta[removed.name];
+            discoveredServerMeta.value = nextMeta;
+            try {
+                localStorage.setItem(LS_MCP_SERVER_META, JSON.stringify(nextMeta));
+            } catch {}
+        }
         fetchTools();
     }
 
     function updateServer(id: string, updates: Partial<Omit<McpServerConfig, 'id'>>) {
         const index = servers.value.findIndex(s => s.id === id);
         if (index !== -1) {
-            servers.value[index] = { ...servers.value[index], ...updates };
+            const current = servers.value[index];
+            const nextName = updates.name !== undefined ? updates.name.trim() : current.name;
+            const resolvedName = nextName || current.name;
+            servers.value[index] = { ...current, ...updates, name: resolvedName };
         }
         fetchTools();
+    }
+
+    /** Return the auto-discovered name (`serverInfo.title` or `serverInfo.name`) for a server key. */
+    function getDiscoveredServerName(serverKey: string): string | undefined {
+        const meta = discoveredServerMeta.value[serverKey];
+        if (!meta) return undefined;
+        return meta.title?.trim() || meta.name?.trim() || undefined;
+    }
+
+    /** Resolve the display name for an MCP server.
+     *  Priority: user's custom name (or legacy saved name) > MCP `serverInfo.title`
+     *  > MCP `serverInfo.name` > hostname from URL > internal config key. */
+    function resolveServerDisplayName(serverOrKey: McpServerConfig | string): string {
+        const server = typeof serverOrKey === 'string'
+            ? servers.value.find(s => s.name === serverOrKey)
+            : serverOrKey;
+        const key = typeof serverOrKey === 'string' ? serverOrKey : serverOrKey.name;
+
+        if (server && server.customName !== false && server.name?.trim()) {
+            return server.name.trim();
+        }
+        const discovered = getDiscoveredServerName(key);
+        if (discovered) return discovered;
+        if (server?.url) {
+            const host = getHostnameFromUrl(server.url);
+            if (host) return host;
+        }
+        return key;
     }
 
     /** Enable/disable a server. Enabling it also un-excludes that server's tools so
@@ -320,11 +541,42 @@ export const useMcpStore = defineStore('mcp', () => {
         return undefined;
     }
 
-    /** Resolve icon URL/dataURL for a tool from its owning MCP server. */
+    /** Resolve icon URL/dataURL for an MCP server.
+     *  Priority: local custom `server.icon` > MCP `serverInfo.icons` (theme-aware). */
+    function resolveServerIcon(serverName: string): string | undefined {
+        if (!serverName) return undefined;
+        const localIcon = servers.value.find(s => s.name === serverName)?.icon;
+        if (localIcon && isValidIconSource(localIcon)) {
+            return localIcon.trim();
+        }
+        return pickMcpIcon(discoveredServerIcons.value[serverName], ui.isDark);
+    }
+
+    /** Resolve icon URL/dataURL for a tool.
+     *  Priority: local custom `server.icon` > tool MCP `icons` > server MCP `serverInfo.icons`. */
     function resolveToolIcon(toolName: string): string | undefined {
         const serverName = getToolServerName(toolName);
-        if (!serverName) return undefined;
-        return servers.value.find(s => s.name === serverName)?.icon;
+        if (serverName) {
+            const localIcon = servers.value.find(s => s.name === serverName)?.icon;
+            if (localIcon && isValidIconSource(localIcon)) {
+                return localIcon.trim();
+            }
+        }
+
+        const liveTool = availableTools.value.find(t => t.name === toolName);
+        const liveToolIcon = pickMcpIcon(sanitizeMcpIcons(liveTool?.icons), ui.isDark);
+        if (liveToolIcon) return liveToolIcon;
+
+        const cachedToolIcon = pickMcpIcon(toolIconsMap.value[toolName], ui.isDark);
+        if (cachedToolIcon) return cachedToolIcon;
+
+        const liveServerIcon = pickMcpIcon(sanitizeMcpIcons(liveTool?.serverIcons), ui.isDark);
+        if (liveServerIcon) return liveServerIcon;
+
+        if (serverName) {
+            return pickMcpIcon(discoveredServerIcons.value[serverName], ui.isDark);
+        }
+        return undefined;
     }
 
     /** Flush active MCP config (including env-derived relay defaults) to localStorage before export. */
@@ -363,12 +615,7 @@ export const useMcpStore = defineStore('mcp', () => {
 
         availableTools.value = [];
         toolsError.value = '';
-        try {
-            const parsedMap = JSON.parse(localStorage.getItem(LS_MCP_TOOL_SERVERS) || '{}');
-            toolServerMap.value = parsedMap && typeof parsedMap === 'object' ? parsedMap : {};
-        } catch {
-            toolServerMap.value = {};
-        }
+        loadCachedMapsFromStorage();
 
         if (servers.value.length > 0) {
             fetchTools().catch(() => {});
@@ -388,6 +635,8 @@ export const useMcpStore = defineStore('mcp', () => {
         relayApiKey,
         setRelayConfig,
         availableTools,
+        discoveredServerIcons,
+        discoveredServerMeta,
         excludedTools,
         isFetchingTools,
         toolsError,
@@ -400,6 +649,9 @@ export const useMcpStore = defineStore('mcp', () => {
         removeServer,
         updateServer,
         toggleServer,
+        getDiscoveredServerName,
+        resolveServerDisplayName,
+        resolveServerIcon,
         resolveToolIcon,
         syncToLocalStorage,
         reloadFromLocalStorage

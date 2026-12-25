@@ -6,8 +6,8 @@
  * add a new one. Validates required fields and duplicate names, then writes to the mcp
  * store and emits `close`. Used by both the sidebar panel and McpManagementModal.
  */
-import { ref, watch } from 'vue';
-import { useMcpStore, type McpServerConfig } from '../../stores/mcp';
+import { ref, computed, watch } from 'vue';
+import { useMcpStore, deriveServerKeyFromUrl, getHostnameFromUrl, type McpServerConfig } from '../../stores/mcp';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseButton from '../ui/BaseButton.vue';
 import BaseDropdown from '../ui/BaseDropdown.vue';
@@ -34,11 +34,27 @@ const formHeaders = ref<{ key: string; value: string }[]>([]);
 const formError = ref('');
 const iconInputRef = ref<HTMLInputElement | null>(null);
 
+const autoDetectedName = computed(() => {
+  if (!props.server) return undefined;
+  return mcpStore.getDiscoveredServerName(props.server.name);
+});
+
+const namePlaceholder = computed(() => {
+  if (autoDetectedName.value) {
+    return `Auto: ${autoDetectedName.value}`;
+  }
+  const host = getHostnameFromUrl(formUrl.value);
+  if (host) {
+    return `Optional — auto-detected (${host})`;
+  }
+  return 'Optional — auto-detected from server';
+});
+
 // Reset the form from the `server` prop every time the modal opens.
 watch(() => props.isOpen, (open) => {
   if (!open) return;
   const s = props.server;
-  formName.value = s?.name || '';
+  formName.value = s && s.customName !== false ? (s.name || '') : '';
   formType.value = (s?.type as 'http' | 'sse') || (s ? 'http' : 'sse');
   formApiKey.value = s?.apiKey || (s?.headers?.['X-API-Key'] || s?.headers?.['x-api-key'] || '');
   formUrl.value = s?.url || '';
@@ -77,23 +93,19 @@ function removeHeader(index: number) {
 }
 
 // Validate the form, build the headers map, and add or update the server (rejecting
-// missing fields and duplicate names) before closing.
+// missing URL and duplicate custom names) before closing.
 function saveServer() {
   formError.value = '';
-  const name = formName.value.trim();
+  const customNameInput = formName.value.trim();
   const url = formUrl.value.trim();
 
-  if (!name) {
-    formError.value = 'Server name is required.';
-    return;
-  }
   if (!url) {
     formError.value = 'Server URL is required.';
     return;
   }
 
   const editingId = props.server?.id;
-  if (mcpStore.servers.some(s => s.name === name && s.id !== editingId)) {
+  if (customNameInput && mcpStore.servers.some(s => s.name === customNameInput && s.id !== editingId)) {
     formError.value = 'A server with this name already exists.';
     return;
   }
@@ -119,10 +131,32 @@ function saveServer() {
   }
   const icon = trimmedIcon || undefined;
 
-  if (editingId) {
-    mcpStore.updateServer(editingId, { name, url, type: formType.value, apiKey, headers, icon });
+  if (editingId && props.server) {
+    const hasCustomName = Boolean(customNameInput);
+    const name = hasCustomName ? customNameInput : props.server.name;
+    mcpStore.updateServer(editingId, {
+      name,
+      customName: hasCustomName,
+      url,
+      type: formType.value,
+      apiKey,
+      headers,
+      icon
+    });
   } else {
-    mcpStore.addServer({ name, url, type: formType.value, apiKey, headers, icon, enabled: true });
+    const hasCustomName = Boolean(customNameInput);
+    const existingKeys = mcpStore.servers.map(s => s.name);
+    const name = hasCustomName ? customNameInput : deriveServerKeyFromUrl(url, existingKeys);
+    mcpStore.addServer({
+      name,
+      customName: hasCustomName,
+      url,
+      type: formType.value,
+      apiKey,
+      headers,
+      icon,
+      enabled: true
+    });
   }
 
   emit('close');
@@ -133,14 +167,15 @@ function saveServer() {
   <BaseModal :isOpen="isOpen" @close="emit('close')" :title="server ? 'Edit MCP Server' : 'Add MCP Server'">
     <form class="edit-form" @submit.prevent="saveServer">
       <div class="form-group">
-        <label>Server Name <span class="required">*</span></label>
-        <input type="text" v-model="formName" class="text-input" placeholder="e.g. Math MCP Server" />
+        <label>Server Name <span class="optional-hint">(Optional)</span></label>
+        <input type="text" v-model="formName" class="text-input" :placeholder="namePlaceholder" />
+        <div class="field-hint">Leave empty to automatically use the name reported by the server.</div>
       </div>
 
       <div class="form-group">
         <label>Server Icon <span class="optional-hint">(Optional)</span></label>
         <div class="icon-picker-row">
-          <McpToolIcon :src="formIcon || undefined" :alt="formName || 'Server icon'" :size="38" fallback="server" />
+          <McpToolIcon :src="formIcon || (server ? mcpStore.resolveServerIcon(server.name) : undefined)" :alt="formName || (server ? mcpStore.resolveServerDisplayName(server) : 'Server icon')" :size="38" fallback="server" />
           <input
             type="text"
             v-model="formIcon"
@@ -162,12 +197,12 @@ function saveServer() {
             type="button"
             class="icon-btn delete-btn"
             @click="clearIcon"
-            title="Remove Icon"
+            title="Remove Local Icon"
           >
             <RotateCcw :size="15" />
           </button>
         </div>
-        <div class="field-hint">Shown in tool-call pills &amp; rows for this server's tools.</div>
+        <div class="field-hint">Shown in tool-call pills &amp; rows. Local icon overrides any icon provided by the MCP server.</div>
       </div>
 
       <div class="form-row">

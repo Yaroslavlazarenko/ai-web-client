@@ -119,9 +119,9 @@ function openEditModal(server: McpServerConfig) {
         <div v-for="server in mcpStore.servers" :key="server.id" class="mcp-item-container">
           <div class="mcp-item">
             <div class="mcp-item-leading">
-              <McpToolIcon :src="server.icon" :alt="server.name" :size="36" fallback="server" />
+              <McpToolIcon :src="mcpStore.resolveServerIcon(server.name)" :alt="mcpStore.resolveServerDisplayName(server)" :size="36" fallback="server" />
               <div class="mcp-item-info">
-                <h3>{{ server.name }}</h3>
+                <h3>{{ mcpStore.resolveServerDisplayName(server) }}</h3>
                 <div class="mcp-url">{{ server.url }}</div>
                 <div class="mcp-badges">
                   <span class="mcp-badge type-badge">{{ server.type === 'sse' ? 'SSE' : 'HTTP' }}</span>
@@ -149,8 +149,11 @@ function openEditModal(server: McpServerConfig) {
               <div v-for="tool in mcpStore.availableTools.filter(t => t.serverName === server.name)" :key="tool.name" class="tool-wrapper">
                 <div class="tool-header">
                   <div class="tool-info">
-                    <h4>{{ tool.name }}</h4>
-                    <span v-if="mcpStore.excludedTools.includes(tool.name)" class="badge-disabled">Disabled in Sidebar</span>
+                    <div class="tool-title-row">
+                      <McpToolIcon :src="mcpStore.resolveToolIcon(tool.name)" :alt="tool.name" :size="20" fallback="wrench" />
+                      <h4>{{ tool.name }}</h4>
+                      <span v-if="mcpStore.excludedTools.includes(tool.name)" class="badge-disabled">Disabled in Sidebar</span>
+                    </div>
                     <div class="tool-desc">{{ tool.description || 'No description provided.' }}</div>
                   </div>
                   <button class="schema-btn" @click="toggleToolDetails(tool.name)">
@@ -394,11 +397,16 @@ function openEditModal(server: McpServerConfig) {
   align-items: flex-start;
 }
 
+.tool-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
 .tool-info h4 {
   margin: 0;
   font-size: 0.9rem;
-  display: inline-block;
-  margin-right: 0.5rem;
 }
 
 .badge-disabled {

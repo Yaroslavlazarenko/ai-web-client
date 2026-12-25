@@ -11,6 +11,7 @@ import { ref, computed, watch, nextTick, onMounted, onUpdated } from 'vue';
 import { BrainCircuit, ChevronRight, Check, AlertCircle } from 'lucide-vue-next';
 import { useChatStore } from '../../../stores/chat';
 import { useMcpStore } from '../../../stores/mcp';
+import { useUIStore } from '../../../stores/ui';
 import { isValidIconSource } from '../../../utils/iconUtils';
 import BaseButton from '../../ui/BaseButton.vue';
 import McpToolIcon from '../../shared/McpToolIcon.vue';
@@ -23,6 +24,7 @@ const props = defineProps<{
 
 const chatStore = useChatStore();
 const mcpStore = useMcpStore();
+const uiStore = useUIStore();
 
 const isThisMessageGenerating = computed(() => {
   if (!props.messageId) return false;
@@ -420,7 +422,7 @@ watch(() => props.messageId, () => {
 });
 
 watch(
-  [() => props.thoughtHtml, isOpen, isThisMessageGenerating, () => mcpStore.servers, () => mcpStore.availableTools],
+  [() => props.thoughtHtml, isOpen, isThisMessageGenerating, () => mcpStore.servers, () => mcpStore.availableTools, () => mcpStore.discoveredServerIcons, () => uiStore.isDark],
   async ([newHtml, open]) => {
     if (!open || !newHtml) return;
     await nextTick();
@@ -785,7 +787,9 @@ onUpdated(() => {
       display: flex;
       align-items: center;
       gap: 0.5rem;
+      width: 100%;
       min-width: 0;
+      min-height: 24px;
 
       @media (max-width: 37.5rem) {
         gap: 0.45rem;

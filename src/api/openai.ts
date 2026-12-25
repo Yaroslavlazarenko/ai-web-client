@@ -410,13 +410,30 @@ export async function* generateOpenAIResponseStreamWebSocket(
         try {
             ws = new WebSocket(wsUrl);
             await new Promise<void>((resolve, reject) => {
-                ws.onopen = () => resolve();
-                ws.onerror = (err) => reject(err);
+                if (signal?.aborted) {
+                    try { ws.close(); } catch {}
+                    reject(new DOMException('Aborted', 'AbortError'));
+                    return;
+                }
+                const onAbortDuringConnect = () => {
+                    try { ws.close(); } catch {}
+                    reject(new DOMException('Aborted', 'AbortError'));
+                };
+                signal?.addEventListener('abort', onAbortDuringConnect, { once: true });
+                ws.onopen = () => {
+                    signal?.removeEventListener('abort', onAbortDuringConnect);
+                    resolve();
+                };
+                ws.onerror = (err) => {
+                    signal?.removeEventListener('abort', onAbortDuringConnect);
+                    reject(err);
+                };
             });
             reconnectFailures = 0;
         } catch (e) {
+            if (signal?.aborted) return;
             reconnectFailures += 1;
-            if (signal?.aborted || reconnectFailures >= MAX_RECONNECT_FAILURES) {
+            if (reconnectFailures >= MAX_RECONNECT_FAILURES) {
                 throw new Error('Failed to connect to MCP Relay WebSocket.');
             }
             await new Promise(resolve => setTimeout(resolve, 1000));
@@ -429,6 +446,7 @@ export async function* generateOpenAIResponseStreamWebSocket(
             protocol: 'openai',
             support_batch: true,
             task_id: effectiveTaskId,
+            request_id: effectiveTaskId,
             resume_from_index: lastReceivedIndex,
             api_key: customHeaders?.['x-target-api-key'] || apiKey || '',
             base_url: customHeaders?.['x-target-base-url'] || 'https://api.openai.com/v1',
@@ -458,6 +476,24 @@ export async function* generateOpenAIResponseStreamWebSocket(
         const eventQueue: WSEvent[] = [];
         let notifyEvent: (() => void) | null = null;
         let wsClosed = false;
+
+        const onAbortSignal = () => {
+            if (ws.readyState === WebSocket.OPEN) {
+                try {
+                    ws.send(JSON.stringify({ action: 'cancel', task_id: effectiveTaskId }));
+                } catch {}
+            }
+            try { ws.close(); } catch {}
+            if (notifyEvent) {
+                notifyEvent();
+                notifyEvent = null;
+            }
+        };
+        if (signal?.aborted) {
+            onAbortSignal();
+        } else if (signal) {
+            signal.addEventListener('abort', onAbortSignal, { once: true });
+        }
 
         ws.onmessage = (event) => {
             try {
@@ -556,6 +592,7 @@ export async function* generateOpenAIResponseStreamWebSocket(
                 continue;
             } else if (item.type === 'done') {
                 steerSignal?.removeEventListener('abort', sendSteer);
+                signal?.removeEventListener('abort', onAbortSignal);
                 isCompleted = true;
                 if (ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({ action: 'ack', task_id: effectiveTaskId, final: true }));
@@ -567,12 +604,14 @@ export async function* generateOpenAIResponseStreamWebSocket(
                 break;
             } else if (item.type === 'error') {
                 steerSignal?.removeEventListener('abort', sendSteer);
+                signal?.removeEventListener('abort', onAbortSignal);
                 const err: any = new Error(item.message || 'MCP Relay task failed');
                 if (item.code) err.code = item.code;
                 throw err;
             }
         }
         steerSignal?.removeEventListener('abort', sendSteer);
+        signal?.removeEventListener('abort', onAbortSignal);
 
         if (!isCompleted && !signal?.aborted) {
             if (!receivedEventInSocket) {
