@@ -2,6 +2,192 @@
 
 Versions of the site, newest first.
 
+## 1.4.0 — 2026-12-25
+
+Large files, export and colours no longer stop the page, and long chats and lists take less work to scroll. All numbers are measured, 1.3.0 → 1.4.0.
+
+| In short | 1.3.0 | 1.4.0 |
+|---|---|---|
+| Attaching a spreadsheet with 20,000 rows, longest pause (Chrome) | 507 ms | **69 ms** |
+| The same on a slow CPU | 2,005 ms | **328 ms** |
+| Exporting a chat with 410 messages to PDF, page blocked (Chrome) | 866 ms | **94 ms** |
+| Undo in the photo editor (Chrome) | 121 ms | **4.4 ms** |
+| Dragging the accent colour (Chrome) | 39 fps | **57 fps** |
+| The same on a slow CPU | 7 fps | **28 fps** |
+| Scrolling the chat list on a slow CPU | 42.3 fps | **57.4 fps** |
+| Scrolling a long chat, CPU time (Chrome) | 1,169 ms | **940 ms** |
+
+### What changed
+
+#### Long chats and lists
+
+- The browser puts the page together from layers in every frame. Avatars, code headers and buttons that can stick to the upper edge each had one, in every message. Now only the messages near that edge have them.
+- The lines of the scale at the edge are pale by their colour, not by transparency, which made a layer of each of the several hundred lines.
+- The chat list, the list of artifacts and the table editor no longer lay out the page once for every new row.
+
+#### Documents
+
+- Spreadsheets, CSV, DOCX and EPUB are read in the background, and so are the pages of a PDF, also when a large one is split. If the background process cannot start, they are read as before.
+- Long texts are handed to the browser in a form that Chrome sends four times faster. This applies to every request to a model. The requests themselves are the same, byte for byte.
+
+#### Photo editor
+
+- Undo draws the picture and the remaining steps again. Before, a complete copy of the picture was stored after every stroke, which caused the pause after it.
+- Saving no longer stops the page.
+
+#### Export and print
+
+- PDF: the browser only lays out the part of the document it needs before printing, and waits for pictures and fonts instead of a fixed 0.6 s.
+- Markdown and text: dates are written with one prepared format instead of a new one for every message.
+
+#### Colours, background, settings
+
+- While a colour is dragged, it is applied as often as the computer can keep up with. Switching between light and dark still happens at once.
+- The background picture is no longer set again when only its opacity or blur changes.
+- Settings are stored a quarter of a second after the last change and when the page is left, not on every step of a slider.
+
+#### Search and artifacts
+
+- Search in a chat prepares the texts in small portions when it is opened, not on the first letter.
+- The list of artifacts fills up while the history is still being read.
+
+#### Fixed
+
+- If the browser's storage is full, one setting that does not fit no longer keeps the others from being saved.
+
+### Not improved
+
+- Attaching a 12.7 MB PDF is unchanged (longest pause 86 → 83 ms in Chrome, 349 → 352 ms on a slow CPU; CPU 163 → 167 ms and 758 → 792 ms). PDFs over 10 MB already skip counting pages, and preparing the file for upload takes the same time.
+- Reading a large DOCX (1.8 million characters) or EPUB (60 chapters) now runs off the main thread and uses 36–51% less CPU time, but the longest pause on a slow CPU stays similar (DOCX 315 → 322 ms, EPUB 405 → 365 ms) because storing the extracted text and checking its token count still run on the page.
+- Saving in the photo editor takes about the same total time (172 → 164 ms in Chrome, 201 → 197 ms in Firefox, 284 → 276 ms on a slow CPU), although it no longer pauses the page.
+- Jumping along the timeline in Firefox was measured slightly slower (57 → 66.9 ms, +17%). Reverting the timeline opacity and sticky-position changes in turn did not reverse the difference between 1.3.0 and 1.4.0 in a separate run (53.3 vs 55.8 ms as released, 44.0 vs 47.1 ms with the old opacity).
+- Opening the edit form for a long message in Firefox (61.7 → 73.1 ms, +18%) and one step of the opacity slider in Firefox (32.2 → 37.4 ms, +16%) were up by less than half a frame.
+- The slowest single key press in the 410-message chat was 9.3 → 11.9 ms in Chrome and 21.2 → 24 ms in Firefox (median typing dropped 4.3 → 3.4 ms, CPU −20%). Typing a single letter into chat search on a slow CPU still blocks for 186 ms (down from 214 ms).
+- The longest single frame while scrolling on a slow CPU stayed around 117 → 133 ms (total CPU fell 21%).
+- Opening the statistics page, switching between chats, the model list, the system prompt editor, settings and memory after opening 60 chats were measured and showed no bottleneck worth changing. Google Drive sync, voice input and real model providers were not tested.
+
+### Measurements
+
+Medians of 3 runs on a copy of a real history with 255 chats and 4,308 messages (645 MB), mainly in the largest chat (410 messages). Each run started from a fresh copy; 1.3.0 and 1.4.0 ran at the same time in swapped order across runs. Chrome 158 and Firefox 159 (headless, without a graphics card); “Slow CPU” is Chrome with a processor slowed down four times. Test files: `big.xlsx` (829 KB, 20,000 rows), `table-5000.csv` (442 KB, 5,000 rows), `big.docx` (258 KB, 1.8 million characters), `book.epub` (396 KB, 60 chapters) and `big.pdf` (13 MB). Runs disturbed by other processes on the machine and the whole document group (after the Blob fix) were repeated one pair at a time. “Page blocked” is time above 50 ms per long task (in Firefox, estimated from timer pauses). One frame is 16.7 ms.
+
+#### Scrolling, in the chat with 410 messages
+
+|  | Chrome | Firefox | Slow CPU (Chrome, 4× throttled) |
+|---|---|---|---|
+| Chat, frames per second | 59.5 | 52.2 → **51.2** (−2%) | 52.3 → **53.5** (+2%) |
+| Chat, slowest 5% of frames, ms | 16.8 | 33.2 | 33.4 → **33.3** (−0%) |
+| Chat, longest frame, ms | 50 | 50.6 → **50.4** (−0%) | 117 → **133** (+14%) |
+| Chat, CPU time, ms | 1,169 → **940** (−20%) | – | 3,847 → **3,040** (−21%) |
+| Chat list, frames per second | 60 | 60.3 | 42.3 → **57.4** (+36%) |
+| Chat list, slowest 5% of frames, ms | 16.8 | 17.2 | 33.4 → **16.8** (−50%) |
+| Chat list, CPU time, ms | 1,216 → **916** (−25%) | – | 4,766 → **3,409** (−28%) |
+
+#### Typing and jumping in the same chat, ms
+
+|  | Chrome | Firefox | Slow CPU (Chrome, 4× throttled) |
+|---|---|---|---|
+| Typing, median per key | 4.3 → **3.4** (−21%) | 2.3 | 16.8 → **12.8** (−24%) |
+| Typing, slowest key | 9.3 → **11.9** (+28%) | 21.2 → **24** (+13%) | 25.9 → **22.3** (−14%) |
+| Typing, CPU time | 184 → **148** (−20%) | – | 610 → **501** (−18%) |
+| Jump with the scale at the edge, median | 42.5 → **42.6** (+0%) | 57 → **66.9** (+17%) | 165 → **166** (+1%) |
+| Jump, CPU time | 776 → **652** (−16%) | – | 2,754 → **2,325** (−16%) |
+| Open the form to edit a long message | 52.3 → **47.6** (−9%) | 61.7 → **73.1** (+18%) | 208 → **199** (−4%) |
+| Typing in that form, median per key | 5.7 → **4.5** (−21%) | 4.3 → **4.4** (+2%) | 21.8 → **18.2** (−17%) |
+| Save the edited message | 59.9 → **59.8** (−0%) | 74.6 → **72.7** (−3%) | 237 → **222** (−7%) |
+
+#### Attached documents, longest pause of the page, ms
+
+|  | Chrome | Firefox | Slow CPU (Chrome, 4× throttled) |
+|---|---|---|---|
+| Spreadsheet, 20,000 rows (XLSX) | 507 → **69** (−86%) | 532 → **0** (−100%) | 2,005 → **328** (−84%) |
+| Table, 5,000 rows (CSV) | 94 → **0** (−100%) | 82 → **0** (−100%) | 357 → **53** (−85%) |
+| Text, 1.8 million characters (DOCX) | 65 → **62** (−5%) | 0 | 315 → **322** (+2%) |
+| Book, 60 chapters (EPUB) | 89 → **76** (−15%) | 0 | 405 → **365** (−10%) |
+| PDF, 12.7 MB | 86 → **83** (−3%) | 0 | 349 → **352** (+1%) |
+
+#### The same, page blocked in total, ms
+
+|  | Chrome | Firefox | Slow CPU (Chrome, 4× throttled) |
+|---|---|---|---|
+| Spreadsheet, 20,000 rows (XLSX) | 514 → **19** (−96%) | 482 → **0** (−100%) | 2,310 → **278** (−88%) |
+| Table, 5,000 rows (CSV) | 44 → **0** (−100%) | 32 → **0** (−100%) | 317 → **3** (−99%) |
+| Text, 1.8 million characters (DOCX) | 24 → **12** (−50%) | 0 | 484 → **339** (−30%) |
+| Book, 60 chapters (EPUB) | 39 → **26** (−33%) | 0 | 664 → **419** (−37%) |
+| PDF, 12.7 MB | 36 → **33** (−8%) | 0 | 495 → **505** (+2%) |
+
+#### The same, CPU time, ms
+
+|  | Chrome | Firefox | Slow CPU (Chrome, 4× throttled) |
+|---|---|---|---|
+| Spreadsheet, 20,000 rows (XLSX) | 742 → **121** (−84%) | – | 2,587 → **515** (−80%) |
+| Table, 5,000 rows (CSV) | 189 → **102** (−46%) | – | 693 → **296** (−57%) |
+| Text, 1.8 million characters (DOCX) | 271 → **141** (−48%) | – | 1,103 → **623** (−44%) |
+| Book, 60 chapters (EPUB) | 256 → **165** (−36%) | – | 1,355 → **668** (−51%) |
+| PDF, 12.7 MB | 163 → **167** (+2%) | – | 758 → **792** (+4%) |
+
+#### Table editor, 5,000 rows
+
+|  | Chrome | Firefox | Slow CPU (Chrome, 4× throttled) |
+|---|---|---|---|
+| Open, ms | 38.9 → **36.1** (−7%) | 53.9 → **44** (−18%) | 208 → **156** (−25%) |
+| Scroll, median frame, ms | 16.7 | 82.5 → **82.4** (−0%) | 33.3 → **16.7** (−50%) |
+| Scroll, CPU time, ms | 430 → **374** (−13%) | – | 1,822 → **1,292** (−29%) |
+
+#### Photo editor, 1440 × 1080
+
+|  | Chrome | Firefox | Slow CPU (Chrome, 4× throttled) |
+|---|---|---|---|
+| Open, ms | 152 → **40.9** (−73%) | 166 → **33.9** (−80%) | 616 → **182** (−70%) |
+| Pause after a stroke, ms | 90 → **0** (−100%) | 125 → **0** (−100%) | 376 → **0** (−100%) |
+| Undo, ms | 121 → **4.4** (−96%) | 37.9 → **3.8** (−90%) | 480 → **16.4** (−97%) |
+| Save, ms | 172 → **164** (−4%) | 201 → **197** (−2%) | 284 → **276** (−3%) |
+| Save, longest pause, ms | 0 | 0 | 118 → **50** (−58%) |
+
+#### Export of the chat with 410 messages, ms
+
+|  | Chrome | Firefox | Slow CPU (Chrome, 4× throttled) |
+|---|---|---|---|
+| PDF, page blocked | 866 → **94** (−89%) | 923 → **129** (−86%) | 3,406 → **300** (−91%) |
+| PDF, CPU time | 1,110 → **237** (−79%) | – | 4,025 → **526** (−87%) |
+| Markdown | 39.2 → **15.2** (−61%) | 41.8 → **15.1** (−64%) | 173 → **45.9** (−73%) |
+| Text | 59.7 → **41.3** (−31%) | 63.3 → **37.3** (−41%) | 272 → **91.5** (−66%) |
+
+#### Colours and background
+
+|  | Chrome | Firefox | Slow CPU (Chrome, 4× throttled) |
+|---|---|---|---|
+| Dragging the accent colour, frames per second | 39 → **57** (+46%) | 21 → **37** (+76%) | 7 → **28** (+300%) |
+| Dragging the shade, frames per second | 36 → **58** (+61%) | 28 → **39** (+39%) | 8 → **21** (+162%) |
+| The same drag, CPU time, ms | 2,101 → **513** (−76%) | – | 5,887 → **2,391** (−59%) |
+| Accent with a background picture, frames per second | 29 → **57** (+97%) | 32 → **39** (+22%) | 6 → **31** (+417%) |
+| One step of the opacity slider, ms | 39.5 → **15** (−62%) | 32.2 → **37.4** (+16%) | 162 → **14.1** (−91%) |
+
+#### Search in the chat with 410 messages, ms
+
+|  | Chrome | Firefox | Slow CPU (Chrome, 4× throttled) |
+|---|---|---|---|
+| Typing the word, longest pause | 77 → **0** (−100%) | 100 → **55** (−45%) | 240 → **115** (−52%) |
+| Typing the word, page blocked | 27 → **0** (−100%) | 50 → **5** (−90%) | 274 → **65** (−76%) |
+| Next match | 0.5 | 0.2 | 1.9 → **1.3** (−32%) |
+| Typing a single letter, page blocked | 0 | 0 → **1** | 214 → **186** (−13%) |
+
+### How it was checked
+
+- 42 scripted checks (answers, stop and retry, editing, branches, attachments, dialogs, search, drafts, statistics) gave the same results as 1.3.0.
+- 85 checks of the side panels in Chrome (1400, 1000 and 820 px) and 29 in Firefox (1366 px) passed.
+- 22 gesture checks on an emulated phone passed.
+- Sticky elements (avatars, code headers and action buttons) had identical positions across 90 scroll positions in the 410-message chat (388 elements, 109 stuck).
+- Document parsing (14 cases, including broken DOCX and cp1251 CSV), the photo editor (9 states, pixel-identical), the 5,000-row table editor (4 states, pixel-identical) and exports of 3 chats (Markdown, text and PDF: 221, 77 and 76 pages) matched 1.3.0.
+- Requests to both OpenAI-compatible providers and Gemini (including `countTokens` and streaming with long texts full of special characters) were identical byte for byte in Chrome and Firefox, and all valid JSON.
+- Screenshots of 29 states (desktop and phone) matched 1.3.0 except for values that change per run (random category colour, storage usage, local port in share link).
+
+### For developers
+
+- New files: `src/composables/chat/useTopEdge.ts`, `src/utils/documents.ts`, `src/utils/documentReader.ts`, `src/workers/documents.worker.ts` and `src/utils/evenRows.ts`.
+- `vite.config.js` sets `worker: { format: 'es' }` so the document worker can dynamically import `xlsx`, `jszip` and `pdf-lib`.
+- Rules added to `src/components/AGENTS.md` (use `evenRows.ts` for equal-height virtual lists; stick only under `[data-at-top]`; avoid per-item `opacity` in long lists) and `src/utils/AGENTS.md` (read documents in the worker; send long texts as Blobs via `jsonBody()` / `toBody()`). `docs/FEATURES.md` updated.
+- Commits: `ed08dae`, `7712434`, `fa21e73`, `6d01ebe`. 30 files, +612 −331 lines.
+
 ## 1.3.0 — 2026-12-25
 
 Everything that moves starts sooner, stays smooth and ends earlier. All numbers are measured, 1.2.0 → 1.3.0.
