@@ -11,7 +11,8 @@ import { ref, computed, watch } from 'vue';
 import { useAuthStore } from './auth';
 
 /** One configured MCP server. `type` defaults to 'http'; `headers` are optional
- *  per-server auth/config headers forwarded to the backend. */
+ *  per-server auth/config headers forwarded to the backend. `icon` is a local
+ *  data URL or image URL for UI display (never forwarded in `x-mcp-*` headers). */
 export interface McpServerConfig {
     id: string;
     name: string;
@@ -20,11 +21,13 @@ export interface McpServerConfig {
     apiKey?: string;
     headers: Record<string, string>;
     enabled: boolean;
+    icon?: string;
 }
 
 const LS_MCP_SERVERS = 'gemini_mcp_servers';
 const LS_MCP_PROXY_URL = 'gemini_mcp_proxy_url';
 const LS_MCP_API_KEY = 'gemini_mcp_api_key';
+const LS_MCP_TOOL_SERVERS = 'gemini_mcp_tool_servers';
 
 import { safeBtoa } from '../utils/textUtils';
 
@@ -64,6 +67,11 @@ export const useMcpStore = defineStore('mcp', () => {
     // State related to discovered tools
     const availableTools = ref<any[]>([]);
     const excludedTools = ref<string[]>(JSON.parse(localStorage.getItem('gemini_mcp_excluded_tools') || '[]'));
+    const toolServerMap = ref<Record<string, string>>({});
+    try {
+        const parsedMap = JSON.parse(localStorage.getItem(LS_MCP_TOOL_SERVERS) || '{}');
+        if (parsedMap && typeof parsedMap === 'object') toolServerMap.value = parsedMap;
+    } catch {}
     const isFetchingTools = ref(false);
     const toolsError = ref('');
 
@@ -78,7 +86,7 @@ export const useMcpStore = defineStore('mcp', () => {
     watch(customApiKey, (val) => {
         localStorage.setItem(LS_MCP_API_KEY, val);
     });
-    
+
     watch(excludedTools, (val) => {
         localStorage.setItem('gemini_mcp_excluded_tools', JSON.stringify(val));
     }, { deep: true });
@@ -209,6 +217,13 @@ export const useMcpStore = defineStore('mcp', () => {
             // If an empty tool list comes back when there used to be tools, the server
             // may simply have gone down — but we still update state with whatever the backend returned.
             availableTools.value = data.tools || [];
+
+            const nextMap: Record<string, string> = {};
+            for (const t of availableTools.value) {
+                if (t?.name && t?.serverName) nextMap[t.name] = t.serverName;
+            }
+            toolServerMap.value = nextMap;
+            localStorage.setItem(LS_MCP_TOOL_SERVERS, JSON.stringify(nextMap));
             
             // Prune excludedTools entries for tools that no longer exist
             const currentToolNames = availableTools.value.map((t: any) => t.name);
@@ -287,6 +302,31 @@ export const useMcpStore = defineStore('mcp', () => {
         }
     }
 
+    /** Resolve the owning MCP server name for a tool call, checking discovered tools
+     *  first and falling back to safe-prefix matching if tools haven't been fetched yet. */
+    function getToolServerName(toolName: string): string | undefined {
+        if (!toolName) return undefined;
+        const found = availableTools.value.find(t => t.name === toolName);
+        if (found?.serverName) return found.serverName;
+        if (toolServerMap.value[toolName]) return toolServerMap.value[toolName];
+
+        const lower = toolName.toLowerCase();
+        for (const s of servers.value) {
+            const safePrefix = `${s.name.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase()}_`;
+            if (lower.startsWith(safePrefix)) {
+                return s.name;
+            }
+        }
+        return undefined;
+    }
+
+    /** Resolve icon URL/dataURL for a tool from its owning MCP server. */
+    function resolveToolIcon(toolName: string): string | undefined {
+        const serverName = getToolServerName(toolName);
+        if (!serverName) return undefined;
+        return servers.value.find(s => s.name === serverName)?.icon;
+    }
+
     /** Flush active MCP config (including env-derived relay defaults) to localStorage before export. */
     function syncToLocalStorage() {
         localStorage.setItem(LS_MCP_SERVERS, JSON.stringify(servers.value));
@@ -323,6 +363,12 @@ export const useMcpStore = defineStore('mcp', () => {
 
         availableTools.value = [];
         toolsError.value = '';
+        try {
+            const parsedMap = JSON.parse(localStorage.getItem(LS_MCP_TOOL_SERVERS) || '{}');
+            toolServerMap.value = parsedMap && typeof parsedMap === 'object' ? parsedMap : {};
+        } catch {
+            toolServerMap.value = {};
+        }
 
         if (servers.value.length > 0) {
             fetchTools().catch(() => {});
@@ -354,6 +400,7 @@ export const useMcpStore = defineStore('mcp', () => {
         removeServer,
         updateServer,
         toggleServer,
+        resolveToolIcon,
         syncToLocalStorage,
         reloadFromLocalStorage
     };

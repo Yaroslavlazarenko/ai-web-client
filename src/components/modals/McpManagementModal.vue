@@ -9,6 +9,7 @@
 import { ref } from 'vue';
 import { useMcpStore, type McpServerConfig } from '../../stores/mcp';
 import McpServerFormModal from './McpServerFormModal.vue';
+import McpToolIcon from '../shared/McpToolIcon.vue';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseButton from '../ui/BaseButton.vue';
 import { Edit2, ChevronDown, ChevronRight, Trash2, Settings2, Plus } from 'lucide-vue-next';
@@ -117,12 +118,15 @@ function openEditModal(server: McpServerConfig) {
 
         <div v-for="server in mcpStore.servers" :key="server.id" class="mcp-item-container">
           <div class="mcp-item">
-            <div class="mcp-item-info">
-              <h3>{{ server.name }}</h3>
-              <div class="mcp-url">{{ server.url }}</div>
-              <div class="mcp-badges">
-                <span class="mcp-badge type-badge">{{ server.type === 'sse' ? 'SSE' : 'HTTP' }}</span>
-                <span v-if="server.headers && Object.keys(server.headers).length" class="mcp-badge">Has Headers (Auth)</span>
+            <div class="mcp-item-leading">
+              <McpToolIcon :src="server.icon" :alt="server.name" :size="36" fallback="server" />
+              <div class="mcp-item-info">
+                <h3>{{ server.name }}</h3>
+                <div class="mcp-url">{{ server.url }}</div>
+                <div class="mcp-badges">
+                  <span class="mcp-badge type-badge">{{ server.type === 'sse' ? 'SSE' : 'HTTP' }}</span>
+                  <span v-if="server.headers && Object.keys(server.headers).length" class="mcp-badge">Has Headers (Auth)</span>
+                </div>
               </div>
             </div>
             <div class="mcp-item-actions">
@@ -138,7 +142,7 @@ function openEditModal(server: McpServerConfig) {
               </button>
             </div>
           </div>
-          
+
           <!-- Tools List -->
           <div v-if="expandedServers.has(server.id)" class="server-tools-list">
             <template v-if="mcpStore.availableTools.filter(t => t.serverName === server.name).length > 0">
@@ -285,7 +289,20 @@ function openEditModal(server: McpServerConfig) {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.75rem;
   background: var(--color-card);
+}
+
+.mcp-item-leading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.mcp-item-info {
+  min-width: 0;
 }
 
 .mcp-item-info h3 {

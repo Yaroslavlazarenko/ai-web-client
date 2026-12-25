@@ -11,7 +11,9 @@ import { useMcpStore, type McpServerConfig } from '../../stores/mcp';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseButton from '../ui/BaseButton.vue';
 import BaseDropdown from '../ui/BaseDropdown.vue';
-import { Plus, X } from 'lucide-vue-next';
+import McpToolIcon from '../shared/McpToolIcon.vue';
+import { resizeIconFile, isValidIconSource } from '../../utils/iconUtils';
+import { Plus, X, Upload, RotateCcw } from 'lucide-vue-next';
 
 const props = defineProps<{
   isOpen: boolean; // Whether the form modal is visible.
@@ -27,8 +29,10 @@ const formName = ref('');
 const formType = ref<'http' | 'sse'>('http');
 const formApiKey = ref('');
 const formUrl = ref('');
+const formIcon = ref('');
 const formHeaders = ref<{ key: string; value: string }[]>([]);
 const formError = ref('');
+const iconInputRef = ref<HTMLInputElement | null>(null);
 
 // Reset the form from the `server` prop every time the modal opens.
 watch(() => props.isOpen, (open) => {
@@ -38,11 +42,29 @@ watch(() => props.isOpen, (open) => {
   formType.value = (s?.type as 'http' | 'sse') || (s ? 'http' : 'sse');
   formApiKey.value = s?.apiKey || (s?.headers?.['X-API-Key'] || s?.headers?.['x-api-key'] || '');
   formUrl.value = s?.url || '';
+  formIcon.value = s?.icon || '';
   formHeaders.value = s?.headers
     ? Object.entries(s.headers).map(([key, value]) => ({ key, value: String(value) }))
     : [];
   formError.value = '';
 }, { immediate: true });
+
+async function handleIconFileChange(e: Event) {
+  const file = (e.target as HTMLInputElement).files?.[0];
+  if (!file) return;
+  try {
+    formIcon.value = await resizeIconFile(file);
+    formError.value = '';
+  } catch (err: any) {
+    formError.value = err?.message || 'Could not process icon image.';
+  } finally {
+    if (iconInputRef.value) iconInputRef.value.value = '';
+  }
+}
+
+function clearIcon() {
+  formIcon.value = '';
+}
 
 // Append an empty custom-header row to the form.
 function addHeader() {
@@ -90,10 +112,17 @@ function saveServer() {
     }
   }
 
+  const trimmedIcon = formIcon.value.trim();
+  if (trimmedIcon && !isValidIconSource(trimmedIcon)) {
+    formError.value = 'Icon URL must start with https://, http://, or be an uploaded image.';
+    return;
+  }
+  const icon = trimmedIcon || undefined;
+
   if (editingId) {
-    mcpStore.updateServer(editingId, { name, url, type: formType.value, apiKey, headers });
+    mcpStore.updateServer(editingId, { name, url, type: formType.value, apiKey, headers, icon });
   } else {
-    mcpStore.addServer({ name, url, type: formType.value, apiKey, headers, enabled: true });
+    mcpStore.addServer({ name, url, type: formType.value, apiKey, headers, icon, enabled: true });
   }
 
   emit('close');
@@ -106,6 +135,39 @@ function saveServer() {
       <div class="form-group">
         <label>Server Name <span class="required">*</span></label>
         <input type="text" v-model="formName" class="text-input" placeholder="e.g. Math MCP Server" />
+      </div>
+
+      <div class="form-group">
+        <label>Server Icon <span class="optional-hint">(Optional)</span></label>
+        <div class="icon-picker-row">
+          <McpToolIcon :src="formIcon || undefined" :alt="formName || 'Server icon'" :size="38" fallback="server" />
+          <input
+            type="text"
+            v-model="formIcon"
+            class="text-input icon-url-input"
+            placeholder="Paste image URL (https://...) or upload"
+          />
+          <input
+            ref="iconInputRef"
+            type="file"
+            accept="image/*"
+            style="display: none;"
+            @change="handleIconFileChange"
+          />
+          <BaseButton type="button" variant="secondary" size="sm" @click="iconInputRef?.click()" title="Upload icon image">
+            <Upload :size="14" style="margin-right: 0.25rem;" /> Upload
+          </BaseButton>
+          <button
+            v-if="formIcon"
+            type="button"
+            class="icon-btn delete-btn"
+            @click="clearIcon"
+            title="Remove Icon"
+          >
+            <RotateCcw :size="15" />
+          </button>
+        </div>
+        <div class="field-hint">Shown in tool-call pills &amp; rows for this server's tools.</div>
       </div>
 
       <div class="form-row">
@@ -280,5 +342,17 @@ function saveServer() {
 .error-msg {
   color: var(--color-error);
   font-size: 0.85rem;
+}
+
+.icon-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.icon-url-input {
+  flex: 1;
+  min-width: 10rem;
 }
 </style>

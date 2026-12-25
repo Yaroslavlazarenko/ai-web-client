@@ -391,7 +391,7 @@ onUnmounted(() => {
       .bubble-content {
         padding: 0.75rem 1rem;
         border-radius: 1.125rem;
-        width: fit-content;
+        width: 100%;
         max-width: 100%;
         min-width: 0; /* ADD: critical so the container can shrink */
         overflow-wrap: break-word; /* ADD: so long links wrap */

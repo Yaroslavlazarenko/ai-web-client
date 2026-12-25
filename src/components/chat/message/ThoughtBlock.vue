@@ -8,9 +8,12 @@
  * generation state from the chat store.
  */
 import { ref, computed, watch, nextTick, onMounted, onUpdated } from 'vue';
-import { BrainCircuit, ChevronRight, Wrench, Loader2, Check, AlertCircle } from 'lucide-vue-next';
+import { BrainCircuit, ChevronRight, Check, AlertCircle } from 'lucide-vue-next';
 import { useChatStore } from '../../../stores/chat';
+import { useMcpStore } from '../../../stores/mcp';
+import { isValidIconSource } from '../../../utils/iconUtils';
 import BaseButton from '../../ui/BaseButton.vue';
+import McpToolIcon from '../../shared/McpToolIcon.vue';
 
 const props = defineProps<{
   thoughtHtml: string;  // Pre-rendered reasoning HTML (post-processed before injection)
@@ -19,28 +22,19 @@ const props = defineProps<{
 }>();
 
 const chatStore = useChatStore();
+const mcpStore = useMcpStore();
 
 const isThisMessageGenerating = computed(() => {
   if (!props.messageId) return false;
   return chatStore.isGenerating && chatStore.generatingMessageId === props.messageId;
 });
 
-const detailsRef = ref<HTMLDetailsElement | null>(null);
 const contentRef = ref<HTMLElement | null>(null);
 const isOpen = ref(false);
 const isMountedAndStable = ref(false);
 
-const onRootToggle = (event: Event) => {
-  if (event.target === detailsRef.value) {
-    isOpen.value = detailsRef.value?.open || false;
-  }
-};
-
 const toggleDetails = () => {
-  if (detailsRef.value) {
-    detailsRef.value.open = !detailsRef.value.open;
-    isOpen.value = detailsRef.value.open;
-  }
+  isOpen.value = !isOpen.value;
 };
 
 // Persistent open/closed state for inner <details> blocks, keyed by document order index.
@@ -64,6 +58,54 @@ const handleToggle = (event: Event) => {
   }
 };
 
+const WRENCH_SVG_NS = 'http://www.w3.org/2000/svg';
+const WRENCH_PATH = 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z';
+
+function createWrenchFallbackSvg(doc: Document): SVGElement {
+  const svg = doc.createElementNS(WRENCH_SVG_NS, 'svg');
+  svg.setAttribute('width', '12');
+  svg.setAttribute('height', '12');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('class', 'tool-icon-fallback');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = doc.createElementNS(WRENCH_SVG_NS, 'path');
+  path.setAttribute('d', WRENCH_PATH);
+  svg.appendChild(path);
+  return svg;
+}
+
+function createToolIconBadge(doc: Document, toolName: string): HTMLElement {
+  const badge = doc.createElement('span');
+  badge.className = 'tool-icon-badge';
+  const iconSrc = mcpStore.resolveToolIcon(toolName);
+  if (iconSrc && isValidIconSource(iconSrc)) {
+    badge.classList.add('has-image');
+    const img = doc.createElement('img');
+    img.className = 'tool-icon-img';
+    img.src = iconSrc;
+    img.alt = toolName;
+    img.draggable = false;
+    badge.appendChild(img);
+  } else {
+    badge.appendChild(createWrenchFallbackSvg(doc));
+  }
+  return badge;
+}
+
+const handleContentImgError = (event: Event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLImageElement) || !target.classList.contains('tool-icon-img')) return;
+  const badge = target.parentElement;
+  if (!badge) return;
+  badge.classList.remove('has-image');
+  badge.replaceChildren(createWrenchFallbackSvg(document));
+};
+
 // Post-process raw thought HTML into a detached body: pair each tool-call with its
 // matching tool-completed block (hiding the call and folding its parameters into the
 // result), mark orphaned calls as interrupted once generation ends, and assign stable
@@ -83,6 +125,11 @@ function buildProcessedBody(html: string): HTMLElement {
       if (!pendingCalls.has(tool)) pendingCalls.set(tool, []);
       pendingCalls.get(tool)!.push(el as HTMLElement);
     } else if (el.classList.contains('tool-completed')) {
+      const checkEl = el.querySelector('.tool-summary-left .tool-check');
+      if (checkEl && checkEl.textContent?.trim() !== '✕') {
+        checkEl.replaceWith(createToolIconBadge(doc, tool));
+      }
+
       const calls = pendingCalls.get(tool);
       if (calls && calls.length > 0) {
         const callEl = calls.shift()!;
@@ -372,11 +419,15 @@ watch(() => props.messageId, () => {
   }
 });
 
-watch([() => props.thoughtHtml, isOpen, isThisMessageGenerating], async ([newHtml, open]) => {
-  if (!open || !newHtml) return;
-  await nextTick();
-  syncThoughtDom();
-}, { immediate: true });
+watch(
+  [() => props.thoughtHtml, isOpen, isThisMessageGenerating, () => mcpStore.servers, () => mcpStore.availableTools],
+  async ([newHtml, open]) => {
+    if (!open || !newHtml) return;
+    await nextTick();
+    syncThoughtDom();
+  },
+  { immediate: true, deep: true }
+);
 
 // Parse the raw thought text into an ordered list of tool invocations and their running/completed status
 const toolStates = computed(() => {
@@ -440,121 +491,72 @@ const groupedTools = computed(() => {
   });
 });
 
-const FEED_MAX = 3;
+const MAX_QUEUE_SLOTS = 4;
 
-const feedTools = computed(() => {
-  if (groupedTools.value.length <= FEED_MAX) return groupedTools.value;
-  return groupedTools.value.slice(-FEED_MAX);
+const totalCallsCount = computed(() => toolStates.value.length);
+
+const isAnyToolRunning = computed(() =>
+  isThisMessageGenerating.value && groupedTools.value.some((g) => g.status === 'running')
+);
+
+const overallStatus = computed<'running' | 'completed' | 'interrupted'>(() => {
+  if (isAnyToolRunning.value) return 'running';
+  if (groupedTools.value.some((g) => g.status === 'interrupted')) return 'interrupted';
+  return 'completed';
 });
 
-// Pretty-print tool input/output for the live preview: parse JSON (recursively unwrapping
-// nested JSON strings) and decode escaped \n/\t/quotes; fall back to plain unescaping if not JSON.
-const tryFormatAndUnescape = (text: string): string => {
-  if (!text) return '';
-  const MAX_LEN = 8000;
-  const isTruncated = text.length > MAX_LEN;
-  const sample = isTruncated ? text.slice(0, MAX_LEN) : text;
-  const trimmed = sample.trim();
-  
-  // 1. Try to deserialize as JSON
-  try {
-    const parsed = JSON.parse(trimmed);
-    
-    // Recursively walk the tree, format nested JSON strings, and decode escaped characters
-    const walk = (obj: any, depth = 0): any => {
-      if (depth > 6) return obj;
-      if (typeof obj === 'string') {
-        const strTrimmed = obj.trim();
-        // If it's a nested JSON string, parse it recursively
-        if ((strTrimmed.startsWith('{') && strTrimmed.endsWith('}')) || (strTrimmed.startsWith('[') && strTrimmed.endsWith(']'))) {
-          try {
-            return walk(JSON.parse(strTrimmed), depth + 1);
-          } catch (e) {}
-        }
-        // Decode standard sequences like \n and \t for nicer output
-        return obj.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
-      }
-      if (Array.isArray(obj)) {
-        return obj.slice(0, 50).map(item => walk(item, depth + 1));
-      }
-      if (obj !== null && typeof obj === 'object') {
-        const res: any = {};
-        const keys = Object.keys(obj).slice(0, 50);
-        for (const key of keys) {
-          res[key] = walk(obj[key], depth + 1);
-        }
-        return res;
-      }
-      return obj;
-    };
-    
-    const walked = walk(parsed);
-    const jsonStr = JSON.stringify(walked, null, 2);
-    const formatted = jsonStr.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
-    return isTruncated ? formatted + '\n... (truncated for preview)' : formatted;
-  } catch (e) {
-    // If it's not valid JSON, just nicely decode escaped line breaks and tabs in the text
-    const formatted = trimmed
-      .replace(/\\n/g, '\n')
-      .replace(/\\t/g, '\t')
-      .replace(/\\"/g, '"')
-      .replace(/\\\\/g, '\\');
-    return isTruncated ? formatted + '\n... (truncated for preview)' : formatted;
+const headerTitle = computed(() => {
+  const count = totalCallsCount.value;
+  if (overallStatus.value === 'running') {
+    return `Using tools (${count})`;
   }
-};
+  return count === 1 ? '1 tool call' : `${count} tool calls`;
+});
 
-// Extract the most recent tool block for the live preview box: its name, status, the
-// input parameters, and (if finished) the returned result.
-const activeToolPreview = computed(() => {
-  // Only calculate live tool preview for the ONE message actively generating
-  if (!isThisMessageGenerating.value || !props.thoughtHtml) return null;
-  
-  // Fast slice: find the last tool block instead of parsing entire multi-tool HTML document
-  const lastToolIdx = Math.max(
-    props.thoughtHtml.lastIndexOf('<details class="tool-completed"'),
-    props.thoughtHtml.lastIndexOf('<details class="tool-call"')
-  );
-  if (lastToolIdx === -1) return null;
+// Most recently invoked unique tools ordered left (newest) -> right (older)
+const collapsedQueueTools = computed(() =>
+  [...groupedTools.value].reverse().slice(0, MAX_QUEUE_SLOTS)
+);
 
-  const parser = new DOMParser();
-  const lastBlockHtml = props.thoughtHtml.slice(lastToolIdx);
-  const doc = parser.parseFromString(lastBlockHtml, 'text/html');
-  const lastBlock = doc.querySelector('.tool-call, .tool-completed');
-  if (!lastBlock) return null;
-  
-  const toolName = lastBlock.getAttribute('data-tool') || 'Unknown Tool';
-  const isCompleted = lastBlock.classList.contains('tool-completed');
-  
-  let parameters = '';
-  let result = '';
-  
-  if (isCompleted) {
-    // If execution finished, find the matching tool-call block to grab the parameters
-    const callSnippet = `<details class="tool-call" data-tool="${toolName}">`;
-    const callIndex = props.thoughtHtml.lastIndexOf(callSnippet, lastToolIdx);
-    if (callIndex !== -1) {
-      const callEndIndex = props.thoughtHtml.indexOf('</details>', callIndex);
-      const callSlice = props.thoughtHtml.slice(callIndex, callEndIndex !== -1 ? callEndIndex + 10 : callIndex + 6000);
-      const callDoc = parser.parseFromString(callSlice, 'text/html');
-      const codeEl = callDoc.querySelector('.tool-content pre code');
-      parameters = codeEl ? codeEl.textContent || '' : '';
-    }
-    
-    const resCodeEl = lastBlock.querySelector('.tool-content pre code');
-    result = resCodeEl ? resCodeEl.textContent || '' : '';
-  } else {
-    // The tool is still running
-    const codeEl = lastBlock.querySelector('.tool-content pre code');
-    parameters = codeEl ? codeEl.textContent || '' : '';
+const overflowBadgeCount = computed(() => {
+  const visible = collapsedQueueTools.value.length;
+  if (visible === 0) return 0;
+  if (groupedTools.value.length > MAX_QUEUE_SLOTS) {
+    return totalCallsCount.value > groupedTools.value.length
+      ? totalCallsCount.value - visible
+      : groupedTools.value.length - visible;
   }
-  
+  if (totalCallsCount.value >= 10) {
+    return Math.max(0, totalCallsCount.value - visible);
+  }
+  return 0;
+});
+
+function getDepthVars(index: number, totalVisible: number) {
+  const scale = Math.max(0.7, 1 - index * 0.085);
+  const opacity = Math.max(0.36, 1 - index * 0.2);
+  const reverseIdx = Math.max(0, totalVisible - 1 - index);
   return {
-    name: toolName,
-    status: isCompleted ? 'completed' : 'running',
-    parameters: tryFormatAndUnescape(parameters),
-    result: tryFormatAndUnescape(result)
+    zIndex: MAX_QUEUE_SLOTS + 2 - index,
+    '--slot-scale': scale.toFixed(3),
+    '--slot-opacity': opacity.toFixed(3),
+    '--in-delay': `${25 + index * 32}ms`,
+    '--out-delay': `${reverseIdx * 16}ms`,
   };
-});
+}
+
+function getMoreVars() {
+  const idx = collapsedQueueTools.value.length;
+  const scale = Math.max(0.68, 1 - idx * 0.085);
+  const opacity = Math.max(0.42, 1 - idx * 0.16);
+  return {
+    zIndex: 1,
+    '--slot-scale': scale.toFixed(3),
+    '--slot-opacity': opacity.toFixed(3),
+    '--in-delay': `${25 + idx * 32}ms`,
+    '--out-delay': '0ms',
+  };
+}
 
 // Post-render enhancement: wrap tall code blocks (>220px) in a collapsible container with
 // a fade overlay and an Expand/Collapse toggle button. Idempotent via a data-enhanced flag.
@@ -621,94 +623,94 @@ onUpdated(() => {
 </script>
 
 <template>
-  <div class="thought-block">
+  <div
+    class="thought-block"
+    :class="{
+      'is-collapsed': !isOpen,
+      'is-expanded': isOpen,
+    }"
+  >
     <div class="left-click-area" @click="toggleDetails" @mousedown.prevent title="Toggle reasoning"></div>
     <div class="right-click-area" @click="toggleDetails" @mousedown.prevent title="Toggle reasoning"></div>
-    <details ref="detailsRef" @toggle="onRootToggle">
-      <summary>
-        <div class="summary-feed-container">
-          <TransitionGroup :name="isMountedAndStable ? 'feed-list' : ''" tag="div" class="feed-list-wrapper" v-if="groupedTools.length > 0">
-            <div 
-              v-for="(tool, index) in feedTools" 
-              :key="tool.id" 
-              class="feed-item"
-              :class="index === feedTools.length - 1 ? 'feed-item-active' : 'feed-item-dimmed'"
-            >
-              <Loader2 v-if="tool.status === 'running'" :size="14" class="spin-icon text-accent" />
-              <Check v-else-if="tool.status === 'completed'" :size="14" class="text-success" />
-              <AlertCircle v-else-if="tool.status === 'interrupted'" :size="14" class="text-error" />
-              <Wrench v-else :size="14" class="text-secondary" />
-              <span>
-                {{ tool.status === 'running' ? 'Using' : (tool.status === 'interrupted' ? 'Interrupted' : 'Used') }} <b>{{ tool.name }}</b>
-                <span v-if="tool.count > 1" class="feed-count">x{{ tool.count }}</span>
-              </span>
-            </div>
-          </TransitionGroup>
-          <div v-else class="feed-item feed-item-active">
-            <BrainCircuit :size="14" class="text-accent" />
-            <span>Reasoning Process</span>
-          </div>
+    <button
+      type="button"
+      class="thought-summary"
+      :aria-expanded="isOpen"
+      @click="toggleDetails"
+    >
+      <div class="summary-feed-container">
+        <div v-if="groupedTools.length > 0" class="header-row-line">
+          <span class="status-icon-wrap">
+            <span v-if="overallStatus === 'running'" class="ring-spinner" aria-label="Running"></span>
+            <AlertCircle v-else-if="overallStatus === 'interrupted'" :size="15" class="status-interrupted" />
+            <Check v-else :size="15" class="status-check" :stroke-width="2.5" />
+          </span>
 
-          <!-- Live Tool Preview Block during generation -->
-          <div 
-            v-if="isThisMessageGenerating && activeToolPreview" 
-            class="live-preview-box" 
-            @click.stop
-          >
-            <div class="live-preview-header">
-              <span class="pulse-dot" :class="{ 'completed': activeToolPreview.status === 'completed' }"></span>
-              <span class="live-preview-title">
-                Live: <b>{{ activeToolPreview.name }}</b> 
-                ({{ activeToolPreview.status === 'completed' ? 'Response received' : 'Executing...' }})
+          <span class="header-title">{{ headerTitle }}</span>
+
+          <!-- Depth-cascaded icon queue: glides right on expand, glides in right-to-left on collapse -->
+          <span class="header-queue" :aria-hidden="isOpen">
+            <TransitionGroup :name="isMountedAndStable ? 'hq-flip' : ''" tag="span" class="hq-track">
+              <span
+                v-for="(tool, idx) in collapsedQueueTools"
+                :key="tool.id"
+                class="hq-slot-wrap"
+                :style="{ zIndex: MAX_QUEUE_SLOTS + 2 - idx }"
+              >
+                <span
+                  class="hq-slot"
+                  :style="getDepthVars(idx, collapsedQueueTools.length + (overflowBadgeCount > 0 ? 1 : 0))"
+                  :title="tool.name"
+                >
+                  <McpToolIcon
+                    :src="mcpStore.resolveToolIcon(tool.name)"
+                    :alt="tool.name"
+                    :size="22"
+                    :boxed="true"
+                    fallback="wrench"
+                  />
+                </span>
               </span>
-            </div>
-            
-            <div class="live-preview-columns">
-              <div v-if="activeToolPreview.parameters" class="preview-col">
-                <div class="preview-col-label">Input Parameters</div>
-                <pre class="preview-code"><code>{{ activeToolPreview.parameters }}</code></pre>
-              </div>
-              <div v-if="activeToolPreview.status === 'completed' || activeToolPreview.result" class="preview-col">
-                <div class="preview-col-label">Output Result</div>
-                <pre class="preview-code"><code>{{ activeToolPreview.result || 'Reading stream...' }}</code></pre>
-              </div>
-              <div v-else class="preview-col flex-center">
-                <div class="preview-spinner-wrapper">
-                  <Loader2 :size="18" class="spin-icon text-accent" />
-                  <span class="waiting-text">Awaiting response...</span>
-                </div>
-              </div>
-            </div>
-          </div>
+            </TransitionGroup>
+
+            <span
+              v-if="overflowBadgeCount > 0"
+              class="hq-more"
+              :style="getMoreVars()"
+            >
+              +{{ overflowBadgeCount }}
+            </span>
+          </span>
         </div>
-        <ChevronRight :size="16" class="chevron-icon" />
-      </summary>
-      <div
-        v-if="isOpen"
-        ref="contentRef"
-        class="thought-content markdown-body"
-        @toggle.capture="handleToggle"
-      ></div>
-    </details>
+
+        <div v-else class="header-row-line">
+          <span class="status-icon-wrap">
+            <BrainCircuit :size="15" class="brain-icon text-accent" />
+          </span>
+          <span class="header-title">Reasoning Process</span>
+        </div>
+      </div>
+      <ChevronRight :size="15" class="chevron-icon" />
+    </button>
+
+    <div class="thought-body-wrap" :aria-hidden="!isOpen">
+      <div class="thought-body">
+        <div
+          ref="contentRef"
+          class="thought-content markdown-body"
+          @toggle.capture="handleToggle"
+          @error.capture="handleContentImgError"
+        ></div>
+      </div>
+    </div>
   </div>
 </template>
 
 <style lang="scss" scoped>
-// --- Content entrance animation ---
-@keyframes slideDownFade {
-  from {
-    opacity: 0;
-    transform: translateY(-0.25rem);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 // --- Main thoughts container ---
 .thought-block {
   position: relative;
+  width: 100%;
   margin-bottom: 1.25rem;
   background: var(--color-thought-block-bg);
   border: 0.0625rem solid var(--color-border);
@@ -718,20 +720,20 @@ onUpdated(() => {
   transition: border-color var(--transition-normal) ease-out, background-color var(--transition-normal) ease-out;
   --fade-color: var(--color-thought-block-bg);
 
+  @media (max-width: 37.5rem) {
+    border-radius: 0.5rem;
+  }
+
   &:hover {
     border-left-color: var(--accent-color);
     background: var(--color-thought-block-hover-bg);
     --fade-color: var(--color-thought-block-hover-bg);
   }
 
-  @media (max-width: 37.5rem) {
-    border-radius: 0.5rem;
-  }
-
   // Styles for the open state
-  details[open] > summary {
+  &.is-expanded > .thought-summary {
     background: rgba(var(--accent-rgb), 0.05);
-    border-bottom: 0.0625rem solid var(--color-border);
+    border-bottom-color: var(--color-border);
 
     .chevron-icon {
       transform: rotate(90deg);
@@ -744,29 +746,31 @@ onUpdated(() => {
   }
 
   // --- Header (Summary) ---
-  summary {
-    padding: 0.75rem 1rem;
-    color: var(--color-text-secondary);
+  .thought-summary {
+    width: 100%;
+    padding: 0.55rem 0.75rem;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid transparent;
+    color: var(--color-text-primary);
     cursor: pointer;
-    font-size: 0.85rem;
-    font-weight: 600;
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 500;
+    text-align: left;
     -webkit-user-select: none;
     user-select: none;
-    list-style: none;
     display: flex;
     align-items: center;
+    gap: 0.5rem;
     justify-content: space-between;
-    transition: var(--transition-ui);
+    transition: background-color var(--transition-normal) ease-out;
     position: relative;
-    z-index: 1;
+    z-index: 2;
 
-    &::-webkit-details-marker {
-      display: none;
-    }
-
-    &:hover {
-      color: var(--color-text-primary);
-      background: rgba(var(--accent-rgb), 0.02);
+    @media (max-width: 37.5rem) {
+      padding: 0.5rem 0.7rem;
+      gap: 0.45rem;
     }
 
     .summary-feed-container {
@@ -774,76 +778,181 @@ onUpdated(() => {
       flex-direction: column;
       gap: 0.25rem;
       flex: 1;
+      min-width: 0;
     }
 
-    .feed-list-wrapper {
-      display: flex;
-      flex-direction: column;
-      gap: 0.25rem;
-      position: relative;
-    }
-
-    .feed-item {
+    .header-row-line {
       display: flex;
       align-items: center;
       gap: 0.5rem;
-      font-size: 0.85rem;
-      transition: var(--transition-ui);
-      
-      &.feed-item-active {
-        opacity: 1;
-        color: var(--color-text-primary);
-        transform: translateX(0) scale(1);
-      }
+      min-width: 0;
 
-      &.feed-item-dimmed {
-        opacity: 0.4;
-        color: var(--color-text-secondary);
-        transform: translateX(4px) scale(0.95);
-        transform-origin: left center;
+      @media (max-width: 37.5rem) {
+        gap: 0.45rem;
       }
+    }
 
-      b { font-weight: 600; }
+    .status-icon-wrap {
+      width: 16px;
+      height: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .status-check {
+      color: var(--color-success, #10b981);
+    }
+
+    .status-interrupted {
+      color: var(--color-error, #ef4444);
+    }
+
+    .ring-spinner {
+      width: 13px;
+      height: 13px;
+      border: 2px solid color-mix(in srgb, var(--color-text-muted) 35%, transparent);
+      border-top-color: var(--color-text-primary);
+      border-radius: 50%;
+      animation: icon-spin 0.85s linear infinite;
+    }
+
+    .header-title {
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: var(--color-text-primary);
+      white-space: nowrap;
+      flex-shrink: 0;
+
+      @media (max-width: 37.5rem) {
+        font-size: 0.81rem;
+      }
     }
 
     .text-accent { color: var(--accent-color); }
-    .text-success { color: rgb(16, 185, 129); }
-    .text-secondary { color: var(--color-text-secondary); }
 
-    .feed-count {
-      opacity: 0.7;
-      font-size: 0.7rem;
-      margin-left: 0.25rem;
-      background: var(--color-background-mute);
-      padding: 0.1rem 0.3rem;
-      border-radius: var(--radius-sm);
+    .chevron-icon {
+      color: var(--color-text-muted);
+      flex-shrink: 0;
+      transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), color var(--transition-normal) ease-out;
     }
 
-    .spin-icon {
-      animation: icon-spin 1s linear infinite;
-    }
-
-    /* Transition Group Styles */
-    .feed-list-enter-active,
-    .feed-list-leave-active {
-      transition: var(--transition-ui);
-    }
-    .feed-list-enter-from {
-      opacity: 0;
-      transform: translateY(10px) scale(0.95);
-    }
-    .feed-list-leave-to {
-      opacity: 0;
-      transform: translateY(-10px) scale(0.95);
-    }
-    .feed-list-leave-active {
-      position: absolute;
-    }
-
-    .chevron-icon, .brain-icon {
-      transition: var(--transition-ui);
+    .brain-icon {
+      transition: color var(--transition-normal) ease-out;
     }
   }
+}
+
+.header-queue {
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 24px;
+  margin-left: 0.125rem;
+  padding-right: 22px;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 24px), transparent 100%);
+}
+
+.hq-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.hq-slot-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+
+  & + & {
+    margin-left: -4px;
+  }
+}
+
+.hq-slot {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.375rem;
+  transform-origin: center center;
+
+  .is-collapsed & {
+    opacity: var(--slot-opacity, 1);
+    transform: translate3d(0, 0, 0) scale(var(--slot-scale, 1));
+    transition:
+      transform 280ms cubic-bezier(0.22, 1, 0.36, 1) var(--in-delay, 25ms),
+      opacity 200ms ease-out var(--in-delay, 25ms);
+  }
+
+  .is-expanded & {
+    opacity: 0;
+    transform: translate3d(48px, 0, 0) scale(0.48);
+    transition:
+      transform 190ms cubic-bezier(0.4, 0, 1, 1) var(--out-delay, 0ms),
+      opacity 120ms ease-in var(--out-delay, 0ms);
+  }
+}
+
+.hq-more {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  margin-left: 2px;
+  padding: 0 0.25rem;
+  border-radius: 0.3rem;
+  background: color-mix(in srgb, var(--color-background-mute) 60%, transparent);
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  transform-origin: center center;
+
+  .is-collapsed & {
+    opacity: var(--slot-opacity, 0.55);
+    transform: translate3d(0, 0, 0) scale(var(--slot-scale, 0.72));
+    transition:
+      transform 280ms cubic-bezier(0.22, 1, 0.36, 1) var(--in-delay, 153ms),
+      opacity 200ms ease-out var(--in-delay, 153ms);
+  }
+
+  .is-expanded & {
+    opacity: 0;
+    transform: translate3d(44px, 0, 0) scale(0.48);
+    transition:
+      transform 170ms cubic-bezier(0.4, 0, 1, 1) 0ms,
+      opacity 110ms ease-in 0ms;
+  }
+}
+
+.hq-flip-move {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hq-flip-enter-active {
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease-out;
+}
+.hq-flip-enter-from {
+  opacity: 0;
+  transform: translate3d(-12px, 0, 0) scale(0.6);
+}
+.hq-flip-leave-active {
+  position: absolute;
+  transition: opacity 120ms ease-in;
+}
+.hq-flip-leave-to {
+  opacity: 0;
 }
 
 @keyframes badge-pulse {
@@ -876,13 +985,36 @@ onUpdated(() => {
   z-index: 10;
 }
 
+.thought-body-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    grid-template-rows 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 130ms ease-out;
+
+  .is-expanded & {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    pointer-events: auto;
+    transition:
+      grid-template-rows 230ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 160ms ease-out;
+  }
+}
+
+.thought-body {
+  overflow: hidden;
+  min-height: 0;
+}
+
 // --- Inner Markdown container ---
 .thought-content {
   padding: 1rem 1.25rem;
   color: var(--color-text-secondary);
   font-size: 0.9rem;
   line-height: 1.6;
-  animation: slideDownFade var(--motion-in) var(--ease-out) var(--motion-lead);
 
   @media (max-width: 37.5rem) {
     padding: 0.5rem 0.75rem;
@@ -1002,6 +1134,37 @@ onUpdated(() => {
             content: '✓';
             font-size: 10px;
             font-weight: bold;
+          }
+        }
+
+        .tool-icon-badge {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          width: 20px;
+          height: 20px;
+          border-radius: 0.3125rem;
+          overflow: hidden;
+          box-sizing: border-box;
+          background: color-mix(in srgb, var(--color-background-mute) 85%, transparent);
+          border: 1px solid var(--color-border);
+          color: var(--color-text-secondary);
+
+          &.has-image {
+            background: var(--color-card);
+          }
+
+          .tool-icon-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+          }
+
+          .tool-icon-fallback {
+            display: block;
+            flex-shrink: 0;
           }
         }
       }
@@ -1195,170 +1358,6 @@ onUpdated(() => {
     text-decoration: none;
     &:hover { text-decoration: underline; }
   }
-}
-
-// --- STYLES FOR THE LIVE TOOL PREVIEW ---
-.live-preview-box {
-  margin-top: 0.75rem;
-  padding: 0.75rem;
-  background: var(--color-background-soft);
-  border: 0.0625rem solid var(--color-border);
-  border-radius: var(--radius-lg);
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  cursor: default;
-  font-family: system-ui, -apple-system, sans-serif;
-  animation: slideDownFade var(--motion-in) var(--ease-out) var(--motion-lead);
-  width: 100%;
-  box-sizing: border-box;
-
-  .live-preview-header {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    font-weight: 600;
-    color: var(--color-text-secondary);
-
-    .pulse-dot {
-      width: 8px;
-      height: 8px;
-      background: var(--accent-color, #3498db);
-      border-radius: 50%;
-      position: relative;
-
-      &::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        border-radius: 50%;
-        background: inherit;
-        animation: pulse-live 1.5s ease-out infinite;
-      }
-
-      &.completed {
-        background: rgb(16, 185, 129);
-        &::after { display: none; }
-      }
-    }
-  }
-
-  .live-preview-columns {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 0.75rem;
-    max-height: 15rem;
-    overflow-y: auto;
-    overscroll-behavior-y: auto;
-    width: 100%;
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-border-hover, #ccc) transparent;
-
-    &::-webkit-scrollbar {
-      width: 0.25rem;
-    }
-    &::-webkit-scrollbar-thumb {
-      background: var(--color-border-hover, #ccc);
-      border-radius: var(--radius-md);
-    }
-
-    @media (min-width: 48rem) {
-      grid-template-columns: repeat(2, 1fr);
-      max-height: none;
-      overflow-y: hidden;
-    }
-  }
-
-  .preview-col {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    background: var(--color-background-mute);
-    border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.15);
-    border-radius: var(--radius-md);
-    padding: 0.5rem;
-    overflow-y: visible;
-    overflow-x: auto;
-    overscroll-behavior-y: auto;
-    max-height: none;
-    box-sizing: border-box;
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-border-hover, #ccc) transparent;
-
-    @media (min-width: 48rem) {
-      overflow-y: auto;
-      max-height: 10rem;
-    }
-
-    /* Smooth, thin scrollbars for the columns */
-    &::-webkit-scrollbar {
-      width: 0.25rem;
-      height: 0.25rem;
-    }
-    &::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    &::-webkit-scrollbar-thumb {
-      background: var(--color-border-hover, #ccc);
-      border-radius: var(--radius-md);
-    }
-    &::-webkit-scrollbar-thumb:hover {
-      background: var(--color-text-muted, #888);
-    }
-
-    &.flex-center {
-      justify-content: center;
-      align-items: center;
-      background: rgba(var(--accent-rgb), 0.01);
-      border-style: dashed;
-      min-height: 4rem;
-    }
-  }
-
-  .preview-col-label {
-    font-size: 0.7rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    color: var(--color-text-muted);
-  }
-
-  .preview-code {
-    margin: 0;
-    font-family: 'Fira Code', 'Cascadia Code', monospace;
-    font-size: 0.725rem;
-    color: var(--color-text-primary);
-    white-space: pre-wrap;
-    word-break: break-word;
-    background: transparent;
-    padding: 0;
-    border: none;
-  }
-
-  .preview-spinner-wrapper {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.5rem;
-    color: var(--color-text-muted);
-    font-size: 0.75rem;
-
-    .waiting-text {
-      animation: text-pulse-live 1.5s infinite;
-    }
-  }
-}
-
-@keyframes pulse-live {
-  from { transform: scale(1); opacity: 0.6; }
-  70%, to { transform: scale(2.6); opacity: 0; }
-}
-
-@keyframes text-pulse-live {
-  0%, 100% { opacity: 0.6; }
-  50% { opacity: 1; }
 }
 
 // --- STYLES FOR CODE HEIGHT LIMITING AND EXPAND BUTTONS ---
