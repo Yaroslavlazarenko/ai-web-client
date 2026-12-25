@@ -918,12 +918,13 @@ export const useSessionStore = defineStore('sessions', () => {
         // Everything the first screen needs, read in parallel. A long chat takes longer than
         // the rest, so the app does not wait for it.
         const startId = currentSessionId.value;
-        const startMessages: Promise<Message[]> | null = startId ? db.prefetchMessages(startId) : null;
-        const [allData, savedCategories, catMeta] = await Promise.all([
+        const shellData = Promise.all([
             db.getAll<any>(),
             db.get<ChatCategory[]>('app_categories'),
             db.get<any>('app_categories_drive_meta')
         ]);
+        const startMessages: Promise<Message[]> | null = startId ? db.prefetchMessages(startId) : null;
+        const [allData, savedCategories, catMeta] = await shellData;
         categories.value = Array.isArray(savedCategories) ? savedCategories : [];
 
         if (catMeta) {
