@@ -6,6 +6,7 @@
  * across all chat messages, lets the user inspect payloads, jump to messages, delete individual items,
  * or purge all tool outputs from history to save context and tokens.
  */
+import AttachmentThumbnail from '../shared/AttachmentThumbnail.vue';
 import { ref, computed } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import { useChatStore } from '../../stores/chat';
@@ -450,7 +451,7 @@ const copyPayloadText = async (text: string, e: MouseEvent) => {
         <!-- ATTACHMENT ROW -->
         <template v-if="item.itemType === 'attachment'">
           <div class="icon-box" :class="{ 'clickable': item.attachment.type !== 'quote' && item.attachment.type !== 'link' }" @click="item.attachment.type !== 'quote' && item.attachment.type !== 'link' ? handleView(item.attachment) : null">
-            <img v-if="item.attachment.type === 'image'" :src="item.attachment.url || `data:${item.attachment.mimeType || 'image/jpeg'};base64,${item.attachment.content}`" class="preview-img" alt="preview" />
+            <AttachmentThumbnail v-if="item.attachment.type === 'image'" :file="item.attachment" class="preview-img" />
             <component v-else :is="getFileIcon(item.attachment)" :size="20" :stroke-width="1.5" />
           </div>
 

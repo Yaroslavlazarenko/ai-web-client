@@ -5,10 +5,11 @@
 // rendered messages ('message' mode). Shows an upload spinner during async upload and
 // exposes view/edit/expand/remove actions via the injected `attachmentContext`.
 // Props: file — the Attachment to render; mode — 'draft' (composer) or 'message'.
-import { ref, computed, onMounted, onUnmounted, watch, inject } from 'vue';
+import { computed, inject } from 'vue';
 import type { Attachment } from '../../types/chat';
 import { getAttachmentMeta, downloadAttachment } from '../../utils/attachmentUtils';
 
+import AttachmentThumbnail from './AttachmentThumbnail.vue';
 import BaseButton from '../ui/BaseButton.vue';
 import ConfirmButton from '../ui/ConfirmButton.vue';
 import {
@@ -76,37 +77,6 @@ const handleDownload = () => {
   downloadAttachment(props.file);
 };
 
-const objectUrl = ref('');
-const loadPreview = async () => {
-  if (props.file.type !== 'image' || !props.file.content) return;
-  try {
-    const mime = props.file.mimeType || 'image/jpeg';
-    const res = await fetch(`data:${mime};base64,${props.file.content}`);
-    const blob = await res.blob();
-    if (objectUrl.value) URL.revokeObjectURL(objectUrl.value);
-    objectUrl.value = URL.createObjectURL(blob);
-  } catch (e) {}
-};
-
-onMounted(() => loadPreview());
-watch(() => props.file.content, () => loadPreview());
-onUnmounted(() => { if (objectUrl.value) URL.revokeObjectURL(objectUrl.value); });
-
-const imageSrc = computed(() => {
-  if (objectUrl.value) return objectUrl.value;
-  if (props.file.type === 'image') {
-    if (props.file.url) return props.file.url;
-    if (props.file.originalContent) {
-      // Original file before compression
-      return `data:${props.file.mimeType || 'image/jpeg'};base64,${props.file.originalContent}`;
-    }
-    if (props.file.content) {
-      return `data:${props.file.mimeType || 'image/jpeg'};base64,${props.file.content}`;
-    }
-  }
-  return '';
-});
-
 // Quotes jump back to the place they were quoted from (handled by ChatWindow/useQuoteJump)
 const isQuote = computed(() => props.file.type === 'quote');
 const handleJumpToQuote = () => {
@@ -132,7 +102,7 @@ const handleView = () => {
 <template>
   <div class="file-card" :class="[mode, { 'is-image': file.type === 'image' }]">
     <div class="icon-box clickable" @click="handleCardClick" :title="isQuote ? 'Jump to quoted text' : undefined">
-      <img v-if="file.type === 'image'" :src="imageSrc" class="preview-img" alt="preview" />
+      <AttachmentThumbnail v-if="file.type === 'image'" :file="file" class="preview-img" />
       <component v-else :is="fileIconComponent" :size="20" :stroke-width="1.5" />
       <div v-if="file.uploadStatus === 'uploading'" class="upload-overlay">
         <Loader2 class="spin-icon" :size="16" />
