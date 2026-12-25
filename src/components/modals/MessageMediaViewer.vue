@@ -302,7 +302,7 @@ onUnmounted(() => {
   .header-action-btn {
     background: transparent !important; border: 0.0625rem solid var(--color-border) !important; color: var(--color-text-secondary) !important;
     border-radius: var(--radius-md) !important; padding: 0.375rem 0.75rem !important; font-size: 0.8rem !important;
-    display: flex !important; align-items: center !important; gap: 0.375rem !important; transition: all var(--transition-normal) !important;
+    display: flex !important; align-items: center !important; gap: 0.375rem !important; transition: var(--transition-ui) !important;
     &:hover { background: var(--color-border) !important; color: var(--color-text-primary) !important; border-color: var(--color-text-muted) !important; }
     &.copied { border-color: var(--color-success) !important; color: var(--color-success) !important; background: rgba(76, 175, 80, 0.1) !important; }
   }

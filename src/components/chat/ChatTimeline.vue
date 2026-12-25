@@ -197,7 +197,6 @@ const handleTimelineLeave = () => {
   align-items: center;
   padding: calc(var(--header-height) + 0.75rem) 0 0.75rem 0;
   height: 100%;
-  transition: padding-top 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 .timeline-wrapper.is-read-mode .timeline-sidebar {
@@ -241,7 +240,7 @@ const handleTimelineLeave = () => {
 
   &:hover {
     .tl-line {
-      width: 0.375rem;
+      transform: scaleX(3);
       opacity: 0.8;
     }
   }
@@ -251,7 +250,7 @@ const handleTimelineLeave = () => {
   width: 0.125rem;
   height: 100%;
   border-radius: 0.125rem;
-  transition: all var(--transition-normal) ease-out;
+  transition: transform var(--transition-normal) ease-out, opacity var(--transition-normal) ease-out;
   opacity: 0.3;
 
   &.user {
@@ -263,7 +262,7 @@ const handleTimelineLeave = () => {
   }
 
   &.is-active {
-    width: 0.25rem;
+    transform: scaleX(2);
     opacity: 0.9;
   }
 }

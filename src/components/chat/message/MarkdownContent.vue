@@ -1409,7 +1409,7 @@ mark.search-highlight {
       font-family: system-ui, sans-serif;
       font-weight: 600;
       cursor: pointer;
-      transition: all var(--transition-normal) cubic-bezier(0.4, 0, 0.2, 1);
+      transition: var(--transition-ui);
 
       svg { flex-shrink: 0; stroke: currentColor; }
 
@@ -1483,7 +1483,7 @@ mark.search-highlight {
       padding: 0 0.25rem;
       margin: 0 0.125rem;
       border-radius: var(--radius-sm);
-      transition: all var(--transition-normal) ease;
+      transition: var(--transition-ui);
       border: 0.0625rem solid transparent;
 
       &:hover {

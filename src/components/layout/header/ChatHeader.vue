@@ -12,6 +12,7 @@ import { useChatStore } from '../../../stores/chat';
 import { useAuthStore } from '../../../stores/auth';
 import { useSessionStore } from '../../../stores/sessions';
 
+import { readyPanels, warmPanel } from '../../../composables/usePanelMotion';
 import BaseButton from '../../ui/BaseButton.vue';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
 import { Cloud, MessageSquarePlus, BookOpen, HatGlasses } from 'lucide-vue-next';
@@ -62,12 +63,11 @@ const handleNewTemporaryChat = () => {
       class="chat-header"
       :class="{ 
           'contrast-light': ui.isGlassmorphismEnabled && ui.isBackgroundLight === true,
-          'contrast-dark': ui.isGlassmorphismEnabled && ui.isBackgroundLight === false,
-          'no-transition': ui.isDraggingLeft || ui.isDraggingRight
+          'contrast-dark': ui.isGlassmorphismEnabled && ui.isBackgroundLight === false
       }"
   >
-    <div class="header-left">
-      <BaseButton class="toggle-sidebar-btn" @click="ui.toggleLeft" title="Toggle Sidebar">
+    <div class="header-left" data-slide="start" data-slide-fit data-slide-shared>
+      <BaseButton class="toggle-sidebar-btn" @click="ui.toggleLeft" @pointerenter="warmPanel('left', $event)" @pointerdown="readyPanels" title="Toggle Sidebar">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path v-if="ui.isLeftSidebarOpen" d="M19 12H5M12 19l-7-7 7-7"/>
           <path v-else d="M3 12h18M3 6h18M3 18h18"/>
@@ -78,7 +78,7 @@ const handleNewTemporaryChat = () => {
       <HeaderTokenCounter />
     </div>
 
-    <div class="header-right">
+    <div class="header-right" data-slide="end">
       <!-- Button to create a temporary (incognito) chat -->
       <BaseButton
         class="toggle-sidebar-btn new-chat-header-btn"
@@ -160,7 +160,7 @@ const handleNewTemporaryChat = () => {
 
       <HeaderExportMenu />
 
-      <BaseButton class="toggle-sidebar-btn" @click="ui.toggleRight" title="Toggle Settings">
+      <BaseButton class="toggle-sidebar-btn" @click="ui.toggleRight" @pointerenter="warmPanel('right', $event)" @pointerdown="readyPanels" title="Toggle Settings">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path v-if="ui.isRightSidebarOpen" d="M5 12h14M12 5l7 7-7 7"/>
           <path v-else d="M19 12H5M12 19l-7-7 7-7"/>
@@ -177,13 +177,8 @@ const handleNewTemporaryChat = () => {
   left: 0;
   right: 0;
   height: var(--header-height); min-height: var(--header-height); display: flex; align-items: center; justify-content: space-between; padding: 0 1rem; background-color: color-mix(in srgb, var(--color-header) 65%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 0.0625rem solid var(--color-border); z-index: var(--z-header);
-  transition: 
-    left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), 
-    right 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), 
-    transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
-    opacity 0.3s ease,
-    background-color 0.2s ease;
-  will-change: left, right, transform, opacity;
+  transition: transform 0.24s var(--ease-out), opacity 0.24s ease-out;
+  will-change: transform;
 
   &.read-mode-header {
     transform: translateY(-100%) !important;
@@ -191,17 +186,9 @@ const handleNewTemporaryChat = () => {
     pointer-events: none !important;
   }
 
-  &.no-transition {
-    transition: none !important;
-  }
-
-  @media (max-width: 48rem) {
-    left: 0 !important;
-    right: 0 !important;
-  }
 }
 
-.header-left { display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 0; padding-right: 1rem; }
+.header-left { display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 0; max-width: var(--slide-room, none); padding-right: 1rem; }
 .header-right { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
 
 .toggle-sidebar-btn { background: transparent !important; border: none !important; color: var(--color-text-muted) !important; padding: 0.5rem !important; border-radius: 0.5rem !important; width: auto; height: auto; &:hover { background: var(--color-background-soft) !important; color: var(--color-text-primary) !important; } }
@@ -279,7 +266,7 @@ const handleNewTemporaryChat = () => {
   }
 
   svg {
-    transition: all var(--transition-normal) ease;
+    transition: var(--transition-ui);
 
     &.synced-cloud {
       color: var(--color-success, #2ecc71);

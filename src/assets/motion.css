@@ -1,0 +1,145 @@
+/* Everything that moves uses the tokens and keyframes below.
+ *
+ * - Only `transform` and `opacity` are animated: the browser runs them on the compositor, so
+ *   they stay smooth while the main thread is busy. Anything else (width, height, padding,
+ *   top, box-shadow…) is laid out or painted again on every frame.
+ * - Vue transitions use keyframes in `-enter-active` / `-leave-active`, not `-enter-from`
+ *   with a CSS transition: that needs two more frames before anything moves.
+ * - A leaving element starts from where it is (no `from`), so a sheet dragged down by the
+ *   finger goes on from there.
+ */
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  --motion-in: 0.18s;
+  --motion-out: 0.12s;
+  --motion-sheet: 0.26s;
+  /* Skip the first frame of an entrance, on which nothing would be visible yet */
+  --motion-lead: -0.016s;
+
+  /* For controls that react to hover, press and state. Never `transition: all`: it also
+     animates sizes, and every colour of the page when the theme changes. */
+  --transition-ui:
+    color var(--transition-normal) ease-out,
+    background-color var(--transition-normal) ease-out,
+    border-color var(--transition-normal) ease-out,
+    box-shadow var(--transition-normal) ease-out,
+    opacity var(--transition-normal) ease-out,
+    transform var(--transition-normal) var(--ease-out),
+    filter var(--transition-normal) ease-out,
+    fill var(--transition-normal) ease-out,
+    stroke var(--transition-normal) ease-out;
+}
+
+@keyframes motion-fade-in { from { opacity: 0; } }
+@keyframes motion-fade-out { to { opacity: 0; } }
+
+/* Dialogs */
+@keyframes motion-zoom-in { from { opacity: 0; transform: translateY(0.5rem) scale(0.97); } }
+@keyframes motion-zoom-out { to { opacity: 0; transform: translateY(0.25rem) scale(0.98); } }
+
+/* Menus that hang below their button, and those that stand above it */
+@keyframes motion-drop-in { from { opacity: 0; transform: translateY(-0.5rem) scale(0.98); } }
+@keyframes motion-drop-out { to { opacity: 0; transform: translateY(-0.25rem); } }
+@keyframes motion-rise-in { from { opacity: 0; transform: translateY(0.5rem) scale(0.98); } }
+@keyframes motion-rise-out { to { opacity: 0; transform: translateY(0.25rem); } }
+
+/* Sheets that come from the bottom edge on phones */
+@keyframes motion-sheet-in { from { transform: translateY(100%); } }
+@keyframes motion-sheet-out { to { transform: translateY(100%); } }
+
+/* The colours of a new theme appear at once instead of fading on every element */
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
+/* --- Side panels (moved by `composables/usePanelMotion.ts`) --- */
+.side-panel {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  overflow: hidden;
+  contain: layout paint style;
+  will-change: transform;
+  z-index: var(--z-sidebar);
+  /* Opaque: 80% of the panel colour on the page background. Nothing but that background is
+     behind an open panel, so there is nothing to blur. */
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--color-sidebar) 80%, transparent),
+      color-mix(in srgb, var(--color-sidebar) 80%, transparent)
+    ),
+    var(--color-background);
+}
+.side-panel[data-side='left'] {
+  left: 0;
+  border-right: 0.0625rem solid var(--color-border);
+  box-shadow: 0.25rem 0 1.5rem rgba(0, 0, 0, 0.15);
+}
+.side-panel[data-side='right'] {
+  right: 0;
+  border-left: 0.0625rem solid var(--color-border);
+  box-shadow: -0.25rem 0 1.5rem rgba(0, 0, 0, 0.15);
+}
+/* `content-visibility` also takes the content away from the keyboard and screen readers.
+   Unlike `visibility` and `inert` it is not inherited: switching it does not restyle
+   every element of the panel in the first frame of the movement. */
+.side-panel[data-state='closed'] {
+  content-visibility: hidden;
+  box-shadow: none !important;
+}
+@supports not (content-visibility: hidden) {
+  .side-panel[data-state='closed'] { visibility: hidden; }
+}
+.side-panel[data-state='closed'][data-side='left'] { transform: translate3d(-100%, 0, 0); }
+.side-panel[data-state='closed'][data-side='right'] { transform: translate3d(100%, 0, 0); }
+
+@media (min-width: 48.0625rem) {
+  .side-panel[data-state='open'] {
+    position: relative;
+    flex-shrink: 0;
+  }
+}
+
+/* On phones a panel covers the chat, which shows through it */
+@media (max-width: 48rem) {
+  .side-panel {
+    background: color-mix(in srgb, var(--color-sidebar) 80%, transparent);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+  .side-panel[data-side='left'] {
+    width: 17.5rem !important;
+    box-shadow: 0.3125rem 0 0.9375rem rgba(0, 0, 0, 0.5);
+  }
+  .side-panel[data-side='right'] {
+    width: 18.75rem !important;
+    box-shadow: -0.3125rem 0 0.9375rem rgba(0, 0, 0, 0.5);
+  }
+}
+
+[data-lifted] { will-change: transform; }
+
+/* Messages that slide aside must not make their container scroll sideways */
+.chat-window[data-sliding] { overflow-x: hidden; }
+
+.panel-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  z-index: var(--z-backdrop);
+  opacity: 0;
+  pointer-events: none;
+}
+@media (max-width: 48rem) {
+  .panel-backdrop { display: block; }
+  .panel-backdrop.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}

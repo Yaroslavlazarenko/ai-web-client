@@ -235,7 +235,7 @@ const handleChatClick = async (e: MouseEvent, session: ChatSession) => {
   margin-bottom: 0.5rem;
   cursor: pointer;
   border: 0.0625rem solid var(--color-border);
-  transition: all var(--transition-normal) ease;
+  transition: var(--transition-ui);
 
   &:deep(.ripple) {
     position: absolute;

@@ -745,7 +745,7 @@ function handleFileInput(e: Event) {
   color: var(--color-text-muted);
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: var(--transition-ui);
 }
 
 .tab-btn:hover {
@@ -830,7 +830,7 @@ function handleFileInput(e: Event) {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: var(--transition-ui);
 }
 
 .item-checkbox-card:hover {
@@ -933,7 +933,7 @@ function handleFileInput(e: Event) {
   color: var(--color-text);
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: var(--transition-ui);
 }
 
 .copy-btn:hover {
@@ -1001,7 +1001,7 @@ function handleFileInput(e: Event) {
   padding: 0.35rem 0.75rem;
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: var(--transition-ui);
 }
 
 .file-upload-btn:hover {

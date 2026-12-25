@@ -10,7 +10,7 @@
   from a `?chat=` URL parameter.
 -->
 <script setup lang="ts">
-import {defineAsyncComponent, onMounted, onUnmounted, ref, watch} from 'vue';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAuthStore } from './stores/auth';
 import { useConfigStore } from './stores/config';
 import { useUIStore } from './stores/ui';
@@ -27,6 +27,7 @@ import { preloadChunks, whenIdle } from './utils/preload';
 
 import { printChat } from './utils/printService';
 import { useResizable } from './composables/useResizable';
+import { usePanelMotion, dragPanel, releasePanel, warmPanel, type PanelSide } from './composables/usePanelMotion';
 import { ensureDBConnection, closeDB } from './utils/db';
 
 const sessionStore = useSessionStore();
@@ -65,9 +66,9 @@ const { isDragging: isDraggingLeft, startDrag: startDragLeft } = useResizable(
     450
 );
 
-watch(isDraggingLeft, (val) => {
-  ui.isDraggingLeft = val;
-});
+const isChatRoute = computed(() => route.name === 'chat' || route.path === '/' || route.path.startsWith('/c/'));
+const isLeftPanelOpen = computed(() => isChatRoute.value && !ui.isReadMode && ui.isLeftSidebarOpen);
+const { el: leftPanel, backdrop: leftBackdrop, hasContent: hasLeftContent } = usePanelMotion('left', () => isLeftPanelOpen.value);
 
 const handleGlobalCopy = (event: ClipboardEvent) => {
   const selection = window.getSelection();
@@ -224,6 +225,10 @@ const handleShortcuts = (e: KeyboardEvent) => {
 let sidebarTouchStartX = 0;
 let sidebarTouchStartY = 0;
 let isSidebarSwipeCandidate = false;
+let swipedPanel: PanelSide | null = null; // the open panel that is following the finger
+let swipeDistance = 0;
+const SWIPE_START = 15; // px before a panel starts to follow
+const SWIPE_CLOSE = 50; // px after which it closes when the finger is lifted
 
 const isHorizontalScrollable = (target: EventTarget | null): boolean => {
   let curr = target as HTMLElement | null;
@@ -298,6 +303,14 @@ const handleSidebarTouchMove = (e: TouchEvent) => {
   const deltaX = touch.clientX - sidebarTouchStartX;
   const deltaY = touch.clientY - sidebarTouchStartY;
 
+  // The panel already follows the finger: stay with it, also when it goes back
+  if (swipedPanel) {
+    if (e.cancelable) e.preventDefault();
+    swipeDistance = swipedPanel === 'left' ? -deltaX : deltaX;
+    dragPanel(swipedPanel, Math.max(0, swipeDistance - SWIPE_START));
+    return;
+  }
+
   // If the swipe is mostly vertical, ignore it
   if (Math.abs(deltaY) > Math.abs(deltaX)) {
     return;
@@ -315,29 +328,25 @@ const handleSidebarTouchMove = (e: TouchEvent) => {
     return;
   }
 
-  // 2. Left menu open: swipe left to close
-  if (ui.isLeftSidebarOpen && deltaX < -15) {
+  // 2. Swipe an open panel towards its edge: it follows the finger
+  const pulled = ui.isLeftSidebarOpen ? -deltaX : deltaX;
+  if (pulled > SWIPE_START) {
     if (e.cancelable) e.preventDefault();
-    if (deltaX < -50) {
-      ui.isLeftSidebarOpen = false;
-      isSidebarSwipeCandidate = false;
-    }
-    return;
-  }
-
-  // 3. Right menu open: swipe right to close
-  if (ui.isRightSidebarOpen && deltaX > 15) {
-    if (e.cancelable) e.preventDefault();
-    if (deltaX > 50) {
-      ui.isRightSidebarOpen = false;
-      isSidebarSwipeCandidate = false;
-    }
-    return;
+    swipedPanel = ui.isLeftSidebarOpen ? 'left' : 'right';
+    swipeDistance = pulled;
+    dragPanel(swipedPanel, pulled - SWIPE_START);
   }
 };
 
-const handleSidebarTouchEnd = () => {
+const handleSidebarTouchEnd = (e: TouchEvent) => {
   isSidebarSwipeCandidate = false;
+  if (!swipedPanel) return;
+  if (e.type === 'touchend' && swipeDistance > SWIPE_CLOSE) {
+    if (swipedPanel === 'left') ui.isLeftSidebarOpen = false;
+    else ui.isRightSidebarOpen = false;
+  }
+  releasePanel(swipedPanel);
+  swipedPanel = null;
 };
 
 let lastResumeRefresh = Date.now();
@@ -441,6 +450,7 @@ onMounted(async () => {
   window.addEventListener('touchstart', handleSidebarTouchStart, { passive: false });
   window.addEventListener('touchmove', handleSidebarTouchMove, { passive: false });
   window.addEventListener('touchend', handleSidebarTouchEnd, { passive: true });
+  window.addEventListener('touchcancel', handleSidebarTouchEnd, { passive: true });
 
   // Re-establish IndexedDB when unlocking the phone or returning to tab
   document.addEventListener('visibilitychange', handleVisibilityOrResume);
@@ -476,7 +486,14 @@ onMounted(async () => {
     config.refreshAllProviders(true);
     config.syncManagedSkills();
   }
-  preloadChunks();
+  await preloadChunks();
+  // Without a mouse nothing announces that a panel is about to open: create both in advance
+  if (window.matchMedia('(hover: none)').matches) {
+    for (const side of ['left', 'right'] as const) {
+      await whenIdle();
+      warmPanel(side);
+    }
+  }
 });
 
 const handleImport = async () => {
@@ -501,6 +518,7 @@ onUnmounted(() => {
   window.removeEventListener('touchstart', handleSidebarTouchStart);
   window.removeEventListener('touchmove', handleSidebarTouchMove);
   window.removeEventListener('touchend', handleSidebarTouchEnd);
+  window.removeEventListener('touchcancel', handleSidebarTouchEnd);
 
   // Tear down connection lifecycle listeners
   document.removeEventListener('visibilitychange', handleVisibilityOrResume);
@@ -517,11 +535,7 @@ onUnmounted(() => {
     <p>Loading secure storage...</p>
   </div>
 
-  <div v-else class="app-container" :style="{ 
-      '--left-width': ui.leftSidebarWidth + 'px', 
-      '--sidebar-right-width': ui.isRightSidebarOpen ? ui.rightSidebarWidth + 'px' : '0px',
-      '--main-margin-left': '0px'
-    }">
+  <div v-else class="app-container">
     <ApiKeyModal />
     <RenameSessionModal />
     <!-- Floating "by the way" side chat (opened from the text-selection toolbar) -->
@@ -578,32 +592,31 @@ onUnmounted(() => {
     </div>
 
     <div
-        class="mobile-backdrop"
-        :class="{ 'is-visible': ui.isLeftSidebarOpen }"
+        ref="leftBackdrop"
+        class="panel-backdrop"
+        :class="{ 'is-visible': isLeftPanelOpen }"
         @click="ui.suppressNextClick(); ui.closeAll()"
         @touchstart.passive="ui.suppressNextClick(); ui.closeAll()"
     ></div>
 
-    <Transition name="slide-left-panel">
-      <div
-          class="sidebar-left-wrapper"
-          v-if="($route.name === 'chat' || $route.path === '/' || $route.path.startsWith('/c/')) && !ui.isReadMode && ui.isLeftSidebarOpen"
-          :inert="!ui.isLeftSidebarOpen"
-          :class="{ 'no-transition': isDraggingLeft }"
-      >
-        <SidebarLeft />
-      </div>
-    </Transition>
+    <div
+        ref="leftPanel"
+        class="side-panel sidebar-left-wrapper"
+        data-side="left"
+        :style="{ width: ui.leftSidebarWidth + 'px' }"
+    >
+      <SidebarLeft v-if="hasLeftContent" />
+    </div>
 
     <div 
-        v-if="($route.name === 'chat' || $route.path === '/' || $route.path.startsWith('/c/')) && ui.isLeftSidebarOpen && !ui.isReadMode"
-        class="sidebar-resizer" 
+        v-if="isLeftPanelOpen"
+        class="sidebar-resizer"
         @mousedown="startDragLeft"
         :style="{ left: `calc(${ui.leftSidebarWidth}px - var(--sidebar-resizer-width) / 2)` }"
-        :class="{ 'no-transition': isDraggingLeft }"
+        :class="{ 'is-dragging': isDraggingLeft }"
     ></div>
 
-    <main class="main-content" :class="{ 'no-transition': isDraggingLeft }">
+    <main class="main-content">
       <RouterView />
     </main>
 
@@ -631,20 +644,11 @@ onUnmounted(() => {
   flex-direction: column;
   position: relative;
   z-index: 1;
-  margin-left: var(--main-margin-left);
-  will-change: margin-left, transform;
+  will-change: transform;
   -webkit-transform: translate3d(0, 0, 0);
   transform: translate3d(0, 0, 0);
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
-
-  &.no-transition {
-    transition: none !important;
-  }
-
-  @media (max-width: 48rem) {
-    margin-left: 0 !important;
-  }
 }
 
 .db-loading-screen {
@@ -669,50 +673,6 @@ onUnmounted(() => {
   }
 }
 
-.sidebar-left-wrapper {
-  position: relative; /* Relative positioning for perfect flex alignment on desktop */
-  width: var(--left-width);
-  height: 100%;
-  flex-shrink: 0; /* Prevent the sidebar from shrinking */
-  border-right: 0.0625rem solid var(--color-border);
-  background: color-mix(in srgb, var(--color-sidebar) 80%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  transition: width 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-  will-change: width, transform;
-  -webkit-transform: translate3d(0, 0, 0);
-  transform: translate3d(0, 0, 0);
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-  z-index: var(--z-sidebar);
-  box-shadow: 0.25rem 0 1.5rem rgba(0, 0, 0, 0.15);
-  overflow: hidden; /* Clean content clipping on every frame */
-
-  &.no-transition {
-    transition: none !important;
-  }
-
-  &.collapsed {
-    width: 0 !important;
-    border-right: none;
-    box-shadow: none;
-  }
-
-  @media (max-width: 48rem) {
-    position: absolute !important; /* On mobile, switch back to an absolute overlay */
-    width: 17.5rem !important;
-    transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
-    transform: translateX(0);
-    box-shadow: 0.3125rem 0 0.9375rem rgba(0, 0, 0, 0.5);
-
-    &.collapsed {
-      transform: translateX(-100%) !important;
-      width: 17.5rem !important;
-      border-right: 0.0625rem solid var(--color-border);
-    }
-  }
-}
-
 .sidebar-resizer {
   position: absolute;
   top: 0;
@@ -721,41 +681,16 @@ onUnmounted(() => {
   cursor: col-resize;
   z-index: var(--z-sidebar-resizer);
   background: transparent;
-  transition: left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), background var(--transition-normal) ease;
-
-  &.no-transition {
-    transition: none !important;
-  }
+  transition: background-color var(--transition-normal) ease-out;
 
   &:hover,
-  &.no-transition {
+  &.is-dragging {
     background: var(--accent-color);
     opacity: 0.5;
   }
 
   @media (max-width: 48rem) {
     display: none;
-  }
-}
-
-.mobile-backdrop {
-  display: none;
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(0.125rem);
-  z-index: var(--z-backdrop);
-  opacity: 0;
-  transition: opacity 0.3s;
-  pointer-events: none;
-
-  @media (max-width: 48rem) {
-    display: block;
-
-    &.is-visible {
-      opacity: 1;
-      pointer-events: auto;
-    }
   }
 }
 
@@ -815,7 +750,7 @@ onUnmounted(() => {
   :global(.sidebar-left-wrapper),
   :global(.sidebar-right-wrapper),
   :global(.sidebar-resizer),
-  :global(.mobile-backdrop),
+  :global(.panel-backdrop),
   :global(.modal-overlay),
   :global(.snow-overlay),
   :global(.db-loading-screen) {

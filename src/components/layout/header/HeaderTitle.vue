@@ -106,7 +106,7 @@ const saveTitle = () => {
   padding: 0.375rem;
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all var(--transition-normal) ease;
+  transition: var(--transition-ui);
   flex-shrink: 0;
 
   &:hover:not(:disabled) {

@@ -742,7 +742,7 @@ const handleExecuteRestore = async () => {
     background: transparent;
     color: var(--color-text-secondary);
     cursor: pointer;
-    transition: all var(--transition-normal);
+    transition: var(--transition-ui);
 
     &:hover:not(.active) {
       color: var(--color-text-primary);
@@ -849,7 +849,7 @@ const handleExecuteRestore = async () => {
       font-weight: 600;
       border-radius: var(--radius-md);
       text-decoration: none;
-      transition: all var(--transition-normal);
+      transition: var(--transition-ui);
       box-shadow: 0 0.125rem 0.375rem rgba(34, 197, 94, 0.3);
 
       &:hover {
@@ -904,7 +904,7 @@ const handleExecuteRestore = async () => {
   background: var(--color-card);
   border: 0.0625rem solid var(--color-border);
   border-radius: var(--radius-lg);
-  transition: all var(--transition-normal);
+  transition: var(--transition-ui);
 
   &.highlight {
     background: color-mix(in srgb, var(--accent-color) 4%, var(--color-card));
@@ -987,7 +987,7 @@ const handleExecuteRestore = async () => {
   background: var(--color-card);
   cursor: pointer;
   text-align: center;
-  transition: all var(--transition-normal);
+  transition: var(--transition-ui);
 
   &:hover {
     border-color: var(--accent-color);

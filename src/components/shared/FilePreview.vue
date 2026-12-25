@@ -168,9 +168,6 @@ const handleView = () => {
 </template>
 
 <style scoped lang="scss">
-.slide-in-enter-active, .slide-in-leave-active { transition: all var(--transition-normal); }
-.slide-in-enter-from, .slide-in-leave-to { opacity: 0; transform: translateX(0.3125rem); }
-
 .file-card {
   display: flex;
   align-items: center;
@@ -179,7 +176,7 @@ const handleView = () => {
   padding: 0.5rem 0.625rem;
   border-radius: var(--radius-lg);
   gap: 0.75rem;
-  transition: all var(--transition-normal) ease;
+  transition: var(--transition-ui);
   position: relative;
   overflow: hidden;
   max-width: 100%;
@@ -298,7 +295,7 @@ const handleView = () => {
   gap: 0.25rem;
   opacity: 0;
   transform: translateX(0.625rem);
-  transition: all var(--transition-normal) ease;
+  transition: var(--transition-ui);
 
   .trash-icon {
     color: var(--color-text-muted);

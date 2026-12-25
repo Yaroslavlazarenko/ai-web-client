@@ -197,7 +197,7 @@ const opacityPercent = computed(() => Math.round(ui.snowOpacity * 100));
   cursor: pointer;
   text-align: left;
   min-width: 0;
-  transition: all var(--transition-normal) ease;
+  transition: var(--transition-ui);
 
   &:hover:not(.active) {
     color: var(--color-text-primary);

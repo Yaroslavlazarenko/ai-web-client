@@ -175,7 +175,7 @@ const createRipple = (e: MouseEvent | TouchEvent) => {
 .nav-tabs {
   display: flex; gap: 0.5rem; margin-top: -0.75rem;
   button {
-    background: none; border: 0.0625rem solid transparent; color: var(--color-text-muted); font-size: 0.75rem; text-transform: uppercase; font-weight: 800; letter-spacing: 0.0313rem; cursor: pointer; padding: 0.25rem 0.5rem; border-radius: var(--radius-md); transition: all var(--transition-normal);
+    background: none; border: 0.0625rem solid transparent; color: var(--color-text-muted); font-size: 0.75rem; text-transform: uppercase; font-weight: 800; letter-spacing: 0.0313rem; cursor: pointer; padding: 0.25rem 0.5rem; border-radius: var(--radius-md); transition: var(--transition-ui);
     &.active {
       color: var(--color-text-primary);
       background: var(--color-active-item-bg);

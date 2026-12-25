@@ -620,7 +620,7 @@ const handleSave = async () => {
   color: var(--text-secondary, #94a3b8);
   border-radius: 0.375rem;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: var(--transition-ui);
 
   &:hover {
     color: var(--text-primary, #f8fafc);
@@ -651,7 +651,7 @@ const handleSave = async () => {
   border: 1px dashed rgba(66, 133, 244, 0.4);
   border-radius: 0.375rem;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: var(--transition-ui);
 
   &:hover {
     background: rgba(66, 133, 244, 0.15);
@@ -740,7 +740,7 @@ const handleSave = async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s;
+  transition: var(--transition-ui);
 
   &:hover {
     color: var(--color-text-primary);
@@ -758,7 +758,7 @@ const handleSave = async () => {
   align-items: center;
   justify-content: center;
   margin: 0 auto 0.85rem;
-  transition: all 0.25s ease;
+  transition: var(--transition-ui);
 }
 
 .section-title {
@@ -792,7 +792,7 @@ const handleSave = async () => {
   align-items: center;
   text-align: center;
   gap: 0.4rem;
-  transition: all 0.2s ease;
+  transition: var(--transition-ui);
   font-family: inherit;
 
   .provider-icon {

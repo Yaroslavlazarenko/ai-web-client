@@ -1,10 +1,10 @@
 // useStorageStats — monitor local storage usage. localStorage is summed as
 // (key.length + value.length) * 2 bytes (JS strings are UTF-16); IndexedDB usage comes
-// from the Storage Estimate API. Refreshes every 5s, exposes {used,total,percent} for each,
+// from the Storage Estimate API. Refreshes every 5s while `isShown()`, exposes {used,total,percent} for each,
 // and a formatBytes() helper. Percent is clamped to 100%.
 import { ref, onMounted, onUnmounted } from 'vue';
 
-export function useStorageStats() {
+export function useStorageStats(isShown: () => boolean = () => true) {
     const lsUsage = ref({ used: 0, total: 5 * 1024 * 1024, percent: 0 });
     const dbUsage = ref({ used: 0, total: 0, percent: 0 });
     let statsInterval: ReturnType<typeof setInterval> | null = null;
@@ -45,7 +45,7 @@ export function useStorageStats() {
     onMounted(() => {
         updateStorageStats();
         // Refresh stats every 5 seconds
-        statsInterval = setInterval(updateStorageStats, 5000);
+        statsInterval = setInterval(() => { if (isShown()) updateStorageStats(); }, 5000);
     });
 
     onUnmounted(() => {

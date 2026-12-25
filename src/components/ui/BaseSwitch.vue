@@ -41,7 +41,7 @@ const emit = defineEmits(['update:modelValue']);
     cursor: pointer;
     inset: 0;
     background-color: var(--color-border-hover);
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: var(--transition-ui);
     border-radius: 1.25rem;
     box-shadow: inset 0 0.0625rem 0.1875rem rgba(0, 0, 0, 0.2);
 
@@ -50,7 +50,7 @@ const emit = defineEmits(['update:modelValue']);
       content: "";
       background-color: #ffffff;
       border: 0.0625rem solid rgba(0, 0, 0, 0.1);
-      transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transition: transform 0.16s var(--ease-spring);
       border-radius: var(--radius-round);
       box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.2);
     }

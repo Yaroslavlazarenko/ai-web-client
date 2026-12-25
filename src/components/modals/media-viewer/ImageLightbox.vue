@@ -283,6 +283,9 @@ const handleStartDrag = (e: MouseEvent) => {
 </template>
 
 <style scoped>
+.fade-enter-active { animation: motion-fade-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.fade-leave-active { animation: motion-fade-out var(--motion-out) ease-out both; }
+
 .image-lightbox {
   position: fixed;
   top: 0;
@@ -315,7 +318,7 @@ const handleStartDrag = (e: MouseEvent) => {
   display: flex;
   justify-content: center;
   align-items: center;
-  transition: all var(--transition-normal);
+  transition: var(--transition-ui);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
@@ -340,7 +343,7 @@ const handleStartDrag = (e: MouseEvent) => {
   display: flex;
   justify-content: center;
   align-items: center;
-  transition: all var(--transition-normal);
+  transition: var(--transition-ui);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
   backdrop-filter: blur(8px);
 }

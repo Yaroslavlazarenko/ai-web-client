@@ -340,7 +340,7 @@ const formatDate = (ts: number) => {
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                transition: all 0.15s ease;
+                transition: var(--transition-ui);
                 pointer-events: none;
 
                 &.pinned {
@@ -377,8 +377,8 @@ const formatDate = (ts: number) => {
 }
 
 /* HOVER PREVIEW */
-.tooltip-fade-enter-active, .tooltip-fade-leave-active { transition: opacity 0.15s, transform 0.15s; }
-.tooltip-fade-enter-from, .tooltip-fade-leave-to { opacity: 0; transform: translateX(-0.3125rem) scale(0.98); }
+.tooltip-fade-enter-active { animation: motion-fade-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.tooltip-fade-leave-active { animation: motion-fade-out var(--motion-out) ease-out both; }
 
 .artifact-preview-tooltip {
     position: fixed;

@@ -70,11 +70,10 @@ const handleTouchEnd = () => {
   if (!isDragging.value) return;
   isDragging.value = false;
   
-  // If swiped down more than 100px, trigger close
-  if (dragY.value > 100) {
-    handleClose();
-  }
-  dragY.value = 0;
+  // If swiped down more than 100px, trigger close. The sheet then keeps its place under the
+  // finger, and the leave animation goes on from there.
+  if (dragY.value > 100) handleClose();
+  else dragY.value = 0;
 };
 
 // MobileMessageMenu close is handled via backdrop clicks, close buttons, and swipe-to-close gestures.
@@ -155,12 +154,12 @@ const handleDelete = () => {
 
 <template>
   <Teleport to="body">
-    <Transition name="bottom-sheet" appear>
+    <Transition name="bottom-sheet" appear @after-leave="dragY = 0">
       <div v-if="isOpen" class="mobile-menu-overlay" @click.self="handleClose">
         <div 
           class="mobile-menu-content"
           :class="{ 'dragging': isDragging }"
-          :style="isDragging ? { transform: `translateY(${dragY}px)` } : {}"
+          :style="dragY ? { transform: `translateY(${dragY}px)` } : {}"
           @touchstart="handleTouchStart"
           @touchmove="handleTouchMove"
           @touchend="handleTouchEnd"
@@ -250,22 +249,10 @@ const handleDelete = () => {
   to { transform: rotate(360deg); }
 }
 
-.bottom-sheet-enter-active,
-.bottom-sheet-leave-active {
-  transition: opacity 0.25s ease;
-}
-.bottom-sheet-enter-active .mobile-menu-content,
-.bottom-sheet-leave-active .mobile-menu-content {
-  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.bottom-sheet-enter-from,
-.bottom-sheet-leave-to {
-  opacity: 0;
-}
-.bottom-sheet-enter-from .mobile-menu-content,
-.bottom-sheet-leave-to .mobile-menu-content {
-  transform: translateY(100%);
-}
+.bottom-sheet-enter-active { animation: motion-fade-in var(--motion-sheet) var(--ease-out) var(--motion-lead) both; }
+.bottom-sheet-leave-active { animation: motion-fade-out var(--motion-in) ease-out both; }
+.bottom-sheet-enter-active .mobile-menu-content { animation: motion-sheet-in var(--motion-sheet) var(--ease-out) var(--motion-lead) both; }
+.bottom-sheet-leave-active .mobile-menu-content { animation: motion-sheet-out var(--motion-in) ease-out both; }
 
 .mobile-menu-overlay {
   position: fixed;
@@ -377,7 +364,7 @@ const handleDelete = () => {
 
   .save-chevron {
     margin-left: auto;
-    transition: transform 0.2s ease;
+    transition: transform var(--transition-normal) var(--ease-out);
     &.open {
       transform: rotate(90deg);
     }

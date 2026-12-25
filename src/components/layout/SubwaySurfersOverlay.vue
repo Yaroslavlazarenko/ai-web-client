@@ -82,7 +82,7 @@ const onIframeLoad = () => {
 
 // Dragging logic for Main Window
 const isDragging = ref(false);
-const position = ref({ top: '4.5rem', left: '', right: 'calc(var(--sidebar-right-width) + 1.5rem)' });
+const position = ref({ top: '4.5rem', left: '', right: '' });
 const dragOffset = { x: 0, y: 0 };
 
 const getClientPos = (e: MouseEvent | TouchEvent) => {
@@ -103,7 +103,7 @@ const dynamicStyle = computed(() => {
   const style: Record<string, string> = {};
   if (position.value.top) style.top = position.value.top;
   if (position.value.left) style.left = position.value.left;
-  if (position.value.right) style.right = position.value.right;
+  style.right = position.value.right || `calc(${ui.isRightSidebarOpen ? ui.rightSidebarWidth : 0}px + 1.5rem)`;
   return style;
 });
 
@@ -425,7 +425,7 @@ onBeforeUnmount(() => {
   border-radius: 6px;
   cursor: pointer;
   padding: 0;
-  transition: all 0.2s ease;
+  transition: var(--transition-ui);
 }
 
 .close-btn:hover {

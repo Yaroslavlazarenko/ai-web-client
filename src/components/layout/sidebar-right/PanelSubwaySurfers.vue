@@ -175,7 +175,7 @@ const toggleSubwaySurfers = (e: MouseEvent | TouchEvent) => {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  animation: slideDownFade 0.3s ease-out forwards;
+  animation: slideDownFade var(--motion-in) var(--ease-out) var(--motion-lead) both;
 }
 
 .setting-item {

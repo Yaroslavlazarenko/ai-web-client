@@ -258,9 +258,12 @@ const onTouchMove = (e: TouchEvent) => {
 const onTouchEnd = () => {
   if (!touchStartY.value) return;
   const delta = touchCurrentY.value - touchStartY.value;
-  if (delta > 80) {
-    isOpen.value = false;
-  }
+  // A closing sheet keeps its place under the finger, the leave animation goes on from there
+  if (delta > 80) isOpen.value = false;
+  else endSwipe();
+};
+
+const endSwipe = () => {
   touchStartY.value = 0;
   touchCurrentY.value = 0;
 };
@@ -307,9 +310,9 @@ const onTouchEnd = () => {
 
     <!-- Dropdown menu -->
     <!-- Transparent/dimmed backdrop to prevent clicks from passing through -->
-    <div v-if="isOpen" class="dropdown-backdrop" @click.stop="isOpen = false" @touchstart.stop="isOpen = false"></div>
+    <div v-if="isOpen" class="dropdown-backdrop" @click.stop="isOpen = false" @touchstart.stop.prevent="isOpen = false"></div>
 
-    <Transition name="slide-fade" @after-leave="touchStartY = 0">
+    <Transition name="slide-fade" @after-leave="endSwipe">
       <div v-if="isOpen" class="dropdown-menu" :class="{ 'dragging': touchStartY !== 0 }" :style="dropdownTransform">
 
         <!-- Drag handle for swiping on mobile -->
@@ -446,7 +449,7 @@ const onTouchEnd = () => {
 .selector-trigger {
   width: 100%; max-width: 100%; min-width: 0; overflow: hidden; background: var(--color-input); border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3); border-radius: var(--radius-lg);
   padding: 0.5rem 0.75rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
-  cursor: pointer; transition: all var(--transition-normal) ease; color: var(--color-text-primary);
+  cursor: pointer; transition: var(--transition-ui); color: var(--color-text-primary);
 
   &:hover:not(:disabled) { border-color: var(--color-text-muted); background: var(--color-border); }
   &.is-active { border-color: var(--accent-color); background: var(--color-background-soft); box-shadow: 0 0 0 0.1875rem rgba(var(--accent-rgb), 0.1); }
@@ -468,7 +471,7 @@ const onTouchEnd = () => {
 
 /* Protect the icons from being squashed by flexbox */
 .model-type-icon { color: var(--accent-color); flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
-.chevron { flex-shrink: 0; display: flex; align-items: center; justify-content: center; transition: transform 0.3s ease; color: var(--color-text-muted); &.is-rotated { transform: rotate(180deg); } }
+.chevron { flex-shrink: 0; display: flex; align-items: center; justify-content: center; transition: transform var(--transition-normal) var(--ease-out); color: var(--color-text-muted); &.is-rotated { transform: rotate(180deg); } }
 
 /* --- Dropdown menu --- */
 .dropdown-backdrop {
@@ -718,7 +721,7 @@ const onTouchEnd = () => {
     padding: 0.25rem;
     border-radius: var(--radius-sm);
     opacity: 0; /* Hidden by default */
-    transition: all var(--transition-normal) ease;
+    transition: var(--transition-ui);
 
     &:hover {
       background: rgba(var(--accent-rgb), 0.1);
@@ -728,7 +731,14 @@ const onTouchEnd = () => {
 }
 
 /* --- Animations --- */
-.slide-fade-enter-active { transition: all var(--transition-normal) ease-out; }
-.slide-fade-leave-active { transition: all var(--transition-normal) cubic-bezier(1, 0.5, 0.8, 1); }
-.slide-fade-enter-from, .slide-fade-leave-to { transform: translateY(-0.625rem); opacity: 0; }
+.slide-fade-enter-active { animation: motion-drop-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.slide-fade-leave-active { animation: motion-drop-out var(--motion-out) ease-out both; }
+.input-model-selector {
+  .slide-fade-enter-active { animation: motion-rise-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+  .slide-fade-leave-active { animation: motion-rise-out var(--motion-out) ease-out both; }
+}
+@media (max-width: 37.5rem) {
+  .model-selector .slide-fade-enter-active { animation: motion-sheet-in var(--motion-sheet) var(--ease-out) var(--motion-lead) both; }
+  .model-selector .slide-fade-leave-active { animation: motion-sheet-out var(--motion-in) ease-out both; }
+}
 </style>

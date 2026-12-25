@@ -266,7 +266,6 @@ onUnmounted(() => {
   padding: 1.5rem 0;
   border-bottom: 0.0625rem solid var(--color-border);
   scroll-margin-top: 3.75rem;
-  transition: background 0.3s;
 
   &.user { background: var(--color-background-soft); }
 
@@ -290,7 +289,8 @@ onUnmounted(() => {
 
   .message-content {
     width: 100%;
-    max-width: 52.5rem;
+    --slide-max: 52.5rem;
+    max-width: min(52.5rem, var(--slide-room, 100%));
     display: flex;
     gap: 1.25rem;
     padding: 0 0.25rem 0 1.25rem;

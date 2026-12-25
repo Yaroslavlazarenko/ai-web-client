@@ -77,7 +77,7 @@ const emit = defineEmits(['update:modelValue']);
   background: var(--color-input);
   border: 0.0625rem solid var(--color-border);
   border-radius: var(--radius-lg);
-  transition: all var(--transition-normal) ease;
+  transition: var(--transition-ui);
   overflow: hidden;
 
   /* Focus effect on the wrapper */

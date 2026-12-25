@@ -120,7 +120,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   justify-content: space-between;
   align-items: center;
   cursor: pointer;
-  transition: all var(--transition-normal) ease;
+  transition: var(--transition-ui);
 
   &:hover { background: var(--color-border); border-color: var(--color-text-muted); }
   &.is-active {
@@ -146,7 +146,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
 
 .chevron {
   color: var(--color-text-muted);
-  transition: transform 0.3s ease;
+  transition: transform var(--transition-normal) var(--ease-out);
   flex-shrink: 0;
   &.is-rotated { transform: rotate(180deg); }
 }
@@ -187,7 +187,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   display: flex;
   justify-content: space-between;
   align-items: center;
-  transition: all var(--transition-normal);
+  transition: var(--transition-ui);
 
   &:hover { background: var(--color-border); color: var(--color-text-primary); }
   &.is-selected {
@@ -201,6 +201,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   .check-icon { color: var(--accent-color); flex-shrink: 0; }
 }
 
-.dropdown-fade-enter-active, .dropdown-fade-leave-active { transition: all var(--transition-normal) cubic-bezier(0.25, 0.8, 0.25, 1); }
-.dropdown-fade-enter-from, .dropdown-fade-leave-to { opacity: 0; transform: translateY(-0.625rem); }
+.dropdown-menu { transform-origin: top center; }
+.dropdown-fade-enter-active { animation: motion-drop-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.dropdown-fade-leave-active { animation: motion-drop-out var(--motion-out) ease-out both; }
 </style>

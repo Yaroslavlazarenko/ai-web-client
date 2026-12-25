@@ -206,7 +206,7 @@ const getServerTools = (serverName: string) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s ease;
+  transition: var(--transition-ui);
 
   &:hover {
     color: var(--color-text-primary);
@@ -287,7 +287,7 @@ const getServerTools = (serverName: string) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s ease;
+  transition: var(--transition-ui);
 
   &:hover {
     color: var(--color-text-primary);
@@ -322,7 +322,7 @@ const getServerTools = (serverName: string) => {
   border: 0.0625rem dashed rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.4);
   border-radius: var(--radius-xl);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: var(--transition-ui);
 
   &:hover {
     color: var(--color-text-primary);
@@ -339,7 +339,7 @@ const getServerTools = (serverName: string) => {
   margin-top: 1rem;
   padding-top: 1rem;
   border-top: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.2);
-  animation: slideDownFade 0.3s ease-out forwards;
+  animation: slideDownFade var(--motion-in) var(--ease-out) var(--motion-lead) both;
 }
 
 .tool-pill {
@@ -351,7 +351,7 @@ const getServerTools = (serverName: string) => {
   font-size: 0.65rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: var(--transition-ui);
   font-family: 'Fira Code', monospace;
   
   &:hover:not(.is-offline) {

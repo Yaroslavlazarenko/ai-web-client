@@ -56,9 +56,10 @@ useEscapeKey(() => emit('close'), () => props.isOpen);
 </template>
 
 <style scoped lang="scss">
-.modal-fade-enter-active, .modal-fade-leave-active { transition: opacity var(--transition-normal) ease; }
-.modal-fade-enter-from, .modal-fade-leave-to { opacity: 0; }
-.modal-fade-enter-from .modal-content, .modal-fade-leave-to .modal-content { transform: scale(0.95) translateY(0.625rem); }
+.modal-fade-enter-active { animation: motion-fade-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.modal-fade-leave-active { animation: motion-fade-out var(--motion-out) ease-out both; }
+.modal-fade-enter-active .modal-content { animation: motion-zoom-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.modal-fade-leave-active .modal-content { animation: motion-zoom-out var(--motion-out) ease-out both; }
 
 .modal-overlay {
   position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(0.125rem);
@@ -72,7 +73,7 @@ useEscapeKey(() => emit('close'), () => props.isOpen);
 
 .modal-content {
   background: var(--color-card); width: 100%; border-radius: 1rem; border: 0.0625rem solid var(--color-border);
-  box-shadow: 0 1.875rem 3.75rem rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; transition: transform var(--transition-normal) ease;
+  box-shadow: 0 1.875rem 3.75rem rgba(0, 0, 0, 0.5); display: flex; flex-direction: column;
   max-height: calc(100vh - 4rem);
   will-change: transform;
   -webkit-transform: translate3d(0, 0, 0);

@@ -7,7 +7,7 @@
  * Wires the useTimeline/useChatScroll composables, manages Read Mode, and handles
  * the global Ctrl/Cmd+F search shortcut. Reads from chat/ui/search stores.
  */
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, computed, nextTick, watch, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import { useUIStore } from '../../stores/ui';
 import { useVirtualizer, type Range } from '@tanstack/vue-virtual';
@@ -20,6 +20,7 @@ import SearchPreviewOverlay from './window/SearchPreviewOverlay.vue';
 import { useTimeline } from '../../composables/chat/useTimeline';
 import { useChatScroll } from '../../composables/chat/useChatScroll';
 import { useEscapeKey } from '../../composables/useEscapeKey';
+import { onPanelLayout, shiftMessages } from '../../composables/usePanelMotion';
 
 import ChatMessage from './message/ChatMessage.vue';
 import ChatTimeline from './ChatTimeline.vue';
@@ -369,6 +370,21 @@ const handleReadModePopState = () => {
   }
 };
 
+// The end of the chat stays in sight when a panel makes the messages narrower
+onPanelLayout(() => {
+  if (isAutoScrolling.value && !chat.isGenerating && chat.messages.length) teleportToIndex(chat.messages.length - 1, 'end');
+});
+
+// Without the header the messages start higher. That is laid out once; `shiftMessages` then
+// lets them glide from where they were instead of moving the padding on every frame.
+const listsRef = ref<HTMLElement | null>(null);
+watch(() => ui.isReadMode, async () => {
+  const before = listsRef.value?.getBoundingClientRect().top;
+  await nextTick();
+  const after = listsRef.value?.getBoundingClientRect().top;
+  if (before !== undefined && after !== undefined) shiftMessages(after - before);
+}, { flush: 'pre' });
+
 // Sync Read Mode with browser history so the hardware/back gesture exits Read Mode
 // instead of leaving the app.
 watch(() => ui.isReadMode, (newVal) => {
@@ -382,8 +398,6 @@ watch(() => ui.isReadMode, (newVal) => {
     }
   }
 });
-
-import { nextTick } from 'vue';
 
 onMounted(() => {
   document.addEventListener('selectionchange', handleSelectionChange);
@@ -430,7 +444,6 @@ useEscapeKey(() => {
 <template>
   <div 
       class="chat-container-wrapper"
-      :class="{ 'no-transition': ui.isDraggingLeft || ui.isDraggingRight }"
       @mousemove="handleExitMouseMove"
       @mouseleave="handleExitMouseLeave"
       @pointerdown.capture="handleReadModePointerDown"
@@ -440,6 +453,7 @@ useEscapeKey(() => {
 
     <ChatTimeline
         v-if="chat.messages.length > 0 && !ui.isPrinting"
+        data-slide="start"
         :active-index="activeMessageIndex"
         @scroll-to="handleTimelineScroll"
         @preview="handleTimelinePreview"
@@ -480,9 +494,9 @@ useEscapeKey(() => {
         @mousedown.passive="handleUserInteraction"
         @keydown.passive="handleUserInteraction"
     >
-      <ChatEmptyState v-if="chat.messages.length === 0 && !chat.isLoadingMessages" />
+      <ChatEmptyState v-if="chat.messages.length === 0 && !chat.isLoadingMessages" data-slide="center" />
 
-      <div v-else v-show="!ui.isPrinting" class="chat-lists-container">
+      <div v-else v-show="!ui.isPrinting" ref="listsRef" class="chat-lists-container" data-slide="center" data-slide-messages data-slide-fit=".message-content">
         <div class="virtual-list-inner" :style="{ height: `${totalSize}px` }">
           <!-- Rows sit in normal flow inside one shifted block: they can never overlap, and a
                height change moves only this block instead of every row below. -->
@@ -527,16 +541,20 @@ useEscapeKey(() => {
           v-if="chat.isGenerating"
           :start-time="chat.generationStartTime"
           class="floating-loading-bar"
+          data-slide="center"
+          data-slide-fit=".loading-content"
           :style="{ bottom: `${dynamicSpacerHeight}px` }"
       />
     </Transition>
 
+    <div class="scroll-btn-column" data-slide="center" data-slide-fit data-slide-keep="right">
     <ChatScrollButton
         :show="isTabletTouch ? showScrollDownBtn : (showScrollDownBtn && showExitButton)"
         :unread-count="chat.currentSession?.unreadCount || 0"
         :is-hidden-by-panels="ui.isLeftSidebarOpen || ui.isRightSidebarOpen"
         @click="scrollToBottom"
     />
+    </div>
 
     <ChatLocalSearch @jump-to="handleSearchJump" />
 
@@ -589,22 +607,11 @@ useEscapeKey(() => {
   display: flex;
   overflow: hidden;
   background: transparent !important; /* Transparent background so the ChatInterface background image shows through */
-  transition: left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), right 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-
-  &.no-transition {
-    transition: none !important;
-  }
-
-  @media (max-width: 48rem) {
-    left: 0 !important;
-    right: 0 !important;
-  }
 }
 .chat-window {
   flex: 1; overflow-y: auto; overflow-x: auto; display: flex; flex-direction: column; position: relative; padding-top: calc(var(--header-height) + 1.25rem); overflow-anchor: none; z-index: 1;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
-  transition: padding-top 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
   scrollbar-width: thin;
   scrollbar-color: var(--color-border) transparent;
   &::-webkit-scrollbar { width: 0.375rem; height: 0.375rem; }
@@ -633,13 +640,25 @@ useEscapeKey(() => {
 .active-generation-item {
   width: 100%;
   flex-shrink: 0;
-  transition: padding-bottom 0.2s ease-out;
 
   &.is-empty-generation {
     padding-bottom: 3.5rem;
   }
 }
-.bottom-spacer { flex-shrink: 0; transition: height 0.1s ease-out, min-height 0.1s ease-out; }
+.bottom-spacer { flex-shrink: 0; }
+
+/* As wide as the messages, for the button at their right edge */
+.scroll-btn-column {
+  --slide-max: 52.5rem;
+  position: absolute;
+  inset: 0;
+  margin-inline: auto;
+  max-width: min(52.5rem, var(--slide-room, 100%));
+  pointer-events: none;
+  z-index: var(--z-scroll-btn);
+
+  > * { pointer-events: auto; }
+}
 
 /* Remove the horizontal line above bottom-spacer (the bottom border of the last message) */
 .virtual-row-item:last-child :deep(.message-wrapper) {
@@ -651,8 +670,8 @@ useEscapeKey(() => {
 @media print { .chat-container-wrapper, .chat-window { display: block !important; height: auto !important; overflow: visible !important; position: static !important; padding: 0 !important; } .bottom-spacer { display: none !important; } .print-only-list { display: block !important; width: 100% !important; } }
 
 /* --- TIMELINE PREVIEW --- */
-.fade-preview-enter-active, .fade-preview-leave-active { transition: opacity var(--transition-normal) ease, transform 0.2s ease; }
-.fade-preview-enter-from, .fade-preview-leave-to { opacity: 0; transform: translateY(0.3125rem); }
+.fade-preview-enter-active { animation: motion-rise-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.fade-preview-leave-active { animation: motion-rise-out var(--motion-out) ease-out both; }
 
 .timeline-preview-overlay {
   position: absolute; top: var(--header-height); left: 1.5rem; right: 1.5rem; bottom: 0;
@@ -699,13 +718,8 @@ useEscapeKey(() => {
 }
 
 /* Smooth fade-in and fade-out animation for the typing indicator */
-.fade-loading-enter-active, .fade-loading-leave-active {
-  transition: opacity var(--transition-normal) ease, transform 0.2s ease;
-}
-.fade-loading-enter-from, .fade-loading-leave-to {
-  opacity: 0;
-  transform: translateY(0.5rem);
-}
+.fade-loading-enter-active { animation: motion-rise-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.fade-loading-leave-active { animation: motion-rise-out var(--motion-out) ease-out both; }
 
 /* --- READ MODE BUTTON AND CONTROLS --- */
 .read-mode-exit-controls {
@@ -713,7 +727,7 @@ useEscapeKey(() => {
   z-index: 1000;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  transition: opacity 0.18s ease-out;
 
   &.visible {
     opacity: 1 !important;
@@ -750,7 +764,7 @@ useEscapeKey(() => {
   font-size: 0.875rem;
   box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.3);
   cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  transition: var(--transition-ui);
 
   &:active {
     transform: translateX(-50%) scale(0.95);
@@ -777,7 +791,7 @@ useEscapeKey(() => {
   font-weight: 700;
   box-shadow: 0 0.375rem 1.125rem rgba(0, 0, 0, 0.25);
   cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  transition: var(--transition-ui);
 
   .esc-kbd {
     display: inline-flex;

@@ -23,8 +23,6 @@
 
   /* --- Layout Dimensions --- */
   --header-height: 3.75rem;
-  --left-width: 20rem;
-  --right-width: 20rem;
   --section-gap: 10rem;
   --sidebar-resizer-width: 0.375rem;
 
@@ -42,9 +40,9 @@
   --z-typing-indicator: 99999;
 
   /* --- Transitions --- */
-  --transition-fast: 0.1s;
-  --transition-normal: 0.2s;
-  --transition-slow: 0.5s;
+  --transition-fast: 0.08s;
+  --transition-normal: 0.12s;
+  --transition-slow: 0.3s;
 
   /* --- Border Radii --- */
   --radius-sm: 0.25rem;

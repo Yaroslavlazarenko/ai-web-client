@@ -231,7 +231,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleEsc));
   font-family: system-ui, sans-serif;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: var(--transition-ui);
   white-space: nowrap;
 
   svg {

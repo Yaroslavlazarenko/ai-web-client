@@ -77,7 +77,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   justify-content: space-between;
   align-items: center;
   cursor: pointer;
-  transition: all var(--transition-normal) ease;
+  transition: var(--transition-ui);
 
   &:hover { background: var(--color-border); border-color: var(--color-text-muted); }
   &.is-active {
@@ -103,7 +103,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
 
 .chevron {
   color: var(--color-text-muted);
-  transition: transform 0.3s ease;
+  transition: transform var(--transition-normal) var(--ease-out);
   &.is-rotated { transform: rotate(180deg); color: var(--accent-color); }
 }
 
@@ -136,15 +136,7 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
   }
 }
 
-.dropdown-fade-enter-active,
-.dropdown-fade-leave-active {
-  transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
-  transform-origin: top center;
-}
-
-.dropdown-fade-enter-from,
-.dropdown-fade-leave-to {
-  opacity: 0;
-  transform: translateY(-0.5rem) scale(0.95);
-}
+.dropdown-menu-custom { transform-origin: top center; }
+.dropdown-fade-enter-active { animation: motion-drop-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.dropdown-fade-leave-active { animation: motion-drop-out var(--motion-out) ease-out both; }
 </style>

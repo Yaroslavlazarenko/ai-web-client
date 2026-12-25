@@ -23,7 +23,6 @@ const emit = defineEmits(['click']); // Fired on a genuine tap/click (drag gestu
 const ui = useUIStore();
 
 const buttonRef = ref<ComponentPublicInstance | null>(null);
-const dynamicRightPosition = ref('1.5rem');
 const dynamicBottomPosition = ref('7.5rem'); // New variable for the height
 let resizeObserver: ResizeObserver | null = null;
 let positionFrame = 0;
@@ -109,23 +108,11 @@ const handleBtnClick = (e: Event) => {
   emit('click');
 };
 
-// Recompute the button's right/bottom offsets so it sits at the right edge of the chat
-// content column and just above the input area (or the bottom of the screen in Read Mode).
+// Keep the button just above the input area (or the bottom of the screen in Read Mode).
+// Its horizontal place, the right edge of the chat column, is given by the parent.
 const updatePositions = () => {
-  const container = document.querySelector('.chat-container-wrapper');
   const inputArea = document.querySelector('.input-area');
   const editToolbar = document.querySelector('.edit-toolbar');
-
-  if (container) {
-    const wrapperWidth = container.clientWidth;
-    const contentMaxWidth = 840;
-    let newRight = 24;
-
-    if (wrapperWidth > contentMaxWidth) {
-      newRight = ((wrapperWidth - contentMaxWidth) / 2) + 24;
-    }
-    dynamicRightPosition.value = `${newRight}px`;
-  }
 
   let baseBottom = 24;
   
@@ -155,11 +142,9 @@ const schedulePositions = () => {
 watch([() => ui.isReadMode, () => props.show], () => nextTick(schedulePositions));
 
 onMounted(() => {
-  const container = document.querySelector('.chat-container-wrapper');
   const inputArea = document.querySelector('.input-area');
 
   resizeObserver = new ResizeObserver(schedulePositions);
-  if (container) resizeObserver.observe(container);
   if (inputArea) resizeObserver.observe(inputArea);
 
   window.addEventListener('edit-toolbar-toggle', schedulePositions);
@@ -187,7 +172,6 @@ onUnmounted(() => {
           'is-dragging': isDragging 
         }"
         :style="{ 
-          right: dynamicRightPosition, 
           bottom: dynamicBottomPosition,
           transform: `translateX(${dragX * 0.12}px) translateY(${dragY * 0.12}px) scaleX(${1 + Math.abs(dragX) * 0.009 - Math.abs(dragY) * 0.004}) scaleY(${1 + Math.abs(dragY) * 0.009 - Math.abs(dragX) * 0.004})`
         }"
@@ -212,13 +196,10 @@ onUnmounted(() => {
 </template>
 
 <style scoped lang="scss">
-/* --- Entrance animation (Spring) --- */
-.pop-up-enter-active { transition: all var(--transition-slow) cubic-bezier(0.34, 1.56, 0.64, 1); }
-.pop-up-leave-active { transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); }
-.pop-up-enter-from, .pop-up-leave-to { opacity: 0; transform: translateY(1.25rem) scale(0.8); }
-
 .scroll-down-btn {
   position: absolute;
+  right: 1.5rem;
+  animation: motion-rise-in var(--motion-in) var(--ease-out) var(--motion-lead);
   width: 2.75rem !important;
   height: 2.75rem !important;
   padding: 0 !important;
@@ -235,7 +216,7 @@ onUnmounted(() => {
   box-shadow: 0 0.25rem 0.9375rem rgba(0, 0, 0, 0.2);
   
   /* Springy bounce on the rubber-band return */
-  transition: transform 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color var(--transition-normal) ease, opacity var(--transition-normal) ease, border-color var(--transition-normal) ease !important;
+  transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color var(--transition-normal) ease-out, opacity var(--transition-normal) ease-out, border-color var(--transition-normal) ease-out !important;
   
   /* Prevent text selection */
   user-select: none;
@@ -256,7 +237,7 @@ onUnmounted(() => {
     justify-content: center;
   }
 
-  .icon-wrapper { display: flex; align-items: center; justify-content: center; transition: transform var(--transition-normal) ease; }
+  .icon-wrapper { display: flex; align-items: center; justify-content: center; transition: transform var(--transition-normal) var(--ease-out); }
 
   &:hover:not(.is-dragging) {
     background: var(--color-background-mute) !important;

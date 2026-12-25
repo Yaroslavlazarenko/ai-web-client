@@ -443,15 +443,8 @@ provide('chatInputContext', {
   50% { transform: translateY(-0.625rem); }
 }
 
-.fade-overlay-enter-active,
-.fade-overlay-leave-active {
-  transition: opacity var(--transition-normal) ease;
-}
-
-.fade-overlay-enter-from,
-.fade-overlay-leave-to {
-  opacity: 0;
-}
+.fade-overlay-enter-active { animation: motion-fade-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.fade-overlay-leave-active { animation: motion-fade-out var(--motion-out) ease-out both; }
 
 /* --- CONTAINERS --- */
 .input-container {

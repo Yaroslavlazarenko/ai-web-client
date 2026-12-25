@@ -200,7 +200,7 @@ const handleDropOnCategory = async (e: DragEvent, catId: string | null) => {
     flex-shrink: 0;
     width: 3.25rem;
     outline: none;
-    transition: all var(--transition-normal);
+    transition: var(--transition-ui);
 
     &:hover {
       .circle-badge {
@@ -235,7 +235,7 @@ const handleDropOnCategory = async (e: DragEvent, catId: string | null) => {
       font-weight: 600;
       font-family: 'Fira Code', monospace;
       color: var(--color-text-secondary);
-      transition: all var(--transition-normal);
+      transition: var(--transition-ui);
       box-sizing: border-box;
       flex-shrink: 0;
 

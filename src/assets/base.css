@@ -1,4 +1,5 @@
 @import './variables.css';
+@import './motion.css';
 
 *,
 *::before,
@@ -36,83 +37,4 @@ body {
 /* Hide the duplicate MathML when selecting/copying text */
 .katex-mathml {
   display: none !important;
-}
-
-/* --- GLOBAL OPTIMIZATION OF ANIMATIONS, GLASS AND TRANSPARENCY (GPU PERFORMANCE) --- */
-
-/* 1. Automatic hardware acceleration for ALL active Vue Transition transitions */
-[class*="-enter-active"],
-[class*="-leave-active"],
-[class*="transition-"],
-.fade-enter-active,
-.fade-leave-active,
-.modal-fade-enter-active,
-.modal-fade-leave-active {
-  will-change: transform, opacity;
-  -webkit-transform: translate3d(0, 0, 0);
-  transform: translate3d(0, 0, 0);
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-  -webkit-perspective: 1000px;
-  perspective: 1000px;
-}
-
-/* 2. Optimization of heavy glass-effect elements (backdrop-filter) and pages */
-.sidebar-left-wrapper,
-.sidebar-right-wrapper,
-.modal-overlay {
-  -webkit-transform: translate3d(0, 0, 0);
-  transform: translate3d(0, 0, 0);
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-  will-change: transform, opacity;
-}
-
-/* On mobile devices reduce the glass blur radius to offload mobile GPUs */
-@media (max-width: 48rem) {
-  .sidebar-left-wrapper,
-  .sidebar-right-wrapper,
-  .modal-overlay,
-  [style*="backdrop-filter"] {
-    -webkit-backdrop-filter: blur(10px) !important;
-    backdrop-filter: blur(10px) !important;
-  }
-}
-
-/* 3. Helper class for forcing GPU acceleration on any heavy element */
-.gpu-accelerate {
-  will-change: transform, opacity;
-  -webkit-transform: translate3d(0, 0, 0);
-  transform: translate3d(0, 0, 0);
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-}
-
-/* --- SYNCHRONIZED SIDE PANEL ANIMATIONS (VUE TRANSITIONS) --- */
-.slide-left-panel-enter-active, .slide-left-panel-leave-active {
-  transition: width 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
-}
-.slide-left-panel-enter-from, .slide-left-panel-leave-to {
-  width: 0 !important;
-  border-right-width: 0 !important;
-}
-@media (max-width: 48rem) {
-  .slide-left-panel-enter-from, .slide-left-panel-leave-to {
-    transform: translateX(-100%) !important;
-    width: 17.5rem !important;
-  }
-}
-
-.slide-right-panel-enter-active, .slide-right-panel-leave-active {
-  transition: width 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
-}
-.slide-right-panel-enter-from, .slide-right-panel-leave-to {
-  width: 0 !important;
-  border-left-width: 0 !important;
-}
-@media (max-width: 48rem) {
-  .slide-right-panel-enter-from, .slide-right-panel-leave-to {
-    transform: translateX(100%) !important;
-    width: 18.75rem !important;
-  }
 }

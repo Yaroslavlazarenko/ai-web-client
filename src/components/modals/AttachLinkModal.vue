@@ -316,14 +316,8 @@ const handleAttach = () => {
   gap: 0.5rem;
 }
 
-.fade-slide-enter-active, .fade-slide-leave-active {
-  transition: all 0.3s ease;
-}
-
-.fade-slide-enter-from, .fade-slide-leave-to {
-  opacity: 0;
-  transform: translateY(-0.3125rem);
-}
+.fade-slide-enter-active { animation: motion-drop-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.fade-slide-leave-active { animation: motion-drop-out var(--motion-out) ease-out both; }
 
 .extract-subtitles-btn {
   background: #2563eb !important;

@@ -78,7 +78,7 @@ onMounted(() => {
   background: var(--color-input);
   border: 0.0625rem solid var(--color-border);
   border-radius: var(--radius-lg);
-  transition: all var(--transition-normal) ease;
+  transition: var(--transition-ui);
 
   /* CHANGED: Removed display: flex so it doesn't break resize and height calculation */
   display: block;

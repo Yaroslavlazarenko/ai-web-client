@@ -87,6 +87,8 @@ const cancelEdit = (id: string) => {
     <div
         v-if="ui.currentSettings?.backgroundImage"
         class="custom-chat-background"
+        :class="{ 'is-cover': (ui.currentSettings.backgroundSize ?? 'cover') === 'cover' }"
+        data-slide="center"
         :style="{
             backgroundImage: `url(${ui.currentSettings.backgroundImage})`,
             opacity: ui.currentSettings.backgroundOpacity ?? 0.15,
@@ -103,12 +105,9 @@ const cancelEdit = (id: string) => {
 
     <footer 
         class="input-area"
-        :class="{ 
-          'no-transition': ui.isDraggingLeft || ui.isDraggingRight,
-          'read-mode-input': ui.isReadMode
-        }"
+        :class="{ 'read-mode-input': ui.isReadMode }"
     >
-      <div class="input-wrapper">
+      <div class="input-wrapper" data-slide="center" data-slide-fit>
         <!-- MESSAGE SEND QUEUE -->
         <div 
           v-if="chat.pendingQueue && chat.pendingQueue.length > 0" 
@@ -235,6 +234,12 @@ const cancelEdit = (id: string) => {
     background-repeat: no-repeat;
     pointer-events: none;
     z-index: 0;
+
+    /* As wide as the window, so that the picture keeps its scale when a panel opens */
+    &.is-cover {
+      left: calc(50% - 50vw);
+      right: calc(50% - 50vw);
+    }
   }
 
   @media print {
@@ -273,11 +278,7 @@ const cancelEdit = (id: string) => {
   background: transparent;
   pointer-events: none;
   z-index: var(--z-input-area);
-  transition: 
-    left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), 
-    right 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
-    transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
-    opacity 0.3s ease;
+  transition: transform 0.24s var(--ease-out), opacity 0.24s ease-out;
 
   &.read-mode-input {
     transform: translateY(100%) !important;
@@ -285,13 +286,7 @@ const cancelEdit = (id: string) => {
     pointer-events: none !important;
   }
 
-  &.no-transition {
-    transition: none !important;
-  }
-
   @media (max-width: 48rem) {
-    left: 0 !important;
-    right: 0 !important;
     padding: 0 0.75rem 0.5rem 0.75rem;
   }
   @media (max-width: 37.5rem) { padding: 0 0.625rem 0.5rem 0.625rem; }
@@ -299,7 +294,8 @@ const cancelEdit = (id: string) => {
 
   .input-wrapper {
     width: 100%;
-    max-width: 50rem;
+    --slide-max: 50rem;
+    max-width: min(50rem, var(--slide-room, 100%));
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
@@ -322,9 +318,9 @@ const cancelEdit = (id: string) => {
   display: flex;
   flex-direction: column;
   gap: 0.625rem;
-  animation: slide-up-queue 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: slide-up-queue 0.24s var(--ease-out) var(--motion-lead);
   overflow: hidden;
-  transition: all 0.25s ease;
+  transition: var(--transition-ui);
 
   &.is-collapsed {
     padding: 0.4rem 0.75rem;
@@ -367,7 +363,7 @@ const cancelEdit = (id: string) => {
         justify-content: center;
         cursor: pointer;
         padding: 0;
-        transition: all 0.2s ease;
+        transition: var(--transition-ui);
 
         &:hover {
           background: var(--accent-color);
@@ -402,22 +398,9 @@ const cancelEdit = (id: string) => {
     }
   }
 
-  .queue-expand-enter-active,
-  .queue-expand-leave-active {
-    transition: all 0.25s ease-out;
-    max-height: 14rem;
-    opacity: 1;
-    overflow: hidden;
-  }
+  .queue-expand-enter-active { animation: motion-rise-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+  .queue-expand-leave-active { animation: motion-fade-out var(--motion-out) ease-out both; }
 
-  .queue-expand-enter-from,
-  .queue-expand-leave-to {
-    max-height: 0;
-    opacity: 0;
-    margin-top: 0;
-    padding-top: 0;
-    padding-bottom: 0;
-  }
 
   .queue-items-list {
     display: flex;
@@ -443,7 +426,7 @@ const cancelEdit = (id: string) => {
     border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.15);
     border-radius: var(--radius-lg);
     padding: 0.5rem 0.625rem;
-    transition: all 0.2s ease;
+    transition: var(--transition-ui);
 
     &:hover {
       border-color: rgba(var(--accent-rgb), 0.3);
@@ -518,7 +501,7 @@ const cancelEdit = (id: string) => {
           align-items: center;
           justify-content: center;
           cursor: pointer;
-          transition: all 0.2s ease;
+          transition: var(--transition-ui);
 
           &:hover {
             color: var(--color-text-primary);

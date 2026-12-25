@@ -488,7 +488,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: all 0.2s ease;
+  transition: var(--transition-ui);
 
   &:hover {
     color: var(--color-text-primary);
@@ -702,11 +702,6 @@ onUnmounted(() => {
   span { flex: 1; min-width: 0; }
 }
 
-.btw-pop-enter-active, .btw-pop-leave-active {
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-.btw-pop-enter-from, .btw-pop-leave-to {
-  opacity: 0;
-  transform: translateY(0.5rem) scale(0.98);
-}
+.btw-pop-enter-active { animation: motion-rise-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.btw-pop-leave-active { animation: motion-rise-out var(--motion-out) ease-out both; }
 </style>

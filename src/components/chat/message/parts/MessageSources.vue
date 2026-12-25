@@ -30,7 +30,7 @@ defineProps<{ sources: Source[] }>(); // Grounding sources ({ title, uri }); the
 
 .source-pill {
   display: flex; align-items: center; gap: 0.375rem; padding: 0.25rem 0.625rem; background: var(--color-background-mute); border: 0.0625rem solid rgba(var(--accent-rgb), 0.1);
-  border-radius: 1.25rem; text-decoration: none; color: var(--color-text-secondary); font-size: 0.75rem; font-weight: 500; transition: all var(--transition-normal) ease;
+  border-radius: 1.25rem; text-decoration: none; color: var(--color-text-secondary); font-size: 0.75rem; font-weight: 500; transition: var(--transition-ui);
   &:hover { background: rgba(var(--accent-rgb), 0.1); border-color: var(--accent-color); color: var(--accent-color); transform: translateY(-0.0625rem); }
   .source-title { max-width: 11.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }

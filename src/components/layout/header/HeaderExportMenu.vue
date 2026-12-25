@@ -440,8 +440,8 @@ const isFavorite = computed(() => {
 .toggle-sidebar-btn { background: transparent !important; border: none !important; color: var(--color-text-muted) !important; padding: 0.5rem !important; border-radius: 0.5rem !important; width: auto; height: auto; &:hover { background: var(--color-background-soft) !important; color: var(--color-text-primary) !important; } &.active { background: rgba(var(--accent-rgb), 0.1) !important; color: var(--color-text-primary) !important; } }
 .export-dropdown-wrapper { position: relative; }
 .dropdown-backdrop { position: fixed; inset: 0; z-index: 99; background: transparent; cursor: default; }
-.fade-scale-enter-active, .fade-scale-leave-active { transition: all var(--transition-normal) ease; }
-.fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: scale(0.95) translateY(-0.3125rem); }
+.fade-scale-enter-active { animation: motion-drop-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.fade-scale-leave-active { animation: motion-drop-out var(--motion-out) ease-out both; }
 
 .export-menu {
   position: absolute; 
@@ -490,7 +490,7 @@ const isFavorite = computed(() => {
     cursor: pointer; 
     color: var(--color-text-secondary); 
     text-align: left; 
-    transition: all var(--transition-normal); 
+    transition: var(--transition-ui); 
 
     &:hover:not(:disabled) { 
       background: var(--color-border); 
@@ -557,7 +557,7 @@ const isFavorite = computed(() => {
 
     .submenu-chevron {
       color: var(--color-text-muted);
-      transition: transform 0.2s ease;
+      transition: transform var(--transition-normal) var(--ease-out);
       &.open {
         transform: rotate(90deg);
       }
@@ -584,7 +584,7 @@ const isFavorite = computed(() => {
         font-size: 0.75rem;
         cursor: pointer;
         text-align: left;
-        transition: all var(--transition-normal);
+        transition: var(--transition-ui);
 
         &:hover {
           background: var(--color-card);

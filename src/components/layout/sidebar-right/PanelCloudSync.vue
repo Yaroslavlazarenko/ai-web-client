@@ -215,7 +215,7 @@ const displayedEmail = computed(() => {
   font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all var(--transition-normal) ease;
+  transition: var(--transition-ui);
   position: relative;
   overflow: hidden;
 
@@ -276,7 +276,7 @@ const displayedEmail = computed(() => {
   white-space: nowrap;
   padding: 0.25rem 0.625rem !important;
   border-radius: var(--radius-md);
-  transition: all var(--transition-normal);
+  transition: var(--transition-ui);
 
   &:hover {
     background: rgba(var(--color-error-rgb), 0.15) !important;
@@ -320,7 +320,7 @@ const displayedEmail = computed(() => {
       align-items: center;
       justify-content: center;
       border-radius: var(--radius-sm);
-      transition: all var(--transition-normal);
+      transition: var(--transition-ui);
       flex-shrink: 0;
 
       &:hover {
@@ -340,7 +340,7 @@ const displayedEmail = computed(() => {
     cursor: pointer;
     padding: 0.375rem;
     border-radius: var(--radius-md);
-    transition: all var(--transition-normal);
+    transition: var(--transition-ui);
     flex-shrink: 0;
 
     &:hover:not(:disabled) {

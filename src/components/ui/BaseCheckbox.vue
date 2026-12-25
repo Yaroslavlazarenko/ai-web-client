@@ -63,7 +63,7 @@ const emit = defineEmits(['update:modelValue']);
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all var(--transition-normal) ease;
+  transition: var(--transition-ui);
   flex-shrink: 0;
 
   .hidden-input:checked + & {

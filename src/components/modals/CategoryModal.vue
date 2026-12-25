@@ -174,7 +174,7 @@ const handleDelete = async () => {
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    transition: all var(--transition-normal);
+    transition: var(--transition-ui);
   }
 
   h2 {
@@ -221,7 +221,7 @@ const handleDelete = async () => {
       border-radius: var(--radius-round);
       border: 0.125rem solid transparent;
       cursor: pointer;
-      transition: all var(--transition-normal);
+      transition: var(--transition-ui);
       outline: none;
 
       &:hover {

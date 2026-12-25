@@ -269,7 +269,7 @@ function saveServer() {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s;
+  transition: var(--transition-ui);
 }
 
 .delete-btn:hover {

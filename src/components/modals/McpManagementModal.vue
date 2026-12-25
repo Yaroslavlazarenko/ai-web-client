@@ -340,7 +340,7 @@ function openEditModal(server: McpServerConfig) {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s;
+  transition: var(--transition-ui);
 }
 
 .icon-btn:hover {

@@ -46,7 +46,7 @@ defineProps<{ attachments: Attachment[] }>(); // Draft attachments to preview; t
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--color-border) transparent;
-  animation: slideIn 0.2s ease-out;
+  animation: slideIn var(--motion-in) var(--ease-out) var(--motion-lead);
 
   /* Custom scrollbar */
   &::-webkit-scrollbar {

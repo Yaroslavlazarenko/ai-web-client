@@ -257,9 +257,11 @@ const onTouchMove = (e: TouchEvent) => {
 const onTouchEnd = () => {
   if (!touchStartY.value) return;
   const delta = touchCurrentY.value - touchStartY.value;
-  if (delta > 60) {
-    isAttachmentMenuOpen.value = false;
-  }
+  // A closing sheet keeps its place under the finger, the leave animation goes on from there
+  if (delta > 60) isAttachmentMenuOpen.value = false;
+  else endSwipe();
+};
+const endSwipe = () => {
   touchStartY.value = 0;
   touchCurrentY.value = 0;
 };
@@ -403,7 +405,7 @@ const triggerAltGen = () => {
 
         <div v-if="isAttachmentMenuOpen" class="dropdown-backdrop" @click.stop="isAttachmentMenuOpen = false" @touchstart.stop.prevent="isAttachmentMenuOpen = false"></div>
 
-        <Transition name="menu-fade" @after-leave="touchStartY = 0">
+        <Transition name="menu-fade" @after-leave="endSwipe">
           <div v-if="isAttachmentMenuOpen" class="popover-menu mobile-bottom-sheet" :style="dropdownTransform">
             
             <div class="drag-handle-container"
@@ -721,7 +723,7 @@ const triggerAltGen = () => {
     color: var(--color-text-primary);
     font-size: 0.85rem;
     cursor: pointer;
-    transition: all var(--transition-normal);
+    transition: var(--transition-ui);
 
     @media (max-width: 37.5rem) {
       width: 4.5rem;
@@ -747,18 +749,11 @@ const triggerAltGen = () => {
     svg { color: var(--color-text-muted); }
   }
 
-  .menu-fade-enter-active,
-  .menu-fade-leave-active {
-    transition: opacity 0.2s, transform 0.2s;
-  }
-  .menu-fade-enter-from,
-  .menu-fade-leave-to {
-    opacity: 0;
-    transform: translateY(0.5rem);
-    
-    @media (max-width: 37.5rem) {
-      transform: translateY(100%);
-    }
+  .menu-fade-enter-active { animation: motion-rise-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+  .menu-fade-leave-active { animation: motion-rise-out var(--motion-out) ease-out both; }
+  @media (max-width: 37.5rem) {
+    .menu-fade-enter-active { animation: motion-sheet-in var(--motion-sheet) var(--ease-out) var(--motion-lead) both; }
+    .menu-fade-leave-active { animation: motion-sheet-out var(--motion-in) ease-out both; }
   }
 
   .info-text {
@@ -790,12 +785,6 @@ const triggerAltGen = () => {
   }
 }
 
-@keyframes pulse-dot {
-  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 107, 107, 0.7); }
-  70% { transform: scale(1); box-shadow: 0 0 0 0.375rem rgba(255, 107, 107, 0); }
-  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 107, 107, 0); }
-}
-
 .actions-right {
   display: flex;
   align-items: center;
@@ -819,7 +808,7 @@ const triggerAltGen = () => {
   padding: 0.5rem !important;
   border-radius: 0.5rem !important;
   width: auto; height: auto;
-  transition: all var(--transition-normal) ease;
+  transition: var(--transition-ui);
 
   &:hover:not(:disabled) {
     color: var(--color-text-primary) !important;
@@ -1054,7 +1043,7 @@ const triggerAltGen = () => {
   -moz-user-select: none;
   -ms-user-select: none;
   -webkit-touch-callout: none;
-  transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+  transition: var(--transition-ui);
 
   .btn-lbl {
     font-size: 0.55rem;
@@ -1079,10 +1068,10 @@ const triggerAltGen = () => {
 
 /* Spring entrance animation for the radial button */
 .radial-spring-enter-active {
-  animation: spring-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: spring-in 0.22s var(--ease-spring) var(--motion-lead);
 }
 .radial-spring-leave-active {
-  animation: spring-in 0.2s reverse cubic-bezier(0.25, 0.8, 0.25, 1);
+  animation: spring-in var(--motion-out) reverse ease-in;
 }
 
 @keyframes spring-in {
@@ -1092,17 +1081,6 @@ const triggerAltGen = () => {
   }
   100% {
     transform: scale(1) translateY(0);
-    opacity: 1;
-  }
-}
-
-@keyframes radial-pop {
-  from {
-    transform: scale(0.8) rotate(-45deg);
-    opacity: 0;
-  }
-  to {
-    transform: scale(1) rotate(0);
     opacity: 1;
   }
 }
@@ -1120,7 +1098,7 @@ const triggerAltGen = () => {
   padding: 0 0.75rem;
   overflow: hidden;
   border: 0.0625rem dashed rgba(var(--color-error-rgb), 0.25);
-  transition: all var(--transition-normal) ease;
+  transition: var(--transition-ui);
 
   &:hover {
     border-color: rgba(var(--color-error-rgb), 0.45);

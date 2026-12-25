@@ -237,7 +237,7 @@ const formatSize = (content: string) => {
   color: var(--color-text-muted);
   cursor: pointer;
   border-radius: var(--radius-sm);
-  transition: all 0.15s ease;
+  transition: var(--transition-ui);
 
   &:hover {
     color: var(--color-error);
@@ -248,7 +248,7 @@ const formatSize = (content: string) => {
 .skill-body {
   padding: 0 0.625rem 0.5rem;
   border-top: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.15);
-  animation: slideDown 0.2s ease-out;
+  animation: slideDown var(--motion-in) var(--ease-out) var(--motion-lead);
 }
 
 .skill-editor {
@@ -300,7 +300,7 @@ const formatSize = (content: string) => {
   background: var(--color-card);
   border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3);
   border-radius: var(--radius-lg);
-  animation: slideDown 0.2s ease-out;
+  animation: slideDown var(--motion-in) var(--ease-out) var(--motion-lead);
 }
 
 .skill-input {

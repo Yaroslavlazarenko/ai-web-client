@@ -365,7 +365,7 @@ const refreshModels = async (provider: CustomProvider) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s ease;
+  transition: var(--transition-ui);
 
   &:hover {
     color: var(--color-text-primary);
@@ -447,7 +447,7 @@ const refreshModels = async (provider: CustomProvider) => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: all 0.2s ease;
+  transition: var(--transition-ui);
 
   &:hover:not(:disabled) {
     color: var(--color-text-primary);
@@ -482,7 +482,7 @@ const refreshModels = async (provider: CustomProvider) => {
   border: 0.0625rem dashed rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.4);
   border-radius: var(--radius-xl);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: var(--transition-ui);
 
   &:hover {
     color: var(--color-text-primary);

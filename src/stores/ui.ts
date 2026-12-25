@@ -81,8 +81,6 @@ export const useUIStore = defineStore('ui', () => {
     const leftSidebarWidth = ref(Number(localStorage.getItem('gemini_ui_left_width')) || 260);
     const rightSidebarWidth = ref(Number(localStorage.getItem('gemini_ui_right_width')) || 320);
 
-    const isDraggingLeft = ref(false);
-    const isDraggingRight = ref(false);
 
     // True as soon as the composer has text or attachments (set without the draft-save
     // debounce), so "is the current chat still empty?" checks don't lag behind typing.
@@ -309,11 +307,24 @@ export const useUIStore = defineStore('ui', () => {
 
     // --- applying styles to the document ---
 
+    /** Without this every element with a colour transition fades to the new theme on its
+     *  own, which repaints the whole page on each frame. */
+    let themeFrame = 0;
+    function switchColorsAtOnce() {
+        const root = document.documentElement;
+        root.classList.add('theme-switching');
+        cancelAnimationFrame(themeFrame);
+        themeFrame = requestAnimationFrame(() => {
+            themeFrame = requestAnimationFrame(() => root.classList.remove('theme-switching'));
+        });
+    }
+
     /** Apply the active theme to `<html>`: toggle the theme class, clear stale inline
      *  styles, then set the accent color and every custom CSS variable (each also as
      *  an `-rgb` triple for rgba() usage). */
     function applyFullTheme() {
         const dark = isDark.value;
+        switchColorsAtOnce();
         // 1. Theme class
         if (dark) {
             document.documentElement.classList.add('dark-theme');
@@ -610,7 +621,7 @@ export const useUIStore = defineStore('ui', () => {
         isLeftSidebarOpen, isRightSidebarOpen, isSubwaySurfersMode, subwaySurfersVisibility, subwaySurfersSpeed,
         isSnowEnabled, snowVariant, snowOpacity,
         themeMode, isDark, accentColor, customColors, customThemes,
-        leftSidebarWidth, rightSidebarWidth, isDraggingLeft, isDraggingRight, isClickSuppressed, suppressNextClick, composerHasContent, sidebarTab, sidebarView,
+        leftSidebarWidth, rightSidebarWidth, isClickSuppressed, suppressNextClick, composerHasContent, sidebarTab, sidebarView,
         viewingFile, fullScreenImage, activeImageGallery, editingFile, editingImageFile, isLinkModalOpen, isCameraModalOpen, isChatFilesModalOpen, isBackupModalOpen, backupModalTab, isConfigShareModalOpen, isCategoryModalOpen, editingCategory, renamingSessionId, isPrinting, errorMessage,
         onFileSave, onImageSave, onLinkAttach, onCameraCapture,
         showError, viewMedia, openFileEditor, openImageEditor, openLinkModal, openCameraModal, openBackupModal, openConfigShareModal, openCategoryModal,

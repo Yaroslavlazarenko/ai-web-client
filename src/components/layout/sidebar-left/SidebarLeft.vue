@@ -6,7 +6,7 @@
  * list (SidebarSessions), search results (SidebarSearch), or the artifacts gallery
  * (SidebarArtifacts). Also mounts SidebarHeader and SidebarStorage.
  */
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useUIStore } from '../../../stores/ui';
 import SidebarHeader from './SidebarHeader.vue';
 import SidebarCategories from './SidebarCategories.vue';
@@ -20,6 +20,10 @@ import { Search, X } from 'lucide-vue-next';
 
 const searchQuery = ref('');
 const ui = useUIStore();
+// The panel stays mounted while it is closed; it opens again with all chats
+watch(() => ui.isLeftSidebarOpen, (open) => {
+  if (!open) setTimeout(() => { if (!ui.isLeftSidebarOpen) searchQuery.value = ''; }, 400);
+});
 const activeTab = computed({
   get: () => ui.sidebarTab,
   set: (tab: 'all' | 'favorites') => { ui.sidebarTab = tab; }

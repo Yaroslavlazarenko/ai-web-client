@@ -577,7 +577,7 @@ function hsvToHex(h: number, s: number, v: number) {
     background: var(--color-background) !important;
     border-color: var(--color-text-muted) !important;
   }
-  .dropdown-icon { transition: transform 0.2s; &.rotated { transform: rotate(180deg); } }
+  .dropdown-icon { transition: transform var(--transition-normal) var(--ease-out); &.rotated { transform: rotate(180deg); } }
 }
 
 .settings-dropdown {
@@ -618,9 +618,9 @@ function hsvToHex(h: number, s: number, v: number) {
   display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem; 
   background: var(--color-background-soft); border-radius: 0.5rem;
   cursor: pointer; font-size: 0.8rem; font-weight: 600; color: var(--color-text-primary);
-  transition: all 0.2s;
+  transition: var(--transition-ui);
   span { flex: 1; }
-  svg { opacity: 0.6; transition: transform 0.3s; &.rotated { transform: rotate(180deg); } }
+  svg { opacity: 0.6; transition: transform var(--transition-normal) var(--ease-out); &.rotated { transform: rotate(180deg); } }
   &:hover { background: var(--color-background-mute); }
 }
 .group-content { padding: 0.4rem 0.2rem 0.6rem 0.2rem; display: flex; flex-direction: column; gap: 0.35rem; }
@@ -631,7 +631,7 @@ function hsvToHex(h: number, s: number, v: number) {
   .theme-item {
     display: flex; align-items: center; justify-content: space-between; padding: 0.5rem;
     background: var(--color-background-soft); border: 1px solid var(--color-border); border-radius: 0.5rem;
-    cursor: pointer; transition: all 0.2s;
+    cursor: pointer; transition: var(--transition-ui);
     &:hover { border-color: var(--accent-color); }
     .theme-info { display: flex; align-items: center; gap: 0.75rem; flex: 1; }
     .theme-preview { width: 1.5rem; height: 1.5rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
@@ -664,7 +664,7 @@ function hsvToHex(h: number, s: number, v: number) {
 /* ITEMS */
 .advanced-item {
   display: flex; align-items: center; justify-content: space-between; padding: 0.4rem 0.6rem;
-  border-radius: 0.4rem; cursor: pointer; border: 1px solid transparent; transition: all 0.2s;
+  border-radius: 0.4rem; cursor: pointer; border: 1px solid transparent; transition: var(--transition-ui);
   &:hover { background: var(--color-background-soft); border-color: var(--color-border); }
 }
 .var-label { font-size: 0.75rem; color: var(--color-text-secondary); }
@@ -675,13 +675,13 @@ function hsvToHex(h: number, s: number, v: number) {
 /* COMMON */
 .section-label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 0.5rem; }
 .theme-toggle-group { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--color-input); padding: 0.25rem; border-radius: 0.75rem; gap: 0.25rem; border: 0.0625rem solid var(--color-border); }
-.theme-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.375rem; padding: 0.5rem; border: none; background: transparent; color: var(--color-text-muted); border-radius: 0.5rem; cursor: pointer; font-size: 0.7rem; font-weight: 600; transition: all 0.2s ease; &.active { background: var(--color-card); color: var(--accent-color); box-shadow: 0 0.125rem 0.5rem rgba(0,0,0,0.1); border: 0.0625rem solid var(--color-border); } &:hover:not(.active) { color: var(--color-text-primary); } }
+.theme-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.375rem; padding: 0.5rem; border: none; background: transparent; color: var(--color-text-muted); border-radius: 0.5rem; cursor: pointer; font-size: 0.7rem; font-weight: 600; transition: var(--transition-ui); &.active { background: var(--color-card); color: var(--accent-color); box-shadow: 0 0.125rem 0.5rem rgba(0,0,0,0.1); border: 0.0625rem solid var(--color-border); } &:hover:not(.active) { color: var(--color-text-primary); } }
 .accent-row { display: flex; align-items: center; gap: 0.75rem; cursor: pointer; padding: 0.5rem; background: var(--color-background-soft); border-radius: 0.5rem; border: 1px solid var(--color-border); .current-color-preview { width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 1px solid rgba(0,0,0,0.1); } .color-name { flex: 1; font-size: 0.8rem; font-weight: 500; } .hex-badge { font-family: monospace; font-size: 0.7rem; color: var(--color-text-muted); } }
 .settings-divider { height: 1px; background: var(--color-border); margin: 0.75rem 0; }
-.reset-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.6rem; border: 1px solid var(--color-border); background: transparent; color: var(--color-text-muted); border-radius: 0.5rem; font-size: 0.75rem; cursor: pointer; transition: all 0.2s; &:hover { color: var(--color-error); border-color: var(--color-error); background: rgba(var(--color-error-rgb), 0.05); } }
+.reset-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.6rem; border: 1px solid var(--color-border); background: transparent; color: var(--color-text-muted); border-radius: 0.5rem; font-size: 0.75rem; cursor: pointer; transition: var(--transition-ui); &:hover { color: var(--color-error); border-color: var(--color-error); background: rgba(var(--color-error-rgb), 0.05); } }
 
-.fade-slide-enter-active, .fade-slide-leave-active { transition: all 0.2s ease; }
-.fade-slide-enter-from, .fade-slide-leave-to { opacity: 0; transform: translateY(-10px); }
+.fade-slide-enter-active { animation: motion-fade-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.fade-slide-leave-active { animation: motion-fade-out var(--motion-out) ease-out both; }
 
 /* CUSTOM BACKGROUND SECTION */
 .custom-bg-section {
@@ -743,7 +743,7 @@ function hsvToHex(h: number, s: number, v: number) {
     font-size: 0.75rem;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: var(--transition-ui);
 
     &:hover {
       background: var(--color-background-soft);

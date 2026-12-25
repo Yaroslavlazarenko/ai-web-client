@@ -42,7 +42,7 @@ withDefaults(defineProps<{
   border-radius: 0.5rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all var(--transition-normal) ease;
+  transition: var(--transition-ui);
   border: 0.0625rem solid transparent;
   position: relative;
   user-select: none;

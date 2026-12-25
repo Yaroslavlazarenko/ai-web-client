@@ -366,9 +366,9 @@ onUnmounted(() => {
   position: relative;
   left: -2.75rem;
   top: -0.375rem;
-  transition: opacity 0.25s ease-out,
-              left 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
-              top 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: opacity 0.14s ease-out,
+              left 0.2s var(--ease-spring),
+              top 0.2s var(--ease-spring);
 
   &.is-vertical {
     flex-direction: column; justify-content: flex-start; align-items: flex-end; left: 0; top: 0.25rem;
@@ -459,8 +459,8 @@ onUnmounted(() => {
 
 /* Slide-down (horizontal toolbar): drops out from under the button */
 .slide-down-enter-active, .slide-down-leave-active {
-  transition: top 0.25s cubic-bezier(0.25, 0.8, 0.25, 1),
-              clip-path 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+  transition: top 0.16s var(--ease-out),
+              clip-path 0.16s var(--ease-out);
 }
 .slide-down-enter-from, .slide-down-leave-to {
   top: calc(100% - 0.5rem);
@@ -470,8 +470,8 @@ onUnmounted(() => {
 /* Slide-left (vertical toolbar): slides out to the left of the button */
 .is-vertical {
   .slide-left-enter-active, .slide-left-leave-active {
-    transition: right 0.25s cubic-bezier(0.25, 0.8, 0.25, 1),
-                clip-path 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+    transition: right 0.16s var(--ease-out),
+                clip-path 0.16s var(--ease-out);
   }
   .slide-left-enter-from, .slide-left-leave-to {
     right: calc(100% - 0.5rem);
@@ -494,7 +494,7 @@ onUnmounted(() => {
   /* Style for the disabled button */
   &:disabled { opacity: 0.3; cursor: not-allowed; }
 
-  .state-icon { display: flex; align-items: center; gap: 0.25rem; font-size: 0.7rem; font-weight: 700; animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+  .state-icon { display: flex; align-items: center; gap: 0.25rem; font-size: 0.7rem; font-weight: 700; animation: popIn 0.18s var(--ease-spring) var(--motion-lead); }
   .txt-label { font-family: 'Fira Code', monospace; font-size: 0.625rem; font-weight: 800; white-space: nowrap; margin-right: 0.125rem; }
 
   &.sub-btn {
@@ -505,11 +505,11 @@ onUnmounted(() => {
     /* Opaque background: a semi-transparent one composited during the slide-in caused
        flicker and a grey-black smear in Safari. Animated only by the parent <Transition>. */
     background: var(--color-card) !important;
-    /* Override BaseButton's `transition: all` — prevent color from animating
-       on mount (causes a black flash in Safari when the sub-menu expands). */
-    transition: background var(--transition-normal) ease,
-                border-color var(--transition-normal) ease,
-                box-shadow var(--transition-normal) ease !important;
+    /* Not BaseButton's `--transition-ui`: it would animate the text color on mount, which
+       causes a black flash in Safari when the sub-menu expands. */
+    transition: background-color var(--transition-normal) ease-out,
+                border-color var(--transition-normal) ease-out,
+                box-shadow var(--transition-normal) ease-out !important;
 
     .sub-label {
       font-size: 0.625rem;

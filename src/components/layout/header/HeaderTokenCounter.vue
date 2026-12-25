@@ -70,7 +70,7 @@ const formatCompactCost = (val?: number) => val ? val.toFixed(2) : '0.00';
 .metrics-wrapper { display: flex; align-items: center; gap: 0.5rem; }
 
 .token-counter {
-  display: flex; align-items: center; gap: 0.375rem; padding: 0.3125rem 0.75rem; background: var(--color-background); border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3); border-radius: 0.5rem; font-size: 0.75rem; color: var(--color-text-muted); cursor: pointer; user-select: none; flex-shrink: 0; transition: all var(--transition-normal);
+  display: flex; align-items: center; gap: 0.375rem; padding: 0.3125rem 0.75rem; background: var(--color-background); border: 0.0625rem solid rgba(var(--color-text-muted-rgb, 120, 120, 120), 0.3); border-radius: 0.5rem; font-size: 0.75rem; color: var(--color-text-muted); cursor: pointer; user-select: none; flex-shrink: 0; transition: var(--transition-ui);
   &:hover { background: rgba(255, 255, 255, 0.08); border-color: var(--color-text-muted); color: var(--color-text-primary); .static-icon { opacity: 1; } }
   &:active { transform: scale(0.96); }
   .token-icon { color: var(--accent-color); flex-shrink: 0; &.static-icon { opacity: 0.6; transition: opacity var(--transition-normal); } }
@@ -80,12 +80,12 @@ const formatCompactCost = (val?: number) => val ? val.toFixed(2) : '0.00';
 }
 
 .cost-saver-badge {
-  display: flex; align-items: center; gap: 0.25rem; padding: 0.3125rem 0.625rem; background: rgba(var(--color-success-rgb, 76, 175, 80), 0.1); border: 0.0625rem solid rgba(var(--color-success-rgb, 76, 175, 80), 0.3); border-radius: 0.5rem; color: var(--color-success); font-size: 0.75rem; font-weight: 700; font-family: 'Fira Code', monospace; user-select: none; cursor: pointer; transition: all 0.3s ease;
+  display: flex; align-items: center; gap: 0.25rem; padding: 0.3125rem 0.625rem; background: rgba(var(--color-success-rgb, 76, 175, 80), 0.1); border: 0.0625rem solid rgba(var(--color-success-rgb, 76, 175, 80), 0.3); border-radius: 0.5rem; color: var(--color-success); font-size: 0.75rem; font-weight: 700; font-family: 'Fira Code', monospace; user-select: none; cursor: pointer; transition: var(--transition-ui);
   &:hover { background: rgba(var(--color-success-rgb, 76, 175, 80), 0.2); transform: translateY(-0.0625rem); }
 }
 
-.pop-enter-active, .pop-leave-active { transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
-.pop-enter-from, .pop-leave-to { opacity: 0; transform: scale(0.8) translateY(0.3125rem); }
+.pop-enter-active { animation: motion-rise-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.pop-leave-active { animation: motion-rise-out var(--motion-out) ease-out both; }
 
 /* --- RESPONSIVE MAGIC --- */
 .show-mobile { display: none; }

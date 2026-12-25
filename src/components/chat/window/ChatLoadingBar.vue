@@ -43,7 +43,7 @@ onUnmounted(() => {
 
 <style scoped lang="scss">
 .loading-bar { width: 100%; display: flex; justify-content: center; margin-top: 0.625rem; flex-shrink: 0; position: relative; z-index: var(--z-header); }
-.loading-content { width: 100%; max-width: 52.5rem; display: flex; align-items: center; gap: 0.625rem; padding: 0.75rem 0.25rem 0.75rem 1.25rem; }
+.loading-content { width: 100%; --slide-max: 52.5rem; max-width: min(52.5rem, var(--slide-room, 100%)); display: flex; align-items: center; gap: 0.625rem; padding: 0.75rem 0.25rem 0.75rem 1.25rem; }
 .loading-text { font-size: 0.8rem; color: var(--color-text-muted); font-style: italic; }
 .live-timer { font-size: 0.8rem; color: var(--accent-color); font-family: 'Fira Code', monospace; font-weight: 600; font-variant-numeric: tabular-nums; }
 </style>

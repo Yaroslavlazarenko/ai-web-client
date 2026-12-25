@@ -783,7 +783,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
 .filter-btn {
   background: transparent; border: none; color: var(--color-text-muted);
   padding: 0.375rem 0.75rem; border-radius: var(--radius-md); font-size: 0.8rem;
-  font-weight: 600; cursor: pointer; transition: all var(--transition-normal);
+  font-weight: 600; cursor: pointer; transition: var(--transition-ui);
 
   &.active { background: var(--color-border); color: var(--color-text-primary); }
   &:hover:not(.active) { color: var(--color-text-secondary); }
@@ -1012,7 +1012,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => {
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all var(--transition-fast) ease;
+  transition: var(--transition-ui);
 
   &:hover {
     background: var(--color-background-soft);

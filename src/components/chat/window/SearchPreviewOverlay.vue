@@ -59,8 +59,8 @@ watch([() => chat.searchPreviewSessionId, () => chat.searchPreviewMessageId], as
 </template>
 
 <style scoped lang="scss">
-.preview-fade-enter-active, .preview-fade-leave-active { transition: opacity var(--transition-normal) ease; }
-.preview-fade-enter-from, .preview-fade-leave-to { opacity: 0; }
+.preview-fade-enter-active { animation: motion-fade-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.preview-fade-leave-active { animation: motion-fade-out var(--motion-out) ease-out both; }
 
 .global-preview-overlay {
   position: absolute;

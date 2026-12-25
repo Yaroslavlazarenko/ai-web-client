@@ -337,7 +337,7 @@ onUnmounted(() => {
   height: 100%;
   object-fit: contain;
   display: block;
-  transition: transform 0.3s ease;
+  transition: transform var(--transition-normal) var(--ease-out);
 }
 
 .rotate-btn {
@@ -415,7 +415,7 @@ onUnmounted(() => {
     height: 2.625rem;
     border-radius: 50%;
     background: var(--color-text-primary);
-    transition: transform var(--transition-normal);
+    transition: transform var(--transition-normal) var(--ease-out);
   }
 }
 

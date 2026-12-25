@@ -35,7 +35,7 @@ const ui = useUIStore();
 const auth = useAuthStore();
 const router = useRouter();
 const route = useRoute();
-const { formatBytes } = useStorageStats();
+const { formatBytes } = useStorageStats(() => false);
 
 const isMobile = ref(false);
 const isTouchMode = ref(false);
@@ -463,7 +463,7 @@ const measureElement = (el: Element | unknown | null) => {
     <!-- ACTION MENU -->
     <Teleport to="body">
       <Transition name="fade-scale">
-        <div v-if="activeMenuSession" class="mobile-action-menu-overlay" @click.self="activeMenuSession = null" @touchstart.self="activeMenuSession = null">
+        <div v-if="activeMenuSession" class="mobile-action-menu-overlay" @click.self="activeMenuSession = null" @touchstart.self.prevent="activeMenuSession = null">
           <div class="mobile-action-menu" @click.stop>
             <div class="menu-header">
               <span class="full-text-preview">{{ activeMenuFullTitle }}</span>
@@ -557,7 +557,6 @@ const measureElement = (el: Element | unknown | null) => {
 <style scoped lang="scss">
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes shake { 0%, 100% { transform: translateY(0) translateX(0); } 25% { transform: translateY(0) translateX(-0.125rem); } 75% { transform: translateY(0) translateX(0.125rem); } }
-@keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes ripple-effect { to { transform: scale(4); opacity: 0; } }
 
 .spinner-mini { animation: spin 1s linear infinite; transform-origin: center; color: var(--color-text-muted);}
@@ -611,7 +610,7 @@ const measureElement = (el: Element | unknown | null) => {
         display: flex;
         align-items: center;
         border-radius: var(--radius-sm);
-        transition: all var(--transition-normal);
+        transition: var(--transition-ui);
 
         &:hover {
           color: var(--color-text-primary);
@@ -822,7 +821,7 @@ const measureElement = (el: Element | unknown | null) => {
       }
 
       .delete-session-btn {
-        opacity: 0 !important; position: relative !important; width: 1.75rem !important; height: 1.75rem !important; display: flex !important; align-items: center !important; justify-content: center !important; background: transparent !important; border: none !important; color: var(--color-text-muted) !important; padding: 0 !important; border-radius: var(--radius-md) !important; transition: all var(--transition-normal) ease !important; pointer-events: none;
+        opacity: 0 !important; position: relative !important; width: 1.75rem !important; height: 1.75rem !important; display: flex !important; align-items: center !important; justify-content: center !important; background: transparent !important; border: none !important; color: var(--color-text-muted) !important; padding: 0 !important; border-radius: var(--radius-md) !important; transition: var(--transition-ui) !important; pointer-events: none;
 
         &:hover { color: var(--color-error) !important; background: var(--color-background-soft) !important; }
         &.confirm-state { opacity: 1 !important; pointer-events: auto !important; color: var(--color-error) !important; background: rgba(255, 107, 107, 0.15) !important; animation: shake 0.3s ease-in-out !important; z-index: 5; }
@@ -862,7 +861,7 @@ const measureElement = (el: Element | unknown | null) => {
 
 .mobile-action-menu {
   background: var(--color-card); width: 100%; max-width: 22.5rem; border-radius: 1rem; padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; border: 0.0625rem solid var(--color-border); box-shadow: 0 0.625rem 2.5rem rgba(0, 0, 0, 0.5);
-  @media (max-width: 48rem) { max-width: 100%; border-radius: 1rem 1rem 0 0; border-bottom: none; animation: slideUp 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); }
+  @media (max-width: 48rem) { max-width: 100%; border-radius: 1rem 1rem 0 0; border-bottom: none; }
 
   .menu-header {
     padding: 0.25rem 0.75rem 1rem; border-bottom: 0.0625rem solid var(--color-border); margin-bottom: 0.5rem; color: var(--color-text-primary); font-size: 0.95rem; line-height: 1.4; text-align: left;
@@ -870,7 +869,7 @@ const measureElement = (el: Element | unknown | null) => {
   }
 
   .menu-btn {
-    display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.875rem 1rem; background: var(--color-input); border: 0.0625rem solid transparent; border-radius: var(--radius-xl); color: var(--color-text-primary); font-size: 0.95rem; font-family: inherit; font-weight: 500; cursor: pointer; transition: all var(--transition-normal);
+    display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.875rem 1rem; background: var(--color-input); border: 0.0625rem solid transparent; border-radius: var(--radius-xl); color: var(--color-text-primary); font-size: 0.95rem; font-family: inherit; font-weight: 500; cursor: pointer; transition: var(--transition-ui);
     &:hover { background: var(--color-border); border-color: #444; }
     &:active { background: var(--color-border); transform: scale(0.98); }
     &:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
@@ -881,7 +880,7 @@ const measureElement = (el: Element | unknown | null) => {
       .chevron-icon {
         margin-left: auto;
         color: var(--color-text-muted);
-        transition: transform 0.2s ease;
+        transition: transform var(--transition-normal) var(--ease-out);
         &.open {
           transform: rotate(90deg);
         }
@@ -915,7 +914,7 @@ const measureElement = (el: Element | unknown | null) => {
         font-size: 0.85rem;
         cursor: pointer;
         text-align: left;
-        transition: all var(--transition-normal);
+        transition: var(--transition-ui);
 
         &:hover {
           background: var(--color-card);
@@ -952,13 +951,19 @@ const measureElement = (el: Element | unknown | null) => {
   }
 }
 
-.fade-scale-enter-active, .fade-scale-leave-active { transition: opacity var(--transition-normal) ease, transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
-.fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: scale(0.95); }
-@media (max-width: 48rem) { .fade-scale-enter-from, .fade-scale-leave-to { opacity: 0; transform: none; } }
+.fade-scale-enter-active { animation: motion-fade-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.fade-scale-leave-active { animation: motion-fade-out var(--motion-out) ease-out both; }
+.fade-scale-enter-active .mobile-action-menu { animation: motion-zoom-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.fade-scale-leave-active .mobile-action-menu { animation: motion-zoom-out var(--motion-out) ease-out both; }
+@media (max-width: 48rem) {
+  .fade-scale-enter-active .mobile-action-menu { animation: motion-sheet-in var(--motion-sheet) var(--ease-out) var(--motion-lead) both; }
+  .fade-scale-leave-active { animation-duration: var(--motion-in); }
+  .fade-scale-leave-active .mobile-action-menu { animation: motion-sheet-out var(--motion-in) ease-out both; }
+}
 
 /* === DESKTOP TOOLTIPS === */
-.tooltip-fade-enter-active, .tooltip-fade-leave-active { transition: opacity 0.15s, transform 0.15s; }
-.tooltip-fade-enter-from, .tooltip-fade-leave-to { opacity: 0; transform: translateX(-0.3125rem) scale(0.98); }
+.tooltip-fade-enter-active { animation: motion-fade-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.tooltip-fade-leave-active { animation: motion-fade-out var(--motion-out) ease-out both; }
 .session-tooltip {
   position: fixed; z-index: 999999; max-width: 23.75rem; width: max-content; background: var(--color-background-mute); backdrop-filter: blur(0.75rem); border: 0.0625rem solid var(--color-border); border-radius: var(--radius-lg); box-shadow: 0 0.625rem 2.5rem rgba(0, 0, 0, 0.7); padding: 0.875rem 1.125rem; pointer-events: none; display: flex; flex-direction: column; gap: 0.5rem;
   &::before { content: ''; position: absolute; left: -0.375rem; top: 1.125rem; width: 0.625rem; height: 0.625rem; background: var(--color-background-mute); border-left: 0.0625rem solid var(--color-border-hover); border-bottom: 0.0625rem solid var(--color-border-hover); transform: rotate(45deg); }

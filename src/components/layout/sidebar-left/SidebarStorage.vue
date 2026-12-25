@@ -22,7 +22,7 @@ const ui = useUIStore();
 const router = useRouter();
 const route = useRoute();
 
-const { lsUsage, dbUsage, formatBytes, updateStorageStats } = useStorageStats();
+const { lsUsage, dbUsage, formatBytes, updateStorageStats } = useStorageStats(() => ui.isLeftSidebarOpen);
 const { syncStoresBeforeExport } = useBackupRestore();
 
 const isExportingChats = ref(false);
@@ -30,6 +30,8 @@ const isExportingLS = ref(false);
 
 // Update the stats when the number of chats changes
 watch(() => chat.sessions.length, () => updateStorageStats());
+// ...and when the panel opens again, after its movement
+watch(() => ui.isLeftSidebarOpen, (open) => { if (open) setTimeout(updateStorageStats, 400); });
 
 const handleExportChats = async () => {
   if (chat.sessions.length === 0) return;
@@ -228,7 +230,7 @@ const handleClearConfig = () => {
         align-items: center;
         justify-content: center;
         border-radius: var(--radius-sm);
-        transition: all var(--transition-normal);
+        transition: var(--transition-ui);
 
         &:hover:not(:disabled) { 
           color: var(--color-text-primary) !important; 
@@ -281,7 +283,7 @@ const handleClearConfig = () => {
     font-size: 0.75rem;
     font-weight: 600;
     cursor: pointer;
-    transition: all var(--transition-normal);
+    transition: var(--transition-ui);
 
     &:hover {
       background: var(--color-background-soft);

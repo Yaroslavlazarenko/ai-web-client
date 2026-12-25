@@ -55,7 +55,7 @@ watch(() => searchStore.activeMessageId, (newId) => {
 
 <template>
   <Transition name="search-bar">
-    <div v-if="searchStore.isActive" class="chat-local-search">
+    <div v-if="searchStore.isActive" class="chat-local-search" data-slide="end">
       <div class="search-inner">
         <BaseInput
             ref="inputRef"
@@ -173,13 +173,6 @@ watch(() => searchStore.activeMessageId, (newId) => {
   }
 }
 
-.search-bar-enter-active,
-.search-bar-leave-active {
-  transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
-}
-.search-bar-enter-from,
-.search-bar-leave-to {
-  opacity: 0;
-  transform: translateY(-0.625rem) scale(0.95);
-}
+.search-bar-enter-active { animation: motion-drop-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
+.search-bar-leave-active { animation: motion-drop-out var(--motion-out) ease-out both; }
 </style>

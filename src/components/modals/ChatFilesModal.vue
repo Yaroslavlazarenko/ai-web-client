@@ -586,7 +586,7 @@ const copyPayloadText = async (text: string, e: MouseEvent) => {
   cursor: pointer;
   padding: 0.25rem 0.5rem;
   border-radius: var(--radius-md);
-  transition: all var(--transition-normal);
+  transition: var(--transition-ui);
   
   &:hover {
     background: var(--color-background-soft);
@@ -615,7 +615,7 @@ const copyPayloadText = async (text: string, e: MouseEvent) => {
   font-size: 0.85rem;
   cursor: pointer;
   white-space: nowrap;
-  transition: all var(--transition-normal);
+  transition: var(--transition-ui);
   
   &:hover {
     border-color: var(--color-text-muted);
