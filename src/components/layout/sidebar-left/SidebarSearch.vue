@@ -2,15 +2,15 @@
 <script setup lang="ts">
 /**
  * SidebarSearch — renders search results inside the left sidebar. Debounced search over
- * chat titles (in-memory) and message bodies (IndexedDB via searchMessages), scoped to
+ * chat titles (in-memory) and message bodies (text index worker), scoped to
  * the active tab (all vs. favorites). Clicking a result switches/scrolls to it; hovering
  * a message shows a transient context preview via the chat store.
  */
-import { ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useChatStore } from '../../../stores/chat';
 import { useUIStore } from '../../../stores/ui';
-import { searchMessages } from '../../../utils/db';
-import type { Message, ChatSession } from '../../../types/chat';
+import { searchAllMessages, type MessageHit } from '../../../utils/textIndex';
+import type { ChatSession } from '../../../types/chat';
 import BaseSpinner from '../../ui/BaseSpinner.vue';
 
 const props = defineProps<{
@@ -21,14 +21,28 @@ const chat = useChatStore();
 const ui = useUIStore();
 
 const chatResults = ref<ChatSession[]>([]);
-const messageResults = ref<Message[]>([]);
+const messageResults = shallowRef<MessageHit[]>([]);
 const isSearching = ref(false);
+const isIncomplete = ref(false); // results are shown, but older chats are still being read
+
+// A common word matches thousands of messages: render them as the list is scrolled
+const PAGE = 60;
+const shownCount = ref(PAGE);
+const shownResults = computed(() => messageResults.value.slice(0, shownCount.value));
+const handleResultsScroll = (e: Event) => {
+  const el = e.currentTarget as HTMLElement;
+  if (shownCount.value < messageResults.value.length && el.scrollHeight - el.scrollTop - el.clientHeight < 600) {
+    shownCount.value += PAGE;
+  }
+};
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+let latestSearch = 0;
 
 // Search with debounce on text OR tab change
 watch([() => props.query, () => props.activeTab], ([newQ, tab]) => {
   if (debounceTimer) clearTimeout(debounceTimer);
+  const search = ++latestSearch;
   if (!newQ.trim()) {
     chatResults.value = [];
     messageResults.value = [];
@@ -46,14 +60,21 @@ watch([() => props.query, () => props.activeTab], ([newQ, tab]) => {
     // 2. Find matches in chat titles
     chatResults.value = allowedSessions.filter(s => s.title.toLowerCase().includes(q));
 
-    // 3. Find matches in messages (IndexedDB)
-    const rawMessages = await searchMessages(q);
-
-    // 4. Keep only messages from the allowed chats
-    messageResults.value = rawMessages.filter(m => allowedIds.has(m.sessionId));
-
-    isSearching.value = false;
-  }, 400);
+    // 3. Find matches in messages of the allowed chats; the first search shows results
+    //    while the index is still being built
+    const show = (hits: MessageHit[]) => {
+      if (search !== latestSearch) return;
+      messageResults.value = hits.filter(m => allowedIds.has(m.sessionId));
+      if (messageResults.value.length > 0) isSearching.value = false;
+    };
+    shownCount.value = PAGE;
+    isIncomplete.value = true;
+    show(await searchAllMessages(q, show));
+    if (search === latestSearch) {
+      isSearching.value = false;
+      isIncomplete.value = false;
+    }
+  }, 150);
 }, { immediate: true });
 
 const getSessionTitle = (sessionId: string) => {
@@ -81,7 +102,7 @@ const createRipple = (e: MouseEvent) => {
 };
 
 // After a short hover delay, ask the chat store to preview the message's context.
-const handleHoverEnter = (msg: Message) => {
+const handleHoverEnter = (msg: MessageHit) => {
   if (hoverTimer) clearTimeout(hoverTimer);
   hoverTimer = setTimeout(() => {
     chat.setPreviewContext(msg.sessionId, msg.id);
@@ -94,7 +115,7 @@ const handleHoverLeave = () => {
 };
 
 // Switch to the message's session (if needed) and scroll the timeline to it.
-const handleMessageClick = async (e: MouseEvent, msg: Message) => {
+const handleMessageClick = async (e: MouseEvent, msg: MessageHit) => {
   createRipple(e);
   if (hoverTimer) clearTimeout(hoverTimer);
   chat.setPreviewContext(null, null);
@@ -121,7 +142,7 @@ const handleChatClick = async (e: MouseEvent, session: ChatSession) => {
 </script>
 
 <template>
-  <div class="search-results-area">
+  <div class="search-results-area" @scroll.passive="handleResultsScroll">
     <div v-if="isSearching" class="loading-state">
       <BaseSpinner size="md" color="var(--accent-color)" />
     </div>
@@ -152,7 +173,7 @@ const handleChatClick = async (e: MouseEvent, session: ChatSession) => {
       <template v-if="messageResults.length > 0">
         <div class="search-section-title" :style="chatResults.length > 0 ? 'margin-top: 0.75rem;' : ''">Messages</div>
         <div
-            v-for="msg in messageResults"
+            v-for="msg in shownResults"
             :key="msg.id"
             class="result-item"
             @mouseenter="handleHoverEnter(msg)"
@@ -165,10 +186,14 @@ const handleChatClick = async (e: MouseEvent, session: ChatSession) => {
           </div>
           <div class="result-snippet" :class="msg.role">
             <span class="role-badge">{{ msg.role === 'user' ? 'You' : 'AI' }}</span>
-            {{ msg.text.substring(0, 100) }}...
+            {{ msg.snippet }}...
           </div>
         </div>
       </template>
+
+      <div v-if="isIncomplete" class="loading-state">
+        <BaseSpinner size="sm" color="var(--accent-color)" />
+      </div>
 
     </div>
   </div>

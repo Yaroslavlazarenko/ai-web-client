@@ -5,7 +5,8 @@
 // navigation to the source message.
 import { defineStore } from 'pinia';
 import { ref, computed, watch } from 'vue';
-import { getAllMessages, getMessagesBySession } from '../utils/db';
+import { getMessagesBySession } from '../utils/db';
+import { listAllArtifacts } from '../utils/textIndex';
 import { useChatStore } from './chat';
 import { useSessionStore } from './sessions';
 
@@ -62,31 +63,21 @@ export const useArtifactStore = defineStore('artifacts', () => {
         isLoading.value = true;
         try {
             const sessionStore = useSessionStore();
-            const allMessages = await getAllMessages();
+            const allArtifacts = await listAllArtifacts();
             const sessionMap = new Map<string, string>();
             for (const s of sessionStore.sessions) {
                 sessionMap.set(s.id, s.title);
             }
 
-            const found: ArtifactEntry[] = [];
-            for (const msg of allMessages) {
-                if (msg.role !== 'model' || !msg.text) continue;
-                const extracted = extractArtifactsFromText(msg.text);
-                for (const art of extracted) {
-                    const id = `${msg.id}::${art.title}`;
-                    found.push({
-                        id,
-                        title: art.title,
-                        code: art.code,
-                        sessionId: msg.sessionId,
-                        sessionTitle: sessionMap.get(msg.sessionId) || 'Unknown',
-                        messageId: msg.id,
-                        timestamp: msg.timestamp,
-                        isPinned: pinnedIds.value.has(id),
-                    });
-                }
-            }
-            artifacts.value = found;
+            artifacts.value = allArtifacts.map(art => {
+                const id = `${art.messageId}::${art.title}`;
+                return {
+                    ...art,
+                    id,
+                    sessionTitle: sessionMap.get(art.sessionId) || 'Unknown',
+                    isPinned: pinnedIds.value.has(id),
+                };
+            });
             isLoaded.value = true;
         } catch (err) {
             console.error('[ArtifactStore] Failed to scan artifacts:', err);

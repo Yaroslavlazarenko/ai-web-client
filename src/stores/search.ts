@@ -27,8 +27,24 @@ export const useSearchStore = defineStore('search', () => {
     const matches = ref<SearchMatch[]>([]);
     const totalMatches = ref(0);
 
-    // Reused scratch element to extract plain text from rendered message HTML.
-    const tempDiv = document.createElement('div');
+    // Plain text per message, extracted from its rendered HTML once. Inert <template>, so
+    // images and scripts of the message are not loaded a second time.
+    const scratch = document.createElement('template');
+    const plainTexts = new WeakMap<object, { source: string; text: string }>();
+    const searchableText = (msg: { html?: string; text?: string }): string => {
+        const source = msg.html || msg.text || '';
+        const known = plainTexts.get(msg);
+        if (known?.source === source) return known.text;
+        let text = source;
+        if (msg.html) {
+            scratch.innerHTML = msg.html;
+            text = scratch.content.textContent || '';
+            scratch.innerHTML = '';
+        }
+        text = text.toLowerCase();
+        plainTexts.set(msg, { source, text });
+        return text;
+    };
 
     /** Recompute all matches: scan each message's plain text (extracted from HTML
      *  when available), count case-insensitive occurrences of the query, and record
@@ -46,22 +62,14 @@ export const useSearchStore = defineStore('search', () => {
         const newMatches: SearchMatch[] = [];
 
         chatStore.messages.forEach((msg, index) => {
-            let plainText = '';
-            
-            if (msg.html) {
-                tempDiv.innerHTML = msg.html;
-                plainText = tempDiv.textContent || '';
-            } else if (msg.text) {
-                plainText = msg.text;
-            }
-
+            const plainText = searchableText(msg);
             if (!plainText) return;
 
             let count = 0;
-            let idx = plainText.toLowerCase().indexOf(lowerQuery);
+            let idx = plainText.indexOf(lowerQuery);
             while (idx !== -1) {
                 count++;
-                idx = plainText.toLowerCase().indexOf(lowerQuery, idx + lowerQuery.length);
+                idx = plainText.indexOf(lowerQuery, idx + lowerQuery.length);
             }
 
             if (count > 0) {
@@ -87,9 +95,14 @@ export const useSearchStore = defineStore('search', () => {
         }
     };
 
-    watch([query, () => chatStore.messages, isActive], () => {
-        computeMatches();
-    }, { deep: true });
+    // Highlighting follows the matches, so do both once typing pauses. A message being
+    // written is counted when it is finished.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    watch([query, () => chatStore.messages, isActive, () => chatStore.isGenerating], ([newQuery], [oldQuery]) => {
+        clearTimeout(timer);
+        if (newQuery && newQuery !== oldQuery) timer = setTimeout(computeMatches, 120);
+        else computeMatches();
+    });
 
     /** Index (in `chatStore.messages`) of the message holding the active match, or -1. */
     const activeMessageIndex = computed(() => {

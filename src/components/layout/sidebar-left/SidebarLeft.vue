@@ -15,6 +15,7 @@ import SidebarStorage from './SidebarStorage.vue';
 import SidebarSearch from './SidebarSearch.vue';
 import SidebarArtifacts from './SidebarArtifacts.vue';
 import BaseInput from '../../ui/BaseInput.vue';
+import { warmUpTextIndex } from '../../../utils/textIndex';
 import { Search, X } from 'lucide-vue-next';
 
 const searchQuery = ref('');
@@ -36,7 +37,7 @@ const activeTab = computed({
 
       <template v-else>
         <!-- Search field -->
-        <div class="search-container">
+        <div class="search-container" @focusin="warmUpTextIndex">
           <BaseInput
               v-model="searchQuery"
               placeholder="Search chats &amp; messages..."

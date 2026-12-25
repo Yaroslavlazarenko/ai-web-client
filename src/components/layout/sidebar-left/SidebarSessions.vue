@@ -14,7 +14,7 @@ import { useSessionStore } from '../../../stores/sessions';
 import { useUIStore } from '../../../stores/ui';
 import { useAuthStore } from '../../../stores/auth';
 import { useStorageStats } from '../../../composables/useStorageStats';
-import { getMessagesBySession } from '../../../utils/db';
+import { prefetchMessages } from '../../../utils/db';
 
 import BaseButton from '../../ui/BaseButton.vue';
 import ConfirmButton from '../../ui/ConfirmButton.vue';
@@ -140,7 +140,7 @@ const onTouchStart = (e: TouchEvent, session: any) => {
 
     if (session.title.includes('...')) {
       try {
-        const msgs = await getMessagesBySession(session.id);
+        const msgs = await prefetchMessages(session.id);
         if (activeMenuSession.value?.id === session.id && msgs && msgs.length > 0) {
           activeMenuFullTitle.value = msgs[0].text || session.title;
         }
@@ -208,10 +208,16 @@ const fullTitle = ref('');
 const tooltipPos = ref({ top: 0, left: 0 });
 let hoverTimer: ReturnType<typeof setTimeout> | null = null;
 
+let prefetchTimer: ReturnType<typeof setTimeout> | undefined;
 const handleMouseEnter = (e: MouseEvent, session: any) => {
   if (isTouchMode.value) return;
 
   if (hoverTimer) clearTimeout(hoverTimer);
+  // Resting on a chat usually ends in a click: have its messages ready by then
+  clearTimeout(prefetchTimer);
+  if (session.id !== chat.currentSessionId) {
+    prefetchTimer = setTimeout(() => prefetchMessages(session.id).catch(() => {}), 60);
+  }
   const target = e.currentTarget as HTMLElement;
   const rect = target.getBoundingClientRect();
   let top = rect.top;
@@ -226,7 +232,7 @@ const handleMouseEnter = (e: MouseEvent, session: any) => {
 
     if (session.title.includes('...')) {
       try {
-        const msgs = await getMessagesBySession(session.id);
+        const msgs = await prefetchMessages(session.id);
         if (hoveredSession.value?.id === session.id && msgs && msgs.length > 0) {
           fullTitle.value = msgs[0].text || session.title;
         }
@@ -236,6 +242,7 @@ const handleMouseEnter = (e: MouseEvent, session: any) => {
 };
 
 const handleMouseLeave = () => {
+  clearTimeout(prefetchTimer);
   if (hoverTimer) clearTimeout(hoverTimer);
   hoveredSession.value = null;
   fullTitle.value = '';

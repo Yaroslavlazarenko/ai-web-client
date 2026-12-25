@@ -17,6 +17,7 @@ import {
     isTemporarySession, putTemporaryMessage, getTemporaryMessages,
     deleteTemporaryMessage, clearTemporaryMessages
 } from './temporaryChats';
+import { announceChange, onDbChange } from './dbChanges';
 
 // Temporary (incognito) chats are intercepted below: their `session_{id}` records and
 // messages are kept in memory (utils/temporaryChats.ts) and never reach IndexedDB.
@@ -157,6 +158,20 @@ export async function set(key: string, val: any): Promise<void> {
     }));
 }
 
+/** Put many values in one transaction (temporary-session keys are skipped). */
+export async function setMany(entries: Array<[string, any]>): Promise<void> {
+    const persistent = entries.filter(([key]) => !isTemporarySessionKey(key));
+    if (persistent.length === 0) return;
+    return withDB(db => new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        persistent.forEach(([key, val]) => store.put(JSON.parse(JSON.stringify(val)), key));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || new Error('Failed to set keys in IndexedDB'));
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted in setMany'));
+    }));
+}
+
 /** Get the value stored under `key`, or `undefined` if absent. */
 export async function get<T>(key: string): Promise<T | undefined> {
     return withDB(db => new Promise((resolve, reject) => {
@@ -225,7 +240,7 @@ export async function clearAllChatData(): Promise<void> {
         };
 
         msgStore.clear();
-        tx.oncomplete = () => resolve();
+        tx.oncomplete = () => { announceChange({ all: true }); resolve(); };
         tx.onerror = () => reject(tx.error || new Error('Transaction error in clearAllChatData'));
         tx.onabort = () => reject(tx.error || new Error('Transaction aborted in clearAllChatData'));
     }));
@@ -242,16 +257,37 @@ export async function putMessage(msg: any): Promise<void> {
         // Strip Vue proxies before writing
         const cleanMsg = JSON.parse(JSON.stringify(msg));
         tx.objectStore(MSG_STORE_NAME).put(cleanMsg);
-        tx.oncomplete = () => resolve();
+        tx.oncomplete = () => { announceChange({ sessions: [msg.sessionId] }); resolve(); };
         tx.onerror = () => reject(tx.error || new Error('Failed to put message in IndexedDB'));
         tx.onabort = () => reject(tx.error || new Error('Transaction aborted in putMessage'));
     }));
+}
+
+// A chat the user is about to open (see prefetchMessages); dropped on any write
+let prefetched: { sessionId: string; messages: Promise<any[]> } | null = null;
+onDbChange(() => { prefetched = null; });
+
+/** Start reading a chat that is likely to be opened next. The next
+ *  {@link getMessagesBySession} for it takes over the result. */
+export function prefetchMessages(sessionId: string): Promise<any[]> {
+    if (prefetched?.sessionId === sessionId) return prefetched.messages;
+    const entry = { sessionId, messages: getMessagesBySession(sessionId) };
+    const drop = () => { if (prefetched === entry) prefetched = null; };
+    prefetched = entry;
+    entry.messages.catch(drop);
+    setTimeout(drop, 5000);
+    return entry.messages;
 }
 
 /** Get all messages for a session via the `sessionId` index, sorted by timestamp
  *  (IndexedDB doesn't guarantee insertion order). */
 export async function getMessagesBySession(sessionId: string): Promise<any[]> {
     if (isTemporarySession(sessionId)) return getTemporaryMessages(sessionId);
+    if (prefetched?.sessionId === sessionId) {
+        const { messages } = prefetched;
+        prefetched = null; // handed over: the caller may modify the objects
+        return messages;
+    }
     return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readonly');
         const store = tx.objectStore(MSG_STORE_NAME);
@@ -284,7 +320,7 @@ export async function putMessagesBulk(messages: any[]): Promise<void> {
         const store = tx.objectStore(MSG_STORE_NAME);
         // Add all messages within a single transaction
         persistent.forEach(msg => store.put(JSON.parse(JSON.stringify(msg))));
-        tx.oncomplete = () => resolve();
+        tx.oncomplete = () => { announceChange({ sessions: [...new Set(persistent.map(msg => msg.sessionId))] }); resolve(); };
         tx.onerror = () => reject(tx.error || new Error('Transaction error in putMessagesBulk'));
         tx.onabort = () => reject(tx.error || new Error('Transaction aborted in putMessagesBulk'));
     }));
@@ -297,7 +333,7 @@ export async function deleteMessagesBulk(messageIds: string[]): Promise<void> {
         const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
         const store = tx.objectStore(MSG_STORE_NAME);
         messageIds.forEach(id => store.delete(id));
-        tx.oncomplete = () => resolve();
+        tx.oncomplete = () => { announceChange({ deletedMessages: messageIds }); resolve(); };
         tx.onerror = () => reject(tx.error || new Error('Transaction error in deleteMessagesBulk'));
         tx.onabort = () => reject(tx.error || new Error('Transaction aborted in deleteMessagesBulk'));
     }));
@@ -309,7 +345,7 @@ export async function deleteMessage(messageId: string): Promise<void> {
     return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
         tx.objectStore(MSG_STORE_NAME).delete(messageId);
-        tx.oncomplete = () => resolve();
+        tx.oncomplete = () => { announceChange({ deletedMessages: [messageId] }); resolve(); };
         tx.onerror = () => reject(tx.error || new Error('Failed to delete message'));
         tx.onabort = () => reject(tx.error || new Error('Transaction aborted in deleteMessage'));
     }));
@@ -334,6 +370,7 @@ export async function deleteMessagesBySession(sessionId: string): Promise<void> 
                 cursor.delete();
                 cursor.continue();
             } else {
+                announceChange({ sessions: [sessionId] });
                 resolve(); // Done
             }
         };
