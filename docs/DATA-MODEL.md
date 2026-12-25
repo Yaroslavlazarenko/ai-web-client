@@ -52,7 +52,8 @@ Notable fields beyond the obvious `id`/`title`/`model`/timestamps:
 - **Flags:** `isFavorite?`, `isNotes?` (the special read-only Notes session).
 - **Cloud sync:** `driveFileId?`, `isCloudSynced?`, `cloudSync?`, `driveOwnerEmail?`,
   `driveModifiedTime?` (exact last-sync time — the conflict-resolution key).
-- **Drafts:** `draftText?`, `draftAttachments?`.
+- **Drafts:** `draftText?`, `draftAttachments?` (stored in a record of their own, see
+  [IndexedDB](#indexeddb-utilsdbts)).
 - **Lineage:** `branchedFrom?` = `{ sessionId, messageId }`.
 - **Metrics/cost:** `tokenCount?`, `lastPromptTokens?`, `messageCount?`, `sizeBytes?`,
   `unreadCount?`, `savedCostUSD?` / `savedCostInputUSD?` / `savedCostOutputUSD?`.
@@ -79,11 +80,12 @@ GCS is a parallel store for large attachment binaries (not chat data).
 
 Two object stores in a v2 schema:
 
-- **`keyval`** — generic key-value (session metadata under `session_{id}`, misc
-  config). API: `set`, `get<T>`, `remove`, `getAll<T>`.
+- **`keyval`** — generic key-value (session metadata under `session_{id}`, the files of its
+  draft under `draftfiles_{id}`, misc config). API: `set`, `setMany`, `get<T>`, `remove`,
+  `getAllSessions<T>` (with their draft files).
 - **`messages`** — messages, **indexed by `sessionId`**. API: `putMessage`,
-  `getMessagesBySession`, `deleteMessage`, `deleteMessagesBySession`,
-  `prefetchMessages`, `searchMessages` (fallback without worker), and bulk `putMessagesBulk` / `deleteMessagesBulk` (single
+  `getMessage`, `getMessagesBySession`, `deleteMessage`, `deleteMessagesBySession`,
+  `prefetchMessages`, `restoreChat`, `searchMessages` (fallback without worker), and bulk `putMessagesBulk` / `deleteMessagesBulk` (single
   transaction).
 
 Nuances:
@@ -92,8 +94,11 @@ Nuances:
   the upgrade, and closes its connection if a neighbor tab upgrades.
 - IndexedDB doesn't guarantee order, so messages are sorted by `timestamp`
   client-side.
-- Vue reactivity proxies are stripped before writing
-  (`JSON.parse(JSON.stringify(...))`).
+- Vue reactivity proxies are stripped before writing (`plainCopy()`).
+- The session record is saved on every keystroke pause, so the draft's files are kept apart
+  and only written when they change. The record then has their number in `draftFiles`.
+  Records from before 1.2.0, with the files inside, are still read.
+- `putMessagesBulk` hands over large chats in portions, within one transaction.
 - `requestPersistentStorage()` asks the browser not to evict the DB.
 
 ### Google Drive (`utils/drive.ts`)
@@ -130,6 +135,10 @@ Conflict resolution and ghost-session cleanup live in the `sessions` store
 |------|----------------|-------|
 | `constants.ts` | Allowed upload MIME types | `ALLOWED_FILE_TYPES` vs `DOCUMENT_FILE_TYPES` (mobile uses `text/*`,`application/*` wildcards so iOS doesn't open the camera) |
 | `db.ts` | IndexedDB layer | see above |
+| `backup.ts` + `zip.ts` + `workers/backup.worker.ts` | Export and restore as a ZIP archive | up to 4 workers, one chat at a time each; the browser's own compression (`CompressionStream`), JSZip only for archives it cannot read (ZIP64, old browsers). Chats are checked before a restore clears anything |
+| `jsonBlob.ts` | JSON with photos as a `Blob` | keeps base64 out of the JSON string; used for requests, Drive and backups |
+| `base64.ts`, `decodeImage.ts`, `compressImage.ts` | Reading, decoding and shrinking files | off the main thread as far as each browser allows |
+| `plainCopy.ts` | Deep copy of plain data | same result as a JSON round trip, without copying strings |
 | `drive.ts` | Google Drive API | see above |
 | `gcsUtils.ts` | GCS recovery / image compression | see above |
 | `markdown.ts` (via `markdownLoader.ts`) | `renderMarkdown(text, env)`, `createBlockRenderer()` for growing text | highlight.js (vue→xml fallback), KaTeX `$$`/`$` with copy buttons, code blocks with "Copy code" + typing animation, tables wrapped with "Copy as TSV"; links forced `target=_blank rel=noopener`. Animation delays use a global `Date.now()/1000` clock so they stay in sync across `v-html` re-renders |

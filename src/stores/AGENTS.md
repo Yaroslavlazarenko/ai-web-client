@@ -28,5 +28,5 @@ Guidance for working in the global-state layer. Full reference:
   introduce import cycles.
 - The **Notes** session (`isNotes`) ignores config auto-sync — keep that exception
   when editing the config→session mirroring watchers in `chat.ts`.
-- Vue proxies are stripped before IndexedDB writes (handled in `utils/db.ts`); pass
-  plain data to `db.set`/`db.putMessage`.
+- Vue proxies are stripped before IndexedDB writes (handled in `utils/db.ts`); don't copy
+  the data before `db.set`/`db.putMessage`, they take a snapshot at once.

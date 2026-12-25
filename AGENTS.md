@@ -83,7 +83,7 @@ Chart.js · `@tanstack/vue-virtual` · xlsx/jszip · pdf-lib.
 - **Not a PWA:** `main.ts` unregisters service workers on load; several fetches use
   `_t=${Date.now()}` cache-busters. Don't reintroduce a service worker without good
   reason.
-- **Vue proxies are stripped before IndexedDB writes** (`JSON.parse(JSON.stringify)`).
+- **Vue proxies are stripped before IndexedDB writes** (`plainCopy()` in `utils/`).
 
 ## Language
 
