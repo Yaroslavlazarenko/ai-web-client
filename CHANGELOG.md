@@ -2,6 +2,161 @@
 
 Versions of the site, newest first.
 
+## 1.2.0 — 2026-12-25
+
+Photos, long answers and backups no longer hold up the page. All numbers are measured, 1.1.0 → 1.2.0.
+
+| In short | 1.1.0 | 1.2.0 |
+|---|---|---|
+| Page blocked while 5 photos are attached (Firefox) | 930 ms | **67 ms** |
+| Page blocked while typing with 5 photos attached (Firefox) | 1,389 ms | **0 ms** |
+| Leaving a chat with 5 photos in the draft (Firefox) | 698 ms | **123 ms** |
+| Smoothness while a long list with formulas is written (Chrome) | 41 fps | **58 fps** |
+| Backup of 255 chats, 355 MB (Chrome) | 69.7 s | **9.8 s** |
+| Memory of the page during that backup | 1,963 MB | **150 MB** |
+
+### What changed
+
+#### Photos and files
+
+- Photos are decoded and compressed off the main thread, in the way that is free in each browser: what does not block Chrome blocks Firefox for 90 ms per photo, and the reverse.
+- The files of a draft are stored apart from the chat and written only when they change. Before, every pause in typing wrote all attached photos to the database again, and so did leaving the chat.
+- Data is copied without writing the photos out as text and reading them back.
+- Requests with photos are sent in parts instead of as one text of up to tens of megabytes. This applies to OpenAI-compatible providers, Gemini, Hermes and Google Drive. What the providers receive is the same. If the browser has no room for that, the request goes out as text, as before.
+- Firefox stores photos about ten times faster, because they are now kept with one byte per character instead of two.
+- Branching a chat reads one message of the original chat instead of all of them.
+
+#### Answers of the model
+
+- Lists and tables are updated item by item, and code 30 lines at a time. Before, a long list, table or code block was rendered again as a whole on every frame.
+- Colours of code that is being written follow with a short delay when the block is long; highlighting takes no more than a tenth of the time.
+- The copy button works on code that is still being written, and copies what is there so far.
+
+#### Backup and restore
+
+- Chats are compressed by the browser itself, in up to four background workers, one chat at a time each. The archive has the same files and content as before.
+- Restoring reads and stores one chat at a time. Before, all chats were unpacked into memory first, which could be too much for a phone.
+- Every chat in an archive is still checked before “replace” clears the existing ones.
+
+#### Fixed
+
+- The first “copy to notes” no longer leaves the current chat.
+- CSV files with letters outside ASCII (Cyrillic, for example) reached the model as garbage such as “Ð¸Ð¼Ñ”, unless the file began with a byte order mark. UTF-8, UTF-16 and Windows files are now read correctly.
+- Dates and numbers in CSV files are left as written. Before, `2026-01-05` became `1/5/26`.
+- “Add Row” in the table editor did nothing, because empty rows were dropped at once.
+- The table editor no longer writes out and parses the whole file every time a cell loses focus.
+- An emoji at an unlucky position in a long chat was written to the backup as invalid UTF-8.
+
+### Not improved
+
+- Editing an attached text file of 1 MB: the editor opens in 0.45 s and each key takes about 0.1 s, as before.
+- With Gemini, counting the tokens after an edit still uploads the whole chat with its photos. It no longer blocks the page, but the traffic is the same.
+- Changing a message with many large photos still takes 0.1 to 0.2 s, most of it for writing the photos to the database.
+
+### Measurements
+
+Medians of 3 runs on a copy of a real history with 255 chats and 4,308 messages; the backup of 1.1.0, restoring, and answers on the slow CPU were run once. Both versions ran at the same time on the same computer, with Chrome 158 and Firefox 159 and without a graphics card. “Longest freeze” counts from 50 ms; in Firefox it is estimated from pauses of a timer.
+
+#### Five photos (4 to 4.7 MB each) in a draft
+
+| | Chrome | Firefox |
+|---|---|---|
+| Attach, until all previews are shown, ms | 1,043 → **631** (−40%) | 978 → **491** (−50%) |
+| — longest freeze, ms | 187 → **68** (−64%) | 555 → **117** (−79%) |
+| — main thread blocked, ms | 633 → **28** (−96%) | 930 → **67** (−93%) |
+| Typing with the photos attached, median ms per key | 2.9 → **3** (+3%) | 2.4 → 2.4 |
+| — longest freeze, ms | 223 → **0** (−100%) | 392 → **0** (−100%) |
+| — main thread blocked, ms | 619 → **0** (−100%) | 1,389 → **0** (−100%) |
+| Open another chat, ms | 453 → **138** (−69%) | 698 → **123** (−82%) |
+| — longest freeze, ms | 322 → **75** (−77%) | 585 → **73** (−88%) |
+| Come back to the draft, ms | 84.6 → **47.6** (−44%) | 633 → **60.6** (−90%) |
+| — longest freeze, ms | 220 → **0** (−100%) | 423 → **64** (−85%) |
+| Send: message shown, ms | 257 → **101** (−61%) | 361 → **50** (−86%) |
+| Send: first text of the answer, ms | 946 → **381** (−60%) | 1,068 → **482** (−55%) |
+| — main thread blocked, ms | 555 → **67** (−88%) | 603 → **10** (−98%) |
+
+#### In a chat with 55 MB of photos
+
+| | Chrome | Firefox |
+|---|---|---|
+| Save an edited message, ms | 458 → **209** (−54%) | 722 → **246** (−66%) |
+| — longest freeze, ms | 386 → **114** (−70%) | 526 → **0** (−100%) |
+| Branch from a message, ms | 627 → **278** (−56%) | 1,071 → **382** (−64%) |
+| — longest freeze, ms | 411 → **137** (−67%) | 556 → **74** (−87%) |
+| Copy a message to the notes, ms | 574 → **232** (−60%) | 723 → **244** (−66%) |
+| — longest freeze, ms | 460 → **130** (−72%) | 517 → **51** (−90%) |
+| Send a text: message shown, ms | 8 → 8 | 21 → **17** (−19%) |
+| Send a text: first text of the answer, ms | 250 → **138** (−45%) | 132 → **145** (+10%) |
+| Delete a message, ms | 20.6 → 20.5 | 37.3 → **36.1** (−3%) |
+| Files of the chat, ms | 55.7 → **58.5** (+5%) | 85.4 → **96.8** (+13%) |
+| Open a photo, ms | 97.4 → 97.8 | 166 → **170** (+2%) |
+
+#### Long answers (24,000 characters)
+
+| | Chrome | Firefox | Slow CPU (Chrome, 4× throttled) |
+|---|---|---|---|
+| Long code: frames per second | 50 → **58** (+16%) | 28 → **29** (+4%) | 19 → **34** (+79%) |
+| — 95% of frames within, ms | 33.4 → **16.8** (−50%) | 67.4 → **83.4** (+24%) | 167 → **83.3** (−50%) |
+| — main thread blocked, ms | 194 → **15** (−92%) | 51 → **48** (−6%) | 4,922 → **1,754** (−64%) |
+| Long table: frames per second | 56 → **59** (+5%) | 30 → 30 | 23 → **30** (+30%) |
+| — 95% of frames within, ms | 16.8 → 16.8 | 67.3 → 67.3 | 100 → **66.7** (−33%) |
+| — main thread blocked, ms | 86 → **21** (−76%) | 21 → **10** (−52%) | 3,518 → **1,324** (−62%) |
+| Long list with formulas: frames per second | 41 → **58** (+41%) | 23 → **30** (+30%) | 11 → **30** (+173%) |
+| — 95% of frames within, ms | 50 → **16.8** (−66%) | 83.4 → **67.3** (−19%) | 317 → **83.3** (−74%) |
+| — main thread blocked, ms | 523 → **134** (−74%) | 1,244 → **104** (−92%) | 9,001 → **2,512** (−72%) |
+| Long thoughts: frames per second | 58 → **59** (+2%) | 32 → **33** (+3%) | 45 → **50** (+11%) |
+| — 95% of frames within, ms | 16.8 → 16.8 | 66.4 → 66.4 | 33.4 → 33.4 |
+| — main thread blocked, ms | 80 → **0** (−100%) | 16 → **19** (+19%) | 788 → **542** (−31%) |
+
+#### Backup and restore (255 chats)
+
+| | Chrome | Firefox |
+|---|---|---|
+| Create the archive (355 MB), s | 69.7 → **9.8** (−86%) | 114 → **10.1** (−91%) |
+| — longest freeze, ms | 290 → **66** (−77%) | 299 → **147** (−51%) |
+| — main thread blocked, ms | 514 → **16** (−97%) | 895 → **97** (−89%) |
+| — peak memory of the page, MB | 1,963 → **150** (−92%) | not measurable |
+| Open the archive, s | 15.9 → **2.6** (−84%) | 20.2 → **2.9** (−86%) |
+| — longest freeze, ms | 352 → **0** (−100%) | 338 → **0** (−100%) |
+| — main thread blocked, ms | 389 → **0** (−100%) | 552 → **0** (−100%) |
+| Restore all chats, s | 10.4 → **6.1** (−41%) | 15.2 → **9.4** (−38%) |
+| — longest freeze, ms | 486 → **0** (−100%) | 635 → **0** (−100%) |
+| — main thread blocked, ms | 3,136 → **0** (−100%) | 4,154 → **0** (−100%) |
+| — peak memory of the page, MB | 1,890 → **12** (−99%) | not measurable |
+
+#### Everything else (should not change)
+
+| | Chrome | Firefox | Slow CPU (Chrome, 4× throttled) |
+|---|---|---|---|
+| Startup: page ready, ms | 131 → **139** (+6%) | 178 → **189** (+6%) | 531 → **513** (−3%) |
+| Startup: messages shown, ms | 250 → **255** (+2%) | 276 → **287** (+4%) | 898 → **856** (−5%) |
+| Open a chat with 410 messages, ms | 108 → **120** (+11%) | 101 → **116** (+15%) | 450 → **401** (−11%) |
+| Open a chat with 55 MB of photos, ms | 148 → **156** (+5%) | 374 → 376 | 921 → **882** (−4%) |
+| Open a chat with formulas, ms | 85 → **86.7** (+2%) | 114 → 116 | 500 → **469** (−6%) |
+| Typing, median ms per key | 8.4 → **8.7** (+4%) | 3.3 → **2.6** (−21%) | 19.8 → **22** (+11%) |
+| Open the settings, ms | 34.6 → **38.5** (+11%) | 73.1 → **71.6** (−2%) | 188 → **194** (+3%) |
+| Open the model list, ms | 19.5 → 19.9 | 31.9 → **32.9** (+3%) | 38.2 → **48.2** (+26%) |
+| New chat, ms | 23.1 → 22.8 | 23.9 → **28.2** (+18%) | 49.4 → **46.3** (−6%) |
+| Open the statistics, ms | 97.9 → **116** (+18%) | 142 → **80.8** (−43%) | 372 → **382** (+3%) |
+| Search in all chats, ms | 194 → **185** (−5%) | 178 → 178 | 296 → **235** (−21%) |
+| Scrolling, frames per second | 59.7 → 60 | 19.5 → **22** (+13%) | 27.9 → 28.1 |
+| Answer with ordinary text, frames per second | 58.4 → **59.6** (+2%) | 51.3 → 51.3 | 37 → **40.1** (+8%) |
+
+One run per browser, so differences of a few milliseconds are noise. The two that matter most were repeated with the versions taking turns: startup 89 → 87 ms (Chrome), and opening the chat with 410 messages 113 → 116 ms (Chrome) and 102 → 101 ms (Firefox).
+
+### How it was checked
+
+- 42 scripted checks (answers, stop and retry, editing, branches, attachments, dialogs, search, drafts, statistics) gave the same results as 1.1.0.
+- Requests to OpenAI-compatible providers, Gemini and Hermes were compared with those of 1.1.0 and are the same apart from tiny differences in the compressed photos. The Drive upload was checked without a real account; real model providers were not tested.
+- A full backup was compared with one made by 1.1.0: 259 files, the same content apart from the export time, a random client id and the repaired emoji. It was restored into an empty profile in both browsers, and the database had the same checksum as after a restore with 1.1.0.
+- Backups were made with 1.9 GB, 269 MB and 69 MB of free disk space; archives from other programs (ZIP64, uncompressed, with comments, damaged) were restored.
+- Rendering in pieces was compared with full rendering on 8,534 texts without a difference.
+
+### For developers
+
+- New files: `src/utils/plainCopy.ts`, `jsonBlob.ts`, `base64.ts`, `decodeImage.ts`, `compressImage.ts`, `zip.ts` and `src/workers/backup.worker.ts`. The rules for using them are in `src/utils/AGENTS.md`.
+- The files of a draft are in `keyval` under `draftfiles_<built-in function id>`. Records of 1.1.0 are read as they are. After going back to 1.1.0, files attached to drafts since the update do not show up; chats are not affected.
+
 ## 1.1.0 — 2026-12-25
 
 A release about speed: the same features, far less waiting. All numbers below are measured, old version → new version.
