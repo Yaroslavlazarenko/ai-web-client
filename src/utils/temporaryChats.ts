@@ -5,11 +5,13 @@
 // (its `session_{id}` record and its messages) land in these maps instead of IndexedDB,
 // and reads are served from them. Nothing here survives a page reload — by design.
 
+import { plainCopy } from './plainCopy';
+
 const temporarySessionIds = new Set<string>();
 // sessionId -> (messageId -> message)
 const temporaryMessages = new Map<string, Map<string, any>>();
 
-const clone = <T>(val: T): T => JSON.parse(JSON.stringify(val));
+const clone = <T>(val: T): T => plainCopy(val);
 
 /** Mark a session as temporary so the db layer keeps it out of IndexedDB. */
 export function registerTemporarySession(sessionId: string): void {

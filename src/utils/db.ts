@@ -10,14 +10,19 @@
 //
 // Multi-tab safety: `onblocked` warns the user when another tab pins the old schema,
 // and `onversionchange` closes this connection when a sibling tab upgrades. Vue
-// reactivity proxies are stripped (`JSON.parse(JSON.stringify(...))`) before every
-// write because IndexedDB's structured clone can't serialize them.
+// reactivity proxies are stripped (`plainCopy`) before every write because IndexedDB's
+// structured clone can't serialize them.
+//
+// Files attached to a draft are kept out of the session record, under `draftfiles_{id}`:
+// that record is saved after every pause in typing, the files only when they change.
+// Callers don't notice: `set` splits a session and `getAllSessions` puts it together.
 
 import {
     isTemporarySession, putTemporaryMessage, getTemporaryMessages,
     deleteTemporaryMessage, clearTemporaryMessages
 } from './temporaryChats';
 import { announceChange, onDbChange } from './dbChanges';
+import { plainCopy } from './plainCopy';
 
 // Temporary (incognito) chats are intercepted below: their `session_{id}` records and
 // messages are kept in memory (utils/temporaryChats.ts) and never reach IndexedDB.
@@ -145,13 +150,46 @@ export async function requestPersistentStorage() {
 
 // --- key-value store (sessions & config) ---
 
+const SESSION_KEY = 'session_';
+const DRAFT_FILES_KEY = 'draftfiles_';
+const draftFilesKey = (sessionKey: string) => DRAFT_FILES_KEY + sessionKey.slice(SESSION_KEY.length);
+const keysWithPrefix = (prefix: string) => IDBKeyRange.bound(prefix, prefix + '\uffff');
+
+// session key -> the draft files this tab last read or wrote for it
+const storedDraftFiles = new Map<string, any[] | undefined>();
+
+/** Equality of plain data. Fast for shared strings, however long they are. */
+function sameData(a: any, b: any): boolean {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every(k => sameData(a[k], b[k]));
+}
+
+/** Put a value; for a session, its draft files go to a record of their own. */
+function putValue(store: IDBObjectStore, key: string, value: any) {
+    if (!key.startsWith(SESSION_KEY) || !value || typeof value !== 'object') {
+        store.put(value, key);
+        return;
+    }
+    const { draftAttachments, draftFiles: _count, ...record } = value;
+    const files = draftAttachments?.length ? draftAttachments : undefined;
+    store.put(files ? { ...record, draftFiles: files.length } : record, key);
+
+    if (storedDraftFiles.has(key) && sameData(storedDraftFiles.get(key), files)) return;
+    if (files) store.put(files, draftFilesKey(key));
+    else store.delete(draftFilesKey(key));
+    storedDraftFiles.set(key, files);
+    store.transaction.addEventListener('abort', () => storedDraftFiles.delete(key));
+}
+
 /** Put a value under `key` in the `keyval` store (strips Vue reactivity proxies before write). */
 export async function set(key: string, val: any): Promise<void> {
     if (isTemporarySessionKey(key)) return;
+    const cleanVal = val === undefined ? undefined : plainCopy(val);
     return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
-        const cleanVal = val === undefined ? undefined : JSON.parse(JSON.stringify(val));
-        tx.objectStore(STORE_NAME).put(cleanVal, key);
+        putValue(tx.objectStore(STORE_NAME), key, cleanVal);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error || new Error('Failed to set key in IndexedDB'));
         tx.onabort = () => reject(tx.error || new Error('Transaction aborted in set'));
@@ -162,10 +200,11 @@ export async function set(key: string, val: any): Promise<void> {
 export async function setMany(entries: Array<[string, any]>): Promise<void> {
     const persistent = entries.filter(([key]) => !isTemporarySessionKey(key));
     if (persistent.length === 0) return;
+    const clean = persistent.map(([key, val]) => [key, plainCopy(val)] as const);
     return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         const store = tx.objectStore(STORE_NAME);
-        persistent.forEach(([key, val]) => store.put(JSON.parse(JSON.stringify(val)), key));
+        clean.forEach(([key, val]) => putValue(store, key, val));
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error || new Error('Failed to set keys in IndexedDB'));
         tx.onabort = () => reject(tx.error || new Error('Transaction aborted in setMany'));
@@ -189,21 +228,41 @@ export async function remove(key: string): Promise<void> {
     return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         tx.objectStore(STORE_NAME).delete(key);
+        if (key.startsWith(SESSION_KEY)) {
+            tx.objectStore(STORE_NAME).delete(draftFilesKey(key));
+            storedDraftFiles.delete(key);
+        }
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error || new Error('Failed to remove key from IndexedDB'));
         tx.onabort = () => reject(tx.error || new Error('Transaction aborted in remove'));
     }));
 }
 
-/** Return every value in the `keyval` store (used to load all sessions). */
-export async function getAll<T>(): Promise<T[]> {
+/** Return every session record, with its draft files. */
+export async function getAllSessions<T>(): Promise<T[]> {
     return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readonly');
-        const req = tx.objectStore(STORE_NAME).getAll();
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error || new Error('Failed to getAll from IndexedDB'));
-        tx.onerror = () => reject(tx.error || new Error('Transaction error in getAll'));
-        tx.onabort = () => reject(tx.error || new Error('Transaction aborted in getAll'));
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.getAll(keysWithPrefix(SESSION_KEY));
+        let sessions: any[] = [];
+        req.onsuccess = () => {
+            sessions = req.result;
+            for (const session of sessions) {
+                const key = SESSION_KEY + session?.id;
+                storedDraftFiles.delete(key); // a worker or another tab may have changed them
+                if (!session?.draftFiles) continue;
+                const files = store.get(draftFilesKey(key));
+                files.onsuccess = () => {
+                    delete session.draftFiles;
+                    if (!files.result) return;
+                    session.draftAttachments = files.result;
+                    storedDraftFiles.set(key, plainCopy(files.result));
+                };
+            }
+        };
+        tx.oncomplete = () => resolve(sessions);
+        tx.onerror = () => reject(tx.error || new Error('Transaction error in getAllSessions'));
+        tx.onabort = () => reject(tx.error || new Error('Transaction aborted in getAllSessions'));
     }));
 }
 
@@ -232,7 +291,8 @@ export async function clearAllChatData(): Promise<void> {
         req.onsuccess = (e: any) => {
             const cursor = e.target.result;
             if (cursor) {
-                if (typeof cursor.key === 'string' && cursor.key.startsWith('session_')) {
+                if (typeof cursor.key === 'string' &&
+                    (cursor.key.startsWith(SESSION_KEY) || cursor.key.startsWith(DRAFT_FILES_KEY))) {
                     cursor.delete();
                 }
                 cursor.continue();
@@ -240,7 +300,7 @@ export async function clearAllChatData(): Promise<void> {
         };
 
         msgStore.clear();
-        tx.oncomplete = () => { announceChange({ all: true }); resolve(); };
+        tx.oncomplete = () => { storedDraftFiles.clear(); announceChange({ all: true }); resolve(); };
         tx.onerror = () => reject(tx.error || new Error('Transaction error in clearAllChatData'));
         tx.onabort = () => reject(tx.error || new Error('Transaction aborted in clearAllChatData'));
     }));
@@ -252,14 +312,22 @@ export async function putMessage(msg: any): Promise<void> {
         putTemporaryMessage(msg);
         return;
     }
+    const cleanMsg = plainCopy(msg); // without Vue proxies, as it is at this moment
     return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
-        // Strip Vue proxies before writing
-        const cleanMsg = JSON.parse(JSON.stringify(msg));
         tx.objectStore(MSG_STORE_NAME).put(cleanMsg);
         tx.oncomplete = () => { announceChange({ sessions: [msg.sessionId] }); resolve(); };
         tx.onerror = () => reject(tx.error || new Error('Failed to put message in IndexedDB'));
         tx.onabort = () => reject(tx.error || new Error('Transaction aborted in putMessage'));
+    }));
+}
+
+/** Get one message by id (not for temporary chats). */
+export async function getMessage(messageId: string): Promise<any | undefined> {
+    return withDB(db => new Promise((resolve, reject) => {
+        const req = db.transaction(MSG_STORE_NAME, 'readonly').objectStore(MSG_STORE_NAME).get(messageId);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error('Failed to get message from IndexedDB'));
     }));
 }
 
@@ -307,6 +375,12 @@ export async function getMessagesBySession(sessionId: string): Promise<any[]> {
 
 // --- bulk operations: one transaction instead of N round-trips ---
 
+// Handing a value to IndexedDB copies it on this thread. Long lists of messages with
+// photos are therefore handed over in portions, with other work possible in between.
+const PORTION_CHARS = 8_000_000;
+const contentChars = (msg: any): number =>
+    (msg.attachments || []).reduce((sum: number, a: any) => sum + (a.content?.length || 0) + (a.originalContent?.length || 0), 0);
+
 /** Insert/update many messages in a single transaction. */
 export async function putMessagesBulk(messages: any[]): Promise<void> {
     const persistent = messages.filter(msg => {
@@ -315,11 +389,22 @@ export async function putMessagesBulk(messages: any[]): Promise<void> {
         return false;
     });
     if (persistent.length === 0) return;
+    const clean = persistent.map(msg => plainCopy(msg));
     return withDB(db => new Promise((resolve, reject) => {
         const tx = db.transaction(MSG_STORE_NAME, 'readwrite');
         const store = tx.objectStore(MSG_STORE_NAME);
-        // Add all messages within a single transaction
-        persistent.forEach(msg => store.put(JSON.parse(JSON.stringify(msg))));
+        let next = 0;
+        const putPortion = () => {
+            let chars = 0;
+            let last: IDBRequest | null = null;
+            while (next < clean.length && chars < PORTION_CHARS) {
+                chars += contentChars(clean[next]);
+                last = store.put(clean[next++]);
+            }
+            // The transaction stays open as long as each portion follows from the previous one
+            if (last && next < clean.length) last.onsuccess = putPortion;
+        };
+        putPortion();
         tx.oncomplete = () => { announceChange({ sessions: [...new Set(persistent.map(msg => msg.sessionId))] }); resolve(); };
         tx.onerror = () => reject(tx.error || new Error('Transaction error in putMessagesBulk'));
         tx.onabort = () => reject(tx.error || new Error('Transaction aborted in putMessagesBulk'));
@@ -378,6 +463,15 @@ export async function deleteMessagesBySession(sessionId: string): Promise<void> 
         tx.onerror = () => reject(tx.error || new Error('Transaction error in deleteMessagesBySession'));
         tx.onabort = () => reject(tx.error || new Error('Transaction aborted in deleteMessagesBySession'));
     }));
+}
+
+/** Store a chat from a backup, optionally in place of the messages it has now. */
+export async function restoreChat(session: any, messages: any[], replaceMessages: boolean): Promise<void> {
+    const { messages: _legacy, ...record } = session;
+    storedDraftFiles.delete(SESSION_KEY + session.id); // write them in any case
+    await set(SESSION_KEY + session.id, record);
+    if (replaceMessages) await deleteMessagesBySession(session.id);
+    await putMessagesBulk(messages.map(msg => ({ ...msg, sessionId: session.id })));
 }
 
 /** Full-scan search across all messages, matching `query` (case-insensitive) in the

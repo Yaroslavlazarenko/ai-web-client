@@ -1,18 +1,24 @@
 // src/utils/backup.ts
 //
 // Backup and Restore utilities — provides full and partial export/import of all chat sessions
-// (IndexedDB) and localStorage settings into/from ZIP archives or JSON backups using JSZip.
+// (IndexedDB) and localStorage settings into/from ZIP archives or JSON backups. Archives are
+// written and read by workers, with zip.ts.
 
-import type JSZip from 'jszip';
 import type { ChatSession, Message } from '../types/chat';
 import * as db from './db';
-
-/** The ZIP library is only needed for an actual export or import. */
-const loadJSZip = async () => (await import('jszip')).default;
+import { plainCopy } from './plainCopy';
+import { buildZip, packFile, readZip, unpackFile, type PackedFile } from './zip';
+import type { BackupTask, BackupTaskResult } from '../workers/backup.worker';
 
 export interface ChatBundle {
     session: ChatSession;
     messages: Message[];
+}
+
+/** A chat that stays in the archive until it is restored. */
+export interface ArchivedChat {
+    session: { id: string; title?: string };
+    file: PackedFile;
 }
 
 export interface BackupManifest {
@@ -29,7 +35,7 @@ export interface BackupManifest {
 
 export interface ParsedBackup {
     manifest?: Partial<BackupManifest>;
-    chats: ChatBundle[];
+    chats: Array<ChatBundle | ArchivedChat>;
     categories?: any[];
     localStorageData: Record<string, string>;
 }
@@ -158,259 +164,123 @@ export function getLocalStorageDump(options?: { excludeSessionKeys?: boolean }):
     return dump;
 }
 
-/** Fetch all sessions and messages from IndexedDB session-by-session to minimize heap memory */
-export async function getAllChatsData(onProgress?: ProgressCallback): Promise<ChatBundle[]> {
-    onProgress?.({
-        stage: 'reading_db',
-        message: 'Reading database records...',
-        percent: 10
+// Each chat is processed by itself, so only a few are in memory at a time
+const WORKERS = Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
+
+/** Do the tasks in the background, a few at a time. Stops at the first error. */
+async function runTasks(
+    tasks: BackupTask[],
+    onResult: (result: BackupTaskResult, index: number, done: number) => void,
+    describe: (index: number) => string
+): Promise<void> {
+    let next = 0;
+    let done = 0;
+    const runWorker = () => new Promise<void>((resolve, reject) => {
+        const worker = new Worker(new URL('../workers/backup.worker.ts', import.meta.url), { type: 'module' });
+        let current = 0;
+        const finish = (error?: string) => {
+            worker.terminate();
+            if (error === undefined) return resolve();
+            next = tasks.length; // nothing more for the others to start
+            reject(new Error(`${describe(current)}: ${error}`));
+        };
+        const startNext = () => {
+            if (next >= tasks.length) return finish();
+            current = next++;
+            worker.postMessage(tasks[current]);
+        };
+        worker.onmessage = ({ data }: MessageEvent<BackupTaskResult | { error: string }>) => {
+            if ('error' in data) return finish(data.error);
+            onResult(data, current, ++done);
+            startNext();
+        };
+        worker.onerror = event => finish(event.message || 'the backup worker failed to start');
+        startNext();
     });
-    await sleep(5);
-
-    const allData = await db.getAll<any>();
-    const sessions: ChatSession[] = [];
-    for (const item of allData) {
-        if (item && typeof item === 'object' && item.id && item.title) {
-            const cleanSession = { ...item };
-            if ('messages' in cleanSession) delete cleanSession.messages;
-            sessions.push(cleanSession);
-        }
-    }
-
-    const bundles: ChatBundle[] = [];
-    const totalSessions = sessions.length;
-    for (let i = 0; i < totalSessions; i++) {
-        const session = sessions[i];
-        if (i % 3 === 0) {
-            onProgress?.({
-                stage: 'reading_db',
-                message: `Reading chat (${i + 1}/${totalSessions})...`,
-                percent: Math.min(35, Math.round(10 + (i / Math.max(1, totalSessions)) * 25)),
-                current: i + 1,
-                total: totalSessions
-            });
-            await sleep(5);
-        }
-        const msgs = (await db.getMessagesBySession(session.id)) || [];
-        msgs.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-        bundles.push({
-            session,
-            messages: msgs
-        });
-    }
-
-    return bundles;
+    await Promise.all(Array.from({ length: Math.min(WORKERS, tasks.length) }, runWorker));
 }
 
-/**
- * Streams chat sessions one-by-one into JSZip without loading
- * all messages and heavy Base64 attachments into memory simultaneously.
- */
-async function streamChatsIntoZip(
-    zip: JSZip,
-    onProgress?: ProgressCallback,
-    progressStart = 10,
-    progressEnd = 50
-): Promise<{ sessions: ChatSession[]; messageCount: number }> {
-    onProgress?.({
-        stage: 'reading_db',
-        message: 'Fetching chat sessions...',
-        percent: progressStart
-    });
-    await sleep(5);
+const jsonFile = (name: string, value: unknown): Promise<PackedFile> =>
+    packFile(name, new Blob([JSON.stringify(value, null, 2)]));
 
-    const allData = await db.getAll<any>();
+/** Compress every chat in the background, a few at a time. */
+async function packChats(
+    onProgress?: ProgressCallback
+): Promise<{ files: PackedFile[]; sessions: ChatSession[]; messageCount: number }> {
+    onProgress?.({ stage: 'reading_db', message: 'Fetching chat sessions...', percent: 5 });
+
     const sessions: ChatSession[] = [];
-    for (const item of allData) {
+    for (const item of await db.getAllSessions<any>()) {
         if (item && typeof item === 'object' && item.id && item.title) {
-            const cleanSession = { ...item };
-            if ('messages' in cleanSession) delete cleanSession.messages;
-            sessions.push(cleanSession);
+            const { messages: _legacy, ...session } = item;
+            sessions.push(session);
         }
     }
-
-    const chatsFolder = zip.folder('chats');
     const categories = (await db.get<any[]>('app_categories')) || [];
-    if (chatsFolder) {
-        chatsFolder.file('categories.json', JSON.stringify(categories, null, 2));
-        chatsFolder.file('sessions.json', JSON.stringify(sessions, null, 2));
-    }
+    const files = [
+        await jsonFile('chats/categories.json', categories),
+        await jsonFile('chats/sessions.json', sessions)
+    ];
 
+    const chatFiles: PackedFile[] = new Array(sessions.length);
     let messageCount = 0;
-    const totalSessions = sessions.length;
-
-    for (let i = 0; i < totalSessions; i++) {
-        const session = sessions[i];
-        const percent = Math.min(
-            progressEnd,
-            Math.round(progressStart + ((i + 1) / Math.max(1, totalSessions)) * (progressEnd - progressStart))
-        );
-
-        onProgress?.({
-            stage: 'packaging',
-            message: `Packaging chat (${i + 1}/${totalSessions}): "${session.title || 'Chat'}"`,
-            percent,
-            current: i + 1,
-            total: totalSessions
-        });
-
-        // Yield thread so GC can collect previous iteration objects
-        if (i % 2 === 0) await sleep(5);
-
-        // Fetch messages ONLY for this single session
-        const msgs = (await db.getMessagesBySession(session.id)) || [];
-        msgs.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-        messageCount += msgs.length;
-
-        if (chatsFolder) {
+    await runTasks(
+        sessions.map(session => {
             const safeTitle = (session.title || 'chat').replace(/[\\/?%*:|"<>]/g, '_').slice(0, 50);
-            const chatBundle = {
-                session,
-                messages: msgs
-            };
-            chatsFolder.file(`${session.id}_${safeTitle}.json`, JSON.stringify(chatBundle));
-        }
-    }
+            return { action: 'pack', name: `chats/${session.id}_${safeTitle}.json`, session };
+        }),
+        (result, index, done) => {
+            chatFiles[index] = result.file!;
+            messageCount += result.messageCount;
+            onProgress?.({
+                stage: 'packaging',
+                message: `Packaging chat (${done}/${sessions.length}): "${sessions[index].title || 'Chat'}"`,
+                percent: Math.round(5 + (done / sessions.length) * 90),
+                current: done,
+                total: sessions.length
+            });
+        },
+        index => `Could not back up "${sessions[index].title}"`
+    );
 
-    return {
-        sessions,
-        messageCount
-    };
+    return { files: [...files, ...chatFiles], sessions, messageCount };
 }
+
+/** Finish an archive and offer it for download. */
+async function saveArchive(files: PackedFile[], kind: string, onProgress?: ProgressCallback): Promise<ExportResult> {
+    onProgress?.({ stage: 'compressing', message: 'Building ZIP archive...', percent: 97 });
+    const blob = buildZip(files);
+    const filename = `ai-client-${kind}_${getTimestampString()}.zip`;
+    onProgress?.({ stage: 'done', message: 'Download ready!', percent: 100 });
+    await sleep(10);
+    return { blob, filename, url: triggerDownloadBlob(blob, filename) };
+}
+
+const createManifest = (type: BackupManifest['type'], sessions: number, messages: number, localStorageKeys: number): BackupManifest => ({
+    version: 1,
+    type,
+    exportedAt: new Date().toISOString(),
+    appName: 'ai-web-client',
+    counts: { sessions, messages, localStorageKeys }
+});
 
 /** Export full archive containing all chats (IndexedDB) and localStorage */
 export async function exportFullBackupArchive(onProgress?: ProgressCallback): Promise<ExportResult> {
-    onProgress?.({
-        stage: 'reading_db',
-        message: 'Starting full backup export...',
-        percent: 5
-    });
-    await sleep(5);
-
-    const zip = new (await loadJSZip())();
-    const localStorageData = getLocalStorageDump({ excludeSessionKeys: false });
-
-    // Stream chats one-by-one to avoid mobile out-of-memory
-    const { sessions, messageCount } = await streamChatsIntoZip(zip, onProgress, 10, 50);
-
-    const manifest: BackupManifest = {
-        version: 1,
-        type: 'full',
-        exportedAt: new Date().toISOString(),
-        appName: 'ai-web-client',
-        counts: {
-            sessions: sessions.length,
-            messages: messageCount,
-            localStorageKeys: Object.keys(localStorageData).length
-        }
-    };
-
-    // 1. Manifest
-    zip.file('manifest.json', JSON.stringify(manifest, null, 2));
-
-    // 2. LocalStorage
-    zip.file('localStorage.json', JSON.stringify(localStorageData, null, 2));
-
-    onProgress?.({
-        stage: 'compressing',
-        message: 'Building ZIP archive...',
-        percent: 55
-    });
-    await sleep(5);
-
-    // DEFLATE compression drastically reduces JSON-heavy archives (often 5-10x).
-    // This is critical for Safari which has a ~2 GB blob URL limit and fails with
-    // "WebKitBlobResource error 1" on larger files. generateAsync already yields
-    // to the event loop so UI stays responsive even with compression enabled.
-    const blob = await zip.generateAsync(
-        {
-            type: 'blob',
-            compression: 'DEFLATE',
-            compressionOptions: { level: 6 }
-        },
-        (metadata) => {
-            const calculatedPercent = Math.min(99, Math.round(55 + metadata.percent * 0.44));
-            onProgress?.({
-                stage: 'compressing',
-                message: `Compressing ZIP archive (${Math.round(metadata.percent)}%)...`,
-                percent: calculatedPercent
-            });
-        }
-    );
-
-    onProgress?.({
-        stage: 'done',
-        message: 'Download ready!',
-        percent: 100
-    });
-    await sleep(10);
-
-    const filename = `ai-client-full-backup_${getTimestampString()}.zip`;
-    const url = triggerDownloadBlob(blob, filename);
-    return { blob, filename, url };
+    const settings = getLocalStorageDump({ excludeSessionKeys: false });
+    const { files, sessions, messageCount } = await packChats(onProgress);
+    const manifest = createManifest('full', sessions.length, messageCount, Object.keys(settings).length);
+    return saveArchive([
+        ...files,
+        await jsonFile('manifest.json', manifest),
+        await jsonFile('localStorage.json', settings)
+    ], 'full-backup', onProgress);
 }
 
 /** Export archive of all chats only (IndexedDB) */
 export async function exportChatsArchive(onProgress?: ProgressCallback): Promise<ExportResult> {
-    onProgress?.({
-        stage: 'reading_db',
-        message: 'Starting chats backup export...',
-        percent: 5
-    });
-    await sleep(5);
-
-    const zip = new (await loadJSZip())();
-
-    // Stream chats one-by-one to avoid mobile out-of-memory
-    const { sessions, messageCount } = await streamChatsIntoZip(zip, onProgress, 10, 50);
-
-    const manifest: BackupManifest = {
-        version: 1,
-        type: 'chats',
-        exportedAt: new Date().toISOString(),
-        appName: 'ai-web-client',
-        counts: {
-            sessions: sessions.length,
-            messages: messageCount,
-            localStorageKeys: 0
-        }
-    };
-
-    zip.file('manifest.json', JSON.stringify(manifest, null, 2));
-
-    onProgress?.({
-        stage: 'compressing',
-        message: 'Building ZIP archive...',
-        percent: 55
-    });
-    await sleep(5);
-
-    const blob = await zip.generateAsync(
-        {
-            type: 'blob',
-            compression: 'DEFLATE',
-            compressionOptions: { level: 6 }
-        },
-        (metadata) => {
-            const calculatedPercent = Math.min(99, Math.round(55 + metadata.percent * 0.44));
-            onProgress?.({
-                stage: 'compressing',
-                message: `Compressing ZIP archive (${Math.round(metadata.percent)}%)...`,
-                percent: calculatedPercent
-            });
-        }
-    );
-
-    onProgress?.({
-        stage: 'done',
-        message: 'Download ready!',
-        percent: 100
-    });
-    await sleep(10);
-
-    const filename = `ai-client-chats_${getTimestampString()}.zip`;
-    const url = triggerDownloadBlob(blob, filename);
-    return { blob, filename, url };
+    const { files, sessions, messageCount } = await packChats(onProgress);
+    const manifest = createManifest('chats', sessions.length, messageCount, 0);
+    return saveArchive([...files, await jsonFile('manifest.json', manifest)], 'chats', onProgress);
 }
 
 /** Export archive/dump of localStorage only */
@@ -433,55 +303,11 @@ export async function exportLocalStorageArchive(asZip = true, onProgress?: Progr
         return { blob, filename, url };
     }
 
-    const zip = new (await loadJSZip())();
-    const manifest: BackupManifest = {
-        version: 1,
-        type: 'localStorage',
-        exportedAt: new Date().toISOString(),
-        appName: 'ai-web-client',
-        counts: {
-            sessions: 0,
-            messages: 0,
-            localStorageKeys: Object.keys(localStorageData).length
-        }
-    };
-
-    zip.file('manifest.json', JSON.stringify(manifest, null, 2));
-    zip.file('localStorage.json', JSON.stringify(localStorageData, null, 2));
-
-    onProgress?.({
-        stage: 'compressing',
-        message: 'Building settings archive...',
-        percent: 50
-    });
-    await sleep(10);
-
-    const blob = await zip.generateAsync(
-        {
-            type: 'blob',
-            compression: 'DEFLATE',
-            compressionOptions: { level: 6 }
-        },
-        (metadata) => {
-            const calculatedPercent = Math.min(99, Math.round(50 + metadata.percent * 0.49));
-            onProgress?.({
-                stage: 'compressing',
-                message: `Compressing archive (${Math.round(metadata.percent)}%)...`,
-                percent: calculatedPercent
-            });
-        }
-    );
-
-    onProgress?.({
-        stage: 'done',
-        message: 'Download ready!',
-        percent: 100
-    });
-    await sleep(10);
-
-    const filename = `ai-client-settings_${getTimestampString()}.zip`;
-    const url = triggerDownloadBlob(blob, filename);
-    return { blob, filename, url };
+    const manifest = createManifest('localStorage', 0, 0, Object.keys(localStorageData).length);
+    return saveArchive([
+        await jsonFile('manifest.json', manifest),
+        await jsonFile('localStorage.json', localStorageData)
+    ], 'settings', onProgress);
 }
 
 /** Parse an uploaded archive file (.zip or .json) into structured ParsedBackup */
@@ -516,14 +342,12 @@ async function parseZipBackup(file: File, onProgress?: ProgressCallback): Promis
     });
     await sleep(10);
 
-    // JSZip.loadAsync takes a second argument (options or onUpdate function)
-    const zip = await (await loadJSZip()).loadAsync(file, {
-        createFolders: false
-    });
+    const files = new Map((await readZip(file)).map(entry => [entry.name, entry]));
+    const readJson = (entry: PackedFile) => unpackFile(entry).json();
 
     onProgress?.({
         stage: 'parsing_archive',
-        message: 'Archive unpacked. Reading files...',
+        message: 'Archive opened. Reading files...',
         percent: 30
     });
     await sleep(10);
@@ -531,25 +355,23 @@ async function parseZipBackup(file: File, onProgress?: ProgressCallback): Promis
     let manifest: Partial<BackupManifest> | undefined = undefined;
     let localStorageData: Record<string, string> = {};
     let categories: any[] | undefined = undefined;
-    const chatMap = new Map<string, ChatBundle>();
+    const chatMap = new Map<string, ChatBundle | ArchivedChat>();
 
     // 1. Read manifest if present
-    const manifestFile = zip.file('manifest.json');
+    const manifestFile = files.get('manifest.json');
     if (manifestFile) {
         try {
-            const manifestText = await manifestFile.async('text');
-            manifest = JSON.parse(manifestText);
+            manifest = await readJson(manifestFile);
         } catch (e) {
             console.warn('Failed to parse manifest.json from ZIP', e);
         }
     }
 
     // Read categories if present
-    const catFile = zip.file('chats/categories.json') || zip.file('categories.json');
+    const catFile = files.get('chats/categories.json') || files.get('categories.json');
     if (catFile) {
         try {
-            const catText = await catFile.async('text');
-            const parsedCats = JSON.parse(catText);
+            const parsedCats = await readJson(catFile);
             if (Array.isArray(parsedCats)) {
                 categories = parsedCats;
             }
@@ -559,7 +381,7 @@ async function parseZipBackup(file: File, onProgress?: ProgressCallback): Promis
     }
 
     // 2. Read localStorage if present
-    const lsFile = zip.file('localStorage.json') || zip.file('settings.json') || zip.file('localstorage.json');
+    const lsFile = files.get('localStorage.json') || files.get('settings.json') || files.get('localstorage.json');
     if (lsFile) {
         try {
             onProgress?.({
@@ -568,8 +390,7 @@ async function parseZipBackup(file: File, onProgress?: ProgressCallback): Promis
                 percent: 40
             });
             await sleep(5);
-            const lsText = await lsFile.async('text');
-            const parsed = JSON.parse(lsText);
+            const parsed = await readJson(lsFile);
             if (parsed && typeof parsed === 'object') {
                 localStorageData = parsed;
             }
@@ -579,7 +400,7 @@ async function parseZipBackup(file: File, onProgress?: ProgressCallback): Promis
     }
 
     // 3. Read chats from all_chats.json if present
-    const allChatsFile = zip.file('chats/all_chats.json') || zip.file('all_chats.json');
+    const allChatsFile = files.get('chats/all_chats.json') || files.get('all_chats.json');
     if (allChatsFile) {
         try {
             onProgress?.({
@@ -588,8 +409,7 @@ async function parseZipBackup(file: File, onProgress?: ProgressCallback): Promis
                 percent: 50
             });
             await sleep(5);
-            const allChatsText = await allChatsFile.async('text');
-            const parsedChats = JSON.parse(allChatsText);
+            const parsedChats = await readJson(allChatsFile);
             if (Array.isArray(parsedChats)) {
                 for (const item of parsedChats) {
                     if (item && item.session && item.session.id) {
@@ -605,51 +425,26 @@ async function parseZipBackup(file: File, onProgress?: ProgressCallback): Promis
         }
     }
 
-    // 4. If all_chats.json was not present, read individual JSON chat files with live progress
+    // 4. Otherwise each chat has a file. They are checked now and read again for the restore
     if (chatMap.size === 0) {
-        const fileEntries = Object.keys(zip.files).filter(path => {
-            const entry = zip.files[path];
-            return !entry.dir && path.endsWith('.json') && 
-                !path.endsWith('manifest.json') && 
-                !path.endsWith('localStorage.json') && 
-                !path.endsWith('settings.json') && 
-                !path.endsWith('sessions.json') &&
-                !path.endsWith('categories.json');
-        });
-
-        const totalEntries = fileEntries.length;
-        for (let i = 0; i < totalEntries; i++) {
-            const path = fileEntries[i];
-            const percent = Math.min(95, Math.round(50 + (i / totalEntries) * 45));
-            const shortName = path.split('/').pop() || path;
-
-            onProgress?.({
-                stage: 'parsing_archive',
-                message: `Reading chat (${i + 1}/${totalEntries}): ${shortName}`,
-                percent,
-                current: i + 1,
-                total: totalEntries
-            });
-
-            // Yield thread every few iterations so progress renders smoothly
-            if (i % 5 === 0) await sleep(5);
-
-            const zipEntry = zip.file(path);
-            if (zipEntry) {
-                try {
-                    const text = await zipEntry.async('text');
-                    const parsed = JSON.parse(text);
-                    if (parsed && parsed.session && parsed.session.id) {
-                        chatMap.set(parsed.session.id, {
-                            session: parsed.session,
-                            messages: Array.isArray(parsed.messages) ? parsed.messages : []
-                        });
-                    }
-                } catch {
-                    // Ignore non-chat json files
-                }
-            }
-        }
+        const chatFiles = [...files.values()].filter(({ name }) => name.endsWith('.json') &&
+            !/(manifest|localStorage|settings|sessions|categories)\.json$/.test(name));
+        const chats: Array<ArchivedChat | undefined> = new Array(chatFiles.length);
+        await runTasks(
+            chatFiles.map(file => ({ action: 'check', file })),
+            ({ session }, index, done) => {
+                if (session) chats[index] = { file: chatFiles[index], session }; // else some other JSON file
+                onProgress?.({
+                    stage: 'parsing_archive',
+                    message: `Reading chat (${done}/${chatFiles.length}): ${chatFiles[index].name.split('/').pop()}`,
+                    percent: Math.min(95, Math.round(50 + (done / chatFiles.length) * 45)),
+                    current: done,
+                    total: chatFiles.length
+                });
+            },
+            index => `Could not read ${chatFiles[index].name}`
+        );
+        for (const chat of chats) if (chat) chatMap.set(chat.session.id, chat);
     }
 
     onProgress?.({
@@ -773,7 +568,7 @@ export async function restoreBackupData(
 
         // Restore Categories if present
         if (parsed.categories && Array.isArray(parsed.categories)) {
-            const cleanCategories = JSON.parse(JSON.stringify(parsed.categories));
+            const cleanCategories = plainCopy(parsed.categories);
             if (options.chatMergeMode === 'replace') {
                 await db.set('app_categories', cleanCategories);
             } else {
@@ -787,41 +582,34 @@ export async function restoreBackupData(
         }
 
         const totalChats = parsed.chats.length;
-        for (let i = 0; i < totalChats; i++) {
-            const chat = parsed.chats[i];
-            if (!chat.session || !chat.session.id) continue;
+        const replaceMessages = options.chatMergeMode === 'merge';
+        const report = (done: number, title?: string) => onProgress?.({
+            stage: 'restoring_db',
+            message: `Restoring chat (${done}/${totalChats}): "${title || 'Chat'}"`,
+            percent: Math.min(85, Math.round(15 + (done / totalChats) * 70)),
+            current: done,
+            total: totalChats
+        });
 
-            const percent = Math.min(85, Math.round(15 + (i / totalChats) * 70));
-            onProgress?.({
-                stage: 'restoring_db',
-                message: `Restoring chat (${i + 1}/${totalChats}): "${chat.session.title || 'Chat'}"`,
-                percent,
-                current: i + 1,
-                total: totalChats
-            });
+        const archived = parsed.chats.filter((chat): chat is ArchivedChat => 'file' in chat);
+        await runTasks(
+            archived.map(({ file }) => ({ action: 'restore', file, replaceMessages })),
+            ({ messageCount }, index, done) => {
+                sessionsRestored++;
+                messagesRestored += messageCount;
+                report(done, archived[index].session.title);
+            },
+            index => `Could not restore "${archived[index].session.title}"`
+        );
 
-            // Yield thread every few chats so UI renders the progress bar
-            if (i % 3 === 0) await sleep(5);
-
-            const cleanSession = JSON.parse(JSON.stringify(chat.session));
-            if ('messages' in cleanSession) delete cleanSession.messages;
-
-            await db.set(`session_${cleanSession.id}`, cleanSession);
+        for (const chat of parsed.chats) {
+            if ('file' in chat || !chat.session?.id) continue;
+            await db.restoreChat(chat.session, chat.messages || [], replaceMessages);
             sessionsRestored++;
-
-            if (options.chatMergeMode === 'merge') {
-                await db.deleteMessagesBySession(cleanSession.id);
-            }
-
-            if (chat.messages && chat.messages.length > 0) {
-                const cleanMessages = chat.messages.map((m: any) => {
-                    const cleanMsg = JSON.parse(JSON.stringify(m));
-                    cleanMsg.sessionId = cleanSession.id;
-                    return cleanMsg;
-                });
-                await db.putMessagesBulk(cleanMessages);
-                messagesRestored += cleanMessages.length;
-            }
+            messagesRestored += chat.messages?.length || 0;
+            report(sessionsRestored, chat.session.title);
+            // Yield thread every few chats so UI renders the progress bar
+            if (sessionsRestored % 3 === 0) await sleep(5);
         }
     }
 

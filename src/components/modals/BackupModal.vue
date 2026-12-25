@@ -5,7 +5,7 @@
  * of all chat sessions (IndexedDB) and localStorage configuration using JSZip.
  * Includes real-time progress indicators for both export and import workflows.
  */
-import { ref, computed, watch } from 'vue';
+import { ref, shallowRef, computed, watch } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import { useSessionStore } from '../../stores/sessions';
 import { useBackupRestore } from '../../composables/useBackupRestore';
@@ -92,7 +92,7 @@ const isAnyExporting = computed(() => isExportingFull.value || isExportingChats.
 // Import states
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const isParsingFile = ref(false);
-const parsedBackup = ref<ParsedBackup | null>(null);
+const parsedBackup = shallowRef<ParsedBackup | null>(null);
 const selectedFileName = ref('');
 const parseError = ref('');
 const isRestoring = ref(false);
