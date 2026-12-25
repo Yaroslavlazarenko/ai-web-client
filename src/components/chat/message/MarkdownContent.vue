@@ -1006,8 +1006,10 @@ const handleContentClick = (event: MouseEvent) => {
       }
     }
 
-    const code = btn.getAttribute('data-clipboard-code');
-    if (code) copyToClipboard(decodeURIComponent(code), btn);
+    // A code block that is still being written has its text only on screen
+    const code = decodeURIComponent(btn.getAttribute('data-clipboard-code') || '')
+      || btn.closest('.code-wrapper')?.querySelector('pre code')?.textContent;
+    if (code) copyToClipboard(code, btn);
     return;
   }
 

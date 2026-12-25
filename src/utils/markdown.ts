@@ -306,43 +306,154 @@ function hasUnbalancedHtml(source: string): boolean {
     return [...open.values()].some(n => n !== 0) || /<!--(?![\s\S]*-->)/.test(source);
 }
 
+/** A block in pieces: `before + items.join('') + after`. The items are complete elements that
+ *  all have the same parent, so a view can update them one by one. */
+export interface BlockPieces {
+    before: string;
+    items: string[];
+    after: string;
+}
+
 export interface RenderedBlock {
-    html: string;
+    /** The block's part of what {@link renderMarkdown} returns for the whole text. */
+    readonly html: string;
     /** False when the block's raw HTML spills over into its neighbours. */
     standalone: boolean;
+    /** Lists, tables and the code block being written: the same content for a live view.
+     *  Cheaper than `html`, which is only put together when it is asked for. */
+    pieces?: BlockPieces;
+}
+
+/** Render block tokens of a longer text (`md.block.parse` output, inline content not parsed
+ *  yet). With an empty source only the later steps have something to do. */
+function renderTokens(tokens: Token[], env: any): string {
+    const state = new md.core.State('', md, env);
+    state.tokens = tokens;
+    md.core.process(state);
+    return md.renderer.render(state.tokens, md.options, env);
+}
+
+/** Everything the output of some block tokens depends on. */
+const signature = (tokens: Token[]): string => tokens.map(t =>
+    `${t.type}|${t.hidden ? 1 : 0}|${t.attrs ? JSON.stringify(t.attrs) : ''}|${t.info}|${t.markup}|${t.content}`).join('\n');
+
+/** Where the rows of a table or the items of a list are: [start, end) token ranges. */
+function findItems(tokens: Token[]): Array<[number, number]> | null {
+    const isTable = tokens[0].type === 'table_open';
+    if (!isTable && !/^(bullet|ordered)_list_open$/.test(tokens[0].type)) return null;
+    const first = isTable ? tokens.findIndex(t => t.type === 'tbody_open') + 1 : 1;
+    if (first === 0) return null;
+    const level = tokens[first].level;
+    const items: Array<[number, number]> = [];
+    let start = -1;
+    for (let i = first; i < tokens.length; i++) {
+        if (tokens[i].level !== level) continue;
+        if (tokens[i].nesting === 1) start = i;
+        else if (tokens[i].nesting === -1 && start !== -1) {
+            items.push([start, i + 1]);
+            start = -1;
+        }
+    }
+    return items.length > 0 ? items : null;
+}
+
+const LINES_PER_PART = 30;
+
+/** Cut highlighted code into parts of a few lines, each with its own complete tags. */
+function splitCode(html: string): string[] {
+    const parts: string[] = [];
+    const open: string[] = [];
+    let part = '';
+    let from = 0;
+    let lines = 0;
+    for (const match of html.matchAll(/<span[^>]*>|<\/span>|\n/g)) {
+        if (match[0] === '\n') {
+            if (++lines % LINES_PER_PART !== 0) continue;
+            const to = match.index! + 1;
+            parts.push(part + html.slice(from, to) + '</span>'.repeat(open.length));
+            part = open.join('');
+            from = to;
+        } else if (match[0] === '</span>') open.pop();
+        else open.push(match[0]);
+    }
+    parts.push(part + html.slice(from));
+    return parts;
+}
+
+/**
+ * Live view of the code block at the end of a growing text. Highlighting needs the code from
+ * its beginning, so it runs at most a tenth of the time; code that arrives in between is
+ * shown without colours until the next run.
+ */
+function createOpenFenceRenderer() {
+    let info: string | null = null;
+    let shell: [string, string] | null = null;
+    let done = { source: '', parts: [''], at: 0, cost: 0 };
+
+    return (fence: Token): BlockPieces | null => {
+        if (info !== fence.info) {
+            info = fence.info;
+            done = { source: '', parts: [''], at: 0, cost: 0 };
+            const empty = Object.assign(Object.create(fence) as Token, { content: '' });
+            const html = md.renderer.render([empty], md.options, { isCodeBlockOpen: true }).split('<code></code>');
+            shell = html.length === 2 ? [html[0] + '<code>', '</code>' + html[1]] : null;
+        }
+        if (!shell) return null; // not shown as code (artifacts)
+
+        const now = performance.now();
+        if (!fence.content.startsWith(done.source) || now - done.at > done.cost * 10) {
+            const html = md.options.highlight!(fence.content, info.trim().split(/\s+/g)[0], '');
+            const parts = splitCode(html.slice(html.indexOf('<code>') + 6, html.lastIndexOf('</code>')));
+            const at = performance.now();
+            done = { source: fence.content, parts, at, cost: at - now };
+        }
+        const items = [...done.parts];
+        items[items.length - 1] += md.utils.escapeHtml(fence.content.slice(done.source.length));
+        return {
+            before: shell[0],
+            items: items.map(html => `<span style="display: block">${html}</span>`),
+            after: shell[1]
+        };
+    };
 }
 
 /**
  * Renderer for a text that grows (a streaming answer). Block structure is parsed anew on
  * every call, which is cheap; the expensive part (inline parsing, highlighting, KaTeX) runs
- * only for top-level blocks whose source is new. The joined HTML equals `renderMarkdown`.
+ * only for what is new: top-level blocks, and within lists and tables single items and rows.
+ * The joined HTML equals `renderMarkdown`.
  */
 export function createBlockRenderer(): (text: string, env?: any) => RenderedBlock[] {
     let cache = new Map<string, RenderedBlock>();
+    let itemCache = new Map<string, { html: string; standalone: boolean }>();
     let cacheContext = '';
+    const renderOpenFence = createOpenFenceRenderer();
 
     return (text, env = {}) => {
         const src = text.replace(/\r\n?|\n/g, '\n').replace(/\0/g, '\uFFFD');
         const blockEnv: any = {};
         const tokens: Token[] = [];
         md.block.parse(src, md, blockEnv, tokens);
+        const references = blockEnv.references;
 
         // Link definitions may come after their use, so they affect every block
-        const context = `${languagesVersion}|${blockEnv.references ? JSON.stringify(blockEnv.references) : ''}`;
+        const context = `${languagesVersion}|${references ? JSON.stringify(references) : ''}`;
         if (context !== cacheContext) {
             cache = new Map();
+            itemCache = new Map();
             cacheContext = context;
         }
 
         const lines = src.split('\n');
-        const ranges: Array<{ from: number; hasRawHtml: boolean; hasFence: boolean }> = [];
+        const ranges: Array<{ from: number; tokens: Token[]; hasRawHtml: boolean; hasFence: boolean }> = [];
         for (const token of tokens) {
             if (token.level === 0 && token.nesting !== -1) {
                 if (!token.map) return [{ html: md.render(text, { ...env }), standalone: true }];
-                ranges.push({ from: token.map[0], hasRawHtml: false, hasFence: false });
+                ranges.push({ from: token.map[0], tokens: [], hasRawHtml: false, hasFence: false });
             }
             const current = ranges[ranges.length - 1];
             if (!current) continue;
+            current.tokens.push(token);
             if (token.type === 'fence') current.hasFence = true;
             if (token.type === 'html_block' || (token.type === 'inline' && token.content.includes('<'))) current.hasRawHtml = true;
         }
@@ -351,24 +462,64 @@ export function createBlockRenderer(): (text: string, env?: any) => RenderedBloc
         if (env.isCodeBlockOpen) ranges.forEach((r, i) => { if (r.hasFence) openFenceAt = i; });
 
         const nextCache = new Map<string, RenderedBlock>();
-        const blocks = ranges.map((range, i) => {
+        const nextItemCache = new Map<string, { html: string; standalone: boolean }>();
+
+        const renderItem = (item: Token[], isCodeBlockOpen: boolean) => {
+            const key = signature(item);
+            const known = isCodeBlockOpen ? undefined : nextItemCache.get(key) ?? itemCache.get(key);
+            const result = known ?? {
+                standalone: !item.some(t => t.content.includes('<')) || !hasUnbalancedHtml(item.map(t => t.content).join('\n')),
+                html: renderTokens(item, { references, isCodeBlockOpen })
+            };
+            if (!isCodeBlockOpen) nextItemCache.set(key, result);
+            return result;
+        };
+
+        const renderPieces = (block: Token[], isCodeBlockOpen: boolean): BlockPieces | null => {
+            const items = findItems(block);
+            if (!items) return null;
+            // As in the whole block, only the last fence shows that it is being written
+            const openItem = isCodeBlockOpen
+                ? items.reduce((last, [from, to], i) => block.slice(from, to).some(t => t.type === 'fence') ? i : last, -1)
+                : -1;
+            const rendered = items.map(([from, to], i) => renderItem(block.slice(from, to), i === openItem));
+            if (rendered.some(item => !item.standalone)) return null;
+            return {
+                before: renderItem(block.slice(0, items[0][0]), false).html,
+                items: rendered.map(item => item.html),
+                after: renderItem(block.slice(items[items.length - 1][1]), false).html
+            };
+        };
+
+        const blocks = ranges.map((range, i): RenderedBlock => {
             // Up to the next block, not just to the end of this one: whether a line break
             // follows is visible in the output of raw HTML and unfinished fences
             const next = ranges[i + 1]?.from;
             const source = lines.slice(range.from, next).join('\n') + (next === undefined ? '' : '\n');
-            const references = blockEnv.references;
-            if (i === openFenceAt) {
-                return { html: md.render(source, { references, isCodeBlockOpen: true }), standalone: true };
+            const isOpen = i === openFenceAt;
+            if (isOpen && range.tokens[0].type === 'fence') {
+                return {
+                    get html() { return md.render(source, { references, isCodeBlockOpen: true }); },
+                    pieces: renderOpenFence(range.tokens[0]) ?? undefined,
+                    standalone: true
+                };
             }
-            const known = nextCache.get(source) ?? cache.get(source);
-            const block = known ?? {
-                html: md.render(source, { references }),
-                standalone: !range.hasRawHtml || !hasUnbalancedHtml(source)
-            };
-            nextCache.set(source, block);
+
+            const known = isOpen ? undefined : nextCache.get(source) ?? cache.get(source);
+            if (known) {
+                nextCache.set(source, known);
+                return known;
+            }
+            const standalone = !range.hasRawHtml || !hasUnbalancedHtml(source);
+            const pieces = standalone ? renderPieces(range.tokens, isOpen) : null;
+            const block: RenderedBlock = pieces
+                ? { get html() { return pieces.before + pieces.items.join('') + pieces.after; }, pieces, standalone }
+                : { html: md.render(source, { references, isCodeBlockOpen: isOpen }), standalone };
+            if (!isOpen) nextCache.set(source, block);
             return block;
         });
         cache = nextCache;
+        itemCache = nextItemCache;
         return blocks;
     };
 }

@@ -2,26 +2,56 @@
 <script setup lang="ts">
 /**
  * StreamingMarkdown — live view of a model answer while it is being written. Renders from
- * the raw text: finished blocks stay untouched in the DOM and only the last one is patched,
- * so the cost of an update does not grow with the length of the answer. The finished
+ * the raw text: finished blocks, list items, table rows and lines of code stay untouched in
+ * the DOM, so the cost of an update does not grow with the length of the answer. The finished
  * message is shown by MarkdownContent from its stored HTML.
  */
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { loadMarkdown, isCodeFenceOpen } from '../../../utils/markdownLoader';
 import { patchNodes } from '../../../utils/domPatch';
+import type { BlockPieces } from '../../../utils/markdown';
 
 const props = defineProps<{ text: string }>();
 
 const rootRef = ref<HTMLElement | null>(null);
 let markdown: Awaited<ReturnType<typeof loadMarkdown>> | null = null;
 let render: ReturnType<NonNullable<typeof markdown>['createBlockRenderer']> | null = null;
-let live: Array<{ html: string; nodes: ChildNode[] }> = [];
+
+interface LiveNodes { html: string; nodes: ChildNode[] }
+/** `pieces`: the block's items and the node they are in, for blocks updated item by item. */
+interface LiveBlock extends LiveNodes { pieces?: { end: Comment; items: LiveNodes[] } }
+let live: LiveBlock[] = [];
 
 const toNodes = (html: string): ChildNode[] => {
   const template = document.createElement('template');
   template.innerHTML = html;
   return [...template.content.childNodes];
 };
+
+/** Bring a list of live nodes in line with a list of HTML strings. */
+const syncList = (parent: Node, list: LiveNodes[], htmls: string[], end: Node | null) => {
+  htmls.forEach((html, i) => {
+    const current = list[i];
+    if (current?.html === html) return;
+    const next = list.slice(i + 1).find(part => part.nodes.length > 0)?.nodes[0] ?? end;
+    list[i] = { html, nodes: patchNodes(parent, current?.nodes ?? [], toNodes(html), next) };
+  });
+  list.splice(htmls.length).forEach(part => part.nodes.forEach(n => n.remove()));
+};
+
+const ITEMS_END = 'items-end';
+const findItemsEnd = (nodes: ChildNode[]): Comment | null => {
+  for (const node of nodes) {
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_COMMENT);
+    for (let n: Node | null = node.nodeType === Node.COMMENT_NODE ? node : walker.nextNode(); n; n = walker.nextNode()) {
+      if ((n as Comment).data === ITEMS_END) return n as Comment;
+    }
+  }
+  return null;
+};
+
+const isIntact = (part: LiveBlock, root: Node) => part.nodes.every(n => n.parentNode === root) &&
+  (!part.pieces || part.pieces.items.every(item => item.nodes.every(n => n.parentNode === part.pieces!.end.parentNode)));
 
 const sync = () => {
   const root = rootRef.value;
@@ -30,22 +60,34 @@ const sync = () => {
 
   // Raw HTML may span several blocks; from the first such block on, treat the rest as one
   const firstOpen = blocks.findIndex(b => !b.standalone);
-  const parts = (firstOpen === -1 ? blocks : blocks.slice(0, firstOpen)).map(b => b.html);
-  if (firstOpen !== -1) parts.push(blocks.slice(firstOpen).map(b => b.html).join(''));
+  const shown: Array<{ html: string; pieces?: BlockPieces }> = firstOpen === -1 ? blocks : blocks.slice(0, firstOpen);
+  if (firstOpen !== -1) shown.push({ html: blocks.slice(firstOpen).map(b => b.html).join('') });
 
   // Something else rewrote our nodes (search highlighting does): start over
-  if (live.some(part => part.nodes.some(n => n.parentNode !== root))) {
+  if (live.some(part => !isIntact(part, root))) {
     root.textContent = '';
     live = [];
   }
 
-  parts.forEach((html, i) => {
+  shown.forEach((block, i) => {
     const current = live[i];
-    if (current?.html === html) return;
-    const next = live[i + 1]?.nodes[0] ?? null;
-    live[i] = { html, nodes: patchNodes(root, current?.nodes ?? [], toNodes(html), next) };
+    const { pieces } = block;
+    const html = pieces ? `${pieces.before}<!--${ITEMS_END}-->${pieces.after}` : block.html;
+    if (current?.html !== html) {
+      const next = live[i + 1]?.nodes[0] ?? null;
+      current?.pieces?.items.forEach(item => item.nodes.forEach(n => n.remove()));
+      live[i] = { html, nodes: patchNodes(root, current?.nodes ?? [], toNodes(html), next) };
+    }
+    if (!pieces) return;
+    if (!live[i].pieces) {
+      const end = findItemsEnd(live[i].nodes);
+      if (!end) return;
+      live[i].pieces = { end, items: [] };
+    }
+    const { end, items } = live[i].pieces!;
+    syncList(end.parentNode!, items, pieces.items, end);
   });
-  live.splice(parts.length).forEach(part => part.nodes.forEach(n => n.remove()));
+  live.splice(shown.length).forEach(part => part.nodes.forEach(n => n.remove()));
 };
 
 // Update once per frame while that is cheap. When an update (including the layout it
