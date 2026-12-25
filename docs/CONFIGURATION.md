@@ -33,15 +33,16 @@ npm run dev      # Vite dev server on http://localhost:9000
 - **`@` alias** → `src/`.
 - Dev server on **port 9000**, `strictPort`, `host: 0.0.0.0`, **polling watch**
   (`usePolling: true`) and `hmr.clientPort: 9000` — tuned for running inside Docker.
-- **Manual chunking** to keep bundles cache-friendly:
-  `vendor-excel` (xlsx/jszip), `vendor-highlight` (highlight.js), `vendor-katex`
-  (katex), `vendor-core` (vue/pinia/router), `vendor-libs` (everything else).
-  Chunk-size warning bumped to 800 kB.
+- **Chunking:** only `vendor-core` (vue/pinia/router) is split by hand. Everything the
+  first screen does not need follows the dynamic `import()`s (Markdown renderer, provider
+  SDKs, xlsx/jszip/pdf-lib, modals, stats) and is fetched while idle by
+  `utils/preload.ts`. Chunk-size warning bumped to 800 kB.
 
 `tsconfig.json`: ESNext target, `bundler` module resolution, strict mode, no emit
 (Vite transpiles; tsc only type-checks).
 
-Other scripts: `npm run build` (production build to `dist/`), `npm run preview`
+Other scripts: `npm run build` (production build to `dist/`, then
+`scripts/precompress.mjs` writes `.br`/`.gz` next to the assets), `npm run preview`
 (serve the built output).
 
 Node engines: `^20.19.0 || >=22.12.0`.
@@ -57,8 +58,9 @@ Two stages:
 1. **build-stage** (`node:20-alpine`) — `npm install`, accept all `VITE_*` values as
    `ARG`s, promote them to `ENV` so Vite inlines them, then `npm run build`.
 2. **runtime** (`nginx:stable-alpine`) — serves `/dist` on **port 9000** with an
-   inline nginx config that:
-   - caches hashed assets under `/assets/` for **1 year** (`immutable`),
+   `deploy/nginx.conf`, which:
+   - serves the precompressed `.br`/`.gz` assets,
+   - caches hashed assets under `/assets/` for **1 year** (`immutable`), 404 if missing,
    - sets `no-store` on `index.html`,
    - caches everything else 1 day,
    - SPA-routes via `try_files $uri $uri/ /index.html`.

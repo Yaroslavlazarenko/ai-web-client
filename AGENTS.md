@@ -70,6 +70,10 @@ Chart.js · `@tanstack/vue-virtual` · xlsx/jszip · pdf-lib.
   retroactive-calibration design (see [API.md](./docs/API.md#token-accounting)).
 - **Custom providers** are addressed as `providerId::modelName`. **MCP** config is
   passed to the proxy as Base64-encoded JSON in `x-mcp-*` headers.
+- **First screen vs. the rest:** libraries and screens the first screen does not need
+  (Markdown renderer, provider SDKs, xlsx/jszip/pdf-lib, modals, stats) are loaded with a
+  dynamic `import()` and fetched while idle by `utils/preload.ts`. Don't import them
+  statically, and wrap a new modal in `lazyOverlay()` (its open-watchers must be `immediate`).
 - **Not a PWA:** `main.ts` unregisters service workers on load; several fetches use
   `_t=${Date.now()}` cache-busters. Don't reintroduce a service worker without good
   reason.

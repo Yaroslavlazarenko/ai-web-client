@@ -176,7 +176,7 @@ User hits send ──► chat.sendMessage(text, attachments)
         │     for each chunk: accumulate text / thought / usage / sources / images
         │
         ├─ typewriter loop (requestAnimationFrame) reveals text char-by-char,
-        │     re-rendering markdown live; haptic feedback; pauses on text-selection
+        │     StreamingMarkdown re-renders changed blocks; haptic feedback; pauses on text-selection
         │
         └─ on completion:
               ├─ persist final Message to IndexedDB

@@ -141,6 +141,7 @@ src/
 ├── stores/                 Pinia: auth · config · chat · sessions · stats · mcp · search · ui
 ├── api/                    Provider transport: gemini.ts · openai.ts · gcs.ts
 ├── utils/                  db · drive · gcsUtils · markdown · modelUtils · pricing · …
+├── workers/                textIndex (search over all chats, off the main thread)
 ├── types/                  Domain model (chat.ts)
 └── directives/             vResize.ts (shared ResizeObserver)
 ```

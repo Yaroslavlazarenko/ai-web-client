@@ -23,7 +23,7 @@ The spine of the app. See the end-to-end sequence in
 | Generation engine, streaming, typewriter, queue | `composables/chat/useChatGenerator.ts` | X |
 | Gemini streaming transport | `api/gemini.ts` → `generateResponseStream` | A |
 | OpenAI-compatible streaming | `api/openai.ts` → `generateOpenAIResponseStream` | A |
-| Live Markdown render during stream | `utils/markdown.ts` | U |
+| Live Markdown render during stream | `chat/message/StreamingMarkdown.vue` + `utils/markdown.ts` → `createBlockRenderer` | C/U |
 
 **Nuances:** sends while busy are **queued** (sequential, editable — not merged); the
 typewriter reveals ~¼ of the remaining buffer per frame via `requestAnimationFrame`;
@@ -141,7 +141,7 @@ collapsible and excluded from exports; KaTeX copy preserves LaTeX source.
 | In-chat find (next/prev, match counts) | `stores/search.ts` | S |
 | Highlight matches in a message | `composables/chat/useHighlight.ts` | X |
 | In-chat search bar | `components/chat/window/ChatLocalSearch.vue` | C |
-| Cross-session search (titles + messages) | `components/layout/sidebar-left/SidebarSearch.vue` + `utils/db.ts` → `searchMessages` | C/U |
+| Cross-session search (titles + messages) | `components/layout/sidebar-left/SidebarSearch.vue` + `utils/textIndex.ts` + `workers/textIndex.worker.ts` | C/U |
 | Search-result preview overlay | `components/chat/window/SearchPreviewOverlay.vue` | C |
 
 ---

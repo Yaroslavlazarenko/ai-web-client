@@ -26,8 +26,8 @@ GCS upload. Key behaviors:
   item at a time after each generation completes. Queued items can be edited/deleted.
 - **Typewriter animation.** A `requestAnimationFrame` loop reveals roughly a quarter
   of the not-yet-shown buffer each frame (`Math.max(1, ceil(remaining / 4))`, so it
-  catches up faster when far behind, at least 1 char), re-rendering Markdown live
-  (with code-fence tracking). Pauses while text is selected or on a `pause-typewriter`
+  catches up faster when far behind, at least 1 char). It only updates `text`; the view
+  (`StreamingMarkdown.vue`) renders it block by block. Pauses while text is selected or on a `pause-typewriter`
   event. Emits haptic feedback.
 - **Provider resolution.** Splits `providerId::modelName`, parses custom headers JSON,
   picks Gemini vs OpenAI.
@@ -56,7 +56,7 @@ mutations recreate arrays/objects to trigger Vue reactivity and `touch` the sess
 ### useChatScroll
 Smart scroll for the virtualized timeline. Returns `isAutoScrolling`,
 `showScrollDownBtn`, `isPinningAvatar`, plus `handleScroll()`, `scrollToBottom()`,
-`restoreScrollPosition()`, `teleportToIndex()`. Sticks to the bottom only within a
+`restoreScrollPosition()` (by message anchor), `teleportToIndex()`. Sticks to the bottom only within a
 30 px threshold; stops auto-scroll once a new response fills the screen so the user
 can read from the top while text streams; ignores scrolling inside nested scrollable
 elements (code blocks, tables); persists scroll position per session (debounced

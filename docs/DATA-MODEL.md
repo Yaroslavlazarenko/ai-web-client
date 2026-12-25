@@ -83,7 +83,7 @@ Two object stores in a v2 schema:
   config). API: `set`, `get<T>`, `remove`, `getAll<T>`.
 - **`messages`** — messages, **indexed by `sessionId`**. API: `putMessage`,
   `getMessagesBySession`, `deleteMessage`, `deleteMessagesBySession`,
-  `searchMessages`, and bulk `putMessagesBulk` / `deleteMessagesBulk` (single
+  `prefetchMessages`, `searchMessages` (fallback without worker), and bulk `putMessagesBulk` / `deleteMessagesBulk` (single
   transaction).
 
 Nuances:
@@ -132,7 +132,7 @@ Conflict resolution and ghost-session cleanup live in the `sessions` store
 | `db.ts` | IndexedDB layer | see above |
 | `drive.ts` | Google Drive API | see above |
 | `gcsUtils.ts` | GCS recovery / image compression | see above |
-| `markdown.ts` | `renderMarkdown(text, env)` | highlight.js (vue→xml fallback), KaTeX `$$`/`$` with copy buttons, code blocks with "Copy code" + typing animation, tables wrapped with "Copy as TSV"; links forced `target=_blank rel=noopener`. Animation delays use a global `Date.now()/1000` clock so they stay in sync across `v-html` re-renders |
+| `markdown.ts` (via `markdownLoader.ts`) | `renderMarkdown(text, env)`, `createBlockRenderer()` for growing text | highlight.js (vue→xml fallback), KaTeX `$$`/`$` with copy buttons, code blocks with "Copy code" + typing animation, tables wrapped with "Copy as TSV"; links forced `target=_blank rel=noopener`. Animation delays use a global `Date.now()/1000` clock so they stay in sync across `v-html` re-renders |
 | `modelUtils.ts` | Model capability inference | `getModelCapabilities` (thinking type: `level`/`budget`/`none`), `getAllowedThinkingLevels`, `getPdfTokensPerPage` (560 for 3.x+, else 258), `getImageTokens` (1075 vs 258). Parses `gemini-MAJOR(.MINOR)` via regex; blacklists image/vision/embedding/aqa/audio variants |
 | `pricing.ts` | Cost calculation | `calculateCost(modelId, billedInput, output, cached)` → `CostBreakdown`; separate input/output/cache rates, volume tier > 200 k input tokens, user overrides via localStorage `gemini_custom_model_pricing`; unknown model → `total: 0` but counts preserved |
 | `printService.ts` | Print/PDF export | hidden full-viewport iframe (opacity 0), 800 ms wait for KaTeX CSS then `print()`, 2 s before cleanup; forces exact colors; hides think/tool blocks |

@@ -112,8 +112,9 @@ assets live in `public/subwaysurf/`.
 ## Chat components (`src/components/chat/`)
 
 ### ChatWindow
-The virtualized message list (`@tanstack/vue-virtual`, ~150 px estimated row height,
-overscan 10). Integrates search highlighting and timeline navigation. Children:
+The virtualized message list (`@tanstack/vue-virtual`; rows in normal flow, heights
+estimated from content by `utils/messageHeights.ts` until measured, ¾ screen rendered on
+each side). Integrates search highlighting and timeline navigation. Children:
 `ChatTimeline`, `ChatMessage`, `ChatEmptyState`, `ChatLoadingBar`, `ChatLocalSearch`,
 `ChatScrollButton`, `SearchPreviewOverlay`.
 
