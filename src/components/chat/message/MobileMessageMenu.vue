@@ -250,9 +250,9 @@ const handleDelete = () => {
 }
 
 .bottom-sheet-enter-active { animation: motion-fade-in var(--motion-sheet) var(--ease-out) var(--motion-lead) both; }
-.bottom-sheet-leave-active { animation: motion-fade-out var(--motion-in) ease-out both; }
+.bottom-sheet-leave-active { animation: motion-fade-out var(--motion-in) ease-out var(--motion-lead) both; }
 .bottom-sheet-enter-active .mobile-menu-content { animation: motion-sheet-in var(--motion-sheet) var(--ease-out) var(--motion-lead) both; }
-.bottom-sheet-leave-active .mobile-menu-content { animation: motion-sheet-out var(--motion-in) ease-out both; }
+.bottom-sheet-leave-active .mobile-menu-content { animation: motion-sheet-out var(--motion-in) ease-out var(--motion-lead) both; }
 
 .mobile-menu-overlay {
   position: fixed;

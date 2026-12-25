@@ -284,7 +284,7 @@ const handleStartDrag = (e: MouseEvent) => {
 
 <style scoped>
 .fade-enter-active { animation: motion-fade-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.fade-leave-active { animation: motion-fade-out var(--motion-out) ease-out both; }
+.fade-leave-active { animation: motion-fade-out var(--motion-out) ease-out var(--motion-lead) both; }
 
 .image-lightbox {
   position: fixed;

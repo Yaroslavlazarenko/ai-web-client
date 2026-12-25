@@ -703,5 +703,5 @@ onUnmounted(() => {
 }
 
 .btw-pop-enter-active { animation: motion-rise-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.btw-pop-leave-active { animation: motion-rise-out var(--motion-out) ease-out both; }
+.btw-pop-leave-active { animation: motion-rise-out var(--motion-out) ease-out var(--motion-lead) both; }
 </style>

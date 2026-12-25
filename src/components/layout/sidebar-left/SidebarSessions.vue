@@ -952,18 +952,18 @@ const measureElement = (el: Element | unknown | null) => {
 }
 
 .fade-scale-enter-active { animation: motion-fade-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.fade-scale-leave-active { animation: motion-fade-out var(--motion-out) ease-out both; }
+.fade-scale-leave-active { animation: motion-fade-out var(--motion-out) ease-out var(--motion-lead) both; }
 .fade-scale-enter-active .mobile-action-menu { animation: motion-zoom-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.fade-scale-leave-active .mobile-action-menu { animation: motion-zoom-out var(--motion-out) ease-out both; }
+.fade-scale-leave-active .mobile-action-menu { animation: motion-zoom-out var(--motion-out) ease-out var(--motion-lead) both; }
 @media (max-width: 48rem) {
   .fade-scale-enter-active .mobile-action-menu { animation: motion-sheet-in var(--motion-sheet) var(--ease-out) var(--motion-lead) both; }
   .fade-scale-leave-active { animation-duration: var(--motion-in); }
-  .fade-scale-leave-active .mobile-action-menu { animation: motion-sheet-out var(--motion-in) ease-out both; }
+  .fade-scale-leave-active .mobile-action-menu { animation: motion-sheet-out var(--motion-in) ease-out var(--motion-lead) both; }
 }
 
 /* === DESKTOP TOOLTIPS === */
 .tooltip-fade-enter-active { animation: motion-fade-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.tooltip-fade-leave-active { animation: motion-fade-out var(--motion-out) ease-out both; }
+.tooltip-fade-leave-active { animation: motion-fade-out var(--motion-out) ease-out var(--motion-lead) both; }
 .session-tooltip {
   position: fixed; z-index: 999999; max-width: 23.75rem; width: max-content; background: var(--color-background-mute); backdrop-filter: blur(0.75rem); border: 0.0625rem solid var(--color-border); border-radius: var(--radius-lg); box-shadow: 0 0.625rem 2.5rem rgba(0, 0, 0, 0.7); padding: 0.875rem 1.125rem; pointer-events: none; display: flex; flex-direction: column; gap: 0.5rem;
   &::before { content: ''; position: absolute; left: -0.375rem; top: 1.125rem; width: 0.625rem; height: 0.625rem; background: var(--color-background-mute); border-left: 0.0625rem solid var(--color-border-hover); border-bottom: 0.0625rem solid var(--color-border-hover); transform: rotate(45deg); }

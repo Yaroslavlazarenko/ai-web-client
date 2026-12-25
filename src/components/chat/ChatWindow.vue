@@ -671,7 +671,7 @@ useEscapeKey(() => {
 
 /* --- TIMELINE PREVIEW --- */
 .fade-preview-enter-active { animation: motion-rise-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.fade-preview-leave-active { animation: motion-rise-out var(--motion-out) ease-out both; }
+.fade-preview-leave-active { animation: motion-rise-out var(--motion-out) ease-out var(--motion-lead) both; }
 
 .timeline-preview-overlay {
   position: absolute; top: var(--header-height); left: 1.5rem; right: 1.5rem; bottom: 0;
@@ -719,7 +719,7 @@ useEscapeKey(() => {
 
 /* Smooth fade-in and fade-out animation for the typing indicator */
 .fade-loading-enter-active { animation: motion-rise-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.fade-loading-leave-active { animation: motion-rise-out var(--motion-out) ease-out both; }
+.fade-loading-leave-active { animation: motion-rise-out var(--motion-out) ease-out var(--motion-lead) both; }
 
 /* --- READ MODE BUTTON AND CONTROLS --- */
 .read-mode-exit-controls {

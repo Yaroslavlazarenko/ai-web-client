@@ -85,7 +85,7 @@ const formatCompactCost = (val?: number) => val ? val.toFixed(2) : '0.00';
 }
 
 .pop-enter-active { animation: motion-rise-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.pop-leave-active { animation: motion-rise-out var(--motion-out) ease-out both; }
+.pop-leave-active { animation: motion-rise-out var(--motion-out) ease-out var(--motion-lead) both; }
 
 /* --- RESPONSIVE MAGIC --- */
 .show-mobile { display: none; }

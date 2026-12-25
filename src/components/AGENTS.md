@@ -27,6 +27,19 @@ header docstring describing its purpose, props, and emits.
   must stay**: the `e.key === 'а'` Ctrl+F check in `ChatWindow.vue` (RU keyboard
   layout) and `/[а-яА-Я]/` content checks in `ChatFilesModal.vue`.
 
+## Motion
+
+Rules and shared keyframes are in `assets/motion.css`.
+
+- Animate only `transform` and `opacity`. Width, height, padding, `top`, `box-shadow` are laid
+  out or painted again on every frame.
+- `transition: var(--transition-ui)` for hover, press and state. **Never `transition: all`.**
+- Vue transitions: `animation: motion-…-in var(--motion-in) var(--ease-out) var(--motion-lead) both`
+  in `-enter-active`, `motion-…-out var(--motion-out) ease-out var(--motion-lead) both` in `-leave-active`, nothing in
+  `-enter-from` / `-leave-to`. A CSS transition would start two frames later.
+- Side panels are moved by `composables/usePanelMotion.ts`. Elements placed beside the messages
+  need `data-slide`.
+
 ## Gotchas
 
 - `ChatMessage` provides `messageContext` + `attachmentContext` to its descendant

@@ -57,9 +57,9 @@ useEscapeKey(() => emit('close'), () => props.isOpen);
 
 <style scoped lang="scss">
 .modal-fade-enter-active { animation: motion-fade-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.modal-fade-leave-active { animation: motion-fade-out var(--motion-out) ease-out both; }
+.modal-fade-leave-active { animation: motion-fade-out var(--motion-out) ease-out var(--motion-lead) both; }
 .modal-fade-enter-active .modal-content { animation: motion-zoom-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.modal-fade-leave-active .modal-content { animation: motion-zoom-out var(--motion-out) ease-out both; }
+.modal-fade-leave-active .modal-content { animation: motion-zoom-out var(--motion-out) ease-out var(--motion-lead) both; }
 
 .modal-overlay {
   position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(0.125rem);

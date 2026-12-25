@@ -203,5 +203,5 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside));
 
 .dropdown-menu { transform-origin: top center; }
 .dropdown-fade-enter-active { animation: motion-drop-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.dropdown-fade-leave-active { animation: motion-drop-out var(--motion-out) ease-out both; }
+.dropdown-fade-leave-active { animation: motion-drop-out var(--motion-out) ease-out var(--motion-lead) both; }
 </style>

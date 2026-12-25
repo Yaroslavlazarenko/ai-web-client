@@ -399,7 +399,7 @@ const cancelEdit = (id: string) => {
   }
 
   .queue-expand-enter-active { animation: motion-rise-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-  .queue-expand-leave-active { animation: motion-fade-out var(--motion-out) ease-out both; }
+  .queue-expand-leave-active { animation: motion-fade-out var(--motion-out) ease-out var(--motion-lead) both; }
 
 
   .queue-items-list {

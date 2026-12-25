@@ -174,5 +174,5 @@ watch(() => searchStore.activeMessageId, (newId) => {
 }
 
 .search-bar-enter-active { animation: motion-drop-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.search-bar-leave-active { animation: motion-drop-out var(--motion-out) ease-out both; }
+.search-bar-leave-active { animation: motion-drop-out var(--motion-out) ease-out var(--motion-lead) both; }
 </style>

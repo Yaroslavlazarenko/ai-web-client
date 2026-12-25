@@ -441,7 +441,7 @@ const isFavorite = computed(() => {
 .export-dropdown-wrapper { position: relative; }
 .dropdown-backdrop { position: fixed; inset: 0; z-index: 99; background: transparent; cursor: default; }
 .fade-scale-enter-active { animation: motion-drop-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.fade-scale-leave-active { animation: motion-drop-out var(--motion-out) ease-out both; }
+.fade-scale-leave-active { animation: motion-drop-out var(--motion-out) ease-out var(--motion-lead) both; }
 
 .export-menu {
   position: absolute; 

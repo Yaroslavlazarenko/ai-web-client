@@ -14,7 +14,8 @@ concerns:
 
 - **Keyboard shortcuts:** Esc (stop generation), Ctrl+S (sync to Drive), Ctrl+P
   (print), Ctrl+Alt+N (new chat), Alt+W/S/R (session nav).
-- **Mobile swipe gestures** to open/close sidebars, with iOS back-swipe interception.
+- **Mobile swipe gestures** to open/close sidebars, with iOS back-swipe interception. An
+  open panel follows the finger and goes on from there when it is released.
 - **KaTeX-aware clipboard** so copied math keeps its LaTeX source and newlines.
 - **Print mode** (hides sidebars/modals) and **shared-chat import** from a URL param.
 
@@ -26,7 +27,7 @@ Layout it renders:
 ├── ApiKeyModal
 ├── RenameSessionModal
 ├── mobile backdrop (tap to close sidebar)
-├── .sidebar-left-wrapper  (resizable 230–450 px)  → SidebarLeft
+├── .side-panel[data-side=left]  (resizable 230–450 px)  → SidebarLeft
 ├── main.main-content                              → <RouterView/>
 └── SubwaySurfersOverlay (easter egg)
 ```
@@ -194,6 +195,6 @@ sm/md/lg/icon), `BaseInput`, `BaseTextarea` (auto-grow), `BaseCheckbox`, `BaseRa
 ## CSS architecture
 
 CSS variables drive a light/dark theme system (`assets/themes/{light,dark}.css`,
-`variables.css`, `base.css`, `main.css`). Modals/sidebars use backdrop blur; dragging
+`variables.css`, `motion.css`, `base.css`, `main.css`). Modals/sidebars use backdrop blur; dragging
 and resizing use `translate3d` for GPU acceleration; print styles hide chrome and
 expose content. Component styles are scoped SCSS.

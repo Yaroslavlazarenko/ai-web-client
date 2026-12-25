@@ -223,7 +223,7 @@ src/
 ├── utils/                  db, drive, gcsUtils, markdown, modelUtils, pricing, …
 ├── types/                  chat.ts (domain model) + ambient .d.ts
 ├── directives/             vResize.ts (shared ResizeObserver)
-└── assets/                 CSS: base, variables, themes/{light,dark}, main
+└── assets/                 CSS: base, motion, variables, themes/{light,dark}, main
 ```
 
 ---

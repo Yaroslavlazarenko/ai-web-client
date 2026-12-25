@@ -32,6 +32,10 @@ right one, not in the store body:
   (the virtualizer re-measures async). Don't bypass the gates or collapse the
   re-applies, or auto-stick and position-restore will break.
 
+- **`usePanelMotion`:** layout changes once per movement, everything else is a transform. Read
+  positions before `setState`, never per frame, and keep `settle()` the only place where a
+  movement ends.
+
 ## Conventions
 
 - Register global listeners where needed, but **clean them up on unmount**

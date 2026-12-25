@@ -15,7 +15,7 @@
   --motion-in: 0.18s;
   --motion-out: 0.12s;
   --motion-sheet: 0.26s;
-  /* Skip the first frame of an entrance, on which nothing would be visible yet */
+  /* Start one frame in: on the first frame of an animation nothing would have moved yet */
   --motion-lead: -0.016s;
 
   /* For controls that react to hover, press and state. Never `transition: all`: it also

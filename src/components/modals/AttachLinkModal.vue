@@ -317,7 +317,7 @@ const handleAttach = () => {
 }
 
 .fade-slide-enter-active { animation: motion-drop-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.fade-slide-leave-active { animation: motion-drop-out var(--motion-out) ease-out both; }
+.fade-slide-leave-active { animation: motion-drop-out var(--motion-out) ease-out var(--motion-lead) both; }
 
 .extract-subtitles-btn {
   background: #2563eb !important;

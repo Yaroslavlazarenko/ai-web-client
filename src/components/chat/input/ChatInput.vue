@@ -444,7 +444,7 @@ provide('chatInputContext', {
 }
 
 .fade-overlay-enter-active { animation: motion-fade-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.fade-overlay-leave-active { animation: motion-fade-out var(--motion-out) ease-out both; }
+.fade-overlay-leave-active { animation: motion-fade-out var(--motion-out) ease-out var(--motion-lead) both; }
 
 /* --- CONTAINERS --- */
 .input-container {

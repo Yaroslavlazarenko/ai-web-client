@@ -13,14 +13,20 @@ export function useResizable(
 ) {
     const isDragging = ref(false);
 
-    const startDrag = () => {
+    // Lies over the page while dragging: it holds the cursor and keeps the parts below from
+    // reacting. Styles on <body> would be inherited, which restyles the whole page.
+    let cover: HTMLElement | null = null;
+
+    const startDrag = (e?: MouseEvent) => {
         // Disabled on mobile
         if (window.innerWidth < 768) return;
 
         isDragging.value = true;
         startResize(direction);
-        document.body.style.cursor = 'col-resize';
-        document.body.style.userSelect = 'none';
+        e?.preventDefault(); // no text selection
+        cover = document.createElement('div');
+        cover.style.cssText = 'position: fixed; inset: 0; z-index: 99999; cursor: col-resize;';
+        document.body.appendChild(cover);
         window.addEventListener('mousemove', onDrag);
         window.addEventListener('mouseup', stopDrag);
     };
@@ -65,8 +71,8 @@ export function useResizable(
         applyDrag();
         if (isDragging.value) endResize();
         isDragging.value = false;
-        document.body.style.cursor = '';
-        document.body.style.userSelect = '';
+        cover?.remove();
+        cover = null;
         window.removeEventListener('mousemove', onDrag);
         window.removeEventListener('mouseup', stopDrag);
     };

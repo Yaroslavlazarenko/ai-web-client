@@ -131,13 +131,34 @@ draft attachments on load, and refreshes prompt tokens.
 | `useConfirm` | `trigger(id, cb)` — two-tap confirm | id-keyed; ~3 s timeout |
 | `useEscapeKey` | `useEscapeKey(onEscape, condition?)` | global **stack** — only the top handler fires; capture-phase; auto-unregisters |
 | `useFileHandlers` | `isDragging`, `handlePaste` | drag-counter prevents false leave; paste prefers files, then long text (> 1000 chars) |
-| `useResizable` | `isDragging`, `startDrag()` | disabled < 768 px; clamps to min/max and ≤ 50 % viewport |
+| `useResizable` | `isDragging`, `startDrag()` | disabled < 768 px; clamps to min/max and ≤ 50 % viewport; at most one step per frame |
+| `usePanelMotion` | `usePanelMotion(side, isOpen)` → `el`, `backdrop`, `hasContent`; `warmPanel`, `readyPanels`, `dragPanel`, `releasePanel`, `startResize`, `resizePanel`, `endResize`, `shiftMessages`, `onPanelLayout` | opens, closes, drags and resizes the side panels with transforms only; see below |
 | `useZoomPan` | `scale`, `translateX/Y`, `transformStyle`, wheel/drag/touch handlers | zoom toward cursor/pinch center; pan only when scaled; snaps to 1.0 |
 | `useImageEditor` | canvas draw/crop/undo; `getBase64Data(mime)` | 8 crop handles + move; history as data-URL snapshots |
-| `useStorageStats` | `lsUsage`, `dbUsage`, `formatBytes()` | localStorage summed as `(k+v)*2` bytes (UTF-16); IndexedDB via Storage Estimate; polls 5 s |
+| `useStorageStats` | `useStorageStats(isShown?)` → `lsUsage`, `dbUsage`, `formatBytes()` | localStorage summed as `(k+v)*2` bytes (UTF-16); IndexedDB via Storage Estimate; polls 5 s while shown |
 | `useCookieManager` | proxy Google-account CRUD | endpoint from `VITE_PROXY_API_BASE_URL`; optimistic updates with rollback |
 | `useInfluxMetrics` | `fetchMetrics`, `fetchErrorDetails`, `fetchTimeSeries` | parses CSV; `'reset'` range = last 24 h from Pacific midnight; zero-pads buckets |
 | `useYoutubeApi` | `fetchLanguages`, `getSubtitlesText`, `updateServerLib`, `checkMimeType` | filename from `Content-Disposition`; `VITE_UTILS_API_BASE_URL` |
+
+### `usePanelMotion` — side panels
+
+A panel used to change its width while it opened, so the whole chat was laid out and painted
+again on every frame. Now the layout changes **once** per movement and everything in between
+is a `transform`, which the browser runs apart from the main thread:
+
+- The wrapper is always there, its state is in `data-state`: `closed` (`content-visibility:
+  hidden`, out of the layout), `moving` (on top of the chat), `open` (part of the layout; on
+  phones it stays on top). `assets/motion.css` has the styles.
+- Parts of the chat that make room carry `data-slide="start | center | end"`. The controller
+  measures where they are, switches the layout, and lets them glide from the old place to the
+  new one, so a movement can be reversed halfway.
+- Parts whose text wraps carry `data-slide-fit`; they get their final width at the start of the
+  movement instead of wrapping again at its end.
+- The content of a panel is created on first use and then kept. It must not rely on being
+  mounted when the panel opens: watch `ui.isLeftSidebarOpen` / `isRightSidebarOpen`.
+
+**When you add an element beside the messages** (absolutely placed in the chat column), give it
+`data-slide`, otherwise it jumps when a panel opens.
 
 Each composable registers its own global listeners (where applicable) and cleans them
 up on unmount — follow that pattern when adding new ones.

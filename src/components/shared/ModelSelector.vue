@@ -732,13 +732,13 @@ const endSwipe = () => {
 
 /* --- Animations --- */
 .slide-fade-enter-active { animation: motion-drop-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.slide-fade-leave-active { animation: motion-drop-out var(--motion-out) ease-out both; }
+.slide-fade-leave-active { animation: motion-drop-out var(--motion-out) ease-out var(--motion-lead) both; }
 .input-model-selector {
   .slide-fade-enter-active { animation: motion-rise-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-  .slide-fade-leave-active { animation: motion-rise-out var(--motion-out) ease-out both; }
+  .slide-fade-leave-active { animation: motion-rise-out var(--motion-out) ease-out var(--motion-lead) both; }
 }
 @media (max-width: 37.5rem) {
   .model-selector .slide-fade-enter-active { animation: motion-sheet-in var(--motion-sheet) var(--ease-out) var(--motion-lead) both; }
-  .model-selector .slide-fade-leave-active { animation: motion-sheet-out var(--motion-in) ease-out both; }
+  .model-selector .slide-fade-leave-active { animation: motion-sheet-out var(--motion-in) ease-out var(--motion-lead) both; }
 }
 </style>

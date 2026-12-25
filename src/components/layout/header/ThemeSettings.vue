@@ -681,7 +681,7 @@ function hsvToHex(h: number, s: number, v: number) {
 .reset-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.6rem; border: 1px solid var(--color-border); background: transparent; color: var(--color-text-muted); border-radius: 0.5rem; font-size: 0.75rem; cursor: pointer; transition: var(--transition-ui); &:hover { color: var(--color-error); border-color: var(--color-error); background: rgba(var(--color-error-rgb), 0.05); } }
 
 .fade-slide-enter-active { animation: motion-fade-in var(--motion-in) var(--ease-out) var(--motion-lead) both; }
-.fade-slide-leave-active { animation: motion-fade-out var(--motion-out) ease-out both; }
+.fade-slide-leave-active { animation: motion-fade-out var(--motion-out) ease-out var(--motion-lead) both; }
 
 /* CUSTOM BACKGROUND SECTION */
 .custom-bg-section {
