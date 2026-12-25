@@ -9,6 +9,7 @@ import { useConfigStore } from '../../stores/config';
 import * as db from '../../utils/db';
 import { getMarkdown, loadMarkdown } from '../../utils/markdownLoader';
 import type {Attachment, Message} from '../../types/chat';
+import { plainCopy } from '../../utils/plainCopy';
 
 /**
  * @param updateSessionTokens Callback (from the token counter) invoked after any
@@ -41,7 +42,7 @@ export function useMessageManager(
             const updatedMsg = { ...newMsgs[msgIndex], text: newText };
 
             if (newAttachments !== undefined) {
-                updatedMsg.attachments = JSON.parse(JSON.stringify(newAttachments));
+                updatedMsg.attachments = plainCopy(newAttachments);
             }
 
             if (updatedMsg.role === 'model') {
@@ -164,7 +165,7 @@ export function useMessageManager(
         if (currentIndex === -1) return;
 
         // Copy the history up to and including the selected message
-        const historyToCopy = JSON.parse(JSON.stringify(sessionStore.currentMessages.slice(0, currentIndex + 1)));
+        const historyToCopy = plainCopy(sessionStore.currentMessages.slice(0, currentIndex + 1));
 
         // Create a new session
         const newSessionId = sessionStore.createSession(oldModel, oldSystem, undefined, undefined, undefined, false, isTemporary);
@@ -197,16 +198,12 @@ export function useMessageManager(
         sessionStore.touchSession(newSessionId);
 
         // "Forward" link (recorded on the original session)
-        const oldMessages = await db.getMessagesBySession(oldSessionId);
-        if (oldMessages) {
-            const oldMsgToUpdate = oldMessages.find(m => m.id === messageId);
-            if (oldMsgToUpdate) {
-                if (!oldMsgToUpdate.branchedTo) oldMsgToUpdate.branchedTo = [];
-                if (!oldMsgToUpdate.branchedTo.includes(newSessionId)) {
-                    oldMsgToUpdate.branchedTo.push(newSessionId);
-                    await db.putMessage(oldMsgToUpdate);
-                }
-            }
+        const source = isTemporary
+            ? (await db.getMessagesBySession(oldSessionId)).find(m => m.id === messageId)
+            : await db.getMessage(messageId);
+        if (source && !source.branchedTo?.includes(newSessionId)) {
+            source.branchedTo = [...(source.branchedTo || []), newSessionId];
+            await db.putMessage(source);
         }
 
         updateSessionTokens();

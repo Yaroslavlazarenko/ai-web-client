@@ -40,6 +40,7 @@ import type { Message, Attachment } from '../../types/chat';
 import { compressImageBase64 } from '../../utils/attachmentUtils';
 import { closeOrphanedToolCalls, hasPendingToolCalls } from '../../utils/toolSanitizer';
 import { safeBtoa } from '../../utils/textUtils';
+import { plainCopy } from '../../utils/plainCopy';
 
 const LS_IN_FLIGHT_TASKS = 'gemini_in_flight_tasks';
 
@@ -247,7 +248,7 @@ export function useChatGenerator(
         const msg = genState.generatingMessage;
         return {
             ...msg,
-            rawParts: msg.rawParts ? JSON.parse(JSON.stringify(msg.rawParts)) : undefined,
+            rawParts: msg.rawParts ? plainCopy(msg.rawParts) : undefined,
             attachments: msg.attachments ? [...msg.attachments] : undefined
         };
     }
@@ -531,7 +532,7 @@ export function useChatGenerator(
                 ...newMsg,
                 text: targetText,
                 thought: targetThought,
-                rawParts: newMsg.rawParts ? JSON.parse(JSON.stringify(newMsg.rawParts)) : undefined,
+                rawParts: newMsg.rawParts ? plainCopy(newMsg.rawParts) : undefined,
                 attachments: newMsg.attachments ? [...newMsg.attachments] : undefined
             })
         };
@@ -613,7 +614,7 @@ export function useChatGenerator(
             try {
                 // Snapshot current state with the accumulated buffers
                 const snapshot: Message = {
-                    ...JSON.parse(JSON.stringify(newMsg)),
+                    ...plainCopy(newMsg),
                     text: targetText,
                     thought: targetThought,
                     html: renderText(targetText, true),
@@ -671,7 +672,7 @@ export function useChatGenerator(
 
             // Immediately persist message placeholder in DB so that even if the connection
             // drops before any chunk or tool call arrives, the message exists and can be resumed!
-            await db.putMessage(JSON.parse(JSON.stringify(newMsg)));
+            await db.putMessage(plainCopy(newMsg));
             sessionStore.touchSession(targetSessionId, true);
 
             // rAF loop that closes the gap between the received buffer (targetText/
@@ -1020,7 +1021,7 @@ export function useChatGenerator(
                 }
 
                 if (chunk.rawParts && chunk.rawParts.length > 0) {
-                    newMsg.rawParts = JSON.parse(JSON.stringify(chunk.rawParts));
+                    newMsg.rawParts = plainCopy(chunk.rawParts);
                     if (chunk.rawParts.some((p: any) => 'functionCall' in p || 'functionResponse' in p || 'codeExecutionResult' in p)) {
                         hasToolActivity = true;
                     }
@@ -1370,7 +1371,7 @@ export function useChatGenerator(
                 const idx = sessionStore.currentMessages.findIndex(m => m.id === newMsg.id);
                 if (idx !== -1) {
                     const newMsgs = [...sessionStore.currentMessages];
-                    newMsgs[idx] = JSON.parse(JSON.stringify(newMsg));
+                    newMsgs[idx] = plainCopy(newMsg);
                     sessionStore.currentMessages = newMsgs;
                 }
             }
@@ -1458,7 +1459,7 @@ export function useChatGenerator(
         }
 
         // Clone the attachments. We keep the 'uploading' status so the UI (FilePreview) keeps spinning
-        const cleanAttachments = attachments ? JSON.parse(JSON.stringify(attachments)) : undefined;
+        const cleanAttachments = attachments ? plainCopy(attachments) : undefined;
         let newUserInputTokens = callbacks.estimateMessageTokens(text, cleanAttachments);
 
         const newMsg: Message = {
@@ -1529,7 +1530,7 @@ export function useChatGenerator(
             }
 
             // Update newMsg.attachments from the original objects (since they were mutated)
-            const resolvedAttachments = JSON.parse(JSON.stringify(attachments.filter(a => a.uploadStatus !== 'error' && (a.content || a.url))));
+            const resolvedAttachments = plainCopy(attachments.filter(a => a.uploadStatus !== 'error' && (a.content || a.url)));
             resolvedAttachments.forEach((a: any) => {
                 delete a.uploadStatus;
                 delete a.uploadPromise;
@@ -1715,7 +1716,7 @@ export function useChatGenerator(
                     ...targetMessage,
                     text: accumulatedText,
                     thought: accumulatedThought,
-                    rawParts: targetMessage.rawParts ? JSON.parse(JSON.stringify(targetMessage.rawParts)) : undefined,
+                    rawParts: targetMessage.rawParts ? plainCopy(targetMessage.rawParts) : undefined,
                     attachments: targetMessage.attachments ? [...targetMessage.attachments] : undefined
                 })
             };
@@ -1889,7 +1890,7 @@ export function useChatGenerator(
                     if (!targetMessage.model) {
                         targetMessage.model = taskInfo.modelId;
                     }
-                    await db.putMessage(JSON.parse(JSON.stringify(targetMessage)));
+                    await db.putMessage(plainCopy(targetMessage));
                     if (sessionStore.currentSessionId === currentSessionId) {
                         const idx = sessionStore.currentMessages.findIndex(m => m.id === existingMsg!.id);
                         if (idx !== -1) {

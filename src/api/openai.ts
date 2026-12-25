@@ -7,7 +7,9 @@
  * relay tool-execution tracing (`mcp_events`).
  */
 import type OpenAI from 'openai'; // the SDK itself is loaded on first use
+import type { Stream } from 'openai/streaming';
 import type { Message } from '../types/chat';
+import { jsonBody } from '../utils/jsonBlob';
 import { closeOrphanedToolCalls } from '../utils/toolSanitizer';
 
 /** Build the effective message text, appending artifact interaction state if present. */
@@ -345,12 +347,18 @@ export async function* generateOpenAIResponseStream(
     const accumulatedParts: any[] = [];
 
     try {
-        const stream = await client.chat.completions.create({
-            model: modelName,
-            messages: messages,
+        // `chat.completions.create` would turn the photos of the whole chat into one string
+        const stream = await client.post<Stream<OpenAI.Chat.ChatCompletionChunk>>('/chat/completions', {
+            body: jsonBody({
+                model: modelName,
+                messages: messages,
+                stream: true,
+                stream_options: { include_usage: true }
+            }),
+            headers: { 'Content-Type': 'application/json' },
             stream: true,
-            stream_options: { include_usage: true }
-        }, { signal });
+            signal
+        }) as Stream<OpenAI.Chat.ChatCompletionChunk>;
 
         for await (const chunk of stream) {
             const parsed = processOpenAIChunk(chunk, accumulatedParts);

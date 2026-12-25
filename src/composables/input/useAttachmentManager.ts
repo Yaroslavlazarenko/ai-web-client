@@ -16,6 +16,8 @@ import { useMcpStore } from '../../stores/mcp';
 import { countTokens } from '../../api/gemini';
 import { resolveProviderForModel } from '../../utils/modelUtils';
 import { safeBtoa } from '../../utils/textUtils';
+import { blobToBase64 } from '../../utils/base64';
+import { compressImage } from '../../utils/compressImage';
 
 export function useAttachmentManager() {
     const attachments = ref<Attachment[]>([]);
@@ -98,209 +100,54 @@ export function useAttachmentManager() {
         return 'application/octet-stream';
     };
 
-    const processImageFile = (file: File): Promise<Attachment> => {
-        return new Promise((resolve, reject) => {
-            let settled = false;
-            let fallbackStarted = false;
-            let objectUrl = '';
-
-            const cleanup = () => {
-                if (timer) clearTimeout(timer);
-                if (objectUrl) {
-                    try { URL.revokeObjectURL(objectUrl); } catch {}
-                    objectUrl = '';
-                }
-            };
-
-            const resolveOnce = (att: Attachment) => {
-                if (settled) return;
-                settled = true;
-                cleanup();
-                resolve(att);
-            };
-
-            const rejectOnce = (err: Error) => {
-                if (settled) return;
-                settled = true;
-                cleanup();
-                reject(err);
-            };
-
-            const buildImageName = (ext = '.jpg') => {
-                const newName = file.name;
-                if (newName.includes('image') || newName.includes('pasted')) {
-                    return `pasted_img_${Date.now()}${ext}`;
-                }
-                return newName.replace(/\.[^/.]+$/, '') + ext;
-            };
-
-            const fallbackDirectRead = () => {
-                if (settled || fallbackStarted) return;
-                fallbackStarted = true;
-                if (objectUrl) {
-                    try { URL.revokeObjectURL(objectUrl); } catch {}
-                    objectUrl = '';
-                }
-
-                const reader = new FileReader();
-                reader.onload = () => {
-                    try {
-                        const res = (reader.result as string) || '';
-                        const b64 = res.includes(',') ? res.split(',')[1] : res;
-                        if (!b64) {
-                            rejectOnce(new Error(`Failed to read image: ${file.name}`));
-                            return;
-                        }
-                        const detectedMime = detectFileMimeType(file);
-                        const mimeType = detectedMime.startsWith('image/') ? detectedMime : 'image/jpeg';
-                        resolveOnce({
-                            id: crypto.randomUUID(),
-                            name: file.name || buildImageName(),
-                            content: b64,
-                            originalContent: b64,
-                            type: 'image',
-                            mimeType
-                        });
-                    } catch (e: any) {
-                        rejectOnce(new Error(`Failed to read image: ${e?.message || file.name}`));
-                    }
-                };
-                reader.onerror = () => rejectOnce(new Error(`Failed to read image: ${file.name}`));
-                try {
-                    reader.readAsDataURL(file);
-                } catch (e: any) {
-                    rejectOnce(new Error(`Failed to read image: ${e?.message || file.name}`));
-                }
-            };
-
-            const timer = setTimeout(() => {
-                if (!settled) {
-                    console.warn(`[processImageFile] Timed out decoding ${file.name}, falling back to direct FileReader`);
-                    fallbackDirectRead();
-                }
-            }, 15000);
-
-            try {
-                objectUrl = URL.createObjectURL(file);
-            } catch {
-                fallbackDirectRead();
-                return;
+    const processImageFile = async (file: File): Promise<Attachment> => {
+        const buildImageName = (ext = '.jpg') => {
+            const newName = file.name;
+            if (newName.includes('image') || newName.includes('pasted')) {
+                return `pasted_img_${Date.now()}${ext}`;
             }
+            return newName.replace(/\.[^/.]+$/, '') + ext;
+        };
 
-            const img = new Image();
+        let compressed: Blob | null = null;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            const timeout = new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new Error('timed out')), 15000);
+            });
+            compressed = await Promise.race([compressImage(file), timeout]);
+        } catch (e) {
+            console.warn(`[processImageFile] Could not process ${file.name}, using the file as it is:`, e);
+        } finally {
+            clearTimeout(timer);
+        }
 
-            img.onload = () => {
-                if (settled || fallbackStarted) return;
-                try {
-                    let { width, height } = img;
-                    const MAX_WIDTH = 1920;
-                    const MAX_HEIGHT = 1080;
-
-                    // Check whether the image needs to be resized
-                    if (width > MAX_WIDTH || height > MAX_HEIGHT) {
-                        const widthRatio = MAX_WIDTH / width;
-                        const heightRatio = MAX_HEIGHT / height;
-                        // Use the smaller ratio so the image fits within 1920x1080
-                        const ratio = Math.min(widthRatio, heightRatio);
-
-                        width = Math.max(1, Math.round(width * ratio));
-                        height = Math.max(1, Math.round(height * ratio));
-                    }
-
-                    const canvas = document.createElement('canvas');
-                    canvas.width = width;
-                    canvas.height = height;
-
-                    const ctx = canvas.getContext('2d');
-                    if (!ctx) {
-                        fallbackDirectRead();
-                        return;
-                    }
-
-                    // Fill the background white (important for transparent PNGs when converting to JPEG)
-                    ctx.fillStyle = '#FFFFFF';
-                    ctx.fillRect(0, 0, width, height);
-
-                    // Draw the image onto the canvas (THIS AUTOMATICALLY STRIPS ALL METADATA / EXIF)
-                    ctx.drawImage(img, 0, 0, width, height);
-
-                    // Export to JPEG at 85% quality (a good balance of size and quality)
-                    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-                    const base64String = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
-                    if (!base64String) {
-                        fallbackDirectRead();
-                        return;
-                    }
-
-                    const newName = buildImageName('.jpg');
-
-                    if (objectUrl) {
-                        try { URL.revokeObjectURL(objectUrl); } catch {}
-                        objectUrl = '';
-                    }
-
-                    // Skip duplicate full-size Base64 read on very large files (>10MB) to prevent mobile RAM spikes
-                    if (file.size > 10 * 1024 * 1024) {
-                        resolveOnce({
-                            id: crypto.randomUUID(),
-                            name: newName,
-                            content: base64String,
-                            originalContent: base64String,
-                            type: 'image',
-                            mimeType: 'image/jpeg'
-                        });
-                        return;
-                    }
-
-                    // Keep the original full-size Base64 for local download/viewing when readable
-                    const reader = new FileReader();
-                    reader.onload = () => {
-                        try {
-                            const res = (reader.result as string) || '';
-                            const originalBase64 = res.includes(',') ? res.split(',')[1] : res;
-                            resolveOnce({
-                                id: crypto.randomUUID(),
-                                name: newName,
-                                content: base64String, // Compressed version
-                                originalContent: originalBase64 || base64String, // Original version for display
-                                type: 'image',
-                                mimeType: 'image/jpeg'
-                            });
-                        } catch {
-                            resolveOnce({
-                                id: crypto.randomUUID(),
-                                name: newName,
-                                content: base64String,
-                                originalContent: base64String,
-                                type: 'image',
-                                mimeType: 'image/jpeg'
-                            });
-                        }
-                    };
-                    reader.onerror = () => {
-                        resolveOnce({
-                            id: crypto.randomUUID(),
-                            name: newName,
-                            content: base64String,
-                            originalContent: base64String,
-                            type: 'image',
-                            mimeType: 'image/jpeg'
-                        });
-                    };
-                    reader.readAsDataURL(file);
-                } catch (err) {
-                    console.warn('[processImageFile] Canvas processing failed, falling back to direct FileReader:', err);
-                    fallbackDirectRead();
-                }
+        if (!compressed) {
+            const content = await blobToBase64(file).catch(() => '');
+            if (!content) throw new Error(`Failed to read image: ${file.name}`);
+            const detectedMime = detectFileMimeType(file);
+            return {
+                id: crypto.randomUUID(),
+                name: file.name || buildImageName(),
+                content,
+                originalContent: content,
+                type: 'image',
+                mimeType: detectedMime.startsWith('image/') ? detectedMime : 'image/jpeg'
             };
+        }
 
-            img.onerror = () => {
-                console.warn(`[processImageFile] Image decode failed for ${file.name}, falling back to direct FileReader`);
-                fallbackDirectRead();
-            };
-
-            img.src = objectUrl;
-        });
+        const content = await blobToBase64(compressed);
+        // Keep the original for local download/viewing, except for very large files (>10MB)
+        // that would cause memory spikes on mobile
+        const original = file.size > 10 * 1024 * 1024 ? '' : await blobToBase64(file).catch(() => '');
+        return {
+            id: crypto.randomUUID(),
+            name: buildImageName('.jpg'),
+            content, // Compressed version
+            originalContent: original || content, // Original version for display
+            type: 'image',
+            mimeType: 'image/jpeg'
+        };
     };
 
     const getPdfPageCount = async (file: File): Promise<number> => {
@@ -327,27 +174,17 @@ export function useAttachmentManager() {
         // Give the browser a pause to run GC, to avoid a RAM spike on mobile devices.
         await new Promise(resolve => setTimeout(resolve, 50));
 
-        return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = (event) => {
-                try {
-                    const res = (event.target?.result as string) || '';
-                    const base64String = res.includes(',') ? res.split(',')[1] : res;
-                    resolve({
-                        id: crypto.randomUUID(),
-                        name: file.name,
-                        content: base64String,
-                        type: 'pdf',
-                        mimeType: 'application/pdf',
-                        pageCount
-                    });
-                } catch (err) {
-                    reject(err);
-                }
-            };
-            reader.onerror = () => reject(new Error(`Failed to read PDF file: ${file.name}`));
-            reader.readAsDataURL(file);
+        const content = await blobToBase64(file).catch(() => {
+            throw new Error(`Failed to read PDF file: ${file.name}`);
         });
+        return {
+            id: crypto.randomUUID(),
+            name: file.name,
+            content,
+            type: 'pdf',
+            mimeType: 'application/pdf',
+            pageCount
+        };
     };
 
     const getMediaDuration = (file: File): Promise<number> => {
@@ -378,14 +215,8 @@ export function useAttachmentManager() {
     // For large binary files (video, audio, archives)
     const processBinaryFile = async (file: File): Promise<Attachment> => {
         // Always read into base64 for local storage and recoverability
-        const content: string = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                const res = (e.target?.result as string) || '';
-                resolve(res.includes(',') ? res.split(',')[1] : res);
-            };
-            reader.onerror = () => reject(new Error(`Failed to read binary file: ${file.name}`));
-            reader.readAsDataURL(file);
+        const content = await blobToBase64(file).catch(() => {
+            throw new Error(`Failed to read binary file: ${file.name}`);
         });
 
         const durationSeconds = await getMediaDuration(file);

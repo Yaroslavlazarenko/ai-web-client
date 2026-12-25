@@ -10,6 +10,8 @@
 //    `401_UNAUTHORIZED` (token dead → log out) and `FILE_INACCESSIBLE`
 //    (400/403/404 that isn't a rate limit → unlink the session from Drive).
 
+import { jsonBlob } from './jsonBlob';
+
 const DRIVE_API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files';
 
@@ -199,14 +201,15 @@ export async function saveChatToDrive(
     const delimiter = `\r\n--${boundary}\r\n`;
     const closeDelimiter = `\r\n--${boundary}--`;
 
-    const bodyData =
-        delimiter +
-        'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
-        JSON.stringify(metadata) +
-        delimiter +
-        'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
-        JSON.stringify(chatData) +
-        closeDelimiter;
+    const bodyData = new Blob([
+        delimiter,
+        'Content-Type: application/json; charset=UTF-8\r\n\r\n',
+        JSON.stringify(metadata),
+        delimiter,
+        'Content-Type: application/json; charset=UTF-8\r\n\r\n',
+        jsonBlob(chatData),
+        closeDelimiter
+    ]);
 
     const res = await fetchWithRetry(url, {
         method,

@@ -17,6 +17,7 @@ import { useEscapeKey } from '../../../composables/useEscapeKey';
 
 import ChatAttachmentGrid from '../input/ChatAttachmentGrid.vue';
 import MessageEditToolbar from './parts/MessageEditToolbar.vue';
+import { plainCopy } from '../../../utils/plainCopy';
 
 const props = defineProps<{
   initialText: string,                // Existing message text to pre-fill the editor
@@ -50,7 +51,7 @@ const adjustHeight = () => {
 };
 
 onMounted(async () => {
-  if (props.initialAttachments) attachments.value = JSON.parse(JSON.stringify(props.initialAttachments));
+  if (props.initialAttachments) attachments.value = plainCopy(props.initialAttachments);
   await nextTick();
   adjustHeight();
   textareaRef.value?.focus();

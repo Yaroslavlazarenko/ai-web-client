@@ -31,6 +31,7 @@ import {
     mergeSessionMetadata,
     hasUnsyncedLocalChanges
 } from '../services/syncEngine';
+import { plainCopy } from '../utils/plainCopy';
 
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 
@@ -292,7 +293,7 @@ export const useSessionStore = defineStore('sessions', () => {
             sessions.value = [...sessions.value];
             if (typeof triggerRef === 'function') triggerRef(sessions);
 
-            db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
+            db.set(`session_${sessionId}`, session).catch(() => {});
 
         } catch (e: any) {
             if (e?.message === '401_UNAUTHORIZED') {
@@ -314,7 +315,7 @@ export const useSessionStore = defineStore('sessions', () => {
                 sessions.value = [...sessions.value];
                 triggerRef(sessions);
 
-                db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
+                db.set(`session_${sessionId}`, session).catch(() => {});
 
                 // If user explicitly asked to upload and the remote file was deleted externally, recreate cleanly
                 if (isManual && hadFileId) {
@@ -330,7 +331,7 @@ export const useSessionStore = defineStore('sessions', () => {
 
                 sessions.value = [...sessions.value];
                 triggerRef(sessions);
-                db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
+                db.set(`session_${sessionId}`, session).catch(() => {});
 
                 if (isTransientSyncError(e)) {
                     scheduleSyncRetry(sessionId);
@@ -468,7 +469,7 @@ export const useSessionStore = defineStore('sessions', () => {
             sessions.value.forEach(s => {
                 if (s.driveFileId && !s.driveOwnerEmail && remoteDriveIds.has(s.driveFileId)) {
                     s.driveOwnerEmail = currentUserEmail;
-                    db.set(`session_${s.id}`, JSON.parse(JSON.stringify(s))).catch(() => {});
+                    db.set(`session_${s.id}`, s).catch(() => {});
                 }
             });
 
@@ -480,7 +481,7 @@ export const useSessionStore = defineStore('sessions', () => {
                     const localSession = sessions.value.find(s => s.driveFileId === remoteFile.id);
                     if (localSession && localSession.categoryId !== remoteCatId) {
                         localSession.categoryId = remoteCatId;
-                        await db.set(`session_${localSession.id}`, JSON.parse(JSON.stringify(localSession)));
+                        await db.set(`session_${localSession.id}`, localSession);
                         appPropsCategoryUpdated = true;
 
                         if (!categories.value.some(c => c.id === remoteCatId)) {
@@ -568,7 +569,7 @@ export const useSessionStore = defineStore('sessions', () => {
                         const mergedMessages = mergeMessagesById(localMessages, chatData.messages || [], finalSession.deletedMessageIds);
                         finalSession.messageCount = mergedMessages.length;
 
-                        await db.set(`session_${finalSession.id}`, JSON.parse(JSON.stringify(finalSession)));
+                        await db.set(`session_${finalSession.id}`, finalSession);
                         const deletedSet = new Set(finalSession.deletedMessageIds || []);
                         const obsoleteLocalIds = localMessages.filter(m => deletedSet.has(m.id)).map(m => m.id);
                         if (obsoleteLocalIds.length > 0) {
@@ -749,7 +750,7 @@ export const useSessionStore = defineStore('sessions', () => {
             sessions.value = [...sessions.value];
             triggerRef(sessions);
 
-            db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(() => {});
+            db.set(`session_${sessionId}`, session).catch(() => {});
         }
     }
 
@@ -808,7 +809,7 @@ export const useSessionStore = defineStore('sessions', () => {
                 const mergedMessages = mergeMessagesById(localMessages, updatedRemoteMessages, updatedSession.deletedMessageIds);
                 updatedSession.messageCount = mergedMessages.length;
 
-                await db.set(`session_${session.id}`, JSON.parse(JSON.stringify(updatedSession)));
+                await db.set(`session_${session.id}`, updatedSession);
                 const deletedSet = new Set(updatedSession.deletedMessageIds || []);
                 const obsoleteLocalIds = localMessages.filter(m => deletedSet.has(m.id)).map(m => m.id);
                 if (obsoleteLocalIds.length > 0) {
@@ -919,7 +920,7 @@ export const useSessionStore = defineStore('sessions', () => {
         // the rest, so the app does not wait for it.
         const startId = currentSessionId.value;
         const shellData = Promise.all([
-            db.getAll<any>(),
+            db.getAllSessions<any>(),
             db.get<ChatCategory[]>('app_categories'),
             db.get<any>('app_categories_drive_meta')
         ]);
@@ -987,7 +988,7 @@ export const useSessionStore = defineStore('sessions', () => {
         sessions.value.forEach(s => {
             if (!s.cloudSyncExplicit && !s.isTemporary) { // temporary chats never sync
                 s.cloudSync = newMode === 'auto';
-                db.set(`session_${s.id}`, JSON.parse(JSON.stringify(s))).catch(() => {});
+                db.set(`session_${s.id}`, s).catch(() => {});
             }
         });
         sessions.value = [...sessions.value];
@@ -1002,7 +1003,7 @@ export const useSessionStore = defineStore('sessions', () => {
         if (session) {
             session.cloudSync = !session.cloudSync;
             session.cloudSyncExplicit = true;
-            db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(console.error);
+            db.set(`session_${sessionId}`, session).catch(console.error);
             sessions.value = [...sessions.value];
 
             if (session.cloudSync) {
@@ -1113,7 +1114,7 @@ export const useSessionStore = defineStore('sessions', () => {
                 if (sessionId === currentSessionId.value) {
                     updateSessionMeta(sessionId);
                 } else {
-                    db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(console.error);
+                    db.set(`session_${sessionId}`, session).catch(console.error);
                 }
                 // Lists re-render on this, so skip it for saves with nothing visible in them
                 if (notifyOnSave.delete(sessionId)) sessions.value = [...sessions.value];
@@ -1168,8 +1169,11 @@ export const useSessionStore = defineStore('sessions', () => {
         sessions.value = [...sessions.value, newSession];
         sortSessions();
 
-        currentSessionId.value = newSession.id;
-        currentMessages.value = [];
+        // The notes chat may be created by copying a message there, which must not leave the chat
+        if (!isNotes) {
+            currentSessionId.value = newSession.id;
+            currentMessages.value = [];
+        }
 
         triggerSave(newSession.id);
         return newSession.id;
@@ -1178,7 +1182,7 @@ export const useSessionStore = defineStore('sessions', () => {
     // --- CATEGORIES MANAGEMENT ---
 
     async function saveCategories() {
-        await db.set('app_categories', JSON.parse(JSON.stringify(categories.value)));
+        await db.set('app_categories', plainCopy(categories.value));
     }
 
     async function saveCategoriesMeta() {
@@ -1210,7 +1214,7 @@ export const useSessionStore = defineStore('sessions', () => {
         try {
             const payload = {
                 isCategoryFile: true,
-                categories: JSON.parse(JSON.stringify(categories.value)),
+                categories: plainCopy(categories.value),
                 modifiedAt: Date.now()
             };
 
@@ -1308,7 +1312,7 @@ export const useSessionStore = defineStore('sessions', () => {
         for (const session of sessions.value) {
             if (session.categoryId === id) {
                 session.categoryId = undefined;
-                db.set(`session_${session.id}`, JSON.parse(JSON.stringify(session))).catch(() => {});
+                db.set(`session_${session.id}`, session).catch(() => {});
                 modified = true;
                 if (session.driveFileId) {
                     triggerCloudSync(session.id);
@@ -1333,7 +1337,7 @@ export const useSessionStore = defineStore('sessions', () => {
             session.lastMessageAt = Date.now();
             sessions.value = [...sessions.value];
             if (typeof triggerRef === 'function') triggerRef(sessions);
-            await db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session)));
+            await db.set(`session_${sessionId}`, session);
             triggerCloudSync(sessionId);
         }
     }
@@ -1574,7 +1578,7 @@ export const useSessionStore = defineStore('sessions', () => {
             isFavorite: false
         };
 
-        const copies: Message[] = JSON.parse(JSON.stringify(history)).map((m: Message) => {
+        const copies: Message[] = plainCopy(history).map((m: Message) => {
             const copy = { ...m, id: crypto.randomUUID(), sessionId: id };
             delete copy.branchedTo;
             return copy;
@@ -1589,7 +1593,7 @@ export const useSessionStore = defineStore('sessions', () => {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session) {
             session.draftText = text;
-            session.draftAttachments = attachments.length > 0 ? JSON.parse(JSON.stringify(attachments)) : undefined;
+            session.draftAttachments = attachments.length > 0 ? plainCopy(attachments) : undefined;
             triggerSave(sessionId, false);
         }
     }
@@ -1622,7 +1626,7 @@ export const useSessionStore = defineStore('sessions', () => {
             });
             session.sizeBytes = size;
 
-            db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(console.error);
+            db.set(`session_${sessionId}`, session).catch(console.error);
         }
     }
 
@@ -1637,7 +1641,7 @@ export const useSessionStore = defineStore('sessions', () => {
                 sessions.value[index] = { ...session };
             }
 
-            db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(console.error);
+            db.set(`session_${sessionId}`, session).catch(console.error);
 
             sessions.value = [...sessions.value];
 

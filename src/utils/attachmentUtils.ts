@@ -4,21 +4,17 @@
 // Ensures consistent detection of file kinds, prevents binary/base64 data from ever
 // being rendered as raw character strings, and provides unified download & format helpers.
 import type { Attachment, AttachmentType } from '../types/chat';
+import { compactString } from './base64';
 
-/** Decode a base64 string into a Blob, chunking to avoid large intermediate arrays. */
+/** Decode a base64 string into a Blob. */
 export function base64ToBlob(base64: string, mimeType: string): Blob {
-    const byteCharacters = atob(base64);
-    const byteArrays = [];
-    for (let offset = 0; offset < byteCharacters.length; offset += 512) {
-        const slice = byteCharacters.slice(offset, offset + 512);
-        const byteNumbers = new Array(slice.length);
-        for (let i = 0; i < slice.length; i++) {
-            byteNumbers[i] = slice.charCodeAt(i);
-        }
-        const byteArray = new Uint8Array(byteNumbers);
-        byteArrays.push(byteArray);
-    }
-    return new Blob(byteArrays, { type: mimeType });
+    const { fromBase64 } = Uint8Array as { fromBase64?: (base64: string) => Uint8Array<ArrayBuffer> };
+    if (fromBase64) return new Blob([fromBase64.call(Uint8Array, base64)], { type: mimeType });
+
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type: mimeType });
 }
 
 /** Downscale an image to fit within 1920×1080 and re-encode as JPEG (quality 0.85),
@@ -48,7 +44,7 @@ export function compressImageBase64(base64: string, mimeType: string): Promise<s
                 ctx.fillRect(0, 0, width, height);
                 ctx.drawImage(img, 0, 0, width, height);
                 const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-                resolve(dataUrl.split(',')[1]);
+                resolve(compactString(dataUrl.split(',')[1]));
             } else {
                 resolve(base64);
             }

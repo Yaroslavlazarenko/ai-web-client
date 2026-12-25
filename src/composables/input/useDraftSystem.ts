@@ -6,6 +6,7 @@ import { ref, watch, nextTick, onUnmounted, type Ref } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import { useUIStore } from '../../stores/ui';
 import type { Attachment } from '../../types/chat';
+import { plainCopy } from '../../utils/plainCopy';
 
 export function useDraftSystem(
     attachmentsRef: Ref<Attachment[]>,
@@ -36,7 +37,7 @@ export function useDraftSystem(
             // Load the new draft
             text.value = session.draftText || '';
             const draftAtts: Attachment[] = session.draftAttachments
-                ? JSON.parse(JSON.stringify(session.draftAttachments))
+                ? plainCopy(session.draftAttachments)
                 : [];
             // Clean up any stale uploading status from persisted drafts
             draftAtts.forEach((a: Attachment) => {

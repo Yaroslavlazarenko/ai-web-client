@@ -14,6 +14,7 @@ import { countTokens } from '../../api/gemini';
 import { resolveProviderForModel, getModelCapabilities } from '../../utils/modelUtils';
 import { safeBtoa } from '../../utils/textUtils';
 import type { Attachment, Message } from '../../types/chat';
+import { plainCopy } from '../../utils/plainCopy';
 
 export function useTokenCounter() {
     const auth = useAuthStore();
@@ -338,7 +339,7 @@ export function useTokenCounter() {
             const recounted = new Set(updatedAttachments);
             await putMessagesBulk(sessionStore.currentMessages.filter(m => m.attachments?.some(a => recounted.has(a))));
             // Persist the session with its new ratio
-            const s = JSON.parse(JSON.stringify(sessionStore.currentSession));
+            const s = plainCopy(sessionStore.currentSession);
             await set(`session_${s.id}`, s);
         }
     }

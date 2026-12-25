@@ -27,6 +27,7 @@ import { useTokenCounter } from '../composables/chat/useTokenCounter';
 import { useMessageManager } from '../composables/chat/useMessageManager';
 import { useChatGenerator } from '../composables/chat/useChatGenerator';
 import {calculateCost} from "../utils/pricing";
+import { plainCopy } from '../utils/plainCopy';
 
 export const useChatStore = defineStore('chat', () => {
     const config = useConfigStore();
@@ -183,7 +184,7 @@ export const useChatStore = defineStore('chat', () => {
         const notesId = sessionStore.getOrCreateNotesSession();
 
         // Create a fully independent copy of the original message
-        const newMsg: Message = JSON.parse(JSON.stringify(originalMsg));
+        const newMsg: Message = plainCopy(originalMsg);
 
         // Reassign the system fields for the new session
         newMsg.id = crypto.randomUUID();

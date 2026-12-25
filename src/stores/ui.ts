@@ -9,6 +9,7 @@
 import { defineStore } from 'pinia';
 import { ref, watch, computed, onMounted } from 'vue';
 import type { Attachment } from '../types/chat';
+import { plainCopy } from '../utils/plainCopy';
 
 export type SnowVariant = 'soft' | 'crystals' | 'minimal' | 'blizzard' | 'bokeh' | 'interactive';
 
@@ -374,7 +375,7 @@ export const useUIStore = defineStore('ui', () => {
             name,
             isDark: isDark.value,
             accentColor: accentColor.value,
-            customColors: JSON.parse(JSON.stringify(customColors.value))
+            customColors: plainCopy(customColors.value)
         };
         customThemes.value.push(newTheme);
     };
@@ -384,12 +385,12 @@ export const useUIStore = defineStore('ui', () => {
         if (theme.isDark) {
             darkSettings.value = {
                 accentColor: theme.accentColor,
-                customColors: JSON.parse(JSON.stringify(theme.customColors))
+                customColors: plainCopy(theme.customColors)
             };
         } else {
             lightSettings.value = {
                 accentColor: theme.accentColor,
-                customColors: JSON.parse(JSON.stringify(theme.customColors))
+                customColors: plainCopy(theme.customColors)
             };
         }
     };

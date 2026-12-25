@@ -7,6 +7,7 @@
  * and reconnecting to in-flight tasks without losing work or interrupting the server.
  */
 import type { Message } from '../types/chat';
+import { jsonBody } from '../utils/jsonBlob';
 
 /** Map the app's internal role to chat completion role. */
 function mapRoleToHermes(role: 'user' | 'model' | 'error'): 'user' | 'assistant' {
@@ -216,7 +217,7 @@ export async function startHermesRun(
     const response = await fetch(endpoint, {
         method: 'POST',
         headers,
-        body: JSON.stringify(body)
+        body: jsonBody(body)
     });
 
     if (!response.ok) {
@@ -571,7 +572,7 @@ export async function* generateHermesResponseStream(
     const response = await fetch(endpoint, {
         method: 'POST',
         headers,
-        body: JSON.stringify(requestBody),
+        body: jsonBody(requestBody),
         signal
     });
 

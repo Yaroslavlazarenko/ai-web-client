@@ -4,6 +4,7 @@
 // region, keeps an undo history of data-URL snapshots, and exports via getBase64Data().
 import { ref, watch, type Ref } from 'vue';
 import type { Attachment } from '../types/chat';
+import { compactString } from '../utils/base64';
 
 export function useImageEditor(canvasRef: Ref<HTMLCanvasElement | null>) {
     const mode = ref<'draw' | 'crop'>('draw');
@@ -271,7 +272,7 @@ export function useImageEditor(canvasRef: Ref<HTMLCanvasElement | null>) {
 
     const getBase64Data = (mimeType: string) => {
         if (!canvasRef.value) return null;
-        return canvasRef.value.toDataURL(mimeType).split(',')[1];
+        return compactString(canvasRef.value.toDataURL(mimeType).split(',')[1]);
     };
 
     return {

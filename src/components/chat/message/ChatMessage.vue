@@ -23,6 +23,7 @@ import MessageSources from './parts/MessageSources.vue';
 import MessageBranches from './parts/MessageBranches.vue';
 import MessageAttachments from './parts/MessageAttachments.vue';
 import MobileMessageMenu from './MobileMessageMenu.vue';
+import { plainCopy } from '../../../utils/plainCopy';
 
 const props = defineProps<{
   message: Message;       // The message to render (role, text/html, thought, attachments, sources, branches…)
@@ -68,7 +69,7 @@ const handleStartEdit = () => {
     ui.isReadMode = false;
   }
   currentEditText.value = props.message.text || '';
-  currentEditAttachments.value = props.message.attachments ? JSON.parse(JSON.stringify(props.message.attachments)) : [];
+  currentEditAttachments.value = props.message.attachments ? plainCopy(props.message.attachments) : [];
   isEditing.value = true;
 };
 

@@ -64,6 +64,8 @@ function writeString(view: DataView, offset: number, string: string) {
 }
 import { getModelCapabilities } from "../utils/modelUtils";
 import { closeOrphanedToolCalls } from '../utils/toolSanitizer';
+import { plainCopy } from '../utils/plainCopy';
+import { LargeStrings } from '../utils/jsonBlob';
 
 /** Build the effective message text, appending artifact interaction state if present. */
 function getMessageText(m: Message): string {
@@ -94,7 +96,7 @@ function buildMessageParts(
     let parts: any[] = [];
     const effectiveText = getMessageText(m);
     if (m.rawParts && m.rawParts.length > 0) {
-        const rawParts = opts.cloneRawParts ? JSON.parse(JSON.stringify(m.rawParts)) : m.rawParts;
+        const rawParts = opts.cloneRawParts ? plainCopy(m.rawParts) : m.rawParts;
         closeOrphanedToolCalls({ rawParts }, { reason: 'Previous tool execution was interrupted', updateThought: false });
 
         parts = rawParts.filter((p: any) => {
@@ -272,11 +274,11 @@ export async function countTokens(
     if (contents.length === 0) return 0;
 
     try {
-        const response = await ai.models.countTokens({
+        const response = await withHeldFiles(contents, contents => ai.models.countTokens({
             model: modelName,
-            contents: contents,
+            contents,
             config: signal ? { abortSignal: signal } : undefined,
-        });
+        }));
         return response.totalTokens || 0;
     } catch (error) {
         console.warn("Gemini countTokens Warning:", error);
@@ -290,6 +292,42 @@ export async function countTokens(
  * `httpOptions.baseUrl` (proxy support); custom headers as `httpOptions.headers`
  * (used to forward MCP config to the proxy).
  */
+// The SDK writes a request as one JSON string. With the photos of a whole chat in it that
+// freezes the page (see utils/jsonBlob.ts), so the SDK only gets placeholders for them, and
+// they are put back when it hands the request to `fetch`.
+const heldForRequests = new Set<LargeStrings>();
+let canHoldLargeStrings = false;
+
+function restoreLargeStringsIn(apiClient: any): boolean {
+    if (typeof apiClient?.apiCall !== 'function') return false; // a different SDK version
+    const apiCall = apiClient.apiCall.bind(apiClient);
+    apiClient.apiCall = (url: string, init: RequestInit, ...rest: unknown[]) => {
+        const body = init?.body;
+        const held = typeof body === 'string' ? [...heldForRequests].find(large => large.isIn(body)) : undefined;
+        return apiCall(url, held ? { ...init, body: held.restore(body as string) } : init, ...rest);
+    };
+    return true;
+}
+
+/** Run a request with the files in `contents` replaced by placeholders. */
+async function withHeldFiles<T>(contents: any[], send: (contents: any[]) => Promise<T>): Promise<T> {
+    if (!canHoldLargeStrings) return send(contents);
+    const large = new LargeStrings();
+    const light = contents.map(content => ({
+        ...content,
+        parts: content.parts.map((part: any) => part?.inlineData
+            ? { ...part, inlineData: { ...part.inlineData, data: large.hold(part.inlineData.data) } }
+            : part)
+    }));
+    if (large.isEmpty) return send(contents);
+    heldForRequests.add(large);
+    try {
+        return await send(light);
+    } finally {
+        heldForRequests.delete(large);
+    }
+}
+
 async function getClient(apiKey: string, baseUrl: string, customHeaders?: Record<string, string>): Promise<GoogleGenAI> {
     const sdk = await import('@google/genai');
     const config: any = {
@@ -315,6 +353,7 @@ async function getClient(apiKey: string, baseUrl: string, customHeaders?: Record
     // Reuse the cached instance if the parameters haven't changed
     if (!genAIInstance || currentApiKey !== apiKey || currentBaseUrl !== normalizedBaseUrl || currentHeadersKey !== headersStr) {
         genAIInstance = new sdk.GoogleGenAI(config);
+        canHoldLargeStrings = restoreLargeStringsIn((genAIInstance as any).apiClient);
         currentApiKey = apiKey;
         currentBaseUrl = normalizedBaseUrl;
         currentHeadersKey = headersStr;
@@ -428,11 +467,11 @@ export async function* generateResponseStream(
     }
 
     try {
-        let currentStream = await ai.models.generateContentStream({
+        let currentStream = await withHeldFiles(contents, contents => ai.models.generateContentStream({
             model: modelName,
-            contents: contents,
+            contents,
             config: requestConfig
-        });
+        }));
 
         let accumulatedParts: any[] = [];
 
@@ -465,7 +504,7 @@ export async function* generateResponseStream(
                     } else if (isThought && lastPart && 'thought' in lastPart && lastPart.thought) {
                         lastPart.text += p.text;
                     } else if (!('inlineData' in p)) {
-                        accumulatedParts.push(JSON.parse(JSON.stringify(p)));
+                        accumulatedParts.push(plainCopy(p));
                     }
 
                     if ('thought' in p && p.thought) thoughtOutput += p.text;
@@ -811,7 +850,7 @@ export async function* generateResponseStreamWebSocket(
                         } else if (isThought && lastPart && 'thought' in lastPart && lastPart.thought) {
                             lastPart.text += p.text;
                         } else if (!('inlineData' in p)) {
-                            accumulatedParts.push(JSON.parse(JSON.stringify(p)));
+                            accumulatedParts.push(plainCopy(p));
                         }
 
                         if ('thought' in p && p.thought) thoughtOutput += p.text;
