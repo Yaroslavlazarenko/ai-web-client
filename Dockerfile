@@ -29,31 +29,8 @@ FROM nginx:stable-alpine
 
 COPY --from=build-stage /app/dist /usr/share/nginx/html
 
-# Настройка Nginx для правильной работы Vue Router (try_files)
-RUN echo 'server { \
-        listen 9000; \
-        root /usr/share/nginx/html; \
-        index index.html; \
-        \
-        # 1. Кэшируем собранную Vite статику с хэшами на 1 год \
-        location /assets/ { \
-            add_header Cache-Control "public, max-age=31536000, immutable"; \
-        } \
-        \
-        # 2. Строго запрещаем кэшировать index.html \
-        location = /index.html { \
-            add_header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate"; \
-            add_header Pragma "no-cache"; \
-            add_header Expires "0"; \
-        } \
-        \
-        # 3. Маршрутизация SPA и файлы из папки public (favicon.ico и т.д.) \
-        location / { \
-            try_files $uri $uri/ /index.html; \
-            # Небольшой кэш для файлов без хэшей (например, на 1 день) \
-            add_header Cache-Control "public, max-age=86400"; \
-        } \
-   }' > /etc/nginx/conf.d/default.conf
+# Кэширование, готовые .br/.gz и маршрутизация Vue Router
+COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 9000
 
