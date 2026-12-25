@@ -76,3 +76,17 @@ export function safeAtob(b64: string): string {
         return atob(b64);
     }
 }
+
+/** Text of a file that may come from an older program: UTF-8, UTF-16 with a byte order mark,
+ *  or a Windows code page (Cyrillic if letters outside ASCII come in rows, else Western). */
+export function decodeText(bytes: ArrayBuffer): string {
+    const [first, second] = new Uint8Array(bytes);
+    if (first === 0xFF && second === 0xFE) return new TextDecoder('utf-16le').decode(bytes);
+    if (first === 0xFE && second === 0xFF) return new TextDecoder('utf-16be').decode(bytes);
+    try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+        const western = new TextDecoder('windows-1252').decode(bytes);
+        return /[\xC0-\xFF]{3}/.test(western) ? new TextDecoder('windows-1251').decode(bytes) : western;
+    }
+}

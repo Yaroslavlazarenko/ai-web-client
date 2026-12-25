@@ -15,7 +15,7 @@ import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
 import { countTokens } from '../../api/gemini';
 import { resolveProviderForModel } from '../../utils/modelUtils';
-import { safeBtoa } from '../../utils/textUtils';
+import { decodeText, safeBtoa } from '../../utils/textUtils';
 import { blobToBase64 } from '../../utils/base64';
 import { compressImage } from '../../utils/compressImage';
 
@@ -248,7 +248,10 @@ export function useAttachmentManager() {
         try {
             const arrayBuffer = await file.arrayBuffer();
             const { read, utils } = await import('xlsx');
-            const workbook = read(arrayBuffer);
+            // Without `raw`, dates and numbers in a CSV file are rewritten (007 becomes 7)
+            const workbook = file.name.toLowerCase().endsWith('.csv')
+                ? read(decodeText(arrayBuffer), { type: 'string', raw: true })
+                : read(arrayBuffer);
             let extractedText = '';
 
             // Iterate over every sheet and convert it to CSV (ideal for an LLM)
