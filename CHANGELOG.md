@@ -9,7 +9,7 @@ A release about speed: the same features, far less waiting.
 
 ### Faster
 
-- **First load:** the first screen needs 186 KB instead of 1,265 KB. Dialogs, provider SDKs,
+- **First load:** the first screen needs 206 KB instead of 1,263 KB. Dialogs, provider SDKs,
   the Markdown renderer and file libraries are fetched in the background or on first use.
 - **Search in all chats** runs outside the page: 195 ms instead of 2.6 s in Chrome, 186 ms
   instead of 4.3 s in Firefox. The first search shows results while it is still reading
