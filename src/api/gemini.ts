@@ -65,7 +65,7 @@ function writeString(view: DataView, offset: number, string: string) {
 import { getModelCapabilities } from "../utils/modelUtils";
 import { closeOrphanedToolCalls } from '../utils/toolSanitizer';
 import { plainCopy } from '../utils/plainCopy';
-import { LargeStrings } from '../utils/jsonBlob';
+import { LargeStrings, toBody } from '../utils/jsonBlob';
 
 /** Build the effective message text, appending artifact interaction state if present. */
 function getMessageText(m: Message): string {
@@ -301,10 +301,10 @@ let canHoldLargeStrings = false;
 function restoreLargeStringsIn(apiClient: any): boolean {
     if (typeof apiClient?.apiCall !== 'function') return false; // a different SDK version
     const apiCall = apiClient.apiCall.bind(apiClient);
-    apiClient.apiCall = (url: string, init: RequestInit, ...rest: unknown[]) => {
+    apiClient.apiCall = async (url: string, init: RequestInit, ...rest: unknown[]) => {
         const body = init?.body;
         const held = typeof body === 'string' ? [...heldForRequests].find(large => large.isIn(body)) : undefined;
-        return apiCall(url, held ? { ...init, body: held.restore(body as string) } : init, ...rest);
+        return apiCall(url, held ? { ...init, body: await toBody(held.restore(body as string)) } : init, ...rest);
     };
     return true;
 }

@@ -8,7 +8,7 @@
 const LARGE = 32 * 1024;
 const NEEDS_NO_ESCAPING = /^[\w+/=:;,.-]*$/; // base64 and data: URLs
 
-/** Placeholders for large strings; see {@link jsonBlob} for the simple case. */
+/** Placeholders for large strings; see {@link jsonParts} for the simple case. */
 export class LargeStrings {
     private readonly held: string[] = [];
     private readonly mark = `@@${crypto.randomUUID()}:`;
@@ -30,27 +30,43 @@ export class LargeStrings {
         return json.includes(this.mark);
     }
 
-    /** The JSON text with the original strings in place of the placeholders. */
-    restore(json: string): Blob {
+    /** The JSON text, in parts, with the original strings in place of the placeholders. */
+    restore(json: string): string[] {
         const [start, ...rest] = json.split(this.mark);
-        const parts: BlobPart[] = [start];
+        const parts = [start];
         for (const piece of rest) {
             const end = piece.indexOf('@@');
             parts.push(this.held[Number(piece.slice(0, end))], piece.slice(end + 2));
         }
-        return new Blob(parts, { type: 'application/json' });
+        return parts;
     }
 }
 
-/** `JSON.stringify(value)` as a Blob. */
-export function jsonBlob(value: unknown): Blob {
+/** `JSON.stringify(value)` in parts, to be joined. */
+export function jsonParts(value: unknown): string[] {
     const large = new LargeStrings();
     return large.restore(JSON.stringify(value, large.replacer));
 }
 
-/** The same for a request body: a plain string unless there is something large in it. */
-export function jsonBody(value: unknown): string | Blob {
-    const large = new LargeStrings();
-    const json = JSON.stringify(value, large.replacer);
-    return large.isEmpty ? json : large.restore(json);
+/**
+ * Whether the content of a Blob is there. Browsers keep Blobs in a store that depends on the
+ * memory and the free disk space; when it is full, reading fails or never ends.
+ */
+export async function isReadable(blob: Blob, timeout: number): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tooLate = new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), timeout); });
+    const read = blob.slice(-1).arrayBuffer().then(() => true, () => false);
+    return Promise.race([read, tooLate]).finally(() => clearTimeout(timer));
 }
+
+/** A request body of several parts: a Blob if there is a lot of text and room for it. */
+export async function toBody(parts: string[]): Promise<string | Blob> {
+    if (parts.length > 1) {
+        const blob = new Blob(parts);
+        if (await isReadable(blob, 3000)) return blob;
+    }
+    return parts.join('');
+}
+
+/** `JSON.stringify(value)` as a request body. */
+export const jsonBody = (value: unknown): Promise<string | Blob> => toBody(jsonParts(value));

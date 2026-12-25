@@ -6,6 +6,7 @@
 
 import type { ChatSession, Message } from '../types/chat';
 import * as db from './db';
+import { isReadable } from './jsonBlob';
 import { plainCopy } from './plainCopy';
 import { buildZip, packFile, readZip, unpackFile, type PackedFile } from './zip';
 import type { BackupTask, BackupTaskResult } from '../workers/backup.worker';
@@ -201,7 +202,7 @@ async function runTasks(
 }
 
 const jsonFile = (name: string, value: unknown): Promise<PackedFile> =>
-    packFile(name, new Blob([JSON.stringify(value, null, 2)]));
+    packFile(name, [JSON.stringify(value, null, 2)]);
 
 /** Compress every chat in the background, a few at a time. */
 async function packChats(
@@ -230,7 +231,8 @@ async function packChats(
             return { action: 'pack', name: `chats/${session.id}_${safeTitle}.json`, session };
         }),
         (result, index, done) => {
-            chatFiles[index] = result.file!;
+            // As a Blob, the browser can move the finished file out of the page's memory
+            chatFiles[index] = { ...result.file!, data: new Blob([result.file!.data]) };
             messageCount += result.messageCount;
             onProgress?.({
                 stage: 'packaging',
@@ -250,6 +252,9 @@ async function packChats(
 async function saveArchive(files: PackedFile[], kind: string, onProgress?: ProgressCallback): Promise<ExportResult> {
     onProgress?.({ stage: 'compressing', message: 'Building ZIP archive...', percent: 97 });
     const blob = buildZip(files);
+    if (!await isReadable(blob, 30000)) {
+        throw new Error('The browser has no room for an archive of this size. Free some disk space and try again.');
+    }
     const filename = `ai-client-${kind}_${getTimestampString()}.zip`;
     onProgress?.({ stage: 'done', message: 'Download ready!', percent: 100 });
     await sleep(10);

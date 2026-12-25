@@ -217,7 +217,7 @@ export async function startHermesRun(
     const response = await fetch(endpoint, {
         method: 'POST',
         headers,
-        body: jsonBody(body)
+        body: await jsonBody(body)
     });
 
     if (!response.ok) {
@@ -572,7 +572,7 @@ export async function* generateHermesResponseStream(
     const response = await fetch(endpoint, {
         method: 'POST',
         headers,
-        body: jsonBody(requestBody),
+        body: await jsonBody(requestBody),
         signal
     });
 

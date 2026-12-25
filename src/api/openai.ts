@@ -349,7 +349,7 @@ export async function* generateOpenAIResponseStream(
     try {
         // `chat.completions.create` would turn the photos of the whole chat into one string
         const stream = await client.post<Stream<OpenAI.Chat.ChatCompletionChunk>>('/chat/completions', {
-            body: jsonBody({
+            body: await jsonBody({
                 model: modelName,
                 messages: messages,
                 stream: true,

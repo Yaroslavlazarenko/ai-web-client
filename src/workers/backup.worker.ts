@@ -5,7 +5,7 @@
 // No chat stays in memory after its task.
 import type { ChatSession } from '../types/chat';
 import * as db from '../utils/db';
-import { jsonBlob } from '../utils/jsonBlob';
+import { jsonParts } from '../utils/jsonBlob';
 import { packFile, unpackFile, type PackedFile } from '../utils/zip';
 
 export type BackupTask =
@@ -22,7 +22,7 @@ export interface BackupTaskResult {
 
 async function pack(name: string, session: ChatSession): Promise<BackupTaskResult> {
     const messages = await db.getMessagesBySession(session.id);
-    return { file: await packFile(name, jsonBlob({ session, messages })), messageCount: messages.length };
+    return { file: await packFile(name, jsonParts({ session, messages })), messageCount: messages.length };
 }
 
 async function readChat(file: PackedFile) {
@@ -48,11 +48,11 @@ async function restore(file: PackedFile, replaceMessages: boolean): Promise<Back
 
 self.onmessage = async ({ data }: MessageEvent<BackupTask>) => {
     try {
-        self.postMessage(
-            data.action === 'pack' ? await pack(data.name, data.session)
-                : data.action === 'check' ? await check(data.file)
-                    : await restore(data.file, data.replaceMessages)
-        );
+        const result = data.action === 'pack' ? await pack(data.name, data.session)
+            : data.action === 'check' ? await check(data.file)
+                : await restore(data.file, data.replaceMessages);
+        const bytes = result.file?.data;
+        self.postMessage(result, { transfer: bytes instanceof Uint8Array ? [bytes.buffer] : [] });
     } catch (err: any) {
         self.postMessage({ error: err?.message || String(err) });
     }
