@@ -10,7 +10,7 @@ awk -v version="$1" '
     {
         if (blank) { print ""; blank = 0 }
         started = 1
-        if (text == "" || /^(- |#)/) { flush(); text = $0 }
+        if (text == "" || /^(- |#|\|)/) { flush(); text = $0 }
         else { sub(/^[[:space:]]+/, ""); text = text " " $0 }
     }
     END { flush() }
