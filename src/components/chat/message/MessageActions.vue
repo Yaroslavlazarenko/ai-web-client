@@ -348,12 +348,17 @@ onUnmounted(() => {
 }
 
 .action-buttons-sticky {
-  position: sticky; top: 0; z-index: var(--z-header);
+  position: relative; z-index: var(--z-header);
 
   @media (max-width: 48rem) {
     position: static;
     min-width: 0;
   }
+}
+
+/* See useTopEdge */
+@media (min-width: 48.01rem) {
+  [data-at-top] .action-buttons-sticky { position: sticky; top: 0; }
 }
 
 .action-buttons {

@@ -2,8 +2,8 @@
 //
 // Browser-print → PDF export. Builds a self-contained print document
 // (with print-tuned CSS that hides chat chrome, thoughts and tool blocks, links the
-// KaTeX stylesheet, and forces exact colors) and renders it inside a hidden full-
-// viewport iframe.
+// KaTeX stylesheet, and forces exact colors) and renders it inside a hidden iframe as wide
+// as a sheet of paper.
 // Attachments are rendered cleanly as cards/badges (with image previews for images
 // and blockquotes for quotes) — raw binary or base64 data is NEVER dumped as text.
 import type { Message, Attachment } from '../types/chat';
@@ -80,6 +80,11 @@ const COMMON_PRINT_CSS = `
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   }
   
+  /* On the screen nobody sees the document, so only what is printed gets laid out */
+  @media screen {
+    .message { content-visibility: auto; contain-intrinsic-size: auto 40rem; }
+  }
+
   /* Base styles */
   body { 
     font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; 
@@ -250,15 +255,35 @@ const COMMON_PRINT_CSS = `
   }
 `;
 
+const PRINT_WAIT = 3000; // ms, for pictures, the KaTeX stylesheet and its fonts
+
+/** Everything the document needs before it can be printed. */
+async function whenReady(iframe: HTMLIFrameElement, loaded: Promise<unknown>) {
+    await loaded;
+    const doc = iframe.contentDocument;
+    // Fonts are fetched when a text that uses them is drawn, which is too late for formulas
+    // further down
+    if (doc?.querySelector('.katex')) {
+        const fonts: Promise<unknown>[] = [];
+        doc.fonts.forEach(font => fonts.push(font.load().catch(() => null)));
+        await Promise.all(fonts);
+    }
+}
+
 function executePrint(printHtml: string) {
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
     iframe.style.bottom = '0';
     iframe.style.right = '0';
-    iframe.style.width = '1px';
-    iframe.style.height = '1px';
+    // About A4. In a frame of one pixel every letter became a line of its own, and laying out
+    // a long chat like that took seconds
+    iframe.style.width = '794px';
+    iframe.style.height = '1123px';
     iframe.style.border = 'none';
     iframe.style.clipPath = 'inset(100%)';
+    iframe.style.pointerEvents = 'none';
+    iframe.tabIndex = -1;
+    iframe.setAttribute('aria-hidden', 'true');
     document.body.appendChild(iframe);
 
     let cleanedUp = false;
@@ -273,10 +298,12 @@ function executePrint(printHtml: string) {
     const doc = iframe.contentWindow?.document;
     if (doc) {
         doc.open();
+        const loaded = new Promise(resolve => iframe.contentWindow?.addEventListener('load', resolve, { once: true }));
         doc.write(printHtml);
         doc.close();
 
         const doPrint = () => {
+            if (cleanedUp) return;
             try {
                 iframe.contentWindow?.focus();
                 iframe.contentWindow?.print();
@@ -299,8 +326,8 @@ function executePrint(printHtml: string) {
             iframe.contentWindow.onafterprint = cleanup;
         }
 
-        // Allow KaTeX and external styles/fonts to settle before triggering print
-        setTimeout(doPrint, 600);
+        const waited = new Promise(resolve => setTimeout(resolve, PRINT_WAIT));
+        Promise.race([whenReady(iframe, loaded), waited]).catch(() => null).then(doPrint);
         // Fallback cleanup if onafterprint does not fire
         setTimeout(cleanup, 120000);
     } else {
@@ -308,52 +335,54 @@ function executePrint(printHtml: string) {
     }
 }
 
+/** The KaTeX stylesheet for crisp formulas in the PDF, if there are any. */
+const katexStylesheet = (html: string) => html.includes('class="katex')
+    ? '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">'
+    : '';
+
 /** Open the browser print dialog for a full chat transcript. */
 export const printChat = (messages: Message[], sessionTitle?: string) => {
     if (!messages || messages.length === 0) return;
 
     const title = sessionTitle || 'Chat Transcript';
 
-    let printHtml = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>${escapeHtml(title)}</title>
-        <!-- Link the KaTeX stylesheet for crisp formulas in the PDF -->
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
-        <style>${COMMON_PRINT_CSS}</style>
-      </head>
-      <body>
-        <h1>${escapeHtml(title)}</h1>
-    `;
+    let body = `<h1>${escapeHtml(title)}</h1>`;
 
     messages.forEach(m => {
         if (m.role === 'error') return;
 
         const roleName = m.role === 'user' ? 'You' : 'Gemini';
-        printHtml += `<div class="message ${m.role}">`;
-        printHtml += `<div class="role">${roleName}</div>`;
-        printHtml += `<div class="content">`;
+        body += `<div class="message ${m.role}">`;
+        body += `<div class="role">${roleName}</div>`;
+        body += `<div class="content">`;
 
         if (m.role === 'model' && m.html) {
-            printHtml += m.html;
+            body += m.html;
             if (m.attachments && m.attachments.length > 0) {
-                printHtml += renderAttachmentsHtml(m.attachments);
+                body += renderAttachmentsHtml(m.attachments);
             }
         } else {
             const escapedText = escapeHtml(m.text).replace(/\n/g, '<br>');
-            printHtml += escapedText;
+            body += escapedText;
 
             if (m.attachments && m.attachments.length > 0) {
-                printHtml += renderAttachmentsHtml(m.attachments);
+                body += renderAttachmentsHtml(m.attachments);
             }
         }
-        printHtml += `</div></div>`;
+        body += `</div></div>`;
     });
 
-    printHtml += `</body></html>`;
-
-    executePrint(printHtml);
+    executePrint(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>${escapeHtml(title)}</title>
+        ${katexStylesheet(body)}
+        <style>${COMMON_PRINT_CSS}</style>
+      </head>
+      <body>${body}</body>
+      </html>
+    `);
 };
 
 /** Open the browser print dialog for a single message's pre-rendered HTML. */
@@ -368,7 +397,7 @@ export const printSingleMessageAsPdf = (htmlContent: string, attachments?: Attac
       <html>
       <head>
         <title>Message Export</title>
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+        ${katexStylesheet(htmlContent)}
         <style>${COMMON_PRINT_CSS}</style>
       </head>
       <body>

@@ -90,6 +90,7 @@ export async function searchAllMessages(query: string, onPart?: (hits: MessageHi
     }
 }
 
-export async function listAllArtifacts(): Promise<IndexedArtifact[]> {
-    return (await ask({ type: 'artifacts' })).artifacts || [];
+/** Every artifact. `onPart` receives the ones found since its last call, newest chats first. */
+export async function listAllArtifacts(onPart?: (artifacts: IndexedArtifact[]) => void): Promise<IndexedArtifact[]> {
+    return (await ask({ type: 'artifacts' }, r => onPart?.(r.artifacts || []))).artifacts || [];
 }

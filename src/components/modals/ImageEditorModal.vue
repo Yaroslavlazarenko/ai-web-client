@@ -28,10 +28,11 @@ watch(() => ui.editingImageFile, async (open) => {
 }, { immediate: true });
 
 // Export the edited canvas to base64, hand it back via ui.onImageSave, and close the modal.
-const handleSave = () => {
-  if (!ui.editingImageFile) return;
-  const content = editor.getBase64Data(ui.editingImageFile.mimeType || 'image/jpeg');
-  if (content) {
+const handleSave = async () => {
+  const file = ui.editingImageFile;
+  if (!file) return;
+  const content = await editor.getBase64Data(file.mimeType || 'image/jpeg');
+  if (content && ui.editingImageFile === file) { // not closed or saved meanwhile
     ui.onImageSave?.(content);
     ui.editingImageFile = null;
   }
@@ -45,7 +46,7 @@ const handleSave = () => {
           v-model:mode="editor.mode.value"
           v-model:color="editor.color.value"
           :has-crop-selection="editor.cropStart.value.x !== editor.cropEnd.value.x"
-          :can-undo="editor.history.value.length > 1"
+          :can-undo="editor.canUndo.value"
           @apply-crop="editor.applyCrop"
           @clear-crop="editor.clearCrop"
           @undo="editor.undo"

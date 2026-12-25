@@ -15,8 +15,9 @@ import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
 import { countTokens } from '../../api/gemini';
 import { resolveProviderForModel } from '../../utils/modelUtils';
-import { decodeText, safeBtoa } from '../../utils/textUtils';
+import { safeBtoa } from '../../utils/textUtils';
 import { blobToBase64 } from '../../utils/base64';
+import { readDocument } from '../../utils/documentReader';
 import { compressImage } from '../../utils/compressImage';
 
 export function useAttachmentManager() {
@@ -155,10 +156,7 @@ export function useAttachmentManager() {
         // A 20MB PDF can take up to 500-800MB of JS heap due to its AST objects.
         if (file.size > 10 * 1024 * 1024) return 1;
         try {
-            const arrayBuffer = await file.arrayBuffer();
-            const { PDFDocument } = await import('pdf-lib');
-            const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
-            return pdfDoc.getPageCount();
+            return (await readDocument({ action: 'pdfPages', file })).pageCount || 1;
         } catch (e) {
             console.warn('Failed to parse PDF page count, defaulting to 1', e);
             return 1;
@@ -166,14 +164,7 @@ export function useAttachmentManager() {
     };
 
     const processPdfFile = async (file: File): Promise<Attachment> => {
-        // We load pdfDoc in a separate function so that, once it returns,
-        // the garbage collector can reclaim the heavy AST and ArrayBuffer
-        // BEFORE we start encoding the whole file to Base64.
         const pageCount = await getPdfPageCount(file);
-
-        // Give the browser a pause to run GC, to avoid a RAM spike on mobile devices.
-        await new Promise(resolve => setTimeout(resolve, 50));
-
         const content = await blobToBase64(file).catch(() => {
             throw new Error(`Failed to read PDF file: ${file.name}`);
         });
@@ -243,112 +234,19 @@ export function useAttachmentManager() {
         };
     };
 
-    // --- EXCEL PARSER (.xlsx) ---
-    const processXlsxFile = async (file: File): Promise<Attachment> => {
+    // Spreadsheets (as CSV), DOCX and e-books: only their text is kept
+    const processDocument = async (file: File, action: 'spreadsheet' | 'docx' | 'epub', kind: string): Promise<Attachment> => {
         try {
-            const arrayBuffer = await file.arrayBuffer();
-            const { read, utils } = await import('xlsx');
-            // Without `raw`, dates and numbers in a CSV file are rewritten (007 becomes 7)
-            const workbook = file.name.toLowerCase().endsWith('.csv')
-                ? read(decodeText(arrayBuffer), { type: 'string', raw: true })
-                : read(arrayBuffer);
-            let extractedText = '';
-
-            // Iterate over every sheet and convert it to CSV (ideal for an LLM)
-            workbook.SheetNames.forEach(sheetName => {
-                const worksheet = workbook.Sheets[sheetName];
-                const csvData = utils.sheet_to_csv(worksheet);
-                if (csvData.trim()) {
-                    extractedText += `\n\n--- Sheet: ${sheetName} ---\n\n${csvData}`;
-                }
-            });
-
+            const { text } = await readDocument({ action, file });
             return {
                 id: crypto.randomUUID(),
                 name: file.name,
-                content: extractedText.trim(),
+                content: text || '',
                 type: 'text-file'
             };
         } catch (e) {
-            console.error("Excel parse error:", e);
-            throw new Error(`Failed to parse Excel file ${file.name}`);
-        }
-    };
-
-    // --- DOCX PARSER (.docx) ---
-    const processDocxFile = async (file: File): Promise<Attachment> => {
-        try {
-            const { default: JSZip } = await import('jszip');
-            const zip = new JSZip();
-            const loadedZip = await zip.loadAsync(file);
-            let extractedText = '';
-
-            const documentXml = loadedZip.files['word/document.xml'];
-            if (documentXml) {
-                const xmlContent = await documentXml.async('string');
-                // Naive parsing: extract the text inside <w:t> tags, splitting paragraphs (<w:p>) with newlines.
-                // It's not a perfect parser, but it's good enough for an LLM.
-                extractedText = xmlContent
-                    .replace(/<w:p[^>]*>/g, '\n\n') // Paragraphs
-                    .replace(/<w:tab\/>/g, '\t')    // Tabs
-                    .replace(/<w:t[^>]*>/g, '')     // Opening text tags
-                    .replace(/<[^>]+>/g, '')        // Strip all remaining tags
-                    .replace(/&lt;/g, '<')
-                    .replace(/&gt;/g, '>')
-                    .replace(/&amp;/g, '&')
-                    .replace(/&quot;/g, '"')
-                    .replace(/&apos;/g, "'")
-                    .trim();
-            } else {
-                throw new Error("Invalid docx format: word/document.xml not found");
-            }
-
-            return {
-                id: crypto.randomUUID(),
-                name: file.name,
-                content: extractedText.trim(),
-                type: 'text-file' // Provide it as text
-            };
-        } catch (e) {
-            console.error("DOCX parse error:", e);
-            throw new Error(`Failed to parse DOCX file ${file.name}`);
-        }
-    };
-
-    // --- E-BOOK PARSER (.epub) ---
-    const processEpubFile = async (file: File): Promise<Attachment> => {
-        try {
-            const { default: JSZip } = await import('jszip');
-            const zip = new JSZip();
-            const loadedZip = await zip.loadAsync(file);
-            let extractedText = '';
-
-            // In EPUB the text lives in HTML/XHTML files
-            for (const [path, fileData] of Object.entries(loadedZip.files)) {
-                if (!fileData.dir && (path.endsWith('.html') || path.endsWith('.xhtml') || path.endsWith('.htm'))) {
-                    const htmlContent = await fileData.async('string');
-                    // Strip out styles, scripts and HTML tags
-                    const cleanText = htmlContent
-                        .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
-                        .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-                        .replace(/<\/?[^>]+(>|$)/g, ' ')
-                        .replace(/\s+/g, ' ')
-                        .trim();
-                    if (cleanText) {
-                        extractedText += cleanText + '\n\n';
-                    }
-                }
-            }
-
-            return {
-                id: crypto.randomUUID(),
-                name: file.name,
-                content: extractedText.trim(),
-                type: 'text-file'
-            };
-        } catch (e) {
-            console.error("EPUB parse error:", e);
-            throw new Error(`Failed to parse EPUB file ${file.name}`);
+            console.error(`${kind} parse error:`, e);
+            throw new Error(`Failed to parse ${kind} file ${file.name}`);
         }
     };
 
@@ -364,41 +262,9 @@ export function useAttachmentManager() {
         console.log(`Splitting large PDF (${(file.size / 1024 / 1024).toFixed(2)} MB)...`);
         
         try {
-            const arrayBuffer = await file.arrayBuffer();
-            const { PDFDocument } = await import('pdf-lib');
-            const srcDoc = await PDFDocument.load(arrayBuffer);
-            const pageCount = srcDoc.getPageCount();
-            const resultFiles: File[] = [];
-            
-            // Estimate how many pages, on average, fit into ~14MB
-            const sizePerPage = file.size / pageCount;
-            let pagesPerChunk = Math.floor(MAX_PDF_SIZE / sizePerPage);
-            if (pagesPerChunk < 1) pagesPerChunk = 1;
-
-            let startPage = 0;
-            while (startPage < pageCount) {
-                const endPage = Math.min(startPage + pagesPerChunk, pageCount);
-                
-                const newDoc = await PDFDocument.create();
-                const pages = await newDoc.copyPages(srcDoc, Array.from({length: endPage - startPage}, (_, i) => startPage + i));
-                pages.forEach(p => newDoc.addPage(p));
-                
-                const pdfBytes = await newDoc.save();
-                
-                // If the chunk is still over the threshold and has more than 1 page, try fewer pages
-                if (pdfBytes.length > MAX_PDF_SIZE && (endPage - startPage) > 1) {
-                    pagesPerChunk = Math.max(1, Math.floor((endPage - startPage) * 0.8));
-                    continue; 
-                }
-
-                const chunkName = file.name.replace(/\.[^/.]+$/, "") + `_part${resultFiles.length + 1}.pdf`;
-                resultFiles.push(new File([pdfBytes as any], chunkName, { type: 'application/pdf' }));
-                
-                startPage = endPage;
-                // Keep the current estimate for the next chunk (could be optimized, but this is more reliable)
-            }
-            
-            return resultFiles;
+            const { parts = [] } = await readDocument({ action: 'splitPdf', file, maxSize: MAX_PDF_SIZE });
+            const baseName = file.name.replace(/\.[^/.]+$/, '');
+            return parts.map((part, i) => new File([part], `${baseName}_part${i + 1}.pdf`, { type: 'application/pdf' }));
         } catch (e) {
             console.error("PDF splitting failed:", e);
             return [file]; // If splitting failed, return the original file
@@ -500,11 +366,11 @@ export function useAttachmentManager() {
                         } else if (isPdf) {
                             attachment = await processPdfFile(file);
                         } else if (isExcel) {
-                            attachment = await processXlsxFile(file);
+                            attachment = await processDocument(file, 'spreadsheet', 'Excel');
                         } else if (isDocx) {
-                            attachment = await processDocxFile(file);
+                            attachment = await processDocument(file, 'docx', 'DOCX');
                         } else if (isEpub) {
-                            attachment = await processEpubFile(file);
+                            attachment = await processDocument(file, 'epub', 'EPUB');
                         } else if (isBinary) {
                             attachment = await processBinaryFile(file);
                         } else {

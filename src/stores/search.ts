@@ -46,6 +46,19 @@ export const useSearchStore = defineStore('search', () => {
         return text;
     };
 
+    /** Read the messages ahead, in portions that do not hold up typing the first letter. */
+    const readMessages = async () => {
+        const PORTION = 8; // ms
+        let start = performance.now();
+        for (const msg of chatStore.messages) {
+            searchableText(msg);
+            if (performance.now() - start < PORTION) continue;
+            await new Promise(resolve => setTimeout(resolve));
+            if (!isActive.value) return;
+            start = performance.now();
+        }
+    };
+
     /** Recompute all matches: scan each message's plain text (extracted from HTML
      *  when available), count case-insensitive occurrences of the query, and record
      *  per-message ranges. Clamps the active index into the new match range. */
@@ -153,6 +166,7 @@ export const useSearchStore = defineStore('search', () => {
 
     const openSearch = () => {
         isActive.value = true;
+        setTimeout(readMessages, 50); // after the search bar is on the screen
     };
 
     return {

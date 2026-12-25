@@ -101,28 +101,44 @@ function find(query: string): MessageHit[] {
     return hits.sort((a, b) => b.timestamp - a.timestamp);
 }
 
+/** Bring the index up to date and report in between; `report` returns false to stop waiting. */
+async function whileUpdating(report: () => boolean | void) {
+    let isUpdating = true;
+    const updated = update().finally(() => { isUpdating = false; });
+    while (isUpdating) {
+        await Promise.race([updated, new Promise(r => setTimeout(r, PARTIAL_RESULTS_EVERY))]);
+        if (isUpdating && report() === false) return;
+    }
+    await updated;
+}
+
 onmessage = async ({ data }: MessageEvent<IndexRequest>) => {
     try {
         if (data.type === 'warmup') {
             await update();
         } else if (data.type === 'artifacts') {
-            await update();
+            const reported = new Set<string>();
+            await whileUpdating(() => {
+                const found: IndexedArtifact[] = [];
+                for (const [id, messages] of chats) {
+                    if (reported.has(id)) continue;
+                    reported.add(id);
+                    found.push(...messages.flatMap(m => m.artifacts));
+                }
+                if (found.length) reply({ id: data.id, done: false, artifacts: found });
+            });
             reply({ id: data.id, done: true, artifacts: [...chats.values()].flatMap(ms => ms.flatMap(m => m.artifacts)) });
         } else {
             latestSearch = data.id;
             const query = data.query.toLowerCase();
-            let isUpdating = true;
-            const updated = update().finally(() => { isUpdating = false; });
             let shown = 0;
-            while (isUpdating) {
-                await Promise.race([updated, new Promise(r => setTimeout(r, PARTIAL_RESULTS_EVERY))]);
-                if (latestSearch !== data.id) return; // the user typed on
-                if (!isUpdating) break;
+            await whileUpdating(() => {
+                if (latestSearch !== data.id) return false;
                 const hits = find(query);
                 if (hits.length > shown) reply({ id: data.id, done: false, hits });
                 shown = hits.length;
-            }
-            await updated;
+            });
+            if (latestSearch !== data.id) return; // the user typed on
             reply({ id: data.id, done: true, hits: find(query) });
         }
     } catch (err: any) {

@@ -241,7 +241,7 @@ const handleTimelineLeave = () => {
   &:hover {
     .tl-line {
       transform: scaleX(3);
-      opacity: 0.8;
+      --strength: 80%;
     }
   }
 }
@@ -250,20 +250,23 @@ const handleTimelineLeave = () => {
   width: 0.125rem;
   height: 100%;
   border-radius: 0.125rem;
-  transition: transform var(--transition-normal) ease-out, opacity var(--transition-normal) ease-out;
-  opacity: 0.3;
+  transition: transform var(--transition-normal) ease-out, background-color var(--transition-normal) ease-out;
+  /* Not `opacity`: a chat has hundreds of these lines, and the browser would treat each one
+     as a layer of its own in every frame */
+  --strength: 30%;
+  background-color: color-mix(in srgb, var(--line-color) var(--strength), transparent);
 
   &.user {
-    background-color: var(--color-error);
+    --line-color: var(--color-error);
   }
 
   &.model {
-    background-color: var(--accent-color);
+    --line-color: var(--accent-color);
   }
 
   &.is-active {
     transform: scaleX(2);
-    opacity: 0.9;
+    --strength: 90%;
   }
 }
 </style>

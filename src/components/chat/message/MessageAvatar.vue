@@ -25,8 +25,6 @@ defineProps<{ role: 'user' | 'model' | 'error' }>(); // Message role, selects th
   display: flex;
   align-items: center;
   justify-content: center;
-  position: sticky;
-  top: 0.625rem;
   background: var(--color-border);
   color: var(--color-text-secondary);
 
@@ -46,5 +44,11 @@ defineProps<{ role: 'user' | 'model' | 'error' }>(); // Message role, selects th
     color: var(--color-error);
     border: 0.0625rem solid var(--color-error);
   }
+}
+
+/* See useTopEdge */
+[data-at-top] .avatar {
+  position: sticky;
+  top: 0.625rem;
 }
 </style>

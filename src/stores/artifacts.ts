@@ -6,7 +6,7 @@
 import { defineStore } from 'pinia';
 import { ref, computed, watch } from 'vue';
 import { getMessagesBySession } from '../utils/db';
-import { listAllArtifacts } from '../utils/textIndex';
+import { listAllArtifacts, type IndexedArtifact } from '../utils/textIndex';
 import { useChatStore } from './chat';
 import { useSessionStore } from './sessions';
 
@@ -63,13 +63,12 @@ export const useArtifactStore = defineStore('artifacts', () => {
         isLoading.value = true;
         try {
             const sessionStore = useSessionStore();
-            const allArtifacts = await listAllArtifacts();
             const sessionMap = new Map<string, string>();
             for (const s of sessionStore.sessions) {
                 sessionMap.set(s.id, s.title);
             }
 
-            artifacts.value = allArtifacts.map(art => {
+            const toEntry = (art: IndexedArtifact): ArtifactEntry => {
                 const id = `${art.messageId}::${art.title}`;
                 return {
                     ...art,
@@ -77,7 +76,15 @@ export const useArtifactStore = defineStore('artifacts', () => {
                     sessionTitle: sessionMap.get(art.sessionId) || 'Unknown',
                     isPinned: pinnedIds.value.has(id),
                 };
+            };
+
+            // The first time every chat has to be read; show what has been found so far
+            const found: ArtifactEntry[] = [];
+            const all = await listAllArtifacts(part => {
+                found.push(...part.map(toEntry));
+                artifacts.value = [...found];
             });
+            artifacts.value = all.map(toEntry);
             isLoaded.value = true;
         } catch (err) {
             console.error('[ArtifactStore] Failed to scan artifacts:', err);

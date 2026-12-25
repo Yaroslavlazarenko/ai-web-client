@@ -108,11 +108,12 @@ const formatDate = (ts: number) => {
                 <Box :size="14" class="banner-icon" />
                 <span>Artifacts</span>
                 <span class="banner-count">({{ artifactStore.artifactCount }})</span>
+                <BaseSpinner v-if="artifactStore.isLoading && artifactStore.artifactCount > 0" size="sm" />
             </div>
         </div>
 
         <div ref="containerRef" class="artifacts-scroll-area" @scroll.passive="handleScroll">
-            <div v-if="artifactStore.isLoading" class="empty-nav">
+            <div v-if="artifactStore.isLoading && artifactStore.artifactCount === 0" class="empty-nav">
                 <BaseSpinner size="sm" />
                 <span>Scanning artifacts...</span>
             </div>

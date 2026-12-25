@@ -13,6 +13,7 @@ import { useUIStore } from '../../../stores/ui';
 import type { Attachment, Message } from '../../../types/chat';
 
 import { useAttachmentActions } from '../../../composables/input/useAttachmentActions';
+import { useTopEdge } from '../../../composables/chat/useTopEdge';
 
 import MessageAvatar from './MessageAvatar.vue';
 import MessageActions from './MessageActions.vue';
@@ -35,6 +36,7 @@ const ui = useUIStore();
 const isEditing = ref(false);
 const isTallEnough = ref(false);
 const wrapperRef = ref<HTMLElement | null>(null);
+useTopEdge(wrapperRef);
 const isMobileMenuOpen = ref(false);
 const wasMobileMenuOpened = ref(false); // the menu is mounted on first use, not with every message
 const currentEditText = ref('');

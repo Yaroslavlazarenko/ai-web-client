@@ -1316,9 +1316,14 @@ mark.search-highlight {
       background: var(--color-code-header-bg);
       padding: 0.5rem 1rem;
       border-bottom: 0.0625rem solid var(--color-border);
-      position: sticky;
-      top: -1.25rem;
+      position: relative;
       z-index: 4;
+
+      /* See useTopEdge */
+      [data-at-top] & {
+        position: sticky;
+        top: -1.25rem;
+      }
     }
 
     .code-lang {

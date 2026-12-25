@@ -88,11 +88,12 @@ export function useChatExport() {
         if (format === 'md') content += `# ${rawTitle}\n\n`;
         if (format === 'txt') content += `${rawTitle.toUpperCase()}\n${'='.repeat(rawTitle.length)}\n\n`;
 
+        const timeFormat = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit' });
         chat.messages.forEach(m => {
             if (m.role === 'error') return;
 
             const roleName = m.role === 'user' ? 'You' : 'Gemini';
-            const time = new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const time = timeFormat.format(new Date(m.timestamp));
 
             // Strip thinking tags from the raw text so they don't end up in the export
             let msgText = m.text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();

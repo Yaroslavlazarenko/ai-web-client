@@ -5,7 +5,7 @@
  * Renders the optional custom background, the pending-send queue UI, and registers the
  * global (prop-less) modals. Reads UI/chat state from the `ui` and `chat` stores.
  */
-import { ref, reactive, watch, onMounted, onUnmounted } from 'vue';
+import { ref, computed, reactive, watch, onMounted, onUnmounted } from 'vue';
 import { ChevronUp, ChevronDown, CornerDownLeft } from 'lucide-vue-next';
 import ChatHeader from './header/ChatHeader.vue';
 import ChatWindow from '../chat/ChatWindow.vue';
@@ -25,6 +25,13 @@ const ImageEditorModal = lazyOverlay(() => import('../modals/ImageEditorModal.vu
 const AttachLinkModal = lazyOverlay(() => import('../modals/AttachLinkModal.vue'), () => ui.isLinkModalOpen);
 const CameraModal = lazyOverlay(() => import('../modals/CameraModal.vue'), () => ui.isCameraModalOpen);
 const ChatFilesModal = lazyOverlay(() => import('../modals/ChatFilesModal.vue'), () => ui.isChatFilesModalOpen);
+
+// Apart from the opacity and blur, so that moving their sliders does not make the browser
+// read the picture (up to megabytes of text) again
+const backgroundPicture = computed(() => ({
+  backgroundImage: `url(${ui.currentSettings.backgroundImage})`,
+  backgroundSize: ui.currentSettings.backgroundSize ?? 'cover'
+}));
 
 // --- QUEUE EXPAND / COLLAPSE STATE ---
 const isQueueExpanded = ref(true);
@@ -90,12 +97,12 @@ const cancelEdit = (id: string) => {
         :class="{ 'is-cover': (ui.currentSettings.backgroundSize ?? 'cover') === 'cover' }"
         data-slide="center"
         :style="{
-            backgroundImage: `url(${ui.currentSettings.backgroundImage})`,
             opacity: ui.currentSettings.backgroundOpacity ?? 0.15,
-            filter: `blur(${ui.currentSettings.backgroundBlur ?? 0}px)`,
-            backgroundSize: ui.currentSettings.backgroundSize ?? 'cover'
+            filter: ui.currentSettings.backgroundBlur ? `blur(${ui.currentSettings.backgroundBlur}px)` : undefined
         }"
-    ></div>
+    >
+      <div v-memo="[backgroundPicture]" class="background-picture" :style="backgroundPicture"></div>
+    </div>
 
     <ChatHeader :class="{ 'read-mode-header': ui.isReadMode }" />
 
@@ -230,10 +237,15 @@ const cancelEdit = (id: string) => {
     left: 0;
     right: 0;
     bottom: 0;
-    background-position: center;
-    background-repeat: no-repeat;
     pointer-events: none;
     z-index: 0;
+
+    .background-picture {
+      width: 100%;
+      height: 100%;
+      background-position: center;
+      background-repeat: no-repeat;
+    }
 
     /* As wide as the window, so that the picture keeps its scale when a panel opens */
     &.is-cover {

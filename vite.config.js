@@ -26,6 +26,10 @@ export default defineConfig({
       clientPort: 9000,
     },
   },
+  // Workers load their libraries on demand too (all are started as modules)
+  worker: {
+    format: 'es',
+  },
   build: {
     chunkSizeWarningLimit: 800,
     rollupOptions: {

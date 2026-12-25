@@ -287,41 +287,66 @@ export const useUIStore = defineStore('ui', () => {
         localStorage.setItem('gemini_ui_theme_mode', val);
     });
 
-    watch(isDark, () => {
-        applyFullTheme();
-    });
+    // Colours only: moving a slider of the background picture does not touch the theme
+    watch(() => JSON.stringify([isDark.value, accentColor.value, customColors.value]), () => applyThemeInTurn());
 
-    watch(lightSettings, (val) => {
-        localStorage.setItem('gemini_ui_light_settings', JSON.stringify(val));
-        if (!isDark.value) applyFullTheme();
-    }, { deep: true });
+    // The settings can hold a picture of a megabyte, and a slider or the colour picker changes
+    // them with every movement of the mouse: save once they rest.
+    const unsaved = new Map<string, () => unknown>();
+    let saveTimer: ReturnType<typeof setTimeout> | undefined;
+    const saveSettings = () => {
+        clearTimeout(saveTimer);
+        unsaved.forEach((value, key) => localStorage.setItem(key, JSON.stringify(value())));
+        unsaved.clear();
+    };
+    const saveSoon = (key: string, value: () => unknown) => {
+        unsaved.set(key, value);
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveSettings, 250);
+    };
+    window.addEventListener('pagehide', saveSettings);
+    document.addEventListener('visibilitychange', saveSettings);
 
-    watch(darkSettings, (val) => {
-        localStorage.setItem('gemini_ui_dark_settings', JSON.stringify(val));
-        if (isDark.value) applyFullTheme();
-    }, { deep: true });
-
-    watch(customThemes, (val) => {
-        localStorage.setItem('gemini_ui_custom_themes', JSON.stringify(val));
-    }, { deep: true });
+    watch(lightSettings, () => saveSoon('gemini_ui_light_settings', () => lightSettings.value), { deep: true });
+    watch(darkSettings, () => saveSoon('gemini_ui_dark_settings', () => darkSettings.value), { deep: true });
+    watch(customThemes, () => saveSoon('gemini_ui_custom_themes', () => customThemes.value), { deep: true });
 
     // --- applying styles to the document ---
 
     /** Without this every element with a colour transition fades to the new theme on its
-     *  own, which repaints the whole page on each frame. */
-    let themeFrame = 0;
+     *  own, which repaints the whole page on each frame. The class stays while colours keep
+     *  changing: adding or removing it restyles every element once more. */
+    let switchingTimer: ReturnType<typeof setTimeout> | undefined;
     function switchColorsAtOnce() {
         const root = document.documentElement;
         root.classList.add('theme-switching');
-        cancelAnimationFrame(themeFrame);
-        themeFrame = requestAnimationFrame(() => {
-            themeFrame = requestAnimationFrame(() => root.classList.remove('theme-switching'));
-        });
+        clearTimeout(switchingTimer);
+        switchingTimer = setTimeout(() => root.classList.remove('theme-switching'), 300);
     }
 
-    /** Apply the active theme to `<html>`: toggle the theme class, clear stale inline
-     *  styles, then set the accent color and every custom CSS variable (each also as
-     *  an `-rgb` triple for rgba() usage). */
+    /** A new colour restyles the whole page, which can take several frames, while the colour
+     *  picker asks for one on every movement of the mouse. Spend at most a third of the time
+     *  on it, so that the picker itself keeps up; the last colour is always applied. */
+    let themeTimer: ReturnType<typeof setTimeout> | undefined;
+    let nextThemeAt = 0;
+    function applyThemeInTurn() {
+        clearTimeout(themeTimer);
+        const wait = nextThemeAt - performance.now();
+        if (wait > 0) {
+            themeTimer = setTimeout(applyThemeInTurn, wait);
+            return;
+        }
+        applyFullTheme();
+        nextThemeAt = performance.now() + 100; // until the time it takes is known
+        requestAnimationFrame(start => setTimeout(() => {
+            const now = performance.now();
+            nextThemeAt = now + 2 * (now - start);
+        }));
+    }
+
+    /** Apply the active theme to `<html>`: the theme class, the accent color and every custom
+     *  CSS variable (each also as an `-rgb` triple for rgba() usage). */
+    let themeVariables = new Set<string>();
     function applyFullTheme() {
         const dark = isDark.value;
         switchColorsAtOnce();
@@ -334,24 +359,20 @@ export const useUIStore = defineStore('ui', () => {
             document.documentElement.classList.remove('dark-theme');
         }
 
-        // 2. Clear stale inline styles before applying the new ones
-        document.documentElement.removeAttribute('style');
+        // 2. Accent color and custom variables
+        const variables = new Map<string, string>();
+        const addColor = (name: string, rgbName: string, color: string) => {
+            variables.set(name, color);
+            const rgb = hexToRgb(color);
+            if (rgb) variables.set(rgbName, `${rgb.r}, ${rgb.g}, ${rgb.b}`);
+        };
+        addColor('--accent-color', '--accent-rgb', accentColor.value);
+        Object.entries(customColors.value).forEach(([key, value]) => addColor(key, `${key}-rgb`, value));
 
-        // 3. Accent color
-        applyAccentColor(accentColor.value);
-
-        // 4. Custom variables
-        Object.entries(customColors.value).forEach(([key, value]) => {
-            document.documentElement.style.setProperty(key, value);
-            const rgb = hexToRgb(value);
-            if (rgb) document.documentElement.style.setProperty(`${key}-rgb`, `${rgb.r}, ${rgb.g}, ${rgb.b}`);
-        });
-    }
-
-    function applyAccentColor(color: string) {
-        document.documentElement.style.setProperty('--accent-color', color);
-        const rgb = hexToRgb(color);
-        if (rgb) document.documentElement.style.setProperty('--accent-rgb', `${rgb.r}, ${rgb.g}, ${rgb.b}`);
+        const { style } = document.documentElement;
+        themeVariables.forEach(name => { if (!variables.has(name)) style.removeProperty(name); });
+        variables.forEach((value, name) => style.setProperty(name, value));
+        themeVariables = new Set(variables.keys());
     }
 
     function hexToRgb(hex: string) {
@@ -434,6 +455,7 @@ export const useUIStore = defineStore('ui', () => {
 
     /** Re-read all theme, appearance, and layout settings from localStorage and apply them */
     const reloadFromLocalStorage = () => {
+        unsaved.clear(); // what is stored now is newer
         const savedMode = localStorage.getItem('gemini_ui_theme_mode');
         const legacyDark = localStorage.getItem('gemini_ui_theme');
         if (savedMode === 'light' || savedMode === 'dark' || savedMode === 'system') {
