@@ -6,7 +6,7 @@
  * highlights the active one, and lets the user hover to preview or click to jump.
  * Reads messages from the chat store; emits navigation/preview events to ChatWindow.
  */
-import { computed, ref, watch, nextTick } from 'vue';
+import { ref, shallowRef, watch, nextTick } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import { useUIStore } from '../../stores/ui';
 
@@ -37,7 +37,7 @@ const trackRef = ref<HTMLElement | null>(null);
 // --- SEGMENT COMPUTATION WITH CACHING ---
 // Avoid recomputing all 100 messages 60 times per second during generation
 interface TimelineSegment { id: string; index: number; role: string; height: number; weight: number; }
-const cachedSegments = ref<TimelineSegment[]>([]);
+const cachedSegments = shallowRef<TimelineSegment[]>([]);
 
 watch(() => chat.messages, (newMsgs) => {
     const validMsgs = newMsgs.filter(m => m.role !== 'error');

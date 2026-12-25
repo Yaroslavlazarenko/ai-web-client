@@ -5,8 +5,9 @@
  * for user messages it shows plain text. Also handles in-content interactions: copy buttons
  * for code blocks and tables, table width expansion/resizing, copyable inline math, and full-screen image preview.
  */
-import { ref, watch, onUnmounted, nextTick, createApp, h } from 'vue';
+import { ref, computed, watch, onUnmounted, nextTick, createApp, h } from 'vue';
 import ThoughtBlock from './ThoughtBlock.vue';
+import StreamingMarkdown from './StreamingMarkdown.vue';
 import ArtifactViewer from './ArtifactViewer.vue';
 import { useHighlight } from '../../../composables/chat/useHighlight';
 import { useUIStore } from '../../../stores/ui';
@@ -37,6 +38,8 @@ const cleanupArtifactApps = () => {
 };
 
 const isMessageGenerating = () => chatStore.generatingMessageId === props.messageId;
+// Being written right now, in this chat or in the floating Btw window
+const isLive = computed(() => props.role === 'model' && chatStore.isMessageLive(props.messageId));
 
 let stateDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -1035,7 +1038,8 @@ const handleContentDblClick = (event: MouseEvent) => {
   <div class="content-body" @click="handleContentClick" @mousedown="handleContentMouseDown" @dblclick="handleContentDblClick">
     <ThoughtBlock v-if="thoughtHtml" :thought-html="thoughtHtml" :thought="thought" :message-id="messageId" />
     <div ref="rootRef" class="message-text-content">
-      <div v-if="role === 'model' || (role === 'error' && html)" class="markdown-body" v-html="html"></div>
+      <StreamingMarkdown v-if="role === 'model' && isLive" :text="text" />
+      <div v-else-if="role === 'model' || (role === 'error' && html)" class="markdown-body" v-html="html"></div>
       <div v-else class="user-text">{{ text }}</div>
     </div>
   </div>

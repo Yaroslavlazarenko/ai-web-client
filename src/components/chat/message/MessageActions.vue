@@ -369,7 +369,6 @@ onUnmounted(() => {
   transition: opacity 0.25s ease-out,
               left 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
               top 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
-  will-change: opacity;
 
   &.is-vertical {
     flex-direction: column; justify-content: flex-start; align-items: flex-end; left: 0; top: 0.25rem;

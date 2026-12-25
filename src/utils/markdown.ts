@@ -3,10 +3,13 @@
 // The configured markdown-it renderer used to turn model output into HTML. On top of
 // the base parser it adds: highlight.js code blocks, KaTeX math (`$…$` / `$$…$$`),
 // "Copy" affordances on code/table/formula blocks, a streaming "typing" indicator on
-// the open code fence, and safe external links. The single exported entry point is
-// {@link renderMarkdown}.
+// the open code fence, and safe external links. {@link renderMarkdown} renders a whole
+// text; {@link createBlockRenderer} renders a growing text and only redoes the blocks
+// that changed since the previous call.
+//
+// This module is heavy (parser, highlighter, KaTeX): import it through markdownLoader.ts.
 import MarkdownIt, { type Options } from 'markdown-it';
-import hljs from 'highlight.js';
+import hljs from 'highlight.js/lib/common';
 import tm from 'markdown-it-texmath';
 import katex from 'katex';
 
@@ -22,6 +25,30 @@ function safeEncodeURIComponent(str: string): string {
     } catch (e) {
         return encodeURIComponent(str.replace(/[\uD800-\uDFFF]/g, ''));
     }
+}
+
+// The common languages ship with this module. A fence in any other language triggers a
+// one-time download of the full set; `languagesVersion` tells cached output is outdated.
+let allLanguages: Promise<unknown> | null = null;
+let languagesVersion = 0;
+const PLAIN_LANGUAGES = new Set(['text', 'txt', 'plain', 'plaintext', 'none', 'vue', 'html:artifact']);
+
+/** Load the remaining highlight.js languages if `text` has a fence that needs them.
+ *  Resolves to true when they have just been added (previous output is then outdated). */
+export async function ensureLanguages(text: string): Promise<boolean> {
+    if (languagesVersion > 0) return false;
+    const missing = [...text.matchAll(/^[ \t>*\-\d.]*(?:`{3,}|~{3,})[ \t]*([^\s`]+)/gm)]
+        .some(m => !PLAIN_LANGUAGES.has(m[1].toLowerCase()) && !hljs.getLanguage(m[1]));
+    if (!missing) return false;
+    try {
+        await (allLanguages ??= import('highlight.js'));
+    } catch {
+        allLanguages = null; // offline: the block stays unhighlighted, try again next time
+        return false;
+    }
+    if (languagesVersion > 0) return false;
+    languagesVersion++;
+    return true;
 }
 
 const md = new MarkdownIt({
@@ -260,4 +287,88 @@ md.renderer.rules.math_inline = (tokens: Token[], idx: number): string => {
  */
 export function renderMarkdown(text: string, env: any = {}): string {
     return md.render(text, env);
+}
+
+// --- Incremental rendering ---
+
+const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+
+/** Whether raw HTML in a block leaves an element open (or closes one opened earlier),
+ *  so that the block cannot be turned into DOM on its own. */
+function hasUnbalancedHtml(source: string): boolean {
+    if (!source.includes('<')) return false;
+    const open = new Map<string, number>();
+    for (const [, slash, name, selfClosing] of source.matchAll(/<(\/?)([a-z][\w-]*)\b[^>]*?(\/?)>/gi)) {
+        const tag = name.toLowerCase();
+        if (selfClosing || VOID_TAGS.has(tag)) continue;
+        open.set(tag, (open.get(tag) || 0) + (slash ? -1 : 1));
+    }
+    return [...open.values()].some(n => n !== 0) || /<!--(?![\s\S]*-->)/.test(source);
+}
+
+export interface RenderedBlock {
+    html: string;
+    /** False when the block's raw HTML spills over into its neighbours. */
+    standalone: boolean;
+}
+
+/**
+ * Renderer for a text that grows (a streaming answer). Block structure is parsed anew on
+ * every call, which is cheap; the expensive part (inline parsing, highlighting, KaTeX) runs
+ * only for top-level blocks whose source is new. The joined HTML equals `renderMarkdown`.
+ */
+export function createBlockRenderer(): (text: string, env?: any) => RenderedBlock[] {
+    let cache = new Map<string, RenderedBlock>();
+    let cacheContext = '';
+
+    return (text, env = {}) => {
+        const src = text.replace(/\r\n?|\n/g, '\n').replace(/\0/g, '\uFFFD');
+        const blockEnv: any = {};
+        const tokens: Token[] = [];
+        md.block.parse(src, md, blockEnv, tokens);
+
+        // Link definitions may come after their use, so they affect every block
+        const context = `${languagesVersion}|${blockEnv.references ? JSON.stringify(blockEnv.references) : ''}`;
+        if (context !== cacheContext) {
+            cache = new Map();
+            cacheContext = context;
+        }
+
+        const lines = src.split('\n');
+        const ranges: Array<{ from: number; hasRawHtml: boolean; hasFence: boolean }> = [];
+        for (const token of tokens) {
+            if (token.level === 0 && token.nesting !== -1) {
+                if (!token.map) return [{ html: md.render(text, { ...env }), standalone: true }];
+                ranges.push({ from: token.map[0], hasRawHtml: false, hasFence: false });
+            }
+            const current = ranges[ranges.length - 1];
+            if (!current) continue;
+            if (token.type === 'fence') current.hasFence = true;
+            if (token.type === 'html_block' || (token.type === 'inline' && token.content.includes('<'))) current.hasRawHtml = true;
+        }
+
+        let openFenceAt = -1;
+        if (env.isCodeBlockOpen) ranges.forEach((r, i) => { if (r.hasFence) openFenceAt = i; });
+
+        const nextCache = new Map<string, RenderedBlock>();
+        const blocks = ranges.map((range, i) => {
+            // Up to the next block, not just to the end of this one: whether a line break
+            // follows is visible in the output of raw HTML and unfinished fences
+            const next = ranges[i + 1]?.from;
+            const source = lines.slice(range.from, next).join('\n') + (next === undefined ? '' : '\n');
+            const references = blockEnv.references;
+            if (i === openFenceAt) {
+                return { html: md.render(source, { references, isCodeBlockOpen: true }), standalone: true };
+            }
+            const known = nextCache.get(source) ?? cache.get(source);
+            const block = known ?? {
+                html: md.render(source, { references }),
+                standalone: !range.hasRawHtml || !hasUnbalancedHtml(source)
+            };
+            nextCache.set(source, block);
+            return block;
+        });
+        cache = nextCache;
+        return blocks;
+    };
 }

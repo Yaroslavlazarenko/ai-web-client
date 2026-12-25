@@ -13,10 +13,10 @@
 //   4. browser quirks (macOS/iOS overscroll bounce, virtualizer re-measure).
 //
 // ── Two scroll authorities ─────────────────────────────────────────────────────
-// Position is driven through BOTH the @tanstack virtualizer (scrollToIndex/Offset) and
-// the raw DOM `scrollTop`, often together and re-applied across animation frames,
-// because the virtualizer re-measures item heights asynchronously and a single set can
-// be undone. `isTeleporting`/`isRestoring` gate the scroll handler so these
+// The virtualizer corrects row heights asynchronously, so a single `scrollTop` write can be
+// undone. Every programmatic jump therefore goes through `settleAt`, which re-applies the
+// target whenever the list height changes and stops as soon as the layout is still (or the
+// user scrolls). `isTeleporting`/`isRestoring` gate the scroll handler so these
 // programmatic moves don't get misread as the user scrolling away.
 //
 // ── Behavioural highlights ─────────────────────────────────────────────────────
@@ -35,13 +35,16 @@ import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, type Ref } 
  * @param updateActiveMessageIndex Callback to recompute the in-view message (timeline sync).
  * @param isTeleporting           Shared flag (also read by the timeline) marking a
  *                                programmatic scroll in progress, so scroll events are ignored.
+ * @param totalSize               Total height of the virtual list; it changes when rows get
+ *                                their real heights, which is when a jump must be re-applied.
  */
 export function useChatScroll(
     containerRef: Ref<HTMLDivElement | null>,
     virtualizer: Ref<any>,
     chatStore: any,
     updateActiveMessageIndex: () => void,
-    isTeleporting: Ref<boolean>
+    isTeleporting: Ref<boolean>,
+    totalSize: Ref<number>
 ) {
     // True = view is pinned to the bottom and follows new content; false = view is free.
     const stickToBottom = ref(true);
@@ -117,6 +120,7 @@ export function useChatScroll(
      *  Synthetic events (`!isTrusted`) are ignored. */
     const handleInteraction = (e: Event) => {
         if (!e.isTrusted) return;
+        if (e.type !== 'touchstart') cancelSettle(); // the user takes over from a jump in progress
 
         if (e.type === 'wheel') {
             const wheelEvent = e as WheelEvent;
@@ -147,34 +151,83 @@ export function useChatScroll(
         ignoreScrollTimer = setTimeout(() => { isRestoring.value = false; }, 600);
     };
 
-    /** Persist the current scrollTop to the session (skipped during restore/teleport). */
+    // Last position seen by the scroll handler, as pixels and as "message + offset inside it".
+    // The latter survives rows above it having other heights the next time (estimates, resized
+    // window), and it is taken while the messages on screen still belong to this session.
+    let lastPosition: { sessionId: string; top: number; anchor?: { id: string; offset: number } } | null = null;
+
+    const capturePosition = (sessionId: string, top: number) => {
+        const row = virtualizer.value.getVirtualItems().find((item: any) => item.end > top);
+        const msg = row && chatStore.messages[row.index];
+        lastPosition = {
+            sessionId,
+            top,
+            anchor: msg ? { id: msg.id, offset: Math.round(top - row.start) } : undefined
+        };
+    };
+
+    /** Persist the last seen position to the session (skipped during restore/teleport). */
     const saveCurrentScroll = (sessionId: string) => {
-        if (containerRef.value && !isRestoring.value && !isTeleporting.value) {
-            chatStore.saveSessionScroll(sessionId, containerRef.value.scrollTop);
+        if (lastPosition?.sessionId === sessionId && !isRestoring.value && !isTeleporting.value) {
+            chatStore.saveSessionScroll(sessionId, lastPosition.top, lastPosition.anchor);
         }
     };
 
-    /** Jump to a message by index. The scroll is issued twice across animation frames
-     *  (and, for `align: 'end'`, force-set to scrollHeight) because the virtualizer
-     *  re-measures item heights asynchronously and a single call can be undone. After
-     *  ~150ms it releases `isTeleporting` and re-derives `stickToBottom` from position. */
-    const teleportToIndex = (index: number, align: 'start' | 'end' = 'start') => {
+    // --- Programmatic jumps ---
+    // Rows get their real heights only once they are rendered, so a jump target moves while
+    // the list settles. `applyJump` is re-applied right after every height change (same frame,
+    // so nothing flickers) and once per frame until the layout has been still for two frames.
+    let applyJump: (() => void) | null = null;
+    let jumpFrame = 0;
+
+    const cancelSettle = () => {
+        isRestoring.value = false;
+        if (!applyJump) return;
+        applyJump = null;
+        cancelAnimationFrame(jumpFrame);
+        isTeleporting.value = false;
+    };
+
+    const settleAt = (apply: () => void) => {
+        cancelAnimationFrame(jumpFrame);
         isTeleporting.value = true;
-        virtualizer.value.scrollToIndex(index, { align, behavior: 'auto' });
-        requestAnimationFrame(() => {
-            virtualizer.value.scrollToIndex(index, { align, behavior: 'auto' });
-            if (align === 'end') {
-                requestAnimationFrame(() => {
-                    if (containerRef.value) containerRef.value.scrollTop = containerRef.value.scrollHeight;
-                });
-            }
-            setTimeout(() => {
+        applyJump = apply;
+        let lastHeight = -1;
+        let stillFrames = 0;
+        let frames = 0;
+        const step = () => {
+            const el = containerRef.value;
+            if (!el || applyJump !== apply) return;
+            apply();
+            stillFrames = el.scrollHeight === lastHeight ? stillFrames + 1 : 0;
+            lastHeight = el.scrollHeight;
+            if (stillFrames >= 2 || ++frames > 40) {
+                applyJump = null;
                 isTeleporting.value = false;
-                if (containerRef.value) {
-                    stickToBottom.value = isNearBottom();
-                }
+                isRestoring.value = false;
+                stickToBottom.value = isNearBottom();
                 updateActiveMessageIndex();
-            }, 150);
+                return;
+            }
+            jumpFrame = requestAnimationFrame(step);
+        };
+        step();
+    };
+
+    watch(totalSize, () => applyJump?.(), { flush: 'post' });
+
+    const setScrollTop = (top: number) => {
+        const el = containerRef.value;
+        if (el && Math.abs(el.scrollTop - top) >= 1) el.scrollTop = top;
+    };
+
+    /** Jump to a message by index: its top edge (`start`) or the very bottom (`end`). */
+    const teleportToIndex = (index: number, align: 'start' | 'end' = 'start') => {
+        settleAt(() => {
+            const el = containerRef.value;
+            if (!el) return;
+            if (align === 'end') setScrollTop(el.scrollHeight - el.clientHeight);
+            else setScrollTop(virtualizer.value.measurementsCache[index]?.start ?? 0);
         });
     };
 
@@ -187,28 +240,15 @@ export function useChatScroll(
         if (count > 0) teleportToIndex(count - 1, 'end');
     };
 
-    /** Restore a saved scroll offset when a session is reopened. Re-applies the target
-     *  offset every 20ms for ~15 attempts to win against the virtualizer's async
-     *  re-measuring, then settles `isTeleporting`/`stickToBottom`. */
-    const restoreScrollPosition = (targetPos: number) => {
+    /** Restore the saved position when a session is reopened: by message when it is known
+     *  (and still exists), otherwise by the raw pixel offset. */
+    const restoreScrollPosition = (targetPos: number, anchor?: { id: string; offset: number }) => {
         lockScrollSaving();
-        isTeleporting.value = true;
-        let attempts = 0;
-        const interval = setInterval(() => {
-            if (containerRef.value) {
-                virtualizer.value.scrollToOffset(targetPos);
-                containerRef.value.scrollTop = targetPos;
-            }
-            attempts++;
-            if (attempts > 15) {
-                clearInterval(interval);
-                isTeleporting.value = false;
-                if (containerRef.value) {
-                    stickToBottom.value = isNearBottom();
-                }
-                updateActiveMessageIndex();
-            }
-        }, 20);
+        const index = anchor ? chatStore.messages.findIndex((m: any) => m.id === anchor.id) : -1;
+        settleAt(() => {
+            const row = index !== -1 ? virtualizer.value.measurementsCache[index] : undefined;
+            setScrollTop(row ? row.start + anchor!.offset : targetPos);
+        });
     };
 
     /** Per-frame follow loop active during generation: keeps the view pinned to the
@@ -220,7 +260,8 @@ export function useChatScroll(
             // Check whether the start of the new response has reached the top of the screen.
             // We only do this once the message actually has content (text or thoughts),
             // to avoid false triggers on an empty message during the loading/waiting phase.
-            const activeItem = containerRef.value.querySelector('.active-generation-item');
+            const watchTop = stickToBottom.value && !hasAutoStoppedThisGeneration;
+            const activeItem = watchTop ? containerRef.value.querySelector('.active-generation-item') : null;
             const lastMsg = chatStore.messages[chatStore.messages.length - 1];
             const hasContent = lastMsg && 
                                lastMsg.role === 'model' && 
@@ -244,7 +285,7 @@ export function useChatScroll(
 
             // If the user is holding down the mouse/finger, don't interfere (don't force a scroll)
             if (stickToBottom.value && !isTeleporting.value && !isPointerDown) {
-                containerRef.value.scrollTop = containerRef.value.scrollHeight;
+                setScrollTop(containerRef.value.scrollHeight - containerRef.value.clientHeight);
             }
             timerFrame = requestAnimationFrame(loopDuringGeneration);
         }
@@ -346,6 +387,7 @@ export function useChatScroll(
 
                 const activeId = chatStore.currentSessionId;
                 if (activeId) {
+                    capturePosition(activeId, scrollTop);
                     if (scrollSaveTimer) clearTimeout(scrollSaveTimer);
                     scrollSaveTimer = setTimeout(() => saveCurrentScroll(activeId), 200);
                 }
@@ -444,7 +486,7 @@ export function useChatScroll(
 
             const session = chatStore.sessions.find((s: any) => s.id === currentId);
             if (session && session.lastScrollTop !== undefined) {
-                restoreScrollPosition(session.lastScrollTop);
+                restoreScrollPosition(session.lastScrollTop, session.lastScrollAnchor);
             } else {
                 teleportToBottom();
             }
@@ -506,24 +548,9 @@ export function useChatScroll(
             if (containerRef.value) {
                 lockScrollSaving();
                 isTeleporting.value = true;
-
                 nextTick(() => {
-                    if (wasBottom) {
-                         teleportToBottom();
-                    } else {
-                        let attempts = 0;
-                        const fixOffset = () => {
-                            attempts++;
-                            virtualizer.value.scrollToOffset(oldScrollTop);
-                            if (containerRef.value) containerRef.value.scrollTop = oldScrollTop;
-                            if (attempts < 4) requestAnimationFrame(fixOffset);
-                            else setTimeout(() => { 
-                                isTeleporting.value = false; 
-                                stickToBottom.value = isNearBottom();
-                            }, 50);
-                        };
-                        requestAnimationFrame(fixOffset);
-                    }
+                    if (wasBottom) teleportToBottom();
+                    else settleAt(() => setScrollTop(oldScrollTop));
                 });
             }
         }
@@ -552,6 +579,7 @@ export function useChatScroll(
     // Tear down all timers/listeners and persist the final scroll position.
     onBeforeUnmount(() => {
         if (timerFrame) cancelAnimationFrame(timerFrame);
+        cancelAnimationFrame(jumpFrame);
         if (scrollSaveTimer) clearTimeout(scrollSaveTimer);
         if (ignoreScrollTimer) clearTimeout(ignoreScrollTimer);
         if (idleTimer) clearTimeout(idleTimer);

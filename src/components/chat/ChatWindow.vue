@@ -10,10 +10,11 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useChatStore } from '../../stores/chat';
 import { useUIStore } from '../../stores/ui';
-import { useVirtualizer } from '@tanstack/vue-virtual';
+import { useVirtualizer, type Range } from '@tanstack/vue-virtual';
 import { Quote, BookOpen, MessageCircleQuestion } from 'lucide-vue-next';
 import { captureQuoteSource } from '../../utils/quoteAnchor';
 import type { QuoteSource } from '../../types/chat';
+import { getMessageHeight, rememberHeight } from '../../utils/messageHeights';
 
 import SearchPreviewOverlay from './window/SearchPreviewOverlay.vue';
 import { useTimeline } from '../../composables/chat/useTimeline';
@@ -53,18 +54,66 @@ const isActiveGenerationEmpty = computed(() => {
   return !lastMsg.text?.trim() && !lastMsg.thought?.trim() && !lastMsg.thoughtHtml?.trim() && (!lastMsg.attachments || lastMsg.attachments.length === 0);
 });
 
-const virtualizerOptions = computed(() => ({
-  count: virtualItemCount.value,
-  getScrollElement: () => containerRef.value,
-  estimateSize: () => 150,
-  overscan: 10,
-}));
+// Changes only when the set of messages changes, so streaming updates of a message
+// object don't make the virtualizer rebuild its measurements.
+const messageKeys = computed(() => chat.messages.map(m => m.id).join('|'));
+
+/** Extra pixels rendered above and below the viewport (in screens). Rows differ a lot in
+ *  height, so a fixed row count either mounts far too much or too little. */
+const OVERSCAN_SCREENS = 0.75;
+
+const virtualizerOptions = computed(() => {
+  void messageKeys.value; // new keys → new getItemKey identity → measurements are rebuilt
+  return {
+    count: virtualItemCount.value,
+    getScrollElement: () => containerRef.value,
+    getItemKey: (index: number) => chat.messages[index]?.id ?? index,
+    estimateSize: (index: number) => getMessageHeight(chat.messages[index], containerRef.value?.clientWidth || 0),
+    overscan: 1,
+    rangeExtractor: (range: Range) => {
+      const v = virtualizer.value;
+      const viewport = v.scrollRect?.height || 800;
+      const items = v.measurementsCache;
+      const from = (items[range.startIndex]?.start ?? 0) - viewport * OVERSCAN_SCREENS;
+      const to = (items[range.endIndex]?.end ?? 0) + viewport * OVERSCAN_SCREENS;
+      let start = Math.max(0, range.startIndex - range.overscan);
+      let end = Math.min(range.count - 1, range.endIndex + range.overscan);
+      while (start > 0 && items[start - 1] && items[start - 1].end > from) start--;
+      while (end < range.count - 1 && items[end + 1] && items[end + 1].start < to) end++;
+      const indexes: number[] = [];
+      for (let i = start; i <= end; i++) indexes.push(i);
+      return indexes;
+    },
+    // Sizes come from the ResizeObserver entry. When a row is first registered there is no
+    // entry yet: keep the known/estimated size instead of forcing a synchronous layout per
+    // row — the observer reports the real one in the same frame, before paint.
+    measureElement: (el: Element, entry: ResizeObserverEntry | undefined) => {
+      const msg = chat.messages[Number((el as HTMLElement).dataset.index)];
+      const width = containerRef.value?.clientWidth || 0;
+      const box = entry?.borderBoxSize?.[0];
+      if (!box) {
+        const known = msg && virtualizer.value.itemSizeCache.get(msg.id);
+        return known ?? getMessageHeight(msg, width);
+      }
+      const height = Math.round(box.blockSize);
+      if (msg && height > 0) rememberHeight(msg.id, height, width);
+      return height;
+    },
+  };
+});
 
 const virtualizer = useVirtualizer(virtualizerOptions);
 const virtualItems = computed(() => virtualizer.value.getVirtualItems());
 const totalSize = computed(() => virtualizer.value.getTotalSize());
 
+// Vue calls a function ref again on every re-render; register each row element only once.
+const registeredRows = new WeakMap<Element, string>();
 const measureElement = (el: Element | unknown | null) => {
+  if (el instanceof HTMLElement) {
+    const index = el.dataset.index || '';
+    if (registeredRows.get(el) === index) return;
+    registeredRows.set(el, index);
+  }
   virtualizer.value.measureElement(el as Element | null);
 };
 
@@ -97,7 +146,7 @@ const {
   handleTimelineScroll,
   handleScrollToPrev,
   handleScrollToNext
-} = useTimeline(containerRef, virtualizer, chat, isTeleporting);
+} = useTimeline(containerRef, virtualizer, chat, (index) => teleportToIndex(index, 'start'));
 
 const {
   isAutoScrolling,
@@ -107,7 +156,15 @@ const {
   handleUserInteraction,
   scrollToBottom,
   teleportToIndex
-} = useChatScroll(containerRef, virtualizer, chat, updateActiveMessageIndex, isTeleporting);
+} = useChatScroll(containerRef, virtualizer, chat, updateActiveMessageIndex, isTeleporting, totalSize);
+
+// The finished answer moves from its own block into the virtual list: carry its height over
+// so the list does not jump while the row is measured again.
+watch(() => chat.isGenerating, (now) => {
+  const el = now ? null : containerRef.value?.querySelector<HTMLElement>('.active-generation-item');
+  const id = el?.querySelector<HTMLElement>('[data-message-id]')?.dataset.messageId;
+  if (el && id) rememberHeight(id, el.offsetHeight, containerRef.value!.clientWidth);
+}, { flush: 'pre' });
 
 // Clicking a quote attachment jumps back to the quoted place (listens for `jump-to-quote`)
 useQuoteJump(containerRef, teleportToIndex);
@@ -423,27 +480,26 @@ useEscapeKey(() => {
         @mousedown.passive="handleUserInteraction"
         @keydown.passive="handleUserInteraction"
     >
-      <ChatEmptyState v-if="chat.messages.length === 0" />
+      <ChatEmptyState v-if="chat.messages.length === 0 && !chat.isLoadingMessages" />
 
       <div v-else v-show="!ui.isPrinting" class="chat-lists-container">
         <div class="virtual-list-inner" :style="{ height: `${totalSize}px` }">
-          <div
-              v-for="virtualRow in virtualItems"
-              :key="chat.messages[virtualRow.index].id"
-              :data-index="virtualRow.index"
-              :ref="measureElement"
-              class="virtual-row-item"
-              :style="{
-                position: 'absolute',
-                top: `${virtualRow.start}px`,
-                left: 0,
-                width: '100%'
-              }"
-          >
-            <ChatMessage
-                :message="chat.messages[virtualRow.index]"
-                :data-message-id="chat.messages[virtualRow.index].id"
-            />
+          <!-- Rows sit in normal flow inside one shifted block: they can never overlap, and a
+               height change moves only this block instead of every row below. -->
+          <div class="virtual-rows" :style="{ top: `${virtualItems[0]?.start ?? 0}px` }">
+            <template v-for="virtualRow in virtualItems" :key="virtualRow.key">
+              <div
+                  v-if="chat.messages[virtualRow.index]"
+                  :data-index="virtualRow.index"
+                  :ref="measureElement"
+                  class="virtual-row-item"
+              >
+                <ChatMessage
+                    :message="chat.messages[virtualRow.index]"
+                    :data-message-id="chat.messages[virtualRow.index].id"
+                />
+              </div>
+            </template>
           </div>
         </div>
 
@@ -563,11 +619,16 @@ useEscapeKey(() => {
     :deep(.message-wrapper.user) {
       background: transparent !important;
     }
+    /* Blur is costly to composite and only visible with an image behind the messages */
+    :deep(.thought-block) {
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
   }
 }
-.chat-window *, .virtual-list-inner *, .virtual-row-item * { overflow-anchor: none !important; }
 .virtual-list-inner { width: 100%; position: relative; flex-shrink: 0; overflow-anchor: none; }
-.virtual-row-item { box-sizing: border-box; overflow-anchor: none; }
+.virtual-rows { position: absolute; left: 0; width: 100%; overflow-anchor: none; }
+.virtual-row-item { box-sizing: border-box; overflow-anchor: none; display: flow-root; }
 .chat-lists-container { width: 100%; position: relative; display: flex; flex-direction: column; }
 .active-generation-item {
   width: 100%;

@@ -26,7 +26,7 @@ const buttonRef = ref<ComponentPublicInstance | null>(null);
 const dynamicRightPosition = ref('1.5rem');
 const dynamicBottomPosition = ref('7.5rem'); // New variable for the height
 let resizeObserver: ResizeObserver | null = null;
-let mutationObserver: MutationObserver | null = null;
+let positionFrame = 0;
 
 // --- RUBBER-BAND DRAG PHYSICS (TOUCH & MOUSE DRAG) ---
 const touchStartX = ref(0);
@@ -144,29 +144,32 @@ const updatePositions = () => {
   dynamicBottomPosition.value = `${baseBottom}px`;
 };
 
-watch(() => ui.isReadMode, () => {
-  nextTick(() => {
-    updatePositions();
-  });
-});
+// Measuring forces a layout, so do it at most once per frame, and only when something that
+// matters changes: the observed containers, read mode, or the button (dis)appearing (the
+// edit toolbar is checked then). Watching every DOM mutation of the page is far too costly.
+const schedulePositions = () => {
+  cancelAnimationFrame(positionFrame);
+  positionFrame = requestAnimationFrame(updatePositions);
+};
+
+watch([() => ui.isReadMode, () => props.show], () => nextTick(schedulePositions));
 
 onMounted(() => {
   const container = document.querySelector('.chat-container-wrapper');
   const inputArea = document.querySelector('.input-area');
 
-  resizeObserver = new ResizeObserver(updatePositions);
+  resizeObserver = new ResizeObserver(schedulePositions);
   if (container) resizeObserver.observe(container);
   if (inputArea) resizeObserver.observe(inputArea);
 
-  mutationObserver = new MutationObserver(updatePositions);
-  mutationObserver.observe(document.body, { childList: true, subtree: true });
-
-  updatePositions();
+  window.addEventListener('edit-toolbar-toggle', schedulePositions);
+  schedulePositions();
 });
 
 onUnmounted(() => {
+  window.removeEventListener('edit-toolbar-toggle', schedulePositions);
   if (resizeObserver) resizeObserver.disconnect();
-  if (mutationObserver) mutationObserver.disconnect();
+  cancelAnimationFrame(positionFrame);
   window.removeEventListener('mousemove', handleMouseMove);
   window.removeEventListener('mouseup', handleMouseUp);
 });

@@ -34,7 +34,7 @@ import { generateResponseStream, generateResponseStreamWebSocket } from '../../a
 import { generateOpenAIResponseStream, generateOpenAIResponseStreamWebSocket } from '../../api/openai';
 import { generateHermesResponseStream } from '../../api/hermes';
 import { getModelCapabilities, resolveProviderForModel } from '../../utils/modelUtils';
-import { renderMarkdown } from '../../utils/markdown';
+import { loadMarkdown, renderMarkdownNow, isCodeFenceOpen } from '../../utils/markdownLoader';
 import * as db from '../../utils/db';
 import type { Message, Attachment } from '../../types/chat';
 import { compressImageBase64 } from '../../utils/attachmentUtils';
@@ -194,7 +194,7 @@ export function useChatGenerator(
                 delete activeGenerations.value[sid];
             }
         }
-    }, { deep: true });
+    });
 
     const isGenerating = computed(() => {
         if (!sessionStore.currentSessionId) return false;
@@ -224,6 +224,11 @@ export function useChatGenerator(
     /** Whether a specific session (not necessarily the current one) is generating. */
     function isSessionGenerating(sessionId: string): boolean {
         return !!activeGenerations.value[sessionId];
+    }
+
+    /** Whether this message is being written right now, in any session. */
+    function isMessageLive(messageId: string): boolean {
+        return Object.values(activeGenerations.value).some(g => g.generatingMessage.id === messageId);
     }
 
     /** The live (reactive, streaming) model message of a session's in-flight generation,
@@ -264,8 +269,10 @@ export function useChatGenerator(
             // Cleanly close any pending tool calls so request-response schema never breaks
             closeOrphanedToolCalls(msg, { reason: 'Користувач зупинив генерацію', updateThought: true });
             if (msg.thought) {
-                msg.thoughtHtml = renderMarkdown(msg.thought, { isCodeBlockOpen: false });
+                msg.thoughtHtml = renderMarkdownNow(msg.thought);
             }
+            // While streaming, the view renders from `text`; from here on it uses `html`
+            msg.html = renderMarkdownNow(msg.text);
 
             const isEmpty = !msg.text.trim() && (!msg.thought || !msg.thought.trim()) && (!msg.attachments || msg.attachments.length === 0);
 
@@ -558,6 +565,10 @@ export function useChatGenerator(
         let finalUsage: any = undefined;
         let hasError = false;
 
+        // Joined HTML of the growing texts; unchanged blocks come from the renderers' caches
+        let renderText: (text: string, isCodeBlockOpen: boolean) => string = text => renderMarkdownNow(text);
+        let renderThought = renderText;
+
         let isPersisting = false;
         let pendingPersist = false;
         let lastPersistTime = 0;
@@ -605,8 +616,8 @@ export function useChatGenerator(
                     ...JSON.parse(JSON.stringify(newMsg)),
                     text: targetText,
                     thought: targetThought,
-                    html: renderMarkdown(targetText, { isCodeBlockOpen: true }),
-                    thoughtHtml: targetThought ? renderMarkdown(targetThought, { isCodeBlockOpen: false }) : '',
+                    html: renderText(targetText, true),
+                    thoughtHtml: targetThought ? renderThought(targetThought, false) : '',
                     generationTime: Date.now() - startTime
                 };
 
@@ -639,6 +650,15 @@ export function useChatGenerator(
                 : await db.getMessagesBySession(targetSessionId);
 
             await new Promise(resolve => setTimeout(resolve, 10));
+            loadMarkdown().then(markdown => {
+                const forGrowingText = () => {
+                    const render = markdown.createBlockRenderer();
+                    return (text: string, isCodeBlockOpen: boolean) =>
+                        render(text, { isCodeBlockOpen }).map(b => b.html).join('');
+                };
+                renderText = forGrowingText();
+                renderThought = forGrowingText();
+            }).catch(err => console.warn('Markdown renderer failed to load:', err));
 
             if (sessionStore.currentSessionId === targetSessionId) {
                 const exists = sessionStore.currentMessages.some(m => m.id === newMsg.id);
@@ -657,15 +677,16 @@ export function useChatGenerator(
             // rAF loop that closes the gap between the received buffer (targetText/
             // targetThought) and what's displayed (newMsg.text/thought), a quarter at a
             // time. Pauses while the user has a text selection or a `pause-typewriter` is
-            // active; re-renders Markdown each step (tracking unbalanced code fences so the
-            // open block shows the "typing" indicator); stops when fully caught up.
+            // active; stops when fully caught up. The answer itself is rendered by the view
+            // (StreamingMarkdown), only the thoughts get their HTML here.
             const typewriterLoop = () => {
                 if (activeGenerations.value[targetSessionId]?.runId !== currentRunId) {
                     return;
                 }
 
                 const selection = window.getSelection();
-                const hasSelection = selection && selection.toString().trim().length > 0;
+                // `toString()` serializes the selection and forces a layout: only for a real range
+                const hasSelection = selection && !selection.isCollapsed && selection.toString().trim().length > 0;
                 const isForcedPause = Date.now() < pauseUntil;
 
                 if (hasSelection || isForcedPause) {
@@ -680,12 +701,6 @@ export function useChatGenerator(
                     const charsToAdd = Math.max(1, Math.ceil(diff / 4));
                     newMsg.text += targetText.substring(newMsg.text.length, newMsg.text.length + charsToAdd);
                     addedChars = true;
-
-                    try {
-                        const fenceMatches = newMsg.text.match(/^[ \t]*`{3,}/gm);
-                        const isCodeBlockOpen = fenceMatches ? fenceMatches.length % 2 !== 0 : false;
-                        newMsg.html = renderMarkdown(newMsg.text, { isCodeBlockOpen });
-                    } catch (e) {}
                 }
 
                 const currentThoughtLen = newMsg.thought?.length || 0;
@@ -705,9 +720,7 @@ export function useChatGenerator(
                     if (now - lastThoughtRenderTime > 120 || isFullyCaughtUp) {
                         lastThoughtRenderTime = now;
                         try {
-                            const thoughtFenceMatches = newMsg.thought.match(/^[ \t]*`{3}/gm);
-                            const isThoughtCodeBlockOpen = thoughtFenceMatches ? thoughtFenceMatches.length % 2 !== 0 : false;
-                            newMsg.thoughtHtml = renderMarkdown(newMsg.thought, { isCodeBlockOpen: isThoughtCodeBlockOpen });
+                            newMsg.thoughtHtml = renderThought(newMsg.thought, isCodeFenceOpen(newMsg.thought));
                         } catch (e) {}
                     }
                 }
@@ -1222,7 +1235,7 @@ export function useChatGenerator(
                 // Preserve any thoughts and tool executions that already ran so progress is not lost!
                 if (targetThought) {
                     newMsg.thought = targetThought;
-                    newMsg.thoughtHtml = renderMarkdown(targetThought, { isCodeBlockOpen: false });
+                    newMsg.thoughtHtml = renderMarkdownNow(targetThought);
                 }
 
                 // If partial text was already generated, append the error notice; otherwise set it
@@ -1231,7 +1244,7 @@ export function useChatGenerator(
                 } else {
                     newMsg.text = `⚠️ ${userMessage}`;
                 }
-                newMsg.html = renderMarkdown(newMsg.text, { isCodeBlockOpen: false });
+                newMsg.html = renderMarkdownNow(newMsg.text);
                 newMsg.role = 'error';
                 targetText = newMsg.text;
             }
@@ -1256,6 +1269,12 @@ export function useChatGenerator(
                 return;
             }
 
+            // The stored HTML must be the full rendering, so wait for the renderer and for any
+            // rarely used highlighting language (both are normally here already)
+            await loadMarkdown()
+                .then(markdown => markdown.ensureLanguages(`${targetText}\n\n${targetThought}`))
+                .catch(() => {});
+
             const isAborted = activeGenerations.value[targetSessionId]?.runId !== currentRunId;
 
             // Ensure any orphaned tool calls are closed so next turns never break API schema.
@@ -1278,10 +1297,10 @@ export function useChatGenerator(
             // only apply markdown rendering for normal model responses.
             if (!hasError) {
                 newMsg.text = targetText;
-                newMsg.html = renderMarkdown(targetText, { isCodeBlockOpen: false });
+                newMsg.html = renderText(targetText, false);
                 if (targetThought) {
                     newMsg.thought = targetThought;
-                    newMsg.thoughtHtml = renderMarkdown(targetThought, { isCodeBlockOpen: false });
+                    newMsg.thoughtHtml = renderThought(targetThought, false);
                 }
             }
 
@@ -1768,6 +1787,16 @@ export function useChatGenerator(
                 let renderTimer: number | null = null;
                 let lastFlushTime = 0;
 
+                const markdown = await loadMarkdown().catch(() => null);
+                const forGrowingText = () => {
+                    const render = markdown?.createBlockRenderer();
+                    return (text: string) => render
+                        ? render(text, { isCodeBlockOpen: isCodeFenceOpen(text) }).map(b => b.html).join('')
+                        : renderMarkdownNow(text);
+                };
+                const renderText = forGrowingText();
+                const renderThought = forGrowingText();
+
                 const flushResumedRender = () => {
                     if (renderTimer !== null) {
                         clearTimeout(renderTimer);
@@ -1775,14 +1804,10 @@ export function useChatGenerator(
                     }
                     lastFlushTime = performance.now();
                     targetMessage.text = accumulatedText;
-                    const fenceMatches = accumulatedText.match(/^[ \t]*`{3,}/gm);
-                    const isCodeBlockOpen = fenceMatches ? fenceMatches.length % 2 !== 0 : false;
-                    targetMessage.html = renderMarkdown(accumulatedText, { isCodeBlockOpen });
+                    targetMessage.html = renderText(accumulatedText);
                     if (accumulatedThought) {
                         targetMessage.thought = accumulatedThought;
-                        const thoughtFenceMatches = accumulatedThought.match(/^[ \t]*`{3}/gm);
-                        const isThoughtCodeBlockOpen = thoughtFenceMatches ? thoughtFenceMatches.length % 2 !== 0 : false;
-                        targetMessage.thoughtHtml = renderMarkdown(accumulatedThought, { isCodeBlockOpen: isThoughtCodeBlockOpen });
+                        targetMessage.thoughtHtml = renderThought(accumulatedThought);
                     }
                     if (sessionStore.currentSessionId === currentSessionId) {
                         const idx = sessionStore.currentMessages.findIndex(m => m.id === existingMsg!.id);
@@ -1854,10 +1879,11 @@ export function useChatGenerator(
                     }
                 } else if (!isAborted && !hasError) {
                     targetMessage.text = accumulatedText;
-                    targetMessage.html = renderMarkdown(accumulatedText, { isCodeBlockOpen: false });
+                    await loadMarkdown().then(markdown => markdown.ensureLanguages(`${accumulatedText}\n\n${accumulatedThought}`)).catch(() => {});
+                    targetMessage.html = renderMarkdownNow(accumulatedText);
                     if (accumulatedThought) {
                         targetMessage.thought = accumulatedThought;
-                        targetMessage.thoughtHtml = renderMarkdown(accumulatedThought, { isCodeBlockOpen: false });
+                        targetMessage.thoughtHtml = renderMarkdownNow(accumulatedThought);
                     }
                     targetMessage.generationTime = Date.now() - taskInfo.startTime;
                     if (!targetMessage.model) {
@@ -1898,6 +1924,7 @@ export function useChatGenerator(
     return {
         isGenerating,
         isSteering,
+        isMessageLive,
         isWaitingForTool,
         generatingMessageId,
         generationStartTime,

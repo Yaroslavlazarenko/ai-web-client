@@ -155,7 +155,7 @@ const handleDelete = () => {
 
 <template>
   <Teleport to="body">
-    <Transition name="bottom-sheet">
+    <Transition name="bottom-sheet" appear>
       <div v-if="isOpen" class="mobile-menu-overlay" @click.self="handleClose">
         <div 
           class="mobile-menu-content"

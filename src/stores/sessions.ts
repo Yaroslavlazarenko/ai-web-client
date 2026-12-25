@@ -34,7 +34,6 @@ import {
 
 const LS_CURRENT_ID_KEY = 'gemini_current_session_id';
 
-import { PDFDocument } from 'pdf-lib';
 
 // Module-level hook allowing useChatGenerator to register its in-memory message resolver
 let liveGeneratingMessageResolver: ((sessionId: string) => Message | null) | null = null;
@@ -60,8 +59,11 @@ export const useSessionStore = defineStore('sessions', () => {
     const currentMessages = shallowRef<Message[]>([]);
     const currentSessionId = ref<string | null>(localStorage.getItem(LS_CURRENT_ID_KEY));
     const isLoaded = ref(false);
+    /** True while the messages of a just-opened chat are being read from IndexedDB. */
+    const isLoadingMessages = ref(false);
 
     const saveTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+    const notifyOnSave = new Set<string>();
     const cloudSyncTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
     const retryTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
     const retryAttempts = new Map<string, number>();
@@ -910,12 +912,20 @@ export const useSessionStore = defineStore('sessions', () => {
     /** Load all sessions and categories from IndexedDB into memory and open the last-active session.
      *  Called once at app startup (from App.vue). */
     async function initDB() {
-        await db.requestPersistentStorage();
-        const allData = await db.getAll<any>();
-        const savedCategories = await db.get<ChatCategory[]>('app_categories');
+        // The browser may take its time to decide on persistence; nothing below depends on it
+        db.requestPersistentStorage().catch(() => {});
+
+        // Everything the first screen needs, read in parallel. A long chat takes longer than
+        // the rest, so the app does not wait for it.
+        const startId = currentSessionId.value;
+        const startMessages: Promise<Message[]> | null = startId ? db.prefetchMessages(startId) : null;
+        const [allData, savedCategories, catMeta] = await Promise.all([
+            db.getAll<any>(),
+            db.get<ChatCategory[]>('app_categories'),
+            db.get<any>('app_categories_drive_meta')
+        ]);
         categories.value = Array.isArray(savedCategories) ? savedCategories : [];
 
-        const catMeta = await db.get<any>('app_categories_drive_meta');
         if (catMeta) {
             categoriesDriveFileId.value = catMeta.driveFileId || null;
             categoriesDriveModifiedTime.value = catMeta.driveModifiedTime || 0;
@@ -925,12 +935,12 @@ export const useSessionStore = defineStore('sessions', () => {
 
         const loadedSessions: ChatSession[] = [];
         const sessionsToPersistMigration: ChatSession[] = [];
+        const config = useConfigStore();
 
         for (const item of allData) {
             if (item && typeof item === 'object' && item.id && item.title) {
                 if ('messages' in item) delete item.messages;
                 let needsMigration = false;
-                const config = useConfigStore();
                 const expectedDefaultSync = !item.isTemporary && config.cloudSyncMode === 'auto';
 
                 if (!item.cloudSyncExplicit && item.cloudSync !== expectedDefaultSync) {
@@ -956,20 +966,20 @@ export const useSessionStore = defineStore('sessions', () => {
 
         sessions.value = loadedSessions;
         sortSessions();
+        const currentExists = !!startId && loadedSessions.some(s => s.id === startId);
+        const loadingCurrent = currentExists ? loadMessagesForSession(startId) : null;
         isLoaded.value = true;
 
         // Persist all migrated sessions to IndexedDB immediately in background
         if (sessionsToPersistMigration.length > 0) {
-            Promise.all(sessionsToPersistMigration.map(s => 
-                db.set(`session_${s.id}`, JSON.parse(JSON.stringify(s)))
-            )).catch(err => console.warn('Failed to persist session migrations:', err));
+            db.setMany(sessionsToPersistMigration.map(s => [`session_${s.id}`, s] as [string, any])).catch(err => console.warn('Failed to persist session migrations:', err));
         }
 
-        if (currentSessionId.value) {
-            const exists = sessions.value.find(s => s.id === currentSessionId.value);
-            if (exists) await loadMessagesForSession(currentSessionId.value);
-            else currentSessionId.value = null;
+        if (startId && !currentExists) {
+            startMessages?.catch(() => {});
+            currentSessionId.value = null;
         }
+        await loadingCurrent;
     }
 
     watch(() => useConfigStore().cloudSyncMode, (newMode) => {
@@ -1004,8 +1014,26 @@ export const useSessionStore = defineStore('sessions', () => {
      *  migration that back-fills missing PDF `pageCount` by parsing the base64 with
      *  pdf-lib — skipped for files > ~5 MB to avoid OOM on mobile (defaults to 1 page). */
     async function loadMessagesForSession(id: string) {
-        currentMessages.value = [];
-        const msgs = (await db.getMessagesBySession(id)) || [];
+        // Only a different chat blanks the view; a reload of the open one swaps in place
+        if (currentMessages.value[0]?.sessionId !== id) currentMessages.value = [];
+        isLoadingMessages.value = true;
+        try {
+            const msgs = await readSessionMessages(id);
+            // The user may have moved on to another chat while this one was loading
+            if (currentSessionId.value === id) currentMessages.value = msgs;
+        } finally {
+            if (currentSessionId.value === id) isLoadingMessages.value = false;
+        }
+    }
+
+    /** Whether any attachment still needs the one-time migration done on load. */
+    function needsAttachmentMigration(msgs: Message[]): boolean {
+        return msgs.some(m => m.attachments?.some(a =>
+            a.uploadStatus || (a.type === 'pdf' && !a.pageCount && a.content)));
+    }
+
+    async function readSessionMessages(id: string): Promise<Message[]> {
+        const msgs: Message[] = (await db.getMessagesBySession(id)) || [];
 
         // If this session is actively generating in-memory right now, do NOT let a stale or
         // partial disk snapshot overwrite the live reactive model message!
@@ -1020,7 +1048,7 @@ export const useSessionStore = defineStore('sessions', () => {
         }
         
         let dbModified = false;
-        if (msgs && msgs.length > 0) {
+        if (needsAttachmentMigration(msgs)) {
             for (const msg of msgs) {
                 if (msg.attachments) {
                     for (const att of msg.attachments) {
@@ -1040,6 +1068,7 @@ export const useSessionStore = defineStore('sessions', () => {
                                     for (let i = 0; i < len; i++) {
                                         bytes[i] = binaryString.charCodeAt(i);
                                     }
+                                    const { PDFDocument } = await import('pdf-lib');
                                     const pdfDoc = await PDFDocument.load(bytes.buffer, { ignoreEncryption: true });
                                     att.pageCount = pdfDoc.getPageCount();
                                     dbModified = true;
@@ -1058,21 +1087,20 @@ export const useSessionStore = defineStore('sessions', () => {
                 }
             }
             if (dbModified) {
-                for (const msg of msgs) {
-                    await db.putMessage(msg);
-                }
+                await db.putMessagesBulk(msgs);
                 // Also refresh the session's overall size (token recount)
                 setTimeout(() => updateSessionMeta(id), 0);
             }
         }
         
-        currentMessages.value = msgs || [];
+        return msgs;
     }
 
     /** Debounced (~1 s) persist of a session to IndexedDB. For the current session it
      *  also recomputes message-count/size metadata. */
-    function triggerSave(sessionId: string) {
+    function triggerSave(sessionId: string, notify = true) {
         if (!isLoaded.value) return;
+        if (notify) notifyOnSave.add(sessionId);
 
         if (saveTimeouts.has(sessionId)) {
             clearTimeout(saveTimeouts.get(sessionId)!);
@@ -1086,7 +1114,8 @@ export const useSessionStore = defineStore('sessions', () => {
                 } else {
                     db.set(`session_${sessionId}`, JSON.parse(JSON.stringify(session))).catch(console.error);
                 }
-                sessions.value = [...sessions.value];
+                // Lists re-render on this, so skip it for saves with nothing visible in them
+                if (notifyOnSave.delete(sessionId)) sessions.value = [...sessions.value];
             }
             saveTimeouts.delete(sessionId);
         }, 1000));
@@ -1473,11 +1502,12 @@ export const useSessionStore = defineStore('sessions', () => {
         }
     }
 
-    function saveSessionScroll(sessionId: string, scrollTop: number) {
+    function saveSessionScroll(sessionId: string, scrollTop: number, anchor?: { id: string; offset: number }) {
         const session = sessions.value.find(s => s.id === sessionId);
         if (session) {
             session.lastScrollTop = scrollTop;
-            triggerSave(sessionId);
+            session.lastScrollAnchor = anchor;
+            triggerSave(sessionId, false); // nothing in the UI shows the scroll position
         }
     }
 
@@ -1559,7 +1589,7 @@ export const useSessionStore = defineStore('sessions', () => {
         if (session) {
             session.draftText = text;
             session.draftAttachments = attachments.length > 0 ? JSON.parse(JSON.stringify(attachments)) : undefined;
-            triggerSave(sessionId);
+            triggerSave(sessionId, false);
         }
     }
 
@@ -1688,7 +1718,7 @@ export const useSessionStore = defineStore('sessions', () => {
     }
 
     return {
-        sessions, categories, activeCategoryId, currentSessionId, currentSession, currentMessages, isLoaded,
+        sessions, categories, activeCategoryId, currentSessionId, currentSession, currentMessages, isLoaded, isLoadingMessages,
         initDB, createSession, switchSession, deleteSession, clearAllSessions, touchSession, recordDeletedMessages, toggleCloudSync,
         createCategory, renameCategory, deleteCategory, setSessionCategory, setActiveCategory,
         saveSessionScroll, nextSession, prevSession, triggerCloudSync, isCloudSyncing, setCloudSync,

@@ -10,7 +10,7 @@ export function useTimeline(
     containerRef: Ref<HTMLDivElement | null>,
     virtualizer: Ref<any>,
     chatStore: any,
-    isTeleporting: Ref<boolean> // Freeze flag (suppresses scroll handling during a jump)
+    jumpToIndex: (index: number) => void // Programmatic jump that settles on the message's top edge
 ) {
     const activeMessageIndex = ref(0);
     const previewIndex = ref<number | null>(null);
@@ -73,21 +73,7 @@ export function useTimeline(
     const handleTimelineScroll = (idx: number) => {
         previewIndex.value = null;
         activeMessageIndex.value = idx;
-
-        isTeleporting.value = true;
-
-        // First jump
-        virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'auto' });
-
-        // Follow-up jump to correct for layout shifts after virtualization settles
-        requestAnimationFrame(() => {
-            virtualizer.value.scrollToIndex(idx, { align: 'start', behavior: 'auto' });
-
-            setTimeout(() => {
-                isTeleporting.value = false;
-                updateActiveMessageIndex();
-            }, 150);
-        });
+        jumpToIndex(idx);
     };
 
     const handleScrollToPrev = () => {

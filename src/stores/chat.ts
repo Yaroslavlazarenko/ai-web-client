@@ -379,6 +379,8 @@ export const useChatStore = defineStore('chat', () => {
         currentSessionId: computed(() => sessionStore.currentSessionId),
         currentSession: computed(() => sessionStore.currentSession),
         messages: computed(() => sessionStore.currentMessages),
+        isMessageLive: chatGenerator.isMessageLive,
+        isLoadingMessages: computed(() => sessionStore.isLoadingMessages),
         createNewChat: () => startNewChat(false),
         createTemporaryChat: () => startNewChat(true),
         switchSession: sessionStore.switchSession,

@@ -5,6 +5,7 @@
  * button plus Cancel / Save / Save & Run actions. Purely presentational; emits events up
  * to MessageEditForm which performs the actual save/regenerate.
  */
+import { onMounted, onUnmounted } from 'vue';
 import BaseButton from '../../../ui/BaseButton.vue';
 import { Paperclip } from 'lucide-vue-next';
 
@@ -19,6 +20,11 @@ const emit = defineEmits([
   'save',           // Save edits
   'saveRegenerate'  // Save edits and re-run generation
 ]);
+
+// The floating scroll-down button moves up while a toolbar is on screen
+const announce = () => window.dispatchEvent(new CustomEvent('edit-toolbar-toggle'));
+onMounted(announce);
+onUnmounted(announce);
 </script>
 
 <template>

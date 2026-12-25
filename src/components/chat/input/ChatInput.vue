@@ -238,8 +238,7 @@ const handleFileUpload = async (e: Event) => {
 // `text` lagged behind what's on screen: a tap on Send saw an empty input (button disabled,
 // nothing sent) or dropped the last word.
 const handleInput = (e: Event) => {
-  text.value = (e.target as HTMLTextAreaElement).value;
-  adjustHeight();
+  text.value = (e.target as HTMLTextAreaElement).value; // the draft watcher adjusts the height
 };
 
 // Send the trimmed text + a copy of the current attachments through the chat store, then clear the draft.

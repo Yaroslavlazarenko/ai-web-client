@@ -33,7 +33,9 @@ const ui = useUIStore();
 
 const isEditing = ref(false);
 const isTallEnough = ref(false);
+const wrapperRef = ref<HTMLElement | null>(null);
 const isMobileMenuOpen = ref(false);
+const wasMobileMenuOpened = ref(false); // the menu is mounted on first use, not with every message
 const currentEditText = ref('');
 const currentEditAttachments = ref<Attachment[]>([]);
 
@@ -123,8 +125,7 @@ provide('messageContext', {
 
 // Tall messages switch the action buttons to a vertical layout (tracked via isTallEnough)
 const handleResize = () => {
-  const el = document.querySelector(`[data-message-id="${props.message.id}"]`);
-  if (el) isTallEnough.value = (el as HTMLElement).offsetHeight > 200;
+  if (wrapperRef.value) isTallEnough.value = wrapperRef.value.offsetHeight > 200;
 };
 
 // Save edits without regenerating the model's reply
@@ -172,6 +173,7 @@ const handleMessageClick = (e: Event) => {
     ) {
       return;
     }
+    wasMobileMenuOpened.value = true;
     isMobileMenuOpen.value = true;
   }
 };
@@ -192,7 +194,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="message-wrapper" v-resize="handleResize" :class="[message.role, { 'is-editing': isEditing, 'is-generating': isActivelyGenerating }]" :data-message-id="dataMessageId" @mousemove="handleMouseMove" @mouseleave="handleMouseLeave">
+  <div ref="wrapperRef" class="message-wrapper" v-resize="handleResize" :class="[message.role, { 'is-editing': isEditing, 'is-generating': isActivelyGenerating }]" :data-message-id="dataMessageId" @mousemove="handleMouseMove" @mouseleave="handleMouseLeave">
     <div class="message-content" @click="handleMessageClick">
       <MessageAvatar :role="message.role" class="desktop-avatar" />
 
@@ -236,7 +238,7 @@ onUnmounted(() => {
       </div>
     </div>
     
-    <MobileMessageMenu :is-open="isMobileMenuOpen" @close="isMobileMenuOpen = false" />
+    <MobileMessageMenu v-if="wasMobileMenuOpened" :is-open="isMobileMenuOpen" @close="isMobileMenuOpen = false" />
   </div>
 </template>
 

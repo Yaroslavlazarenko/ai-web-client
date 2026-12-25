@@ -125,6 +125,8 @@ export interface ChatSession {
     lastMessageAt: number;
     /** Persisted scroll position, restored when the session is reopened. */
     lastScrollTop?: number;
+    /** The same position as "message at the top + offset inside it" (preferred on restore). */
+    lastScrollAnchor?: { id: string; offset: number };
     tokenCount?: number;
     /** Lineage: the message this session was branched from. */
     branchedFrom?: {

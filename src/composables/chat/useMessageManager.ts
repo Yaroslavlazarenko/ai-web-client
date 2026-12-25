@@ -7,7 +7,7 @@
 import { useSessionStore } from '../../stores/sessions';
 import { useConfigStore } from '../../stores/config';
 import * as db from '../../utils/db';
-import { renderMarkdown } from '../../utils/markdown'; // <--- IMPORTANT
+import { getMarkdown, loadMarkdown } from '../../utils/markdownLoader';
 import type {Attachment, Message} from '../../types/chat';
 
 /**
@@ -45,7 +45,10 @@ export function useMessageManager(
             }
 
             if (updatedMsg.role === 'model') {
-                updatedMsg.html = renderMarkdown(newText);
+                let markdown = getMarkdown();
+                // Await only when needed: callers rely on edits being applied synchronously
+                if (!markdown) markdown = await loadMarkdown();
+                updatedMsg.html = markdown.renderMarkdown(newText);
             }
 
             newMsgs[msgIndex] = updatedMsg;
@@ -256,7 +259,7 @@ export function useMessageManager(
 
         // 3. Update thoughtHtml
         if (updatedThought) {
-            updatedThoughtHtml = renderMarkdown(updatedThought);
+            updatedThoughtHtml = (await loadMarkdown()).renderMarkdown(updatedThought);
         } else {
             updatedThoughtHtml = undefined;
         }
@@ -317,7 +320,7 @@ export function useMessageManager(
                     ...msg,
                     rawParts: newRawParts,
                     thought: newThought,
-                    thoughtHtml: newThought ? renderMarkdown(newThought) : undefined
+                    thoughtHtml: newThought ? (await loadMarkdown()).renderMarkdown(newThought) : undefined
                 };
                 newMsgs[i] = updatedMsg;
                 await db.putMessage(updatedMsg);

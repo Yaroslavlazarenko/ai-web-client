@@ -312,6 +312,7 @@ export function useTokenCounter() {
         const actualCharsPerToken = totalUnknownChars > 0 ? (totalUnknownChars / textTokens) : 4.0;
 
         let dbModified = false;
+        const updatedAttachments: Attachment[] = [];
 
         // 5. Store the ratio on the session itself so it can be reused for newly typed text!
         if (sessionStore.currentSession.charsPerToken !== actualCharsPerToken) {
@@ -326,16 +327,16 @@ export function useTokenCounter() {
                 // Update only if the difference is significant
                 if (att.tokenCount === undefined || Math.abs(att.tokenCount - calibratedTokens) > 2) {
                     att.tokenCount = calibratedTokens;
+                    updatedAttachments.push(att);
                     dbModified = true;
                 }
             }
         });
 
         if (dbModified) {
-            const { putMessage, set } = await import('../../utils/db');
-            for (const msg of sessionStore.currentMessages) {
-                await putMessage(msg);
-            }
+            const { putMessagesBulk, set } = await import('../../utils/db');
+            const recounted = new Set(updatedAttachments);
+            await putMessagesBulk(sessionStore.currentMessages.filter(m => m.attachments?.some(a => recounted.has(a))));
             // Persist the session with its new ratio
             const s = JSON.parse(JSON.stringify(sessionStore.currentSession));
             await set(`session_${s.id}`, s);

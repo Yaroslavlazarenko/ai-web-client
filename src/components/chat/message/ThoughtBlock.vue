@@ -711,8 +711,6 @@ onUpdated(() => {
   position: relative;
   margin-bottom: 1.25rem;
   background: var(--color-thought-block-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 0.0625rem solid var(--color-border);
   border-left: 0.1875rem solid var(--color-border-hover);
   border-radius: var(--radius-xl);
