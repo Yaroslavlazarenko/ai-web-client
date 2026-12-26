@@ -10,6 +10,12 @@ A fast, **local-first single-page web client** for **Google Gemini**, **OpenAI-c
 ![Vite 7](https://img.shields.io/badge/Vite-7-646cff?style=flat-square&logo=vite&logoColor=white)
 ![Pinia 3](https://img.shields.io/badge/Pinia-3-ffd859?style=flat-square)
 ![Node](https://img.shields.io/badge/Node-%5E20.19%20%7C%7C%20%3E%3D22.12-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0ea5e9?style=flat-square&logo=githubpages&logoColor=white)](https://yaroslavlazarenko.github.io/ai-web-client/)
+
+<br />
+
+**[Live Demo → yaroslavlazarenko.github.io/ai-web-client](https://yaroslavlazarenko.github.io/ai-web-client/)**  
+Runs entirely client-side in your browser — enter your own Google Gemini or OpenAI-compatible API key in Settings to start chatting (no backend required to explore the UI).
 
 <br />
 

@@ -13,6 +13,7 @@ const chat = useChatStore();
 const ui = useUIStore();
 const router = useRouter();
 const route = useRoute();
+const logoUrl = `${import.meta.env.BASE_URL}favicon.svg`;
 
 const toggleArtifacts = () => {
   ui.sidebarView = ui.sidebarView === 'artifacts' ? 'chats' : 'artifacts';
@@ -36,7 +37,7 @@ const handleNewTemporaryChat = () => {
 <template>
   <div class="header-actions">
     <div class="logo-wrapper">
-      <img src="/favicon.svg" alt="Gem AI logo">
+      <img :src="logoUrl" alt="Gem AI logo">
       <span class="logo-text">Gem AI</span>
     </div>
 

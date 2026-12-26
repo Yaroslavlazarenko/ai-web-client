@@ -13,6 +13,7 @@ import { GripHorizontal, Minus, X } from 'lucide-vue-next';
 
 const ui = useUIStore();
 const chatStore = useChatStore();
+const baseUrl = import.meta.env.BASE_URL;
 
 const hasActivatedGame = ref(ui.isSubwaySurfersMode);
 const gameIframe = ref<HTMLIFrameElement | null>(null);
@@ -267,7 +268,7 @@ onBeforeUnmount(() => {
       @click="handleFabClick"
       title="Restore Subway Surfers"
     >
-      <img src="/subwaysurf/subwaysurf.icon.png" alt="Game" draggable="false" />
+      <img :src="`${baseUrl}subwaysurf/subwaysurf.icon.png`" alt="Game" draggable="false" />
     </div>
 
     <!-- Main Overlay -->
@@ -288,7 +289,7 @@ onBeforeUnmount(() => {
           <X v-else :size="20" />
         </button>
       </div>
-      <iframe ref="gameIframe" src="/subwaysurf/subwaysurf.htm" frameborder="0" @load="onIframeLoad"></iframe>
+      <iframe ref="gameIframe" :src="`${baseUrl}subwaysurf/subwaysurf.htm`" frameborder="0" @load="onIframeLoad"></iframe>
     </div>
   </Teleport>
 </template>

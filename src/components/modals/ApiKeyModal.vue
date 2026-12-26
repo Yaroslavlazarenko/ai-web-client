@@ -26,7 +26,13 @@ const hasConfiguredProvider = computed(() => {
 });
 
 // Setup modes: 'quick' (simple 1-key login for entire network) vs 'custom' (granular URLs/keys)
-const setupMode = ref<'quick' | 'custom'>(hasConfiguredProvider.value ? 'custom' : 'quick');
+const hasQuickEndpoints = Boolean(
+  (import.meta.env.VITE_GEMINI_API_BASE_URL || '').trim() ||
+  (import.meta.env.VITE_UTILS_API_BASE_URL || '').trim()
+);
+const defaultSetupMode = (): 'quick' | 'custom' =>
+  hasConfiguredProvider.value || !hasQuickEndpoints ? 'custom' : 'quick';
+const setupMode = ref<'quick' | 'custom'>(defaultSetupMode());
 const quickApiKey = ref(auth.apiKey || '');
 
 type ProviderType = 'gemini' | 'openai' | 'hermes';
@@ -63,7 +69,7 @@ const isSaving = ref(false);
 
 watch(() => auth.showAuthModal, (isOpen) => {
   if (isOpen) {
-    setupMode.value = hasConfiguredProvider.value ? 'custom' : 'quick';
+    setupMode.value = defaultSetupMode();
     quickApiKey.value = auth.apiKey || '';
     geminiKey.value = auth.apiKey || '';
     geminiBaseUrl.value = auth.baseUrl || '';
@@ -384,7 +390,7 @@ const handleSave = async () => {
     <template #default>
       <div class="form-body" @keydown.enter.prevent="handleSave">
         <!-- Mode Switcher: Quick Single-Key Login vs Advanced Custom URLs -->
-        <div class="mode-tabs">
+        <div v-if="hasQuickEndpoints" class="mode-tabs">
           <button
             type="button"
             class="mode-tab-btn"
