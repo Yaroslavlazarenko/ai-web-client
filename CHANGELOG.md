@@ -2,6 +2,17 @@
 
 Versions of the site, newest first.
 
+## 1.5.0 — 2026-12-26
+
+Anthropic Messages API (`/v1/messages`) support across direct browser endpoints, custom proxies, and GeminiMCPRelay.
+
+### What changed
+
+- **Anthropic provider (`src/api/anthropic.ts`):** Added **Anthropic (Claude)** provider type with direct API access (`https://api.anthropic.com`, `anthropic-version: 2023-06-01`, `anthropic-dangerous-direct-browser-access: true`), `/v1/models` discovery, and `/v1/messages/count_tokens` token-count integration with graceful fallback.
+- **Streaming, thinking & attachments:** Implemented Anthropic SSE parsing (`text_delta`, `thinking_delta`, `signature_delta`, `input_json_delta`), adaptive/budget thinking support for Claude 3.7–5.x, prompt-cache usage reporting (`cache_creation_input_tokens`, `cache_read_input_tokens`), and alternating `user`/`assistant` conversion for images, PDFs, text files, and tool histories.
+- **MCP Relay & cancellation:** Wired `anthropic` into `useChatGenerator` over both HTTP/SSE and WebSocket (`/ws/generate`), supporting parallel MCP `tool_use` progress events and explicit `POST /v1/mcp/cancel` cancellation.
+- **Linguist stats:** Added `.gitattributes` marking vendored `public/subwaysurf/**` assets as `linguist-vendored`.
+
 ## 1.4.1 — 2026-12-25
 
 Compact MCP tool-call header with animated server icon queue and smooth accordion expand/collapse.
