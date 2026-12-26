@@ -41,20 +41,36 @@ export interface ApplyConfigOptions {
     refreshLive?: boolean;
 }
 
-const MANAGED_PROVIDER_HOSTS = [
-    'universal-gateway.example.com',
-    'antigravity-proxy.example.com',
-    'gemini-web-proxy.example.com',
-    'aistudio-proxy.example.com',
-];
+function parseHostList(raw?: string): string[] {
+    if (!raw) return [];
+    return raw
+        .split(',')
+        .map(entry => entry.trim().toLowerCase())
+        .filter(Boolean)
+        .map(entry => {
+            try {
+                return new URL(entry).hostname.toLowerCase();
+            } catch {
+                return entry.replace(/^https?:\/\//, '').split('/')[0];
+            }
+        })
+        .filter(Boolean);
+}
 
-const MANAGED_MCP_HOSTS = [
-    'mcp.exa.ai',
-    'e2b-mcp.example.com',
-    'grok-mcp.example.com',
-    'search-mcp.example.com',
-    'mcp.serpapi.com',
-];
+function getManagedProviderHosts(): string[] {
+    return Array.from(new Set([
+        ...parseHostList(import.meta.env.VITE_GEMINI_API_BASE_URL),
+        ...parseHostList(import.meta.env.VITE_TRUSTED_HOSTS),
+    ]));
+}
+
+function getManagedMcpHosts(): string[] {
+    return Array.from(new Set([
+        'mcp.exa.ai',
+        'mcp.serpapi.com',
+        ...parseHostList(import.meta.env.VITE_TRUSTED_HOSTS),
+    ]));
+}
 
 function normalizeUrl(url?: string): string {
     return (url || '').trim().replace(/\/+$/, '').toLowerCase();
@@ -88,10 +104,11 @@ export async function applyRemoteConfig(
         });
 
         if (syncManaged) {
+            const managedProviderHosts = getManagedProviderHosts();
             const incomingUrls = new Set(incomingProviders.map(p => normalizeUrl(p.baseUrl)));
             const incomingNames = new Set(incomingProviders.map(p => (p.name || '').trim().toLowerCase()));
             configStore.customProviders = configStore.customProviders.filter(existing => {
-                if (!matchesManagedHost(existing.baseUrl, MANAGED_PROVIDER_HOSTS)) {
+                if (!matchesManagedHost(existing.baseUrl, managedProviderHosts)) {
                     return true;
                 }
                 return (
@@ -159,10 +176,11 @@ export async function applyRemoteConfig(
         });
 
         if (syncManaged) {
+            const managedMcpHosts = getManagedMcpHosts();
             const incomingUrls = new Set(incomingMcps.map(m => normalizeUrl(m.url)));
             const incomingNames = new Set(incomingMcps.map(m => (m.name || '').trim().toLowerCase()));
             mcpStore.servers = mcpStore.servers.filter(existing => {
-                if (!matchesManagedHost(existing.url, MANAGED_MCP_HOSTS)) {
+                if (!matchesManagedHost(existing.url, managedMcpHosts)) {
                     return true;
                 }
                 return (

@@ -754,7 +754,7 @@ export async function* generateResponseStreamWebSocket(
             request_id: effectiveTaskId,
             resume_from_index: lastReceivedIndex,
             api_key: apiKey,
-            base_url: customHeaders?.['x-target-base-url'] || customHeaders?.['x-base-url'] || 'https://universal-gateway.example.com',
+            base_url: customHeaders?.['x-target-base-url'] || customHeaders?.['x-base-url'] || import.meta.env.VITE_GEMINI_API_BASE_URL || '',
             model_name: modelName,
             mcp_servers: customHeaders?.['x-mcp-servers'],
             mcp_excluded_tools: customHeaders?.['x-mcp-excluded-tools'],

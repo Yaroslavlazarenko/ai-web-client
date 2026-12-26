@@ -9,7 +9,7 @@ import { defineStore } from 'pinia';
 import { ref, watch, computed } from 'vue';
 import { useConfigStore } from './config';
 
-const DEFAULT_BASE_URL = import.meta.env.VITE_GEMINI_API_BASE_URL || 'https://universal-gateway.example.com';
+const DEFAULT_BASE_URL = (import.meta.env.VITE_GEMINI_API_BASE_URL || '').trim();
 const LS_KEY = 'gemini_api_key';
 const LS_BASE_URL = 'gemini_base_url';
 
@@ -42,9 +42,9 @@ export const useAuthStore = defineStore('auth', () => {
     const baseUrl = computed(() => {
         const config = useConfigStore();
         if (config.customProviders && config.customProviders.length > 0) {
-            return config.customProviders[0].baseUrl || DEFAULT_BASE_URL || 'https://universal-gateway.example.com';
+            return config.customProviders[0].baseUrl || DEFAULT_BASE_URL;
         }
-        return DEFAULT_BASE_URL || 'https://universal-gateway.example.com';
+        return DEFAULT_BASE_URL;
     });
     const showAuthModal = ref(!hasConfiguredProvider());
 
@@ -85,13 +85,13 @@ export const useAuthStore = defineStore('auth', () => {
         const existingIdx = config.customProviders.findIndex(p => p.type === 'gemini');
         if (existingIdx !== -1) {
             config.customProviders[existingIdx].apiKey = key;
-            config.customProviders[existingIdx].baseUrl = url.trim() || DEFAULT_BASE_URL || 'https://universal-gateway.example.com';
+            config.customProviders[existingIdx].baseUrl = url.trim() || DEFAULT_BASE_URL;
         } else {
             config.customProviders.unshift({
                 id: crypto.randomUUID(),
                 name: url.includes('google') ? 'Google Gemini' : 'Universal Gateway',
                 type: 'gemini',
-                baseUrl: url.trim() || DEFAULT_BASE_URL || 'https://universal-gateway.example.com',
+                baseUrl: url.trim() || DEFAULT_BASE_URL,
                 apiKey: key,
                 models: ''
             });
@@ -104,7 +104,7 @@ export const useAuthStore = defineStore('auth', () => {
         if (custom && custom.trim()) {
             return custom.trim().replace(/\/+$/, '').replace('0.0.0.0', 'localhost');
         }
-        let base = import.meta.env.VITE_UTILS_API_BASE_URL || 'https://utils.example.com';
+        let base = (import.meta.env.VITE_UTILS_API_BASE_URL || '').trim();
         return base.replace(/\/$/, '').replace('0.0.0.0', 'localhost');
     }
 
@@ -129,10 +129,15 @@ export const useAuthStore = defineStore('auth', () => {
      */
     function loginWithGoogle(): Promise<void> {
         return new Promise((resolve, reject) => {
+            const backendUrl = getBackendUrl();
+            if (!backendUrl) {
+                reject(new Error('Utils backend URL is not configured. Set VITE_UTILS_API_BASE_URL or Tools Server URL in settings.'));
+                return;
+            }
             if (isGoogleSyncing.value) return;
             isGoogleSyncing.value = true;
 
-            const authUrl = `${getBackendUrl()}/auth/google/login?client_id=${clientId.value}`;
+            const authUrl = `${backendUrl}/auth/google/login?client_id=${clientId.value}`;
 
             // In an iOS PWA, window.open may return null or behave unusually
             const popup = window.open(authUrl, '_blank', 'width=500,height=600');
@@ -208,8 +213,13 @@ export const useAuthStore = defineStore('auth', () => {
         }
 
         refreshPromise = (async () => {
+            const backendUrl = getBackendUrl();
+            if (!backendUrl) {
+                refreshPromise = null;
+                throw new Error('TRANSIENT_AUTH_ERROR:not_configured');
+            }
             try {
-                const res = await fetch(`${getBackendUrl()}/auth/google/token`, {
+                const res = await fetch(`${backendUrl}/auth/google/token`, {
                     headers: {
                         'X-API-Key': getToolsApiKey(),
                         'X-Client-ID': clientId.value // pass the browser id in the header
@@ -255,9 +265,10 @@ export const useAuthStore = defineStore('auth', () => {
         googleEmail.value = '';
         tokenExpiry.value = 0;
 
-        if (notifyBackend) {
+        const backendUrl = getBackendUrl();
+        if (notifyBackend && backendUrl) {
             try {
-                await fetch(`${getBackendUrl()}/auth/google/disconnect`, {
+                await fetch(`${backendUrl}/auth/google/disconnect`, {
                     method: 'POST',
                     headers: {
                         'X-API-Key': getToolsApiKey(),

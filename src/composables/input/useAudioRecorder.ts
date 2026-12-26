@@ -47,14 +47,14 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
 
     const getBaseUrl = () => {
         const custom = localStorage.getItem('gemini_tools_backend_url');
-        let base = (custom && custom.trim()) ? custom.trim().replace(/\/+$/, '') : import.meta.env.VITE_UTILS_API_BASE_URL || 'https://utils.example.com';
-        base = base.replace(/\/$/, '');
+        let base = (custom && custom.trim()) ? custom.trim().replace(/\/+$/, '') : (import.meta.env.VITE_UTILS_API_BASE_URL || '').trim();
+        base = base.replace(/\/+$/, '');
         if (base.startsWith('http://')) {
             return base.replace('http://', 'ws://');
         } else if (base.startsWith('https://')) {
             return base.replace('https://', 'wss://');
         }
-        return `ws://${window.location.host}`; // Fallback
+        return '';
     };
 
     const getToolsKey = () => {
@@ -83,7 +83,11 @@ export function useAudioRecorder(onTextCommit: (text: string) => void) {
                 audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
             });
 
-            const wsUrl = `${getBaseUrl()}/ws/transcribe?api_key=${encodeURIComponent(getToolsKey())}`;
+            const wsBaseUrl = getBaseUrl();
+            if (!wsBaseUrl) {
+                throw new Error('Tools Server URL is not configured for voice transcription.');
+            }
+            const wsUrl = `${wsBaseUrl}/ws/transcribe?api_key=${encodeURIComponent(getToolsKey())}`;
             ws = new WebSocket(wsUrl);
 
             ws.onopen = () => {

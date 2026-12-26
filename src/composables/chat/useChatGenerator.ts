@@ -890,7 +890,7 @@ export function useChatGenerator(
                 }
 
                 // 4. Адреса самого MCP релея (куди направляти первинний запит клієнта)
-                const defaultRelayFallback = import.meta.env.VITE_MCP_RELAY_URL || 'https://mcp-relay.example.com';
+                const defaultRelayFallback = (import.meta.env.VITE_MCP_RELAY_URL || '').trim();
                 const proxyUrl = (
                     mcp.customProxyUrl ||
                     mcp.relayUrl ||
@@ -1762,7 +1762,7 @@ export function useChatGenerator(
                 const effectiveApiKey = (resolved?.apiKey || auth.apiKey || '').trim();
                 const defaultUpstreamUrl = effectiveProviderType === 'openai'
                     ? 'https://api.openai.com/v1'
-                    : 'https://universal-gateway.example.com';
+                    : (import.meta.env.VITE_GEMINI_API_BASE_URL || '');
                 const effectiveBaseUrl = (resolved?.baseUrl || auth.baseUrl || defaultUpstreamUrl).trim().replace(/\/+$/, '');
 
                 const customHeaders: Record<string, string> = {};

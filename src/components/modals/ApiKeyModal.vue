@@ -114,54 +114,70 @@ const handleSave = async () => {
         throw new Error('Please enter your API Key to log in.');
       }
 
-      const defaultGatewayUrl = import.meta.env.VITE_GEMINI_API_BASE_URL || 'https://universal-gateway.example.com';
-      const defaultRelayUrl = import.meta.env.VITE_MCP_RELAY_URL || 'https://mcp-relay.example.com';
-      const defaultUtilsUrl = import.meta.env.VITE_UTILS_API_BASE_URL || 'https://utils.example.com';
+      const defaultGatewayUrl = (import.meta.env.VITE_GEMINI_API_BASE_URL || '').trim().replace(/\/+$/, '');
+      const defaultRelayUrl = (import.meta.env.VITE_MCP_RELAY_URL || '').trim().replace(/\/+$/, '');
+      const defaultUtilsUrl = (import.meta.env.VITE_UTILS_API_BASE_URL || '').trim().replace(/\/+$/, '');
+
+      if (!defaultGatewayUrl && !defaultUtilsUrl) {
+        throw new Error('Quick login endpoints are not configured in this build. Please use Custom URLs & Providers.');
+      }
+
+      let defaultGatewayHost = '';
+      try {
+        if (defaultGatewayUrl) defaultGatewayHost = new URL(defaultGatewayUrl).hostname.toLowerCase();
+      } catch {}
 
       // 1. Try to bootstrap live services with the user-provided key via UtilityHub
       let liveConfigApplied = false;
-      try {
-        const liveTokenResp = await fetch(`${defaultUtilsUrl}/share/live-token?_t=${Date.now()}`, {
-          headers: { 'X-API-Key': key }
-        });
-        if (liveTokenResp.ok) {
-          const tokenData = await liveTokenResp.json();
-          if (tokenData.token) {
-            const configResp = await fetch(`${defaultUtilsUrl}/share/${encodeURIComponent(tokenData.token)}?_t=${Date.now()}`, {
-              cache: 'no-store'
-            });
-            if (configResp.ok) {
-              const remotePreset = await configResp.json();
-              remotePreset.toolsApiKey = key;
-              remotePreset.mcpApiKey = key;
-              if (Array.isArray(remotePreset.providers)) {
-                for (const p of remotePreset.providers) {
-                  if (p.baseUrl && p.baseUrl.includes('universal-gateway')) {
-                    p.apiKey = key;
+      if (defaultUtilsUrl) {
+        try {
+          const liveTokenResp = await fetch(`${defaultUtilsUrl}/share/live-token?_t=${Date.now()}`, {
+            headers: { 'X-API-Key': key }
+          });
+          if (liveTokenResp.ok) {
+            const tokenData = await liveTokenResp.json();
+            if (tokenData.token) {
+              const configResp = await fetch(`${defaultUtilsUrl}/share/${encodeURIComponent(tokenData.token)}?_t=${Date.now()}`, {
+                cache: 'no-store'
+              });
+              if (configResp.ok) {
+                const remotePreset = await configResp.json();
+                remotePreset.toolsApiKey = key;
+                remotePreset.mcpApiKey = key;
+                if (Array.isArray(remotePreset.providers) && defaultGatewayHost) {
+                  for (const p of remotePreset.providers) {
+                    if (p.baseUrl && String(p.baseUrl).toLowerCase().includes(defaultGatewayHost)) {
+                      p.apiKey = key;
+                    }
                   }
                 }
-              }
-              if (Array.isArray(remotePreset.mcpServers)) {
-                for (const s of remotePreset.mcpServers) {
-                  if (s.headers && s.headers['X-API-Key']) {
-                    s.headers['X-API-Key'] = key;
+                if (Array.isArray(remotePreset.mcpServers)) {
+                  for (const s of remotePreset.mcpServers) {
+                    if (s.headers && s.headers['X-API-Key']) {
+                      s.headers['X-API-Key'] = key;
+                    }
                   }
                 }
+                await applyRemoteConfig(remotePreset, { refreshLive: true });
+                liveConfigApplied = true;
               }
-              await applyRemoteConfig(remotePreset, { refreshLive: true });
-              liveConfigApplied = true;
             }
           }
+        } catch (liveErr) {
+          console.warn('Could not bootstrap live preset with key, falling back to basic auth setup:', liveErr);
         }
-      } catch (liveErr) {
-        console.warn('Could not bootstrap live preset with key, falling back to basic auth setup:', liveErr);
       }
 
       if (!liveConfigApplied) {
+        if (!defaultGatewayUrl) {
+          throw new Error('Could not bootstrap services automatically and no default gateway URL is configured. Please use Custom URLs & Providers.');
+        }
         auth.setCredentials(key, defaultGatewayUrl);
-        mcp.setRelayConfig(defaultRelayUrl, key);
-        config.toolsApiKey = key;
-        config.toolsBackendUrl = defaultUtilsUrl;
+        if (defaultRelayUrl) mcp.setRelayConfig(defaultRelayUrl, key);
+        if (defaultUtilsUrl) {
+          config.toolsApiKey = key;
+          config.toolsBackendUrl = defaultUtilsUrl;
+        }
         await config.refreshModels(true);
       }
 
@@ -420,7 +436,7 @@ const handleSave = async () => {
               v-model="quickApiKey"
               type="password"
               label="Unified Access API Key"
-              placeholder="your-access-api-key..."
+              placeholder="your-access-api-key"
             />
             <small>Used seamlessly across Universal Gateway, MCP Relay, and UtilityHub.</small>
           </div>

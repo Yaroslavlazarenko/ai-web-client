@@ -241,7 +241,7 @@ export const useConfigStore = defineStore('config', () => {
     const getEffectiveToolsUrl = () => {
         const explicit = toolsBackendUrl.value.trim().replace(/\/+$/, '');
         if (explicit) return explicit;
-        const envBase = (import.meta.env.VITE_UTILS_API_BASE_URL || import.meta.env.VITE_YT_API_BASE_URL || 'https://utils.example.com').trim().replace(/\/+$/, '');
+        const envBase = (import.meta.env.VITE_UTILS_API_BASE_URL || import.meta.env.VITE_YT_API_BASE_URL || '').trim().replace(/\/+$/, '');
         return envBase.replace('0.0.0.0', 'localhost');
     };
 
@@ -519,7 +519,7 @@ export const useConfigStore = defineStore('config', () => {
             if (legacyKey) {
                 const legacyUrl = localStorage.getItem('gemini_base_url')?.trim()
                     || import.meta.env.VITE_GEMINI_API_BASE_URL
-                    || 'https://universal-gateway.example.com';
+                    || '';
                 parsedProviders = [{
                     id: crypto.randomUUID(),
                     name: legacyUrl.includes('google') ? 'Google Gemini' : 'Universal Gateway',

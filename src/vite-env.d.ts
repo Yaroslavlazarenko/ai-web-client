@@ -11,6 +11,10 @@ interface ImportMetaEnv {
     readonly VITE_GOOGLE_API_KEY: string
     readonly VITE_UTILS_API_BASE_URL: string
     readonly VITE_METRICS_API_BASE_URL: string
+    readonly VITE_MCP_RELAY_URL: string
+    readonly VITE_MCP_RELAY_API_KEY: string
+    readonly VITE_TRUSTED_HOSTS: string
+    readonly VITE_YT_API_BASE_URL?: string
 }
 
 interface ImportMeta {

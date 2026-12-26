@@ -39,6 +39,9 @@ jobs:
             VITE_GEMINI_API_BASE_URL=${{ secrets.VITE_GEMINI_API_BASE_URL }}
             VITE_PROXY_API_BASE_URL=${{ secrets.VITE_PROXY_API_BASE_URL }}
             VITE_UTILS_API_BASE_URL=${{ secrets.VITE_UTILS_API_BASE_URL }}
+            VITE_MCP_RELAY_URL=${{ secrets.VITE_MCP_RELAY_URL }}
+            VITE_MCP_RELAY_API_KEY=${{ secrets.VITE_MCP_RELAY_API_KEY }}
+            VITE_TRUSTED_HOSTS=${{ secrets.VITE_TRUSTED_HOSTS }}
             VITE_GOOGLE_API_KEY=${{ secrets.VITE_GOOGLE_API_KEY }}
             VITE_METRICS_API_BASE_URL=${{ secrets.VITE_METRICS_API_BASE_URL }}
           cache-from: type=gha
@@ -58,7 +61,7 @@ jobs:
             -H "Content-Type: application/json" \
             -H "X-Hub-Signature-256: sha256=${SIGNATURE}" \
             -d "$BODY" \
-            ${{ secrets.DEPLOY_WEBHOOK_URL }})
+            "${{ secrets.DEPLOY_WEBHOOK_URL }}")
           echo "Response code: $HTTP_CODE"
           cat /tmp/response.txt
           if [ "$HTTP_CODE" -ne 200 ]; then

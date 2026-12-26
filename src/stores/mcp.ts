@@ -85,18 +85,17 @@ export const useMcpStore = defineStore('mcp', () => {
     const rawSavedServers = localStorage.getItem(LS_MCP_SERVERS);
     const initialServers: McpServerConfig[] = rawSavedServers ? JSON.parse(rawSavedServers) : [];
     const servers = ref<McpServerConfig[]>(initialServers);
+    const defaultRelayUrl = (import.meta.env.VITE_MCP_RELAY_URL || '').trim();
+    const defaultApiKey = import.meta.env.VITE_MCP_RELAY_API_KEY || '';
     const customProxyUrl = ref<string>(
         localStorage.getItem(LS_MCP_PROXY_URL) !== null
             ? localStorage.getItem(LS_MCP_PROXY_URL)!
-            : (import.meta.env.VITE_MCP_RELAY_URL || 'https://mcp-relay.example.com')
+            : defaultRelayUrl
     );
-    
-    const defaultRelayUrl = import.meta.env.VITE_MCP_RELAY_URL || 'https://mcp-relay.example.com';
-    const defaultApiKey = import.meta.env.VITE_MCP_RELAY_API_KEY || '';
-    
-    // If the relay URL matches the default official relay, always ensure defaultApiKey is populated!
+
+    // If the relay URL matches the default configured relay, always ensure defaultApiKey is populated
     const savedApiKey = localStorage.getItem(LS_MCP_API_KEY);
-    const initialApiKey = customProxyUrl.value === defaultRelayUrl
+    const initialApiKey = (defaultRelayUrl && customProxyUrl.value === defaultRelayUrl)
         ? (savedApiKey && savedApiKey.trim() ? savedApiKey : defaultApiKey)
         : (savedApiKey || '');
 
@@ -106,7 +105,7 @@ export const useMcpStore = defineStore('mcp', () => {
 
     function setRelayConfig(url: string, key: string) {
         customProxyUrl.value = url.trim();
-        const effectiveKey = (customProxyUrl.value === defaultRelayUrl && !key.trim())
+        const effectiveKey = (defaultRelayUrl && customProxyUrl.value === defaultRelayUrl && !key.trim())
             ? defaultApiKey
             : key.trim();
         customApiKey.value = effectiveKey;
@@ -601,7 +600,7 @@ export const useMcpStore = defineStore('mcp', () => {
         customProxyUrl.value = savedProxy !== null ? savedProxy : defaultRelayUrl;
 
         const savedKey = localStorage.getItem(LS_MCP_API_KEY);
-        customApiKey.value = customProxyUrl.value === defaultRelayUrl
+        customApiKey.value = (defaultRelayUrl && customProxyUrl.value === defaultRelayUrl)
             ? (savedKey && savedKey.trim() ? savedKey : defaultApiKey)
             : (savedKey || '');
 
