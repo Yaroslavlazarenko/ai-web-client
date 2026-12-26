@@ -33,6 +33,7 @@ import { useUIStore } from '../../stores/ui';
 import { generateResponseStream, generateResponseStreamWebSocket } from '../../api/gemini';
 import { generateOpenAIResponseStream, generateOpenAIResponseStreamWebSocket } from '../../api/openai';
 import { generateHermesResponseStream } from '../../api/hermes';
+import { generateAnthropicResponseStream, generateAnthropicResponseStreamWebSocket } from '../../api/anthropic';
 import { cancelMcpRelayRequest } from '../../api/mcpRelay';
 import { getModelCapabilities, resolveProviderForModel } from '../../utils/modelUtils';
 import { loadMarkdown, renderMarkdownNow, isCodeFenceOpen } from '../../utils/markdownLoader';
@@ -52,7 +53,7 @@ interface InFlightTaskInfo {
     modelId: string;
     startTime: number;
     relayWsUrl: string;
-    providerType?: 'gemini' | 'openai';
+    providerType?: 'gemini' | 'openai' | 'anthropic';
 }
 
 function saveInFlightTask(task: InFlightTaskInfo) {
@@ -849,10 +850,10 @@ export function useChatGenerator(
                 }
             }
 
-            // When MCP is enabled, route through the MCP relay (or base proxy) for both
-            // Gemini and OpenAI-compatible providers. Pass the provider's original URL in
+            // When MCP is enabled, route through the MCP relay (or base proxy) for Gemini,
+            // OpenAI-compatible, and Anthropic providers. Pass the provider's original URL in
             // x-base-url so the relay knows where to forward upstream requests.
-            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && (providerType === 'gemini' || providerType === 'openai')) {
+            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && (providerType === 'gemini' || providerType === 'openai' || providerType === 'anthropic')) {
                 customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
                 if (mcp.mcpExcludedToolsHeaderValue) {
                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
@@ -870,7 +871,9 @@ export function useChatGenerator(
                 // 2. Базова посилання моделі (куди MCP релей буде пересилати запити до моделі)
                 const defaultUpstreamUrl = providerType === 'openai'
                     ? 'https://api.openai.com/v1'
-                    : 'https://generativelanguage.googleapis.com';
+                    : (providerType === 'anthropic'
+                        ? 'https://api.anthropic.com'
+                        : 'https://generativelanguage.googleapis.com');
                 const targetBaseUrl = (finalBaseUrl || (isCustomProvider ? '' : auth.baseUrl) || defaultUpstreamUrl)
                     .trim()
                     .replace(/\/+$/, '');
@@ -894,7 +897,7 @@ export function useChatGenerator(
                 const proxyUrl = (
                     mcp.customProxyUrl ||
                     mcp.relayUrl ||
-                    (providerType === 'openai' ? defaultRelayFallback : auth.baseUrl) ||
+                    ((providerType === 'openai' || providerType === 'anthropic') ? defaultRelayFallback : auth.baseUrl) ||
                     ''
                 ).trim().replace(/\/+$/, '');
                 if (proxyUrl) {
@@ -956,6 +959,39 @@ export function useChatGenerator(
                     return generateOpenAIResponseStream(
                         finalApiKey, finalBaseUrl, finalMessagesForGeneration,
                         finalModelId, effectiveSystemInstruction,
+                        abortController.signal, hdrs,
+                        config.includeThoughtsInContext
+                    );
+                } else if (providerType === 'anthropic') {
+                    const isMcpRelayConfigured = Boolean(customHeaders?.['x-mcp-servers'] && (mcp.customProxyUrl || mcp.relayUrl));
+                    if (isMcpRelayConfigured) {
+                        isUsingMcpRelayWs = true;
+                        const relayWsUrl = (mcp.customProxyUrl || mcp.relayUrl).trim();
+                        const stableTaskId = `task_${newMsg.id}`;
+                        saveInFlightTask({
+                            taskId: stableTaskId,
+                            sessionId: targetSessionId,
+                            messageId: newMsg.id,
+                            modelId: modelIdToUse,
+                            startTime: startTime,
+                            relayWsUrl: relayWsUrl,
+                            providerType: 'anthropic'
+                        });
+                        return generateAnthropicResponseStreamWebSocket(
+                            finalApiKey, relayWsUrl, finalMessagesForGeneration,
+                            finalModelId, effectiveSystemInstruction,
+                            thinkingLevelToUse, thinkingBudgetToUse,
+                            abortController.signal, hdrs,
+                            config.includeThoughtsInContext,
+                            stableTaskId,
+                            false,
+                            steerController.signal
+                        );
+                    }
+                    return generateAnthropicResponseStream(
+                        finalApiKey, finalBaseUrl, finalMessagesForGeneration,
+                        finalModelId, effectiveSystemInstruction,
+                        thinkingLevelToUse, thinkingBudgetToUse,
                         abortController.signal, hdrs,
                         config.includeThoughtsInContext
                     );
@@ -1756,13 +1792,18 @@ export function useChatGenerator(
                 const mcp = useMcpStore();
 
                 const resolved = resolveProviderForModel(taskInfo.modelId, config.customProviders, auth.apiKey, auth.baseUrl);
-                const effectiveProviderType: 'gemini' | 'openai' =
-                    taskInfo.providerType || (resolved?.providerType === 'openai' ? 'openai' : 'gemini');
+                const effectiveProviderType: 'gemini' | 'openai' | 'anthropic' =
+                    taskInfo.providerType ||
+                    (resolved?.providerType === 'openai'
+                        ? 'openai'
+                        : (resolved?.providerType === 'anthropic' ? 'anthropic' : 'gemini'));
                 const effectiveModelName = resolved?.modelName || taskInfo.modelId;
                 const effectiveApiKey = (resolved?.apiKey || auth.apiKey || '').trim();
                 const defaultUpstreamUrl = effectiveProviderType === 'openai'
                     ? 'https://api.openai.com/v1'
-                    : (import.meta.env.VITE_GEMINI_API_BASE_URL || '');
+                    : (effectiveProviderType === 'anthropic'
+                        ? 'https://api.anthropic.com'
+                        : (import.meta.env.VITE_GEMINI_API_BASE_URL || ''));
                 const effectiveBaseUrl = (resolved?.baseUrl || auth.baseUrl || defaultUpstreamUrl).trim().replace(/\/+$/, '');
 
                 const customHeaders: Record<string, string> = {};
@@ -1790,7 +1831,7 @@ export function useChatGenerator(
                     };
                 }
 
-                const stream = effectiveProviderType === 'openai'
+                const stream: AsyncGenerator<any> = effectiveProviderType === 'openai'
                     ? generateOpenAIResponseStreamWebSocket(
                         effectiveApiKey,
                         taskInfo.relayWsUrl,
@@ -1804,22 +1845,38 @@ export function useChatGenerator(
                         true,
                         steerController.signal
                     )
-                    : generateResponseStreamWebSocket(
-                        effectiveApiKey,
-                        taskInfo.relayWsUrl,
-                        sessionMessages,
-                        effectiveModelName,
-                        config.systemPrompt,
-                        config.thinkingLevel,
-                        config.thinkingBudget,
-                        abortController.signal,
-                        customHeaders,
-                        config.geminiSpeechVoice,
-                        taskInfo.taskId,
-                        config.includeThoughtsInContext,
-                        true,
-                        steerController.signal
-                    );
+                    : (effectiveProviderType === 'anthropic'
+                        ? generateAnthropicResponseStreamWebSocket(
+                            effectiveApiKey,
+                            taskInfo.relayWsUrl,
+                            sessionMessages,
+                            effectiveModelName,
+                            config.systemPrompt,
+                            config.thinkingLevel,
+                            config.thinkingBudget,
+                            abortController.signal,
+                            customHeaders,
+                            config.includeThoughtsInContext,
+                            taskInfo.taskId,
+                            true,
+                            steerController.signal
+                        )
+                        : generateResponseStreamWebSocket(
+                            effectiveApiKey,
+                            taskInfo.relayWsUrl,
+                            sessionMessages,
+                            effectiveModelName,
+                            config.systemPrompt,
+                            config.thinkingLevel,
+                            config.thinkingBudget,
+                            abortController.signal,
+                            customHeaders,
+                            config.geminiSpeechVoice,
+                            taskInfo.taskId,
+                            config.includeThoughtsInContext,
+                            true,
+                            steerController.signal
+                        ));
 
                 let hasReplayed = false;
                 let renderTimer: number | null = null;

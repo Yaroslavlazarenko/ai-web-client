@@ -11,6 +11,7 @@ import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
 import { countTokens } from '../../api/gemini';
+import { countAnthropicTokens } from '../../api/anthropic';
 import { resolveProviderForModel, getModelCapabilities } from '../../utils/modelUtils';
 import { safeBtoa } from '../../utils/textUtils';
 import type { Attachment, Message } from '../../types/chat';
@@ -134,13 +135,13 @@ export function useTokenCounter() {
             let providerType = currentResolved.providerType;
             const customHeaders: Record<string, string> = { ...currentResolved.customHeaders };
 
-            if (finalApiKey) {
+            if (finalApiKey && providerType !== 'anthropic') {
                 customHeaders['x-goog-api-key'] = finalApiKey;
                 customHeaders['x-api-key'] = finalApiKey;
                 customHeaders['Authorization'] = `Bearer ${finalApiKey}`;
             }
 
-            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && providerType === 'gemini') {
+            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && (providerType === 'gemini' || providerType === 'anthropic')) {
                 customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
                 if (mcp.mcpExcludedToolsHeaderValue) {
                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
@@ -151,11 +152,16 @@ export function useTokenCounter() {
                 if (mcpRelayKey) {
                     customHeaders['x-mcp-api-key'] = mcpRelayKey;
                     customHeaders['x-relay-api-key'] = mcpRelayKey;
-                    customHeaders['x-api-key'] = mcpRelayKey;
+                    if (providerType === 'gemini') {
+                        customHeaders['x-api-key'] = mcpRelayKey;
+                    }
                 }
 
                 // 2. Базова посилання моделі (куди MCP релей пересилатиме запити до моделі)
-                const targetBaseUrl = (currentResolved.baseUrl || (currentResolved.isCustom ? '' : auth.baseUrl) || 'https://generativelanguage.googleapis.com')
+                const defaultUpstreamUrl = providerType === 'anthropic'
+                    ? 'https://api.anthropic.com'
+                    : 'https://generativelanguage.googleapis.com';
+                const targetBaseUrl = (currentResolved.baseUrl || (currentResolved.isCustom ? '' : auth.baseUrl) || defaultUpstreamUrl)
                     .trim()
                     .replace(/\/+$/, '');
                 if (targetBaseUrl) {
@@ -168,11 +174,19 @@ export function useTokenCounter() {
                 if (targetApiKey) {
                     customHeaders['x-base-api-key'] = targetApiKey;
                     customHeaders['x-target-api-key'] = targetApiKey;
-                    customHeaders['x-goog-api-key'] = targetApiKey;
+                    if (providerType === 'gemini') {
+                        customHeaders['x-goog-api-key'] = targetApiKey;
+                    }
                 }
 
                 // 4. Адреса самого MCP релея (куди направляти первинний запит)
-                const proxyUrl = (mcp.customProxyUrl || mcp.relayUrl || auth.baseUrl || '').trim().replace(/\/+$/, '');
+                const defaultRelayFallback = (import.meta.env.VITE_MCP_RELAY_URL || '').trim();
+                const proxyUrl = (
+                    mcp.customProxyUrl ||
+                    mcp.relayUrl ||
+                    (providerType === 'anthropic' ? defaultRelayFallback : auth.baseUrl) ||
+                    ''
+                ).trim().replace(/\/+$/, '');
                 if (proxyUrl) {
                     finalBaseUrl = proxyUrl;
                 }
@@ -198,6 +212,47 @@ export function useTokenCounter() {
             }
 
             const includeThoughts = config.includeThoughtsInContext;
+            if (providerType === 'anthropic') {
+                try {
+                    const tokens = await countAnthropicTokens(
+                        finalApiKey,
+                        finalBaseUrl,
+                        finalModelId,
+                        sessionMessages,
+                        sysPrompt || undefined,
+                        undefined,
+                        sessionAbortController.signal,
+                        Object.keys(customHeaders).length > 0 ? customHeaders : undefined,
+                        includeThoughts
+                    );
+                    if (tokens > 0) {
+                        if (sessionStore.currentSessionId === targetSessionId) {
+                            totalSessionTokens.value = tokens;
+                        }
+                        sessionStore.updateSessionTokenCount(targetSessionId, tokens);
+                    } else if (!sessionAbortController.signal.aborted) {
+                        const localTotal = computeLocalTotal(sessionMessages, sysPrompt, includeThoughts);
+                        if (sessionStore.currentSessionId === targetSessionId) {
+                            totalSessionTokens.value = localTotal;
+                        }
+                        sessionStore.updateSessionTokenCount(targetSessionId, localTotal);
+                    }
+                } catch (e: any) {
+                    if (e.name !== 'AbortError' && !e.message?.includes('aborted')) {
+                        const localTotal = computeLocalTotal(sessionMessages, sysPrompt, includeThoughts);
+                        if (sessionStore.currentSessionId === targetSessionId) {
+                            totalSessionTokens.value = localTotal;
+                        }
+                        sessionStore.updateSessionTokenCount(targetSessionId, localTotal);
+                    }
+                } finally {
+                    isCountingTokens.value = false;
+                    if (sessionAbortController && !sessionAbortController.signal.aborted) {
+                        sessionAbortController = null;
+                    }
+                }
+                return;
+            }
             try {
                 const targetModelInfo = config.sortedModels.find(m => m.name === finalModelId || m.name === `models/${finalModelId}`);
                 const modelCapabilities = getModelCapabilities(finalModelId, targetModelInfo?.supportedActions);

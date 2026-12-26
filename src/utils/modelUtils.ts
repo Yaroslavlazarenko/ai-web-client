@@ -7,6 +7,7 @@
 // allowed, and the documented per-image / per-PDF-page token costs.
 // (Existing function docstrings below are in Russian; kept as-is per project policy.)
 import type { CustomProvider } from '../stores/config';
+import { isAdaptiveClaudeModel, isBudgetThinkingClaudeModel } from '../api/anthropic';
 
 export type ThinkingType = 'level' | 'budget' | 'none';
 
@@ -27,7 +28,7 @@ export interface ResolvedProviderInfo {
     isCustom: boolean;
     provider: CustomProvider | null;
     providerId: string;
-    providerType: 'gemini' | 'openai' | 'hermes';
+    providerType: 'gemini' | 'openai' | 'hermes' | 'anthropic';
     providerName: string;
     apiKey: string;
     baseUrl: string;
@@ -118,7 +119,13 @@ export function formatModelDisplayName(modelId?: string): string {
  * based on the official compatibility table.
  */
 export function getAllowedThinkingLevels(modelName: string): ThinkingLevelOption[] {
-    const model = (modelName || '').toLowerCase();
+    const cleanName = formatModelDisplayName(modelName);
+    const model = (cleanName || '').toLowerCase();
+
+    // Anthropic adaptive Claude models (4.6+ / 5.x) support low, medium, high effort
+    if (isAdaptiveClaudeModel(model)) {
+        return ALL_THINKING_LEVELS.filter(l => l.value !== 'minimal');
+    }
 
     // 1. Gemini 3 Flash and smart/smartest/fast/fastest/tiered (supports EVERYTHING)
     if (model.includes('flash') || model.includes('smart') || model.includes('fast') || model.includes('tiered')) {
@@ -147,10 +154,11 @@ export function getAllowedThinkingLevels(modelName: string): ThinkingLevelOption
 export function getModelCapabilities(modelName: string, supportedActions?: string[]): ModelCapabilities {
     if (!modelName) return { supportsThinking: false, thinkingType: 'none' };
 
+    const cleanName = formatModelDisplayName(modelName);
     const actions = supportedActions || [];
     const isLiveBidi = actions.includes('bidiGenerateContent');
     const isEmbedOnly = actions.length > 0 && actions.every(a => a.includes('embed'));
-    const isAudioOutput = actions.some(a => a.includes('speech')) || modelName.includes('-tts') || modelName.includes('audio');
+    const isAudioOutput = actions.some(a => a.includes('speech')) || cleanName.includes('-tts') || cleanName.includes('audio');
 
     // Models with audio output or embeddings do not support extended thinking
     if (isAudioOutput || isEmbedOnly || isLiveBidi) {
@@ -163,6 +171,14 @@ export function getModelCapabilities(modelName: string, supportedActions?: strin
         };
     }
 
+    // Anthropic Claude thinking capabilities
+    if (isAdaptiveClaudeModel(cleanName)) {
+        return { supportsThinking: true, thinkingType: 'level', isAudioOutput, isLiveBidi, isEmbedOnly };
+    }
+    if (isBudgetThinkingClaudeModel(cleanName)) {
+        return { supportsThinking: true, thinkingType: 'budget', isAudioOutput, isLiveBidi, isEmbedOnly };
+    }
+
     // 1. BLACKLIST
     const unsupportedKeywords = [
         '-image',      // gemini-3-pro-image-preview
@@ -172,12 +188,12 @@ export function getModelCapabilities(modelName: string, supportedActions?: strin
         'audio'
     ];
 
-    if (unsupportedKeywords.some(keyword => modelName.includes(keyword))) {
+    if (unsupportedKeywords.some(keyword => cleanName.includes(keyword))) {
         return { supportsThinking: false, thinkingType: 'none', isAudioOutput, isLiveBidi, isEmbedOnly };
     }
 
     // 2. Version parsing & virtual tiered models
-    const lowerModel = modelName.toLowerCase();
+    const lowerModel = cleanName.toLowerCase();
     if (
         lowerModel.includes('smartest') ||
         lowerModel.includes('smart') ||
@@ -188,7 +204,7 @@ export function getModelCapabilities(modelName: string, supportedActions?: strin
         return { supportsThinking: true, thinkingType: 'level', isAudioOutput, isLiveBidi, isEmbedOnly };
     }
 
-    const match = modelName.match(/gemini-(\d+)(?:\.(\d+))?/i);
+    const match = cleanName.match(/gemini-(\d+)(?:\.(\d+))?/i);
 
     if (!match) {
         return { supportsThinking: false, thinkingType: 'none', isAudioOutput, isLiveBidi, isEmbedOnly };

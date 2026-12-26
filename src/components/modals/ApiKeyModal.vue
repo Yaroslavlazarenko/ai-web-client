@@ -14,7 +14,7 @@ import { applyRemoteConfig } from '../../composables/useConfigImport';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseInput from '../ui/BaseInput.vue';
 import BaseButton from '../ui/BaseButton.vue';
-import { Sparkles, Zap, Server, Plug, AlertCircle, ExternalLink, X, Share2, Archive } from 'lucide-vue-next';
+import { Sparkles, Zap, Server, Plug, AlertCircle, ExternalLink, X, Share2, Archive, Cpu } from 'lucide-vue-next';
 
 const auth = useAuthStore();
 const config = useConfigStore();
@@ -35,7 +35,7 @@ const defaultSetupMode = (): 'quick' | 'custom' =>
 const setupMode = ref<'quick' | 'custom'>(defaultSetupMode());
 const quickApiKey = ref(auth.apiKey || '');
 
-type ProviderType = 'gemini' | 'openai' | 'hermes';
+type ProviderType = 'gemini' | 'openai' | 'anthropic' | 'hermes';
 
 // Initial provider type: Gemini if configured or default, otherwise if custom provider exists use its type
 const initialProviderType = (): ProviderType => {
@@ -54,6 +54,11 @@ const initialOpenAI = config.customProviders.find(p => p.type === 'openai');
 const openaiName = ref(initialOpenAI?.name || 'OpenAI');
 const openaiUrl = ref(initialOpenAI?.baseUrl || 'https://api.openai.com/v1');
 const openaiKey = ref(initialOpenAI?.apiKey || '');
+
+const initialAnthropic = config.customProviders.find(p => p.type === 'anthropic');
+const anthropicName = ref(initialAnthropic?.name || 'Anthropic');
+const anthropicUrl = ref(initialAnthropic?.baseUrl || 'https://api.anthropic.com');
+const anthropicKey = ref(initialAnthropic?.apiKey || '');
 
 const initialHermes = config.customProviders.find(p => p.type === 'hermes');
 const hermesName = ref(initialHermes?.name || 'Hermes Agent');
@@ -91,6 +96,12 @@ const providerOptions = [
     title: 'OpenAI Compatible',
     desc: 'OpenAI, OpenRouter, Groq, Ollama',
     icon: Zap
+  },
+  {
+    type: 'anthropic' as ProviderType,
+    title: 'Anthropic (Claude)',
+    desc: 'Claude API or compatible proxy',
+    icon: Cpu
   },
   {
     type: 'hermes' as ProviderType,
@@ -295,6 +306,49 @@ const handleSave = async () => {
       if (!config.selectedModelId || !config.models.length) {
         config.selectedModelId = `${providerId}::${fetchedModels[0]}`;
       }
+    } else if (selectedType.value === 'anthropic') {
+      const name = anthropicName.value.trim() || 'Anthropic';
+      const url = anthropicUrl.value.trim() || 'https://api.anthropic.com';
+      const key = anthropicKey.value.trim();
+
+      if (!url) {
+        throw new Error('Base URL is required for Anthropic provider.');
+      }
+
+      const fetchedModels = await fetchModelsForProvider('anthropic', key, url);
+      if (!fetchedModels || fetchedModels.length === 0) {
+        throw new Error('Could not fetch models from the Anthropic endpoint. Please check Base URL and API Key.');
+      }
+
+      const existingIdx = config.customProviders.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+      let providerId: string;
+
+      if (existingIdx !== -1) {
+        providerId = config.customProviders[existingIdx].id;
+        config.customProviders[existingIdx] = {
+          ...config.customProviders[existingIdx],
+          name,
+          type: 'anthropic',
+          baseUrl: url,
+          apiKey: key,
+          models: fetchedModels.join(',')
+        };
+      } else {
+        providerId = crypto.randomUUID();
+        const newProvider: CustomProvider = {
+          id: providerId,
+          name,
+          type: 'anthropic',
+          baseUrl: url,
+          apiKey: key,
+          models: fetchedModels.join(',')
+        };
+        config.customProviders.push(newProvider);
+      }
+
+      if (!config.selectedModelId || !config.models.length) {
+        config.selectedModelId = `${providerId}::${fetchedModels[0]}`;
+      }
     } else if (selectedType.value === 'hermes') {
       const name = hermesName.value.trim() || 'Hermes Agent';
       const url = hermesUrl.value.trim();
@@ -379,6 +433,7 @@ const handleSave = async () => {
         <div class="icon-circle">
           <Sparkles v-if="selectedType === 'gemini'" :size="24" />
           <Zap v-else-if="selectedType === 'openai'" :size="24" />
+          <Cpu v-else-if="selectedType === 'anthropic'" :size="24" />
           <Server v-else :size="24" />
         </div>
 
@@ -526,6 +581,35 @@ const handleSave = async () => {
                 type="password"
                 label="API Key"
                 placeholder="sk-..."
+              />
+            </div>
+          </template>
+
+          <!-- Anthropic -->
+          <template v-else-if="selectedType === 'anthropic'">
+            <div class="input-group">
+              <BaseInput
+                v-model="anthropicName"
+                type="text"
+                label="Provider Name"
+                placeholder="e.g. Anthropic, Claude Proxy"
+              />
+            </div>
+            <div class="input-group">
+              <BaseInput
+                v-model="anthropicUrl"
+                type="text"
+                label="Base URL"
+                placeholder="https://api.anthropic.com"
+              />
+              <small>Endpoint URL supporting Anthropic Messages API (/v1/messages).</small>
+            </div>
+            <div class="input-group">
+              <BaseInput
+                v-model="anthropicKey"
+                type="password"
+                label="API Key"
+                placeholder="sk-ant-..."
               />
             </div>
           </template>

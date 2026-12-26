@@ -26,12 +26,14 @@ const auth = useAuthStore();
 
 const providerTypeOptions = [
   { value: 'openai', label: 'OpenAI Compatible' },
+  { value: 'anthropic', label: 'Anthropic (Claude)' },
   { value: 'gemini', label: 'Gemini Compatible' },
   { value: 'hermes', label: 'Hermes Agent' }
 ];
 
 const typeLabels: Record<ProviderType, string> = {
   openai: 'OpenAI',
+  anthropic: 'Anthropic',
   gemini: 'Gemini',
   hermes: 'Hermes Agent'
 };
@@ -60,17 +62,20 @@ const refreshingId = ref<string | null>(null);
 
 const baseUrlPlaceholder = computed(() => {
   if (formType.value === 'hermes') return 'e.g. http://127.0.0.1:8642/v1';
+  if (formType.value === 'anthropic') return 'https://api.anthropic.com';
   if (formType.value === 'gemini') return 'https://generativelanguage.googleapis.com/v1beta';
   return 'https://api.openai.com/v1';
 });
 
 const namePlaceholder = computed(() => {
   if (formType.value === 'hermes') return 'e.g. Hermes Agent or Cloud Hermes';
+  if (formType.value === 'anthropic') return 'e.g. Anthropic, Claude Proxy';
   return 'e.g. Groq, OpenRouter, Together AI';
 });
 
 const apiKeyPlaceholder = computed(() => {
   if (formType.value === 'hermes') return 'sk-... / API_SERVER_KEY (if enabled on server)';
+  if (formType.value === 'anthropic') return 'sk-ant-...';
   return 'sk-...';
 });
 

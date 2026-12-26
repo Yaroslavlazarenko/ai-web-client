@@ -14,6 +14,7 @@ import { useConfigStore } from '../../stores/config';
 import { useSessionStore } from '../../stores/sessions';
 import { useMcpStore } from '../../stores/mcp';
 import { countTokens } from '../../api/gemini';
+import { countAnthropicTokens } from '../../api/anthropic';
 import { resolveProviderForModel } from '../../utils/modelUtils';
 import { safeBtoa } from '../../utils/textUtils';
 import { blobToBase64 } from '../../utils/base64';
@@ -396,7 +397,7 @@ export function useAttachmentManager() {
                             let providerType = resolved.providerType;
                             const customHeaders: Record<string, string> = { ...resolved.customHeaders };
 
-                            if (finalApiKey) {
+                            if (finalApiKey && providerType !== 'anthropic') {
                                 customHeaders['x-goog-api-key'] = finalApiKey;
                                 customHeaders['x-api-key'] = finalApiKey;
                                 customHeaders['Authorization'] = `Bearer ${finalApiKey}`;
@@ -437,7 +438,7 @@ export function useAttachmentManager() {
                             }
 
                             const mcp = useMcpStore();
-                            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && providerType === 'gemini') {
+                            if (mcp.isAnyServerEnabled && mcp.mcpHeaderValue && (providerType === 'gemini' || providerType === 'anthropic')) {
                                 customHeaders['x-mcp-servers'] = mcp.mcpHeaderValue;
                                 if (mcp.mcpExcludedToolsHeaderValue) {
                                     customHeaders['x-mcp-excluded-tools'] = mcp.mcpExcludedToolsHeaderValue;
@@ -447,10 +448,15 @@ export function useAttachmentManager() {
                                 if (mcpRelayKey) {
                                     customHeaders['x-mcp-api-key'] = mcpRelayKey;
                                     customHeaders['x-relay-api-key'] = mcpRelayKey;
-                                    customHeaders['x-api-key'] = mcpRelayKey;
+                                    if (providerType === 'gemini') {
+                                        customHeaders['x-api-key'] = mcpRelayKey;
+                                    }
                                 }
 
-                                const targetBaseUrl = (resolved.baseUrl || (resolved.isCustom ? '' : auth.baseUrl) || 'https://generativelanguage.googleapis.com')
+                                const defaultUpstreamUrl = providerType === 'anthropic'
+                                    ? 'https://api.anthropic.com'
+                                    : 'https://generativelanguage.googleapis.com';
+                                const targetBaseUrl = (resolved.baseUrl || (resolved.isCustom ? '' : auth.baseUrl) || defaultUpstreamUrl)
                                     .trim()
                                     .replace(/\/+$/, '');
                                 if (targetBaseUrl) {
@@ -462,17 +468,29 @@ export function useAttachmentManager() {
                                 if (targetApiKey) {
                                     customHeaders['x-base-api-key'] = targetApiKey;
                                     customHeaders['x-target-api-key'] = targetApiKey;
-                                    customHeaders['x-goog-api-key'] = targetApiKey;
+                                    if (providerType === 'gemini') {
+                                        customHeaders['x-goog-api-key'] = targetApiKey;
+                                    }
                                 }
 
-                                const proxyUrl = (mcp.customProxyUrl || mcp.relayUrl || auth.baseUrl || '').trim().replace(/\/+$/, '');
+                                const defaultRelayFallback = (import.meta.env.VITE_MCP_RELAY_URL || '').trim();
+                                const proxyUrl = (
+                                    mcp.customProxyUrl ||
+                                    mcp.relayUrl ||
+                                    (providerType === 'anthropic' ? defaultRelayFallback : auth.baseUrl) ||
+                                    ''
+                                ).trim().replace(/\/+$/, '');
                                 if (proxyUrl) {
                                     finalBaseUrl = proxyUrl;
                                 }
                             }
 
+                            const tokenCountPromise = providerType === 'anthropic'
+                                ? countAnthropicTokens(finalApiKey, finalBaseUrl, finalModelId, [], undefined, [reactiveItem], undefined, Object.keys(customHeaders).length > 0 ? customHeaders : undefined)
+                                : countTokens(finalApiKey, finalBaseUrl, finalModelId, [], undefined, [reactiveItem], undefined, Object.keys(customHeaders).length > 0 ? customHeaders : undefined);
+
                             // For images, PDFs, video, audio and large texts, make a single exact API request in the background
-                            countTokens(finalApiKey, finalBaseUrl, finalModelId, [], undefined, [reactiveItem], undefined, Object.keys(customHeaders).length > 0 ? customHeaders : undefined)
+                            tokenCountPromise
                                 .then(tokens => {
                                     if (tokens > 0) {
                                         reactiveItem.tokenCount = tokens;

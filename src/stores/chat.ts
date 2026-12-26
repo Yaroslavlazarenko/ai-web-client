@@ -20,6 +20,7 @@ import { useUIStore } from './ui';
 import { generateResponseStream } from '../api/gemini';
 import { generateOpenAIResponseStream } from '../api/openai';
 import { generateHermesResponseStream } from '../api/hermes';
+import { generateAnthropicResponseStream } from '../api/anthropic';
 import type { Message } from '../types/chat';
 import * as db from '../utils/db';
 
@@ -291,6 +292,20 @@ export const useChatStore = defineStore('chat', () => {
                     "You are an assistant that generates extremely concise chat titles.",
                     undefined,
                     Object.keys(customHeaders).length > 0 ? customHeaders : undefined
+                );
+            } else if (providerType === 'anthropic') {
+                stream = generateAnthropicResponseStream(
+                    finalApiKey,
+                    finalBaseUrl,
+                    dummyHistory,
+                    finalModelId,
+                    "You are an assistant that generates extremely concise chat titles.",
+                    undefined,
+                    0,
+                    undefined,
+                    Object.keys(customHeaders).length > 0 ? customHeaders : undefined,
+                    false,
+                    { disableThinking: true }
                 );
             } else {
                 stream = generateResponseStream(

@@ -12,6 +12,7 @@ import { useMcpStore } from './mcp';
 import { fetchAvailableModels } from '../api/gemini';
 import { fetchOpenAIModels } from '../api/openai';
 import { fetchHermesModels } from '../api/hermes';
+import { fetchAnthropicModels } from '../api/anthropic';
 import type { GeminiModel } from '../types/chat';
 
 import builtinArtifactsSkill from '../skills/artifacts.md?raw';
@@ -49,7 +50,7 @@ export interface Skill {
 export interface CustomProvider {
     id: string;
     name: string;
-    type: 'gemini' | 'openai' | 'hermes';
+    type: 'gemini' | 'openai' | 'hermes' | 'anthropic';
     baseUrl: string;
     apiKey: string;
     models: string; // comma separated list
@@ -71,7 +72,7 @@ export function parseCustomHeaders(headersStr?: string): Record<string, string> 
 }
 
 /**
- * Fetch available model names for a custom provider by dispatching to OpenAI, Gemini, or Hermes API.
+ * Fetch available model names for a custom provider by dispatching to OpenAI, Gemini, Hermes, or Anthropic API.
  */
 export async function fetchModelsForProvider(
     providerType: CustomProvider['type'],
@@ -84,6 +85,9 @@ export async function fetchModelsForProvider(
         return (models || []).filter(Boolean);
     } else if (providerType === 'hermes') {
         const models = await fetchHermesModels(apiKey, baseUrl, headers);
+        return (models || []).filter(Boolean);
+    } else if (providerType === 'anthropic') {
+        const models = await fetchAnthropicModels(apiKey, baseUrl, headers);
         return (models || []).filter(Boolean);
     } else {
         const models = await fetchAvailableModels(apiKey, baseUrl, headers);
