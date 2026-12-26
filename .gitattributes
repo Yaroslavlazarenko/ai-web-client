@@ -1,0 +1,2 @@
+# Exclude vendored third-party Unity WebGL game assets from GitHub language stats
+public/subwaysurf/** linguist-vendored
