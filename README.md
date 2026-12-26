@@ -10,6 +10,7 @@ A fast, **local-first single-page web client** for **Google Gemini**, **OpenAI-c
 ![Vite 7](https://img.shields.io/badge/Vite-7-646cff?style=flat-square&logo=vite&logoColor=white)
 ![Pinia 3](https://img.shields.io/badge/Pinia-3-ffd859?style=flat-square)
 ![Node](https://img.shields.io/badge/Node-%5E20.19%20%7C%7C%20%3E%3D22.12-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0ea5e9?style=flat-square&logo=githubpages&logoColor=white)](https://yaroslavlazarenko.github.io/ai-web-client/)
 
 <br />
@@ -413,4 +414,6 @@ Build and run the Docker image directly (see [docs/CONFIGURATION.md](./docs/CONF
 
 ## License & Notes
 
-This repository is currently private (`"private": true` in `package.json`). No automated test suite or linter is configured yet; verify changes with `npm run dev` or `npm run build` and test affected flows in a real browser.
+Licensed under the [MIT License](./LICENSE).
+
+`"private": true` in `package.json` is kept solely to prevent accidental `npm publish`. No automated test suite or linter is configured yet; verify changes with `npm run dev` or `npm run build` and test affected flows in a real browser.

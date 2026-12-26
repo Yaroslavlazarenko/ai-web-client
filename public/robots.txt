@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://yaroslavlazarenko.github.io/ai-web-client/sitemap.xml
