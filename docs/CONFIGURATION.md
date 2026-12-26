@@ -11,7 +11,7 @@ Because Vite inlines these at build time, in production they are passed as Docke
 | `VITE_GEMINI_API_BASE_URL` | Gemini API base (or a proxy) | `https://generativelanguage.googleapis.com` |
 | `VITE_PROXY_API_BASE_URL` | Cookie/account proxy backend | `https://proxy.example.com` |
 | `VITE_UTILS_API_BASE_URL` | Utils backend (YouTube, GCS, audio, Drive OAuth) | `https://utils.example.com` |
-| `VITE_MCP_RELAY_URL` | Default MCP Relay base URL | `https://mcp-relay.example.com` |
+| `VITE_MCP_RELAY_URL` | Default MCP Relay base URL ([GeminiMCPRelay](https://github.com/Kirillka999/GeminiMCPRelay)) | `https://mcp-relay.example.com` |
 | `VITE_MCP_RELAY_API_KEY` | Default API key for the MCP Relay | — |
 | `VITE_TRUSTED_HOSTS` | Comma-separated managed hosts/URLs for live config sync | `gateway.example.com,mcp.example.com` |
 | `VITE_GOOGLE_API_KEY` | Public API key for public Drive reads | — |

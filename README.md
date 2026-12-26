@@ -51,7 +51,7 @@ Runs entirely client-side in your browser — enter your own Google Gemini or Op
 
 ## Why Gem AI?
 
-`ai-web-client` runs entirely in your browser with **no application backend of its own**. Conversations, message history, attachment contents, folders, and unsent drafts stay in **IndexedDB** (`gemini-db`) on your device; settings, providers, MCP configs, custom pricing, and themes live in `localStorage`. You talk directly to provider APIs (or your own gateway/proxy) and opt into helper services only for features you actually want — MCP relay, Google Drive sync, YouTube subtitles, or real-time speech-to-text.
+`ai-web-client` runs entirely in your browser with **no application backend of its own**. Conversations, message history, attachment contents, folders, and unsent drafts stay in **IndexedDB** (`gemini-db`) on your device; settings, providers, MCP configs, custom pricing, and themes live in `localStorage`. You talk directly to provider APIs (or your own gateway/proxy) and opt into helper services only for features you actually want — MCP relay ([GeminiMCPRelay](https://github.com/Kirillka999/GeminiMCPRelay)), Google Drive sync, YouTube subtitles, or real-time speech-to-text.
 
 ---
 
@@ -227,7 +227,7 @@ Highlight text in any message to open an in-memory **Btw** side chat seeded with
 - **Branching, Editing, Quote Jump & Timeline** — edit/delete messages, branch into a new session from any turn, jump back to quoted passages (`useQuoteJump`), inspect grounding sources/citations, and navigate long threads via the virtualized timeline mini-map.
 
 ### 🔌 MCP (Model Context Protocol)
-- **Streamable HTTP & SSE via Relay** — connect multiple MCP servers through an optional relay proxy; active server configs and excluded-tool lists travel as Base64-encoded JSON in `x-mcp-*` headers.
+- **Streamable HTTP & SSE via Relay** — connect multiple MCP servers through an optional relay proxy such as [GeminiMCPRelay](https://github.com/Kirillka999/GeminiMCPRelay); active server configs and excluded-tool lists travel as Base64-encoded JSON in `x-mcp-*` headers.
 - **Standard MCP `icons` & Auto-Named Servers** — supports MCP `icons` (theme-aware SVG/size selection plus custom local image uploads auto-downscaled to compact WebP `<= 48px` or external URLs) and automatically displays server names/titles from `serverInfo` with local override support.
 - **Compact Tool-Call Queue Header** — collapsed single-line summary (`Using tools (N)` / `N tool calls`) with a depth-cascaded queue of up to 4 server icons (`+N` overflow) and cached `tool → server` mapping for instant rendering on reload.
 - **Schema Inspection & Per-Tool Control** — refresh discovered tools, inspect full JSON input schemas, toggle entire servers on/off, or exclude individual tools.
@@ -344,7 +344,7 @@ Copy `.env.example` to `.env` for local builds. All `VITE_*` variables are **inl
 | Variable | Purpose | Required For |
 |---|---|---|
 | `VITE_GEMINI_API_BASE_URL` | Gemini API base URL (or compatible gateway/proxy) | Core chat (falls back to built-in default) |
-| `VITE_MCP_RELAY_URL` | Default MCP Relay base URL for tool discovery & forwarding | MCP tools |
+| `VITE_MCP_RELAY_URL` | Default MCP Relay base URL ([GeminiMCPRelay](https://github.com/Kirillka999/GeminiMCPRelay)) for tool discovery & forwarding | MCP tools |
 | `VITE_MCP_RELAY_API_KEY` | Default API key for the configured MCP Relay | Authenticated MCP Relay |
 | `VITE_UTILS_API_BASE_URL` | Utils backend (YouTube subtitles, audio STT, Drive OAuth) | Subtitles, voice STT, Drive login |
 | `VITE_GOOGLE_API_KEY` | Public read-only API key for shared Google Drive files | Public shared-chat reads |
@@ -356,6 +356,8 @@ See [docs/CONFIGURATION.md](./docs/CONFIGURATION.md) for the full build, nginx, 
 ---
 
 ## MCP Setup
+
+To use MCP servers from the browser, run an MCP relay such as [**GeminiMCPRelay**](https://github.com/Kirillka999/GeminiMCPRelay) (Python SDK wrapper & standalone proxy for the Google GenAI SDK), then connect it here:
 
 1. Open the **Configuration** sidebar (top-right arrow button) and click **Manage MCP** (pencil icon under *MCP Servers*).
 2. *(Optional)* Configure your **MCP Relay Base URL** and **Relay API Key** (or rely on build-time `VITE_MCP_RELAY_*` defaults).
