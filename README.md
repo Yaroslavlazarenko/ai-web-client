@@ -403,7 +403,7 @@ During chat generation, active server configs and excluded tool lists are sent v
 
 ## Deployment
 
-Pushing to `master` triggers `.github/workflows/deploy-production.yml` (Docker Buildx build → Docker Hub push → SSH deploy → Telegram notification). Include `[skip-deploy]` in a commit message to skip deployment.
+Build and run the Docker image directly (see [docs/CONFIGURATION.md](./docs/CONFIGURATION.md#docker)), passing the `VITE_*` variables from `.env` as `--build-arg` values.
 
 ## License & Notes
 

@@ -75,22 +75,9 @@ mounted-volume dev workflow.
 
 ---
 
-## CI/CD (`.github/workflows/deploy-production.yml`)
+## CI/CD
 
-Triggered on push to `master` (or manual `workflow_dispatch`). A commit message
-containing `[skip-deploy]` skips the whole pipeline. `concurrency` cancels superseded
-runs. Three jobs:
-
-1. **build-and-push** — Docker Buildx build with GHA cache; injects the `VITE_*`
-   secrets as build args; pushes `…/gemini-cluster:frontend-prod` to Docker Hub.
-2. **deploy-to-server** — SSH to the VPS, `docker pull`, and if the `frontend-chat`
-   container is running, recreate it via `docker-compose.prod.yml` and restart nginx;
-   prune dangling images.
-3. **notify** — Telegram success/failure message (actor + commit + run link).
-
-Required GitHub secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, all `VITE_*`
-values, `VPS_HOST`/`VPS_USERNAME`/`VPS_SSH_KEY`, `TELEGRAM_CHAT_IDS`,
-`TELEGRAM_BOT_TOKEN`.
+GitHub Actions currently runs `.github/workflows/release.yml` to publish GitHub Release notes from `CHANGELOG.md` and `v*` tags. Deployment is handled outside GitHub Actions by building the Docker image directly with the `VITE_*` `--build-arg` values.
 
 ---
 
