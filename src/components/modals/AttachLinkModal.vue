@@ -5,7 +5,7 @@
  * Opened via the ui store's `isLinkModalOpen` flag; invokes `ui.onLinkAttach` callback
  * with the YouTube URL and selected language track for asynchronous fetching.
  */
-import { ref, watch, computed } from 'vue';
+import { ref, watch, computed, nextTick } from 'vue';
 import { useUIStore } from '../../stores/ui';
 import BaseModal from '../ui/BaseModal.vue';
 import BaseInput from '../ui/BaseInput.vue';
@@ -17,6 +17,7 @@ import { Youtube, AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-vue-next
 import { useYoutubeApi, type YoutubeLanguage } from '../../composables/useYoutubeApi';
 
 const ui = useUIStore();
+const urlInputRef = ref<InstanceType<typeof BaseInput> | null>(null);
 const linkUrl = ref('');
 const urlError = ref('');
 const availableLangs = ref<YoutubeLanguage[]>([]);
@@ -107,7 +108,7 @@ watch(linkUrl, (newUrl) => {
   debounceTimer = setTimeout(() => validateUrl(newUrl), 400);
 });
 
-watch(() => ui.isLinkModalOpen, (open) => {
+watch(() => ui.isLinkModalOpen, async (open) => {
   if (debounceTimer) {
     clearTimeout(debounceTimer);
     debounceTimer = null;
@@ -118,6 +119,8 @@ watch(() => ui.isLinkModalOpen, (open) => {
     langsChecked.value = false;
     selectedLang.value = 'orig';
     urlError.value = '';
+    await nextTick();
+    urlInputRef.value?.focus();
   }
 }, { immediate: true });
 
@@ -179,6 +182,7 @@ const handleAttach = () => {
 
         <div class="input-container">
           <BaseInput
+            ref="urlInputRef"
             v-model="linkUrl"
             type="text"
             label="YouTube Video URL"
@@ -217,7 +221,7 @@ const handleAttach = () => {
           <div class="row-between">
             <span class="subtitles-label">Subtitle Language Track</span>
             <div class="header-actions">
-              <BaseButton variant="secondary" size="sm" :loading="isLoadingLangs" @click="handleFetchLangs">
+              <BaseButton variant="secondary" size="sm" :disabled="isLoadingLangs" @click="handleFetchLangs">
                 Refresh Tracks
               </BaseButton>
 

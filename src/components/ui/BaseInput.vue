@@ -5,6 +5,8 @@
  * Supports text/password/email/number types and `prefix`/`suffix` slots for
  * inline icons or addons. Use with `v-model`.
  */
+import { ref } from 'vue';
+
 withDefaults(defineProps<{
   modelValue: string | number; // Field value (v-model)
   type?: 'text' | 'password' | 'email' | 'number'; // Native input type
@@ -21,6 +23,12 @@ withDefaults(defineProps<{
 
 // Emitted with the new string value on every input event
 const emit = defineEmits(['update:modelValue']);
+
+const inputRef = ref<HTMLInputElement | null>(null);
+
+defineExpose({
+  focus: () => inputRef.value?.focus()
+});
 </script>
 
 <template>
@@ -33,6 +41,7 @@ const emit = defineEmits(['update:modelValue']);
       <slot name="prefix"></slot>
 
       <input
+          ref="inputRef"
           :type="type"
           :value="modelValue"
           :placeholder="placeholder"
