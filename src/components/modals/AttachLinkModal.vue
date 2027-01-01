@@ -51,24 +51,41 @@ const ytDropdownOptions = computed(() => {
 
 const hasSubtitles = computed(() => availableLangs.value.length > 0);
 
+// Prepend https:// for schemeless links (e.g. www.youtube.com/watch?v=...) and rewrite /live/ URLs to youtu.be/<id>.
+const normalizeYoutubeUrl = (rawUrl: string): string => {
+  let candidate = rawUrl.trim();
+  if (candidate.startsWith('//')) {
+    candidate = `https:${candidate}`;
+  } else if (!candidate.includes('://') && /^(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(?::\d+)?(?:[/?#]|$)/.test(candidate)) {
+    candidate = `https://${candidate}`;
+  }
+  try {
+    const urlObj = new URL(candidate);
+    if (urlObj.hostname.includes('youtube.com') && urlObj.pathname.startsWith('/live/')) {
+      const videoId = urlObj.pathname.split('/')[2];
+      if (videoId) {
+        const newUrl = new URL(`https://youtu.be/${videoId}`);
+        if (urlObj.searchParams.has('si')) {
+          newUrl.searchParams.set('si', urlObj.searchParams.get('si') || '');
+        }
+        return newUrl.toString();
+      }
+    }
+    return candidate;
+  } catch {}
+  return rawUrl;
+};
+
 const validateUrl = async (url: string) => {
   urlError.value = '';
   const cleanUrl = url.trim();
   if (!cleanUrl) return;
 
-  // Auto-rewrite /live/ URLs
-  try {
-    const urlObj = new URL(cleanUrl);
-    if (urlObj.hostname.includes('youtube.com') && urlObj.pathname.startsWith('/live/')) {
-      const videoId = urlObj.pathname.split('/')[2];
-      const newUrl = new URL(`https://youtu.be/${videoId}`);
-      if (urlObj.searchParams.has('si')) {
-        newUrl.searchParams.set('si', urlObj.searchParams.get('si') || '');
-      }
-      linkUrl.value = newUrl.toString();
-      return;
-    }
-  } catch {}
+  const normalized = normalizeYoutubeUrl(cleanUrl);
+  if (normalized !== cleanUrl) {
+    linkUrl.value = normalized;
+    return;
+  }
 
   if (!isYoutubeUrl.value) {
     urlError.value = 'Please enter a valid YouTube video URL (e.g. https://youtu.be/... or https://youtube.com/watch?v=...)';
@@ -91,6 +108,10 @@ watch(linkUrl, (newUrl) => {
 });
 
 watch(() => ui.isLinkModalOpen, (open) => {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
   if (open) {
     linkUrl.value = '';
     availableLangs.value = [];
@@ -122,12 +143,18 @@ const handleAdminUpdate = async () => {
 };
 
 const handleAttach = () => {
-  const url = linkUrl.value.trim();
-  if (!url || !isYoutubeUrl.value || urlError.value || isLoadingLangs.value || (langsChecked.value && !hasSubtitles.value)) return;
+  const rawUrl = linkUrl.value.trim();
+  if (!rawUrl || !isYoutubeUrl.value || urlError.value || (langsChecked.value && !ytError.value && !hasSubtitles.value)) return;
 
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+
+  // Allow attaching before tracks finish loading by falling back to the auto track ('orig').
   ui.onLinkAttach?.({
-    url,
-    lang: selectedLang.value,
+    url: normalizeYoutubeUrl(rawUrl),
+    lang: selectedLang.value || 'orig',
     isText: true,
     isAsync: true
   });
@@ -213,7 +240,7 @@ const handleAttach = () => {
       <BaseButton variant="ghost" @click="ui.isLinkModalOpen = false">Cancel</BaseButton>
       <BaseButton
         variant="primary"
-        :disabled="!linkUrl.trim() || !isYoutubeUrl || !!urlError || isLoadingLangs || (langsChecked && !hasSubtitles)"
+        :disabled="!linkUrl.trim() || !isYoutubeUrl || !!urlError || (langsChecked && !ytError && !hasSubtitles)"
         :loading="isFetchingText"
         @click="handleAttach"
       >
