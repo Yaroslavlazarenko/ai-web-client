@@ -76,9 +76,12 @@ function getMessageText(m: Message): string {
     return `${m.text}\n\n${stateLines}`;
 }
 
-/** Strip UI tool-call `<details>` blocks from a message's thought string. */
+/** Strip UI tool-call `<details>` and removed-tool placeholder blocks from a message's thought string. */
 function stripToolBlocks(thought: string): string {
-    return thought.replace(/<details class="tool-(?:call|completed)"[\s\S]*?<\/details>/g, '').trim();
+    return thought
+        .replace(/<details class="tool-(?:call|completed|running|removed)"[\s\S]*?<\/details>/g, '')
+        .replace(/<div class="tool-removed"[^>]*>[\s\S]*?<\/div>/g, '')
+        .trim();
 }
 
 /**

@@ -8,7 +8,7 @@
  * generation state from the chat store.
  */
 import { ref, computed, watch, nextTick, onMounted, onUpdated } from 'vue';
-import { BrainCircuit, ChevronRight, Check, AlertCircle } from 'lucide-vue-next';
+import { BrainCircuit, ChevronRight, Check, AlertCircle, Trash2 } from 'lucide-vue-next';
 import { useChatStore } from '../../../stores/chat';
 import { useMcpStore } from '../../../stores/mcp';
 import { useUIStore } from '../../../stores/ui';
@@ -431,15 +431,15 @@ watch(
   { immediate: true, deep: true }
 );
 
-// Parse the raw thought text into an ordered list of tool invocations and their running/completed status
+// Parse the raw thought text into an ordered list of tool invocations and their running/completed/removed status
 const toolStates = computed(() => {
   if (!props.thought) return [];
-  
-  const tools: { name: string; status: 'running' | 'completed', id: number }[] = [];
-  
-  const regex = /> (?:⚙️ \*\*Using tool (.*?)\.\.\.\*\*|✅ \*\*Tool (.*?) returned a result:\*\*)|<div class="tool-running" data-tool="(.*?)">|<details class="tool-call" data-tool="(.*?)">|<details class="tool-completed" data-tool="(.*?)">/g;
+
+  const tools: { name: string; status: 'running' | 'completed' | 'removed', id: number }[] = [];
+
+  const regex = /> (?:⚙️ \*\*Using tool (.*?)\.\.\.\*\*|✅ \*\*Tool (.*?) returned a result:\*\*)|<div class="tool-running" data-tool="(.*?)">|<details class="tool-call" data-tool="(.*?)">|<details class="tool-completed" data-tool="(.*?)">|<details class="tool-removed" data-tool="(.*?)">|<div class="tool-removed" data-tool="(.*?)">/g;
   let match;
-  
+
   while ((match = regex.exec(props.thought)) !== null) {
     if (match[1] || match[3] || match[4]) {
       const name = match[1] || match[3] || match[4];
@@ -452,6 +452,8 @@ const toolStates = computed(() => {
           break;
         }
       }
+    } else if (match[6] || match[7]) {
+      tools.push({ name: match[6] || match[7], status: 'removed', id: tools.length });
     }
   }
   return tools;
@@ -459,12 +461,12 @@ const toolStates = computed(() => {
 
 // Collapse repeated calls of the same tool into one feed entry (with a count), preserving recency order
 const groupedTools = computed(() => {
-  const groups = new Map<string, { total: number; completed: number }>();
+  const groups = new Map<string, { total: number; completed: number; removed: number }>();
   let order: string[] = [];
 
   for (const t of toolStates.value) {
     if (!groups.has(t.name)) {
-      groups.set(t.name, { total: 0, completed: 0 });
+      groups.set(t.name, { total: 0, completed: 0, removed: 0 });
     }
     // Always move to the end of the order when encountered again
     order = order.filter(n => n !== t.name);
@@ -474,14 +476,17 @@ const groupedTools = computed(() => {
     group.total++;
     if (t.status === 'completed') {
       group.completed++;
+    } else if (t.status === 'removed') {
+      group.removed++;
     }
   }
 
   return order.map(name => {
     const group = groups.get(name)!;
-    const isCompleted = group.total === group.completed;
-    let status: 'completed' | 'running' | 'interrupted' = isCompleted ? 'completed' : 'running';
-    if (!isCompleted && !isThisMessageGenerating.value) {
+    const isResolved = group.total === group.completed + group.removed;
+    let status: 'completed' | 'running' | 'interrupted' | 'removed' =
+      group.removed === group.total ? 'removed' : (isResolved ? 'completed' : 'running');
+    if (!isResolved && !isThisMessageGenerating.value) {
       status = 'interrupted';
     }
     return {
@@ -501,9 +506,10 @@ const isAnyToolRunning = computed(() =>
   isThisMessageGenerating.value && groupedTools.value.some((g) => g.status === 'running')
 );
 
-const overallStatus = computed<'running' | 'completed' | 'interrupted'>(() => {
+const overallStatus = computed<'running' | 'completed' | 'interrupted' | 'removed'>(() => {
   if (isAnyToolRunning.value) return 'running';
   if (groupedTools.value.some((g) => g.status === 'interrupted')) return 'interrupted';
+  if (groupedTools.value.length > 0 && groupedTools.value.every((g) => g.status === 'removed')) return 'removed';
   return 'completed';
 });
 
@@ -511,6 +517,9 @@ const headerTitle = computed(() => {
   const count = totalCallsCount.value;
   if (overallStatus.value === 'running') {
     return `Using tools (${count})`;
+  }
+  if (overallStatus.value === 'removed') {
+    return count === 1 ? '1 tool call removed' : `${count} tool calls removed`;
   }
   return count === 1 ? '1 tool call' : `${count} tool calls`;
 });
@@ -645,6 +654,7 @@ onUpdated(() => {
           <span class="status-icon-wrap">
             <span v-if="overallStatus === 'running'" class="ring-spinner" aria-label="Running"></span>
             <AlertCircle v-else-if="overallStatus === 'interrupted'" :size="15" class="status-interrupted" />
+            <Trash2 v-else-if="overallStatus === 'removed'" :size="14" class="status-removed" />
             <Check v-else :size="15" class="status-check" :stroke-width="2.5" />
           </span>
 
@@ -811,6 +821,10 @@ onUpdated(() => {
 
     .status-interrupted {
       color: var(--color-error, #ef4444);
+    }
+
+    .status-removed {
+      color: var(--color-text-muted);
     }
 
     .ring-spinner {
@@ -1244,8 +1258,150 @@ onUpdated(() => {
     p { margin: 0; }
   }
 
+  details.tool-removed {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    margin: 0.75rem 0;
+    overflow: visible;
+    font-family: system-ui, -apple-system, sans-serif;
+
+    summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.5rem 0.875rem;
+      background: var(--color-background-soft);
+      border: 0.0625rem dashed var(--color-border);
+      border-radius: var(--radius-lg);
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+      transition: var(--transition-ui);
+
+      &::-webkit-details-marker { display: none; }
+      &:hover {
+        background: var(--color-background-mute);
+        border-color: var(--color-border-hover);
+      }
+
+      .tool-summary-left {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        font-size: 0.82rem;
+        color: var(--color-text-muted);
+
+        b {
+          color: var(--color-text-secondary);
+          font-weight: 600;
+        }
+
+        .tool-removed-icon {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          width: 16px;
+          height: 16px;
+          border-radius: 50%;
+          background: var(--color-background-mute);
+          color: var(--color-text-muted);
+
+          &::after {
+            content: '−';
+            font-size: 12px;
+            font-weight: 700;
+            line-height: 1;
+          }
+        }
+      }
+
+      .tool-chevron {
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        border-right: 2px solid var(--color-text-muted);
+        border-bottom: 2px solid var(--color-text-muted);
+        transform: rotate(-45deg) scale(0.6);
+        transition: var(--transition-ui);
+      }
+    }
+
+    &[open] > summary {
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      .tool-chevron {
+        transform: rotate(45deg) scale(0.6);
+      }
+    }
+
+    .tool-content {
+      padding: 0.75rem 0.875rem;
+      background: rgba(var(--color-background-rgb), 0.3);
+      border: 0.0625rem dashed var(--color-border);
+      border-top: none;
+      border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+
+      .tool-removed-section-label {
+        opacity: 0.7;
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        font-weight: 600;
+        color: var(--color-text-muted);
+        margin: 0.5rem 0 0.375rem;
+
+        &:first-child {
+          margin-top: 0;
+        }
+      }
+
+      .code-wrapper, pre {
+        margin: 0 0 0.5rem;
+      }
+    }
+  }
+
+  div.tool-removed {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.5rem 0.875rem;
+    margin: 0.625rem 0;
+    background: var(--color-background-soft);
+    border: 0.0625rem dashed var(--color-border);
+    border-radius: var(--radius-lg);
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 0.82rem;
+    color: var(--color-text-muted);
+
+    b {
+      color: var(--color-text-secondary);
+      font-weight: 600;
+    }
+
+    .tool-removed-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--color-background-mute);
+      color: var(--color-text-muted);
+
+      &::after {
+        content: '−';
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1;
+      }
+    }
+  }
+
   // Support legacy details format too
-  details:not(.tool-completed):not(.tool-call) {
+  details:not(.tool-completed):not(.tool-call):not(.tool-removed) {
     background: var(--color-background-soft);
     border: 0.0625rem solid var(--color-border);
     border-radius: 0.5rem;

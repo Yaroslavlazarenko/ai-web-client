@@ -10,6 +10,258 @@ import * as db from '../../utils/db';
 import { getMarkdown, loadMarkdown } from '../../utils/markdownLoader';
 import type {Attachment, Message} from '../../types/chat';
 import { plainCopy } from '../../utils/plainCopy';
+import { REMOVED_TOOL_CONTENT_MARKER, redactPayloadPreservingKeys, isPayloadRedacted } from '../../utils/toolSanitizer';
+
+function escapeHtml(value: string): string {
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function unescapeHtml(value: string): string {
+    return value
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&lt;/g, '<')
+        .replace(/>/g, '>')
+        .replace(/&amp;/g, '&');
+}
+
+/**
+ * Redact a rawPart so the tool call/response structure and argument/result key names
+ * remain intact for LLM APIs while all values are replaced with `REMOVED_TOOL_CONTENT_MARKER`.
+ */
+function redactToolRawPart(part: any): { part: any; redacted: boolean; toolName?: string; redactedValue?: any } {
+    if (!part || typeof part !== 'object') return { part, redacted: false };
+
+    if (part.functionCall) {
+        const toolName = part.functionCall.name || 'tool';
+        const redactedArgs = redactPayloadPreservingKeys(part.functionCall.args);
+        return {
+            part: {
+                ...part,
+                functionCall: {
+                    ...part.functionCall,
+                    args: redactedArgs
+                }
+            },
+            redacted: true,
+            toolName,
+            redactedValue: redactedArgs
+        };
+    }
+
+    if (part.functionResponse) {
+        const toolName = part.functionResponse.name || 'tool';
+        const redactedResp = redactPayloadPreservingKeys(part.functionResponse.response);
+        return {
+            part: {
+                ...part,
+                functionResponse: {
+                    ...part.functionResponse,
+                    response: redactedResp
+                }
+            },
+            redacted: true,
+            toolName,
+            redactedValue: redactedResp
+        };
+    }
+
+    if (part.executableCode) {
+        return {
+            part: {
+                ...part,
+                executableCode: {
+                    ...part.executableCode,
+                    code: REMOVED_TOOL_CONTENT_MARKER
+                }
+            },
+            redacted: true,
+            toolName: 'code_execution',
+            redactedValue: REMOVED_TOOL_CONTENT_MARKER
+        };
+    }
+
+    if (part.codeExecutionResult) {
+        return {
+            part: {
+                ...part,
+                codeExecutionResult: {
+                    ...part.codeExecutionResult,
+                    output: REMOVED_TOOL_CONTENT_MARKER
+                }
+            },
+            redacted: true,
+            toolName: 'code_execution',
+            redactedValue: REMOVED_TOOL_CONTENT_MARKER
+        };
+    }
+
+    return { part, redacted: false };
+}
+
+function isRawPartRedacted(part: any): boolean {
+    if (!part || typeof part !== 'object') return false;
+    if (part.functionCall) return isPayloadRedacted(part.functionCall.args);
+    if (part.functionResponse) return isPayloadRedacted(part.functionResponse.response);
+    if (part.executableCode) return isPayloadRedacted(part.executableCode.code);
+    if (part.codeExecutionResult) return isPayloadRedacted(part.codeExecutionResult.output);
+    return false;
+}
+
+function formatPayloadForDisplay(value: any): string {
+    if (value === undefined || value === null) return REMOVED_TOOL_CONTENT_MARKER;
+    if (typeof value === 'string') return value;
+    try {
+        return JSON.stringify(value, null, 2);
+    } catch {
+        return String(value);
+    }
+}
+
+function extractFirstCodeBlock(blockHtml: string): string | null {
+    const match = /```(?:[a-zA-Z0-9_-]*)\n([\s\S]*?)```/.exec(blockHtml);
+    return match ? match[1].trim() : null;
+}
+
+function formatRemovedToolPlaceholder(
+    toolName: string,
+    argsDisplay?: string,
+    resultDisplay?: string
+): string {
+    const safeTool = escapeHtml(toolName || 'tool');
+    const paramsText = argsDisplay ?? REMOVED_TOOL_CONTENT_MARKER;
+    const resultText = resultDisplay ?? REMOVED_TOOL_CONTENT_MARKER;
+    return [
+        '',
+        `<details class="tool-removed" data-tool="${safeTool}">`,
+        '  <summary>',
+        '    <div class="tool-summary-left">',
+        '      <span class="tool-removed-icon" aria-hidden="true"></span>',
+        `      <span>Tool call removed: <b>${safeTool}</b></span>`,
+        '    </div>',
+        '    <span class="tool-chevron"></span>',
+        '  </summary>',
+        '  <div class="tool-content">',
+        '<div class="tool-removed-section-label">Parameters</div>',
+        '',
+        '```json',
+        paramsText,
+        '```',
+        '',
+        '<div class="tool-removed-section-label">Result</div>',
+        '',
+        '```json',
+        resultText,
+        '```',
+        '',
+        '  </div>',
+        '</details>',
+        ''
+    ].join('\n');
+}
+
+/**
+ * Replace tool-call / tool-result blocks in a message's thought string with expandable
+ * `tool-removed` `<details>` placeholders preserving parameter/result key names while
+ * replacing all values with `REMOVED_TOOL_CONTENT_MARKER`.
+ */
+function replaceToolBlocksWithPlaceholders(
+    thought: string,
+    targetToolName?: string,
+    redactedPayloadsByTool?: Map<string, { args: string[]; results: string[] }>
+): { thought: string; replacedCount: number } {
+    const blockRegex = /<details class="(tool-call|tool-completed|tool-running)" data-tool="([^"]*)">([\s\S]*?)<\/details>|<div class="(tool-running)" data-tool="([^"]*)">([\s\S]*?)<\/div>|> (?:⚙️ \*\*Using tool (.*?)\.\.\.\*\*|✅ \*\*Tool (.*?) returned a result:\*\*)[\s\S]*?(?=(?:\n\n|> ⚙️|> ✅|$))/gi;
+
+    interface ToolMatch {
+        start: number;
+        end: number;
+        kind: 'call' | 'completed';
+        toolName: string;
+        inner: string;
+        skip: boolean;
+        pairedArgs?: string;
+    }
+
+    const matches: ToolMatch[] = [];
+    let match: RegExpExecArray | null;
+    while ((match = blockRegex.exec(thought)) !== null) {
+        const isDetails = match[1] !== undefined;
+        const isRunningDiv = match[4] !== undefined;
+        const rawKind = isDetails ? match[1].toLowerCase() : (isRunningDiv ? 'tool-running' : (match[7] !== undefined ? 'tool-call' : 'tool-completed'));
+        const rawToolName = isDetails ? match[2] : (isRunningDiv ? match[5] : (match[7] ?? match[8] ?? 'tool'));
+        const inner = isDetails ? (match[3] || '') : (isRunningDiv ? (match[6] || '') : match[0]);
+        const decodedName = unescapeHtml(rawToolName);
+
+        if (targetToolName !== undefined && decodedName !== targetToolName && rawToolName !== targetToolName) {
+            continue;
+        }
+
+        matches.push({
+            start: match.index,
+            end: match.index + match[0].length,
+            kind: rawKind === 'tool-completed' ? 'completed' : 'call',
+            toolName: decodedName || 'tool',
+            inner,
+            skip: false
+        });
+    }
+
+    if (matches.length === 0) {
+        return { thought, replacedCount: 0 };
+    }
+
+    // Match ThoughtBlock.vue pairing: hide a tool-call when a later tool-completed exists for it,
+    // forwarding its extracted code block so the redacted keys survive into the completed card.
+    const pendingCalls = new Map<string, ToolMatch[]>();
+    for (const item of matches) {
+        if (item.kind === 'call') {
+            if (!pendingCalls.has(item.toolName)) pendingCalls.set(item.toolName, []);
+            pendingCalls.get(item.toolName)!.push(item);
+        } else {
+            const queue = pendingCalls.get(item.toolName);
+            if (queue && queue.length > 0) {
+                const paired = queue.shift()!;
+                paired.skip = true;
+                item.pairedArgs = extractFirstCodeBlock(paired.inner) ?? undefined;
+            }
+        }
+    }
+
+    const redactBlock = (raw: string | null | undefined): string => {
+        if (!raw) return REMOVED_TOOL_CONTENT_MARKER;
+        return formatPayloadForDisplay(redactPayloadPreservingKeys(raw));
+    };
+
+    let result = '';
+    let cursor = 0;
+    let replacedCount = 0;
+    for (const item of matches) {
+        result += thought.slice(cursor, item.start);
+        if (item.skip) {
+            result += '';
+        } else {
+            const queued = redactedPayloadsByTool?.get(item.toolName);
+            const argsDisplay = queued?.args.shift()
+                ?? (item.kind === 'call' ? redactBlock(extractFirstCodeBlock(item.inner)) : redactBlock(item.pairedArgs));
+            const resultDisplay = queued?.results.shift()
+                ?? (item.kind === 'completed' ? redactBlock(extractFirstCodeBlock(item.inner)) : REMOVED_TOOL_CONTENT_MARKER);
+            result += formatRemovedToolPlaceholder(item.toolName, argsDisplay, resultDisplay);
+            replacedCount++;
+        }
+        cursor = item.end;
+    }
+    result += thought.slice(cursor);
+
+    return {
+        thought: result.replace(/\n{3,}/g, '\n\n').trim(),
+        replacedCount
+    };
+}
 
 /**
  * @param updateSessionTokens Callback (from the token counter) invoked after any
@@ -226,32 +478,66 @@ export function useMessageManager(
         let updatedThought = msg.thought;
         let updatedThoughtHtml = msg.thoughtHtml;
 
-        // 1. Clean rawParts
+        // 1. Redact rawParts in place so tool call/response structure & key names stay valid for LLM APIs
+        let redactedInRawParts = false;
+        const redactedPayloadsByTool = new Map<string, { args: string[]; results: string[] }>();
+        const pushRedactedPayload = (name: string, kind: 'args' | 'results', val: any) => {
+            if (!redactedPayloadsByTool.has(name)) {
+                redactedPayloadsByTool.set(name, { args: [], results: [] });
+            }
+            redactedPayloadsByTool.get(name)![kind].push(formatPayloadForDisplay(val));
+        };
+
         if (updatedRawParts && updatedRawParts.length > 0) {
             if (toolIdentifier.rawPartIndices && toolIdentifier.rawPartIndices.length > 0) {
-                const indicesToRemove = new Set(toolIdentifier.rawPartIndices);
-                updatedRawParts = updatedRawParts.filter((_, idx) => !indicesToRemove.has(idx));
+                const indicesToRedact = new Set(toolIdentifier.rawPartIndices);
+                updatedRawParts = updatedRawParts.map((p, idx) => {
+                    if (!indicesToRedact.has(idx) || isRawPartRedacted(p)) return p;
+                    const res = redactToolRawPart(p);
+                    if (res.redacted) {
+                        redactedInRawParts = true;
+                        const name = res.toolName || toolIdentifier.toolName;
+                        if (p.functionCall || p.executableCode) pushRedactedPayload(name, 'args', res.redactedValue);
+                        if (p.functionResponse || p.codeExecutionResult) pushRedactedPayload(name, 'results', res.redactedValue);
+                    }
+                    return res.part;
+                });
             } else {
-                updatedRawParts = updatedRawParts.filter(p => {
-                    if (p.functionCall && p.functionCall.name === toolIdentifier.toolName) return false;
-                    if (p.functionResponse && p.functionResponse.name === toolIdentifier.toolName) return false;
-                    return true;
+                updatedRawParts = updatedRawParts.map(p => {
+                    const matchesName =
+                        (p?.functionCall && p.functionCall.name === toolIdentifier.toolName) ||
+                        (p?.functionResponse && p.functionResponse.name === toolIdentifier.toolName);
+                    if (!matchesName || isRawPartRedacted(p)) return p;
+                    const res = redactToolRawPart(p);
+                    if (res.redacted) {
+                        redactedInRawParts = true;
+                        const name = res.toolName || toolIdentifier.toolName;
+                        if (p.functionCall) pushRedactedPayload(name, 'args', res.redactedValue);
+                        if (p.functionResponse) pushRedactedPayload(name, 'results', res.redactedValue);
+                    }
+                    return res.part;
                 });
             }
-            if (updatedRawParts.length === 0) updatedRawParts = undefined;
         }
 
-        // 2. Clean thought
+        // 2. Replace matching tool blocks in thought with expandable placeholders
+        let replacedInThought = 0;
         if (updatedThought) {
-            const escapedTool = toolIdentifier.toolName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const regexDetails = new RegExp(`<details class="(?:tool-call|tool-completed|tool-running)" data-tool="${escapedTool}">[\\s\\S]*?<\\/details>`, 'gi');
-            updatedThought = updatedThought.replace(regexDetails, '');
+            const replaced = replaceToolBlocksWithPlaceholders(updatedThought, toolIdentifier.toolName, redactedPayloadsByTool);
+            updatedThought = replaced.thought || undefined;
+            replacedInThought = replaced.replacedCount;
+        }
 
-            const regexLegacy = new RegExp(`> (?:⚙️ \\*\\*Using tool ${escapedTool}\\.\\.\\.\\*\\*|✅ \\*\\*Tool ${escapedTool} returned a result:\\*\\*)[\\s\\S]*?(?=(?:\\n\\n|> ⚙️|> ✅|$))`, 'gi');
-            updatedThought = updatedThought.replace(regexLegacy, '');
-
-            updatedThought = updatedThought.replace(/\n{3,}/g, '\n\n').trim();
-            if (!updatedThought) updatedThought = undefined;
+        // If rawParts were redacted with no matching thought HTML block (e.g. code execution),
+        // append an expandable placeholder so the removed tool call remains inspectable in UI.
+        if (redactedInRawParts && replacedInThought === 0) {
+            const queued = redactedPayloadsByTool.get(toolIdentifier.toolName);
+            const marker = formatRemovedToolPlaceholder(
+                toolIdentifier.toolName,
+                queued?.args.shift(),
+                queued?.results.shift()
+            ).trim();
+            updatedThought = updatedThought ? `${updatedThought}\n\n${marker}` : marker;
         }
 
         // 3. Update thoughtHtml
@@ -291,24 +577,55 @@ export function useMessageManager(
             let hasToolData = false;
 
             let newRawParts = msg.rawParts;
+            const redactedToolNames: string[] = [];
+            const redactedPayloadsByTool = new Map<string, { args: string[]; results: string[] }>();
             if (newRawParts && newRawParts.length > 0) {
-                const filtered = newRawParts.filter(p => !p.functionCall && !p.functionResponse && !p.executableCode && !p.codeExecutionResult);
-                if (filtered.length !== newRawParts.length) {
-                    newRawParts = filtered.length > 0 ? filtered : undefined;
+                let anyRedacted = false;
+                const mapped = newRawParts.map(p => {
+                    if (!p || typeof p !== 'object') return p;
+                    const isToolPart = Boolean(p.functionCall || p.functionResponse || p.executableCode || p.codeExecutionResult);
+                    if (!isToolPart || isRawPartRedacted(p)) return p;
+                    const res = redactToolRawPart(p);
+                    if (res.redacted) {
+                        anyRedacted = true;
+                        const name = res.toolName || 'tool';
+                        redactedToolNames.push(name);
+                        if (!redactedPayloadsByTool.has(name)) {
+                            redactedPayloadsByTool.set(name, { args: [], results: [] });
+                        }
+                        if (p.functionCall || p.executableCode) {
+                            redactedPayloadsByTool.get(name)!.args.push(formatPayloadForDisplay(res.redactedValue));
+                        }
+                        if (p.functionResponse || p.codeExecutionResult) {
+                            redactedPayloadsByTool.get(name)!.results.push(formatPayloadForDisplay(res.redactedValue));
+                        }
+                    }
+                    return res.part;
+                });
+                if (anyRedacted) {
+                    newRawParts = mapped;
                     hasToolData = true;
                 }
             }
 
             let newThought = msg.thought;
-            if (newThought && (newThought.includes('class="tool-') || newThought.includes('**Using tool') || newThought.includes('returned a result'))) {
-                newThought = newThought
-                    .replace(/<details class="(?:tool-call|tool-completed|tool-running)"[^>]*>[\s\S]*?<\/details>/gi, '')
-                    .replace(/<div class="tool-running"[^>]*>[\s\S]*?<\/div>/gi, '')
-                    .replace(/> (?:⚙️ \*\*Using tool .*?\.\.\.\*\*|✅ \*\*Tool .*? returned a result:\*\*)[\s\S]*?(?=(?:\n\n|> ⚙️|> ✅|$))/gi, '')
-                    .replace(/\n{3,}/g, '\n\n')
-                    .trim();
-                if (!newThought) newThought = undefined;
-                hasToolData = true;
+            let replacedInThought = 0;
+            if (newThought) {
+                const replaced = replaceToolBlocksWithPlaceholders(newThought, undefined, redactedPayloadsByTool);
+                if (replaced.replacedCount > 0) {
+                    newThought = replaced.thought || undefined;
+                    replacedInThought = replaced.replacedCount;
+                    hasToolData = true;
+                }
+            }
+
+            if (redactedToolNames.length > 0 && replacedInThought === 0) {
+                const uniqueNames = Array.from(new Set(redactedToolNames));
+                const markers = uniqueNames.map(name => {
+                    const queued = redactedPayloadsByTool.get(name);
+                    return formatRemovedToolPlaceholder(name, queued?.args.shift(), queued?.results.shift()).trim();
+                }).join('\n\n');
+                newThought = newThought ? `${newThought}\n\n${markers}` : markers;
             }
 
             if (hasToolData) {

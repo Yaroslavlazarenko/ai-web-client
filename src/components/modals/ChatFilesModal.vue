@@ -22,6 +22,7 @@ import { Trash2, ArrowRightCircle, ArrowUpDown, Eye,
 } from 'lucide-vue-next';
 import type { Attachment, Message } from '../../types/chat';
 import { getAttachmentMeta, getAttachmentByteSize } from '../../utils/attachmentUtils';
+import { isPayloadRedacted } from '../../utils/toolSanitizer';
 
 export interface ToolHistoryItem {
   id: string;
@@ -185,6 +186,12 @@ const allTools = computed<ToolHistoryItem[]>(() => {
             }
           }
 
+          const isArgsRemoved = isPayloadRedacted(args);
+          const isResRemoved = !resultStr || isPayloadRedacted(resultObj);
+          if (isArgsRemoved && isResRemoved) {
+            continue;
+          }
+
           const bytes = (argsStr?.length || 0) + (resultStr?.length || 0) + toolName.length + 32;
           const tokens = Math.max(1, Math.ceil(bytes / 3.5));
 
@@ -220,6 +227,9 @@ const allTools = computed<ToolHistoryItem[]>(() => {
             }
           }
 
+          if (isPayloadRedacted(argsStr) && (!resultStr || isPayloadRedacted(resultStr))) {
+            continue;
+          }
           const bytes = argsStr.length + resultStr.length + 32;
           const tokens = Math.max(1, Math.ceil(bytes / 3.5));
 
@@ -517,7 +527,7 @@ const copyPayloadText = async (text: string, e: MouseEvent) => {
                     size="icon"
                     :id="item.id"
                     @confirm="handleDeleteTool(item)"
-                    title="Delete tool call and response from history"
+                    title="Redact tool call arguments and response"
                     class="trash-icon-btn"
                 />
               </div>

@@ -17,6 +17,68 @@ export interface SanitizeOptions {
     updateThought?: boolean;
 }
 
+/** Marker string placed in redacted tool-call argument values and tool responses. */
+export const REMOVED_TOOL_CONTENT_MARKER = '[Removed by the user]';
+
+/**
+ * Replace every value in a tool payload object with `REMOVED_TOOL_CONTENT_MARKER`
+ * while preserving top-level key names so the model still knows which arguments/fields were used.
+ */
+export function redactPayloadPreservingKeys(value: any): any {
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+            try {
+                const parsed = JSON.parse(trimmed);
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                    const out: Record<string, string> = {};
+                    for (const key of Object.keys(parsed)) {
+                        out[key] = REMOVED_TOOL_CONTENT_MARKER;
+                    }
+                    return JSON.stringify(out, null, 2);
+                }
+            } catch {
+                // Not valid JSON — fall through to marker string
+            }
+        }
+        return REMOVED_TOOL_CONTENT_MARKER;
+    }
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const out: Record<string, string> = {};
+        for (const key of Object.keys(value)) {
+            out[key] = REMOVED_TOOL_CONTENT_MARKER;
+        }
+        return out;
+    }
+    return REMOVED_TOOL_CONTENT_MARKER;
+}
+
+/** True when a tool argument/response payload has already been redacted by `redactPayloadPreservingKeys`. */
+export function isPayloadRedacted(value: any): boolean {
+    if (value === REMOVED_TOOL_CONTENT_MARKER) return true;
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (trimmed === REMOVED_TOOL_CONTENT_MARKER) return true;
+        if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+            try {
+                const parsed = JSON.parse(trimmed);
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                    const vals = Object.values(parsed);
+                    return vals.length > 0 && vals.every(v => v === REMOVED_TOOL_CONTENT_MARKER);
+                }
+            } catch {
+                return false;
+            }
+        }
+        return false;
+    }
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const vals = Object.values(value);
+        return vals.length > 0 && vals.every(v => v === REMOVED_TOOL_CONTENT_MARKER);
+    }
+    return false;
+}
+
 function findOrphanedToolCalls(rawParts?: any[]): {
     orphanedCalls: Array<{ name: string; id?: string }>;
     hasPendingCode: boolean;
