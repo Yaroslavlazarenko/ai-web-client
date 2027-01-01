@@ -137,18 +137,22 @@ export const useUIStore = defineStore('ui', () => {
             isLeftSidebarOpen.value = preReadModeLeftOpen.value;
             isRightSidebarOpen.value = preReadModeRightOpen.value;
         }
+        syncBrowserThemeColor();
     });
 
     // --- GLASS / INTERFACE TRANSPARENCY ---
     const isGlassEnabledSaved = localStorage.getItem('gemini_ui_glassmorphism');
     const isGlassmorphismEnabled = ref(isGlassEnabledSaved !== null ? isGlassEnabledSaved === 'true' : true);
 
-    watch(isGlassmorphismEnabled, (val) => {
+    watch(isGlassmorphismEnabled, (val, oldVal) => {
         localStorage.setItem('gemini_ui_glassmorphism', String(val));
         if (val) {
             document.documentElement.classList.remove('opaque-interface');
         } else {
             document.documentElement.classList.add('opaque-interface');
+        }
+        if (oldVal !== undefined) {
+            syncBrowserThemeColor();
         }
     }, { immediate: true });
 
@@ -380,6 +384,90 @@ export const useUIStore = defineStore('ui', () => {
         themeVariables.forEach(name => { if (!variables.has(name)) style.removeProperty(name); });
         variables.forEach((value, name) => style.setProperty(name, value));
         themeVariables = new Set(variables.keys());
+
+        syncBrowserThemeColor();
+    }
+
+    function parseCssColor(raw: string): { r: number; g: number; b: number; a: number } | null {
+        const val = (raw || '').trim();
+        if (!val) return null;
+        if (val.startsWith('#')) {
+            const hex = val.slice(1);
+            if (hex.length === 3 || hex.length === 4) {
+                const r = parseInt(hex[0] + hex[0], 16);
+                const g = parseInt(hex[1] + hex[1], 16);
+                const b = parseInt(hex[2] + hex[2], 16);
+                const a = hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1;
+                if ([r, g, b, a].every(Number.isFinite)) return { r, g, b, a };
+            } else if (hex.length === 6 || hex.length === 8) {
+                const r = parseInt(hex.slice(0, 2), 16);
+                const g = parseInt(hex.slice(2, 4), 16);
+                const b = parseInt(hex.slice(4, 6), 16);
+                const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
+                if ([r, g, b, a].every(Number.isFinite)) return { r, g, b, a };
+            }
+            return null;
+        }
+        const rgbMatch = /^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i.exec(val);
+        if (rgbMatch) {
+            const r = Math.max(0, Math.min(255, Math.round(Number(rgbMatch[1]))));
+            const g = Math.max(0, Math.min(255, Math.round(Number(rgbMatch[2]))));
+            const b = Math.max(0, Math.min(255, Math.round(Number(rgbMatch[3]))));
+            let a = 1;
+            if (rgbMatch[4] !== undefined) {
+                a = rgbMatch[4].endsWith('%')
+                    ? parseFloat(rgbMatch[4]) / 100
+                    : parseFloat(rgbMatch[4]);
+            }
+            if ([r, g, b, a].every(Number.isFinite)) {
+                return { r, g, b, a: Math.max(0, Math.min(1, a)) };
+            }
+        }
+        return null;
+    }
+
+    function toOpaqueHex(fg: { r: number; g: number; b: number; a: number }, bg: { r: number; g: number; b: number }): string {
+        const a = fg.a;
+        const r = Math.round(fg.r * a + bg.r * (1 - a));
+        const g = Math.round(fg.g * a + bg.g * (1 - a));
+        const b = Math.round(fg.b * a + bg.b * (1 - a));
+        const toHex = (n: number) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, '0');
+        return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+    }
+
+    /** Keep Android Chrome/PWA (`meta[name="theme-color"]`) and iOS Safari/PWA top status bars
+     *  matched to the active theme (light/dark, opaque/glass, read mode, and custom theme colors). */
+    function syncBrowserThemeColor() {
+        if (typeof document === 'undefined') return;
+        const dark = isDark.value;
+        const custom = customColors.value || {};
+        const fallbackBg = dark ? { r: 34, g: 34, b: 34, a: 1 } : { r: 255, g: 255, b: 255, a: 1 };
+        const bgParsed = parseCssColor(custom['--color-background'] || '') || fallbackBg;
+
+        let resolvedHex: string;
+        if (isReadMode.value) {
+            resolvedHex = toOpaqueHex(bgParsed, fallbackBg);
+        } else if (!isGlassmorphismEnabled.value) {
+            const softRaw = custom['--color-background-soft'] || (dark ? '#2a2a2a' : '#f8f8f8');
+            const softParsed = parseCssColor(softRaw) || bgParsed;
+            resolvedHex = toOpaqueHex(softParsed, bgParsed);
+        } else {
+            const headerRaw = custom['--color-header'] || (dark ? 'rgba(34, 34, 34, 0.85)' : 'rgba(255, 255, 255, 0.8)');
+            const headerParsed = parseCssColor(headerRaw) || bgParsed;
+            // ChatHeader applies `color-mix(in srgb, var(--color-header) 65%, transparent)` over background
+            const headerEffective = { ...headerParsed, a: headerParsed.a * 0.65 };
+            resolvedHex = toOpaqueHex(headerEffective, bgParsed);
+        }
+
+        let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+        if (!meta) {
+            meta = document.createElement('meta');
+            meta.name = 'theme-color';
+            document.head.appendChild(meta);
+        }
+        if (meta.content !== resolvedHex) {
+            meta.setAttribute('content', resolvedHex);
+        }
     }
 
     function hexToRgb(hex: string) {

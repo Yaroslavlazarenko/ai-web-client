@@ -8,6 +8,10 @@
     <link rel="shortcut icon" href="/favicon.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="Gem AI" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="theme-color" content="#222222" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="description" content="Gem AI — local-first BYOK web chat client for Google Gemini, OpenAI-compatible, and Hermes APIs with streaming, reasoning blocks, live HTML artifacts, KaTeX, IndexedDB storage, and MCP tools." />
@@ -79,6 +83,23 @@
           if (!mode) mode = legacy !== null ? (legacy === 'false' ? 'light' : 'dark') : 'system';
           var dark = mode === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : mode === 'dark';
           document.documentElement.classList.add(dark ? 'dark-theme' : 'light-theme');
+
+          var isOpaque = localStorage.getItem('gemini_ui_glassmorphism') === 'false';
+          var isReadMode = localStorage.getItem('gemini_ui_is_read_mode') === 'true';
+          var settingsRaw = localStorage.getItem(dark ? 'gemini_ui_dark_settings' : 'gemini_ui_light_settings');
+          var customColors = (settingsRaw ? JSON.parse(settingsRaw).customColors : null) || {};
+          var bgHex = customColors['--color-background'] || (dark ? '#222222' : '#ffffff');
+          var topRaw = isReadMode
+            ? bgHex
+            : (isOpaque
+                ? (customColors['--color-background-soft'] || (dark ? '#2a2a2a' : '#f8f8f8'))
+                : (customColors['--color-header'] || bgHex));
+          var themeMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeMeta && /^#[0-9a-f]{6}$/i.test(topRaw.trim())) {
+            themeMeta.setAttribute('content', topRaw.trim());
+          } else if (themeMeta && /^#[0-9a-f]{6}$/i.test(bgHex.trim())) {
+            themeMeta.setAttribute('content', bgHex.trim());
+          }
         } catch (e) {}
       })();
     </script>

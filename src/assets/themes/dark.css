@@ -1,5 +1,6 @@
 :root.dark-theme,
 :root:not(.light-theme) {
+  color-scheme: dark;
   /* --- Dark Theme Palette --- */
   --color-background: #222222;
   --color-background-rgb: 34, 34, 34;

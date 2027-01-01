@@ -1,4 +1,5 @@
 :root.light-theme {
+  color-scheme: light;
   /* --- Light Theme Palette --- */
   --color-background: #ffffff;
   --color-background-rgb: 255, 255, 255;
