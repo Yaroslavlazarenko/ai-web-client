@@ -35,6 +35,13 @@ const cameraInputRef = ref<HTMLInputElement | null>(null);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const measurerRef = ref<HTMLTextAreaElement | null>(null);
 
+// Platform detection for mobile composer bottom spacing
+const isIOSPlatform = typeof navigator !== 'undefined' && (
+  /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+);
+const isAndroidPlatform = !isIOSPlatform && typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+
 const inputPlaceholder = computed(() => {
   if (isRecording.value) return 'Listening...';
 
@@ -383,11 +390,13 @@ provide('chatInputContext', {
 
     <ChatAttachmentGrid :attachments="attachments" />
 
-    <div 
+    <div
         class="chat-input-wrapper"
-        :class="{ 
+        :class="{
             'contrast-light': ui.isGlassmorphismEnabled && ui.isBackgroundLight === true,
-            'contrast-dark': ui.isGlassmorphismEnabled && ui.isBackgroundLight === false
+            'contrast-dark': ui.isGlassmorphismEnabled && ui.isBackgroundLight === false,
+            'platform-android': isAndroidPlatform,
+            'platform-ios': isIOSPlatform
         }"
     >
       <div class="input-box">
@@ -498,8 +507,16 @@ provide('chatInputContext', {
   border: 0.0625rem solid var(--color-border);
   border-radius: 1rem;
   padding: 0.4375rem 0.875rem 0.5rem 0.875rem;
-  margin-bottom: 0;
+  margin-bottom: 6px;
   transition: border-color var(--transition-normal) ease, background 0.2s ease, box-shadow 0.2s ease;
+
+  &.platform-android {
+    margin-bottom: 4px;
+  }
+
+  &.platform-ios {
+    margin-bottom: 12px;
+  }
 
   box-shadow: 0 0.5rem 1.5rem -0.375rem rgba(0, 0, 0, 0.3);
   transform: translateZ(0);
