@@ -66,9 +66,24 @@ const { isDragging: isDraggingLeft, startDrag: startDragLeft } = useResizable(
     450
 );
 
+const DEFAULT_PAGE_TITLE = 'Gem AI';
+
 const isChatRoute = computed(() => route.name === 'chat' || route.path === '/' || route.path.startsWith('/c/'));
 const isLeftPanelOpen = computed(() => isChatRoute.value && !ui.isReadMode && ui.isLeftSidebarOpen);
 const { el: leftPanel, backdrop: leftBackdrop, hasContent: hasLeftContent } = usePanelMotion('left', () => isLeftPanelOpen.value);
+
+watch(
+  [() => route.name, () => sessionStore.currentSession?.title, () => sessionStore.isLoaded],
+  ([routeName, sessionTitle, isLoaded]) => {
+    if (routeName === 'stats') {
+      document.title = `Stats | ${DEFAULT_PAGE_TITLE}`;
+      return;
+    }
+    const cleanTitle = isLoaded ? sessionTitle?.trim() : '';
+    document.title = cleanTitle ? `${cleanTitle} | ${DEFAULT_PAGE_TITLE}` : DEFAULT_PAGE_TITLE;
+  },
+  { immediate: true }
+);
 
 const handleGlobalCopy = (event: ClipboardEvent) => {
   const selection = window.getSelection();

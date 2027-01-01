@@ -332,6 +332,7 @@ export const useChatStore = defineStore('chat', () => {
             if (cleanTitle) {
                 if (cleanTitle.length > 50) cleanTitle = cleanTitle.substring(0, 50) + '...';
                 session.title = cleanTitle;
+                sessionStore.sessions = [...sessionStore.sessions];
                 sessionStore.triggerSave(sessionId);
                 sessionStore.triggerCloudSync(sessionId);
             }
