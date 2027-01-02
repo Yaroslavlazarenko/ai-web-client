@@ -17,18 +17,22 @@ ARG VITE_TRUSTED_HOSTS
 ARG VITE_GOOGLE_API_KEY
 ARG VITE_METRICS_API_BASE_URL
 
-ENV VITE_GEMINI_API_BASE_URL=$VITE_GEMINI_API_BASE_URL
-ENV VITE_PROXY_API_BASE_URL=$VITE_PROXY_API_BASE_URL
-ENV VITE_UTILS_API_BASE_URL=$VITE_UTILS_API_BASE_URL
-ENV VITE_MCP_RELAY_URL=$VITE_MCP_RELAY_URL
-ENV VITE_MCP_RELAY_API_KEY=$VITE_MCP_RELAY_API_KEY
-ENV VITE_TRUSTED_HOSTS=$VITE_TRUSTED_HOSTS
-ENV VITE_GOOGLE_API_KEY=$VITE_GOOGLE_API_KEY
-ENV VITE_METRICS_API_BASE_URL=$VITE_METRICS_API_BASE_URL
-
 COPY . .
 
-RUN npm run build
+# Only override .env entries with non-empty build args so local builds keep .env defaults
+RUN for v in \
+      VITE_GEMINI_API_BASE_URL \
+      VITE_PROXY_API_BASE_URL \
+      VITE_UTILS_API_BASE_URL \
+      VITE_MCP_RELAY_URL \
+      VITE_MCP_RELAY_API_KEY \
+      VITE_TRUSTED_HOSTS \
+      VITE_GOOGLE_API_KEY \
+      VITE_METRICS_API_BASE_URL; do \
+      eval "val=\${$v-}"; \
+      if [ -z "$val" ]; then unset "$v"; fi; \
+    done && \
+    npm run build
 
 # 2. Финальный образ Nginx (автоматически создастся и под amd64, и под arm64)
 FROM nginx:stable-alpine
